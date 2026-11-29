@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect, type FormEvent } from "react";
 import { Check, MessageCircle, ImagePlus, X, Loader2, Phone } from "lucide-react";
+import { BOX_STYLE_IMAGES } from "@/components/sourcing/box-style-images";
 import { Button } from "@/components/ui/button";
 import { imageFileToDataUrl } from "@/lib/image-data-url";
 import { lpTrack, lpStep, flushLp, lpQuery, type LpVersion } from "@/lib/lp-tracking";
@@ -10,11 +11,18 @@ export function LpQuoteForm({ draft, setDraft, photos, setPhotos, version, locat
   version: LpVersion; location: string; callback?: boolean; leadId: string; chatId: string; busy: boolean; setBusy: (value: boolean) => void; editingReceipt?: LpReceipt | null;
 }) {
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [extra, setExtra] = useState(Boolean(photos.length));
-  useEffect(() => { if (photos.length) setExtra(true); }, [photos.length]);
+  const [extra, setExtra] = useState(Boolean(photos.length || draft.message));
+  useEffect(() => { if (photos.length || draft.message) setExtra(true); }, [photos.length, draft.message]);
   const [adding, setAdding] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const options = form.current?.querySelector<HTMLElement>(".lp-visual-options");
+    const selected = options?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!options || !selected) return;
+    const offset = selected.getBoundingClientRect().left - options.getBoundingClientRect().left;
+    if (offset < 0 || offset + selected.offsetWidth > options.clientWidth) options.scrollLeft += offset;
+  }, [draft.box]);
   const guard = useRef(false);
   const set = (field: keyof LpDraft, value: string) => {
     setDraft({ ...draft, [field]: value });
@@ -68,14 +76,13 @@ export function LpQuoteForm({ draft, setDraft, photos, setPhotos, version, locat
   return <form ref={form} className="lp-form" aria-label={`${callback ? "Callback" : "Quote"} request ${location}`} noValidate onSubmit={e => void submit(e)} data-lp-section="form">
     <div className="lp-form-head"><h2>{editingReceipt ? "Update your request" : callback ? "Request a call back" : "Get quotes on WhatsApp"}</h2><span className="lp-time">{editingReceipt ? "Already saved" : "About 30 seconds"}</span></div>
     {editingReceipt && <p className="lp-note">Changes go to your existing conversation with Snaplogo; your original enquiry is kept.</p>}
-    <fieldset className="lp-field" data-field="box"><legend>Which box do you need?</legend><div className="lp-options">{LP_BOXES.map(box => <Button key={box.id} type="button" variant="outline" className="lp-option" aria-pressed={draft.box === box.id} onClick={() => { set("box", box.id); lpTrack("box_selected", { type: box.id, location }); lpTrack("step_viewed", { step: "quantity", location }); lpStep("brief_shown"); }}>{draft.box === box.id && <Check aria-hidden="true" />}{box.label}</Button>)}</div>{errorText("box")}</fieldset>
+    <fieldset className="lp-field" data-field="box"><legend>Which box do you need?</legend><div className="lp-options lp-visual-options">{LP_BOXES.map(box => <Button key={box.id} type="button" variant="outline" className="lp-option" aria-pressed={draft.box === box.id} onClick={() => { set("box", box.id); lpTrack("box_selected", { type: box.id, location }); lpTrack("step_viewed", { step: "quantity", location }); lpStep("brief_shown"); }}>{box.image && <img src={BOX_STYLE_IMAGES[box.image]?.src} alt="" width={68} height={44} />}<span>{draft.box === box.id && <Check aria-hidden="true" />}{box.label}</span></Button>)}</div>{errorText("box")}</fieldset>
     <fieldset className="lp-field" data-field="quantity"><legend>How many boxes?</legend><div className="lp-options">{LP_QUANTITIES.map(quantity => <Button key={quantity} type="button" variant="outline" className="lp-option" aria-pressed={draft.quantity === quantity} onClick={() => { set("quantity", quantity); lpTrack("field_done", { field: "quantity", filled: true, location }); lpTrack("step_viewed", { step: "phone", location }); lpStep("contact_shown"); }}>{draft.quantity === quantity && <Check aria-hidden="true" />}{quantity}</Button>)}</div>{errorText("quantity")}</fieldset>
     <div className="lp-field" data-field="phone"><label htmlFor={`lp-phone-${location}`}>WhatsApp number</label><div className="lp-phone"><span>+91</span><input id={`lp-phone-${location}`} type="tel" inputMode="numeric" autoComplete="tel-national" placeholder="10-digit mobile number" maxLength={10} value={draft.phone} aria-invalid={Boolean(errors["phone"])} aria-describedby={`lp-phone-note-${location}`} onFocus={() => focus("phone")} onChange={e => set("phone", e.target.value.replace(/\D/g, "").slice(0, 10))} onBlur={() => done("phone")} /></div>{errorText("phone")}<p id={`lp-phone-note-${location}`} className="lp-note">{location === "hero" ? "Size and printing can be confirmed later." : "We’ll use this number to follow up about your box request."}</p></div>
     <Button type="button" variant="link" className="lp-link" aria-expanded={extra} onClick={() => { setExtra(v => !v); lpTrack("cta_click", { location, action: "optional_details" }); }}>{extra ? "− Hide photos or details" : "+ Add photos or details (optional)"}</Button>
     {extra && <div className="lp-extra">
       <div className="lp-field"><label htmlFor={`lp-image-${location}`}>Reference photos (up to 3)</label><input ref={file} id={`lp-image-${location}`} hidden type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={e => void upload(Array.from(e.target.files ?? []))} /><Button type="button" variant="outline" disabled={adding || photos.length >= 3} onClick={() => file.current?.click()}>{adding ? <Loader2 className="animate-spin" /> : <ImagePlus />}Add image</Button>{errorText("photos")}</div>
       {photos.length > 0 && <div className="lp-previews">{photos.map((src, i) => <div key={src}><img src={src} width={64} height={64} alt={`Attached reference ${i + 1}`} /><Button className="lp-remove" variant="ghost" size="icon" type="button" aria-label={`Remove reference ${i + 1}`} onClick={() => setPhotos(photos.filter((_, j) => i !== j))}><X /></Button></div>)}</div>}
-      {([ ["name", "Your name"], ["city", "City or PIN code"], ["brand", "Brand name"] ] as const).map(([field, label]) => <div className="lp-field" key={field}><label htmlFor={`lp-${field}-${location}`}>{label} (optional)</label><input id={`lp-${field}-${location}`} value={draft[field]} onChange={e => set(field, e.target.value)} onFocus={() => focus(field)} onBlur={() => done(field)} maxLength={150} /></div>)}
       <div className="lp-field"><label htmlFor={`lp-message-${location}`}>Message (optional)</label><textarea id={`lp-message-${location}`} rows={2} maxLength={2000} value={draft.message} onChange={e => set("message", e.target.value)} onFocus={() => focus("message")} onBlur={() => done("message")} /></div>
     </div>}
     {errorText("submit")}

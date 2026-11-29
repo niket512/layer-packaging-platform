@@ -1,4 +1,5 @@
 # Manufacturer network
+- [x] Refine review LPs: search-personalized compact opening, visual box choices, photos/message-only extras, supplied customer cases and ten real city listings; 13 tests and phone/desktop simulated-save flows passed, no publishing or real enquiries. Customer imagery remains labelled reference pending supplied photos.
 - [x] Complete LP content with confirmed contact information and explicitly illustrative comparisons/journeys; verify phone/desktop photo restoration, resume, saved-detail replacement, same-lead corrections, contact download, callback and failed-save retry; 18 tests passed, no real leads or publishing, homepage unchanged.
 - [x] Build isolated /lp/a and /lp/b from the uploaded mobile/desktop design, plus /lp/thanks; homepage untouched, 16 tests passed, phone/desktop simulated saves, draft return, uploads and gallery verified; not published.
 - [ ] Configure LP Google Ads conversion; blocked until the conversion label is supplied.
