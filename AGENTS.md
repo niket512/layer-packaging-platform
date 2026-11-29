@@ -38,6 +38,6 @@
 - Browser-only state (form drafts, chat history, form variant) is restored after hydration (`useHydrated`), and the A/B form variant is mirrored in a cookie so the server renders the same form — avoids hydration mismatches on server-rendered pages.
 - `tsconfig` keeps `strict` on with `exactOptionalPropertyTypes` off, because the router compatibility layer and shadcn components do not type-check under it.
 - LP quantity is an optional typed whole number (no presets); leads store it as text plus quantity_min so numeric reports keep working.
-- LP maker cards are static directory entries in lp-makers.ts (name, area, summary, tags, website) so the page does not ship the directory file; no unverified vetted/MOQ claims per maker.
+- LP maker cards are static entries in lp-makers.ts (name, area, summary, tags, website) from the directory or each maker's public website so the page does not ship the directory file; no unverified vetted/MOQ claims per maker.
 - LP search cities are allowlisted to cities with listed makers (Bangalore, Mumbai); no box signal selects no chip and saves "Not sure".
 - LP drafts keep only box and quantity in localStorage with a 7-day expiry, never the phone; the consent line under every LP button is the LP_CONSENT string stored with the lead.

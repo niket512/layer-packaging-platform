@@ -1,6 +1,6 @@
 export type LpMaker = { name: string; city: string; area: string; summary: string; tags: string[]; website: string };
 
-/** Ten directory listings (src/data/manufacturer-network.json), copied here so the landing page does not ship the whole directory. Directory facts only. */
+/** First ten: directory listings (src/data/manufacturer-network.json), copied here so the landing page does not ship the whole directory. Directory facts only. The rest are from each maker's public website (researched Nov 2026); listed, not network-verified. */
 export const LP_MAKERS: LpMaker[] = [
   { name: "Akshay Packaging Industries", city: "Bangalore", area: "Whitefield", summary: "Customised cartons for primary, secondary and bulk packaging.", tags: ["Cartons", "Custom"], website: "https://www.akshaypackaging.com/" },
   { name: "Integrated Packaging Solution", city: "Mumbai", area: "Sakinaka", summary: "3, 5 and 7-ply corrugated boxes; flexo, litho and offset printed boxes and mailers.", tags: ["Mailers", "Printed", "Corrugated"], website: "https://www.integratedpackagingsolution.co.in/" },
@@ -12,4 +12,34 @@ export const LP_MAKERS: LpMaker[] = [
   { name: "National Packaging Company", city: "Bangalore", area: "", summary: "Corrugated, board, E-flute and wax-coated boxes; small, fast-turnaround runs.", tags: ["Corrugated", "E-flute"], website: "https://www.nationalpackaging.co.in/" },
   { name: "Astra Pack", city: "Bangalore", area: "", summary: "Corrugated boxes, sheets, rolls and partitions, plus package design.", tags: ["Corrugated", "Design"], website: "https://www.astrapack.in/" },
   { name: "Motto Packaging Industries", city: "Bangalore", area: "Indiranagar", summary: "3 to 9-ply corrugated, export-quality and E-flute printed boxes.", tags: ["Corrugated", "Export"], website: "http://mottopackaging.com/" },
+  { name: "Sunraj Corrugators", city: "Mumbai", area: "", summary: "Corrugated packaging for different industry segments, since 1995.", tags: ["Corrugated"], website: "https://sunrajindia.com/" },
+  { name: "Coral Packaging", city: "Bangalore", area: "Peenya", summary: "Corrugated and printed corrugated boxes.", tags: ["Corrugated", "Printed"], website: "https://www.coralpackaging.in/" },
+  { name: "Shivam Packaging Industries", city: "Mumbai", area: "", summary: "Made-to-order corrugated packaging for bulk B2B orders.", tags: ["Corrugated", "Bulk"], website: "https://www.shivampackaging.in/" },
+  { name: "BoxCart", city: "Bangalore", area: "", summary: "Custom corrugated boxes, serving Bengaluru since 2015.", tags: ["Corrugated", "Custom"], website: "https://boxcart.co.in/" },
+  { name: "Indigo Packaging", city: "Mumbai", area: "", summary: "Custom high-strength corrugated boxes.", tags: ["Corrugated", "Custom"], website: "https://indigopackaging.in/" },
+  { name: "Shri Hari Industries", city: "Bangalore", area: "", summary: "Corrugated boxes from automated production lines.", tags: ["Corrugated"], website: "https://shrihariindustriesindia.com/" },
+  { name: "Vanshika Prints", city: "Mumbai", area: "", summary: "Corrugated boxes, printed mono cartons, labels and stickers.", tags: ["Cartons", "Printed", "Corrugated"], website: "https://www.vanshikaprints.com/" },
+  { name: "Skanda Packaging Solutions", city: "Bangalore", area: "", summary: "Corrugated box manufacturer based in Bengaluru.", tags: ["Corrugated"], website: "https://skandapackaging.in/" },
+  { name: "Tatva Packaging", city: "Mumbai", area: "", summary: "Custom corrugated and rigid boxes for e-commerce, FMCG and retail.", tags: ["Rigid", "Corrugated", "Mailers"], website: "https://www.tatvapackaging.com/" },
+  { name: "Aruna Enterprises", city: "Bangalore", area: "", summary: "Corrugated boxes and cartons.", tags: ["Corrugated", "Cartons"], website: "https://arunaenterprisesblr.com/" },
+  { name: "Euroworld", city: "Mumbai", area: "Kurla West", summary: "Heavy-duty corrugated boxes, since 1990.", tags: ["Corrugated", "Heavy-duty"], website: "https://www.euroworldmumbai.co.in/" },
+  { name: "Akshaya Cartons", city: "Bangalore", area: "", summary: "Corrugated boards, boxes and allied products; 7-ply plant.", tags: ["Corrugated", "Cartons"], website: "https://akshayacartons.com/" },
+  { name: "Klonobox", city: "Mumbai", area: "", summary: "Corrugated cartons: manufacturing, packaging and printing.", tags: ["Corrugated", "Printed"], website: "https://klonobox.co.in/" },
+  { name: "Trimurti Packaging", city: "Bangalore", area: "", summary: "Corrugated boxes manufacturer.", tags: ["Corrugated"], website: "https://trimurtipackaging.in/" },
+  { name: "Royal Corrugated Boxes", city: "Mumbai", area: "Navi Mumbai", summary: "Corrugated box manufacturer and supplier.", tags: ["Corrugated"], website: "https://www.royalcorrugatedboxes.com/" },
+  { name: "SLV Printers", city: "Bangalore", area: "", summary: "Print and custom packaging, since 2000.", tags: ["Printed", "Cartons"], website: "https://slvprinters.com/" },
+  { name: "Corrucartons", city: "Mumbai", area: "Lower Parel", summary: "Corrugated cartons.", tags: ["Corrugated", "Cartons"], website: "https://corrucartons.com/" },
+  { name: "Ess Cee Print Pack", city: "Bangalore", area: "Peenya", summary: "Printing and packaging house, since 1999.", tags: ["Printed", "Cartons"], website: "https://essceeprintpack.com/" },
+  { name: "Green Pack Creations", city: "Mumbai", area: "", summary: "Rigid boxes, cartons, tags, labels and gift sets.", tags: ["Rigid", "Gift", "Cartons"], website: "https://greenpackcreations.com/" },
+  { name: "PackForth Packaging Solutions", city: "Bangalore", area: "", summary: "Premium custom rigid boxes.", tags: ["Rigid", "Custom"], website: "https://packforth.in/" },
+  { name: "The Baxsaa Co", city: "Mumbai", area: "", summary: "Corrugated boxes, luxury rigid and magnetic gift boxes.", tags: ["Rigid", "Gift", "Corrugated"], website: "https://thebaxsaaco.com/" },
+  { name: "T-Prints Fab", city: "Bangalore", area: "", summary: "Rigid boxes and luxury packaging printing.", tags: ["Rigid", "Printed"], website: "https://www.tprintsfab.com/" },
+  { name: "PackNova", city: "Mumbai", area: "", summary: "Custom cartons and rigid boxes for brands that ship.", tags: ["Cartons", "Rigid"], website: "https://packnovaindia.com/" },
+  { name: "Omkar Print Lab", city: "Bangalore", area: "", summary: "Rigid boxes overlaid with printed material.", tags: ["Rigid", "Printed"], website: "https://omkarprintlab.in/" },
+  { name: "Rohil Industries", city: "Mumbai", area: "", summary: "Rigid gift boxes and custom packaging, est. 1998.", tags: ["Rigid", "Gift"], website: "https://rohilindustries.in/" },
+  { name: "K Print", city: "Mumbai", area: "", summary: "Personalised luxury rigid boxes.", tags: ["Rigid", "Gift"], website: "https://kprint.co.in/" },
+  { name: "DCFPL", city: "Bangalore", area: "Hesaraghatta Road", summary: "Printed corrugated cartons.", tags: ["Printed", "Corrugated"], website: "https://www.dcfpl.in/" },
+  { name: "Ambest Prints", city: "Mumbai", area: "", summary: "Premium rigid box packaging.", tags: ["Rigid", "Printed"], website: "https://www.ambest.in/" },
+  { name: "The Box Co", city: "Mumbai", area: "Girgaon", summary: "Custom boxes printed, foiled and folded in their own factory.", tags: ["Custom", "Printed"], website: "https://theboxco.co.in/" },
+  { name: "Lathikasri Packaging", city: "Bangalore", area: "", summary: "Custom paper bags and corporate gift boxes.", tags: ["Gift","Custom"], website: "https://lathikasripackaging.com/" },
 ];
