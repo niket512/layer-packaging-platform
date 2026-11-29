@@ -22,5 +22,11 @@ export function lpSearchIntent(search: string) {
   const box: LpBox | "" = explicit?.id ?? BOX_TERMS.find(term => term.pattern.test(query))?.box ?? "";
   const city = CITIES.find(item => item.pattern.test(params.get("city") ?? ""))?.name ?? CITIES.find(item => item.pattern.test(query))?.name ?? "";
   const title = (box && NOUN[box]) || "box";
-  return { box, city, heading: `Find trusted ${title} manufacturers${city ? ` in ${city}` : ""}` };
+  return { box, city, noun: title, heading: `Compare quotes from top ${title} manufacturers${city ? ` in ${city}` : ""}` };
+}
+/** Tab and share text for an LP, from the bt box param only. */
+export function lpMetaText(bt: unknown) {
+  const noun = typeof bt === "string" && bt in NOUN ? NOUN[bt]! : "box";
+  const title = noun === "box" ? "Compare Quotes from Top Box Manufacturers | Snaplogo" : `${noun.replace(/\b\w/g, c => c.toUpperCase())} Quotes from Top Manufacturers | Snaplogo`;
+  return { title, description: `Compare quotes from top ${noun} manufacturers on WhatsApp. First quotes in 6 hours. No middlemen, no commission.` };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { emptyLpDraft, initialBox, lpErrors, lpBrief, extraDetailsMessage, correctLpRequest } from "./lp-model";
+import { emptyLpDraft, initialBox, lpErrors, lpQuantityMin, lpBrief, extraDetailsMessage, correctLpRequest } from "./lp-model";
 import { canFireLpConversion } from "./lp-conversion";
 import { isInternal } from "@/lib/lp-tracking";
 
@@ -19,17 +19,19 @@ describe("isolated landing request rules", () => {
     expect(initialBox("a", "?utm_term=rigid%20box%20manufacturer")).toBe("rigid");
   });
   it("lets box be skipped and requires quantity and exactly ten valid mobile digits", () => {
-    expect(lpErrors(emptyLpDraft("b"))).toEqual({ quantity: "Tap 500 or enter how many boxes you need.", phone: "Enter a valid 10-digit WhatsApp number." });
+    expect(lpErrors(emptyLpDraft("b"))).toEqual({ phone: "Enter a valid 10-digit WhatsApp number." });
     const draft = { ...emptyLpDraft("a"), quantity: "500", phone: "9876543210" };
     expect(lpErrors(draft)).toEqual({});
     expect(lpErrors({ ...draft, phone: "919876543210" })["phone"]).toBeTruthy();
   });
-  it("accepts the 500 quick pick or a typed quantity, and rejects old bands", () => {
-    const draft = { ...emptyLpDraft("a"), quantity: "1200", phone: "9876543210" };
+  it("makes quantity an optional band and saves its lower bound", () => {
+    const draft = { ...emptyLpDraft("a"), phone: "9876543210" };
     expect(lpErrors(draft)).toEqual({});
-    expect(lpBrief(draft).find(f => f.topic === "quantity")?.value).toBe("1200");
-    expect(lpErrors({ ...draft, quantity: "100–500" })["quantity"]).toBeTruthy();
-    expect(lpErrors({ ...draft, quantity: "0" })["quantity"]).toBeTruthy();
+    expect(lpBrief(draft).find(f => f.topic === "quantity")?.value).toBe("Not sure");
+    expect(lpBrief({ ...draft, quantity: "500 to 2,000" }).find(f => f.topic === "quantity")?.value).toBe("500 to 2,000");
+    expect(lpQuantityMin("2,000 to 10,000")).toBe(2000);
+    expect(lpQuantityMin("10,000+")).toBe(10000);
+    expect(lpQuantityMin("Not sure")).toBeNull();
   });
   it("never converts internal or already consumed leads", () => {
     const receipt = { leadId: "saved-lead", pending: true, internal: false };

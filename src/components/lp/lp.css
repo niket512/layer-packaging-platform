@@ -272,3 +272,17 @@
 .lp-maker-compact .lp-maker-summary { font-size: 15px; margin: 0; }
 .lp-study-text { grid-template-columns: 1fr; }
 .lp-optional { font-weight: 400; color: var(--lp-muted, #64748b); font-size: 14px; }
+.lp-page .lp-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.lp-page .lp-pill { min-height: 44px; height: auto; border-radius: 9999px; padding: 0 16px; font-size: 15px; gap: 6px; }
+.lp-page .lp-pill[aria-pressed="true"] { border-color: #F97316; background: #FFF7ED; color: #C2410C; }
+.lp-page .lp-select { width: 100%; min-height: 48px; border: 1px solid #E2E8F0; border-radius: 12px; padding: 0 12px; font-size: 16px; background: #fff; }
+.lp-page .lp-box-line { display: flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; margin: 0; }
+.lp-page .lp-box-line .lp-link { min-height: 44px; padding: 0 4px; }
+@media (max-width: 639px) {
+  .lp-page .lp-hero h1 { font-size: 26px; line-height: 1.2; }
+  .lp-page .lp-hero .lp-description { display: none; }
+  .lp-page .lp-hero .lp-trust { gap: 4px 12px; font-size: 13px; }
+  .lp-page .lp-hero .lp-trust span:first-child { display: none; }
+  .lp-page .lp-pills { gap: 6px; }
+  .lp-page .lp-pill { padding: 0 13px; }
+}
