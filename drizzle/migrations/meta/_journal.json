@@ -78,6 +78,13 @@
       "when": 1795811270388,
       "tag": "0010_landing_page_tracking",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795948419734,
+      "tag": "0011_migration",
+      "breakpoints": true
     }
   ]
 }

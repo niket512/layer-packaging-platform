@@ -3,7 +3,7 @@ import { trafficSource } from "./visitor-metrics";
 
 /** Landing-page (/lp/*) tracking: one visitor_behaviour row per session, written through save_lp_behaviour. */
 export type LpVersion = "a" | "b";
-export type LpEventName = "page_view" | "first_interaction" | "scroll_depth" | "section_viewed" | "cta_click" | "box_selected" | "step_viewed" | "field_focus" | "field_done" | "field_error" | "submit_attempt" | "submit_success" | "submit_fail" | "whatsapp_click" | "call_click" | "heartbeat" | "page_hidden";
+export type LpEventName = "page_view" | "first_interaction" | "scroll_depth" | "section_viewed" | "cta_click" | "box_selected" | "step_viewed" | "field_focus" | "field_done" | "field_error" | "submit_attempt" | "submit_success" | "submit_fail" | "whatsapp_click" | "call_click" | "heartbeat" | "page_hidden" | "page_error";
 type Props = Record<string, string | number | boolean>;
 type LpStep = "page_opened" | "brief_shown" | "contact_shown" | "contact_submitted" | "request_saved";
 type LpSession = {
@@ -116,6 +116,11 @@ export function useLpTracking(version: LpVersion, page: string, lastStep: () => 
       lpTrack("page_hidden", { time_on_page: Math.round((performance.now() - loaded) / 1000), last_step: lastStep() });
       void flushLp();
     };
+    let errors = 0;
+    const onError = (kind: string) => () => { if (errors++ < 10) lpTrack("page_error", { kind }); };
+    const onJsError = onError("script"), onRejection = onError("promise");
+    window.addEventListener("error", onJsError);
+    window.addEventListener("unhandledrejection", onRejection);
     window.addEventListener("pointerdown", onInteract, { passive: true });
     window.addEventListener("keydown", onInteract);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -124,6 +129,7 @@ export function useLpTracking(version: LpVersion, page: string, lastStep: () => 
       observers.forEach(o => o.disconnect()); io.disconnect(); window.clearInterval(beat);
       window.removeEventListener("pointerdown", onInteract); window.removeEventListener("keydown", onInteract);
       window.removeEventListener("scroll", onScroll); document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("error", onJsError); window.removeEventListener("unhandledrejection", onRejection);
       void flushLp();
     };
   }, [version, page]); // eslint-disable-line react-hooks/exhaustive-deps
