@@ -117,6 +117,8 @@
 .lp-sticky { position: fixed; bottom: 0; left: 0; right: 0; z-index: 40; background: var(--lp-paper); border-top: 1px solid var(--lp-border); padding: 10px 20px max(10px,env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; }
 .lp-sticky span { font-size: 13px; font-weight: 600; }
 .lp-sticky .lp-primary { flex: 1; min-height: 44px; padding-block: 9px; font-size: 15px; }
+.lp-fab { position: fixed; right: 16px; bottom: calc(env(safe-area-inset-bottom) + 78px); z-index: 45; width: 56px; height: 56px; display: grid; place-items: center; border: none; border-radius: 999px; background: var(--lp-accent); color: var(--lp-paper); box-shadow: 0 6px 18px #0f172940; cursor: pointer; }
+.lp-fab:active { transform: scale(.94); }
 .lp-modal-overlay { position: fixed; inset: 0; z-index: 60; background: var(--lp-overlay); display: flex; align-items: flex-end; justify-content: center; padding-top: 30px; }
 .lp-modal { width: 100%; max-width: 480px; max-height: 90dvh; overflow-y: auto; background: var(--lp-paper); padding: 20px; border-radius: 12px 12px 0 0; }
 .lp-modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
