@@ -15,11 +15,8 @@ export const LP_BOXES = [
   { id: "unsure", label: "Not sure", title: "Not sure — help me choose", use: "We’ll help you choose", image: "" },
 ] as const;
 export type LpBox = typeof LP_BOXES[number]["id"];
-/** Optional quantity bands; the lower bound is saved as a number so reports keep working. */
-export const LP_QUANTITY_BANDS = [
-  { label: "100 to 500", min: 100 }, { label: "500 to 2,000", min: 500 }, { label: "2,000 to 10,000", min: 2000 }, { label: "10,000+", min: 10000 }, { label: "Not sure", min: null },
-] as const;
-export const lpQuantityMin = (q: string): number | null => LP_QUANTITY_BANDS.find(b => b.label === q)?.min ?? null;
+/** Optional quantity the buyer types; saved as text and as a number for reports. */
+export const lpQuantityMin = (q: string): number | null => /^\d{1,7}$/.test(q.trim()) && Number(q) > 0 ? Number(q) : null;
 export type LpDraft = { box: LpBox | ""; quantity: string; phone: string; name: string; city: string; brand: string; message: string };
 export type LpExtraDetails = { length: string; width: string; height: string; printing: string };
 export type LpReceipt = { leadId: string; chatId: string; version: LpVersion; draft: LpDraft; photos?: string[]; internal: boolean; pending: boolean; extra?: LpExtraDetails; requestMode?: "quote" | "callback" };

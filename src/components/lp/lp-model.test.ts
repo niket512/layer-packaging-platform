@@ -24,14 +24,14 @@ describe("isolated landing request rules", () => {
     expect(lpErrors(draft)).toEqual({});
     expect(lpErrors({ ...draft, phone: "919876543210" })["phone"]).toBeTruthy();
   });
-  it("makes quantity an optional band and saves its lower bound", () => {
+  it("makes quantity an optional typed number", () => {
     const draft = { ...emptyLpDraft("a"), phone: "9876543210" };
     expect(lpErrors(draft)).toEqual({});
     expect(lpBrief(draft).find(f => f.topic === "quantity")?.value).toBe("Not sure");
-    expect(lpBrief({ ...draft, quantity: "500 to 2,000" }).find(f => f.topic === "quantity")?.value).toBe("500 to 2,000");
-    expect(lpQuantityMin("2,000 to 10,000")).toBe(2000);
-    expect(lpQuantityMin("10,000+")).toBe(10000);
-    expect(lpQuantityMin("Not sure")).toBeNull();
+    expect(lpBrief({ ...draft, quantity: "1200" }).find(f => f.topic === "quantity")?.value).toBe("1200");
+    expect(lpQuantityMin("1200")).toBe(1200);
+    expect(lpQuantityMin("")).toBeNull();
+    expect(lpQuantityMin("0")).toBeNull();
   });
   it("never converts internal or already consumed leads", () => {
     const receipt = { leadId: "saved-lead", pending: true, internal: false };
