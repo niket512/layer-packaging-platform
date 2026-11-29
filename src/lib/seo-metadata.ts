@@ -5,6 +5,10 @@ export const BASE_URL = "https://snaplogo.in";
 const SITE_TITLE = "Snaplogo — Vetted Packaging Manufacturers, Quotes in 6 Hours";
 const SITE_DESCRIPTION = "Get quotes from 40+ vetted Indian manufacturers for corrugated boxes, sachets and stand-up pouches. Share your requirement — quotes from multiple manufacturers within 6 hours.";
 const pages: Record<string, { title: string; description: string; noindex?: boolean }> = {
+  "/lp/a": {
+    title: "Compare Custom Box Manufacturers in Bangalore & Mumbai | Snaplogo",
+    description: "Compare custom box quotes from manufacturers in Bangalore and Mumbai. Share your request with Snaplogo for first quotes on WhatsApp in about six hours.",
+  },
   "/request-form": { title: `Chat Request | ${SITE_TITLE}`, description: SITE_DESCRIPTION, noindex: true },
   "/request": { title: "Chat Preview | Snaplogo", description: "Internal packaging chat UI preview with simulated manufacturer matching.", noindex: true },
   "/admin/chats": { title: "Private Chats | Snaplogo", description: "Private sourcing conversation inbox for Snaplogo administrators.", noindex: true },

@@ -5,6 +5,6 @@ import { lpMetaText } from "@/components/lp/lp-personalization";
 import boxPhoto from "@/assets/snaplogo-box-photo.webp.asset.json";
 
 export const Route = createFileRoute("/lp/a")({
-  head: ({ match }) => { const meta = lpMetaText((match.search as Record<string, unknown>)["bt"]); return lpHead(meta.title, meta.description, boxPhoto.url); },
+  head: ({ match }) => { const meta = lpMetaText((match.search as Record<string, unknown>)["bt"]); return lpHead(meta.title, meta.description, boxPhoto.url, true); },
   component: () => <LpLandingPage version="a" />,
 });
