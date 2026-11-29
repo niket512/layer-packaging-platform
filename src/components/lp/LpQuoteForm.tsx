@@ -1,16 +1,25 @@
 import { useState, useRef, useEffect, type FormEvent } from "react";
+import { defaultParseSearch, useRouter } from "@tanstack/react-router";
 import { Check, MessageCircle, ImagePlus, X, Loader2, Phone } from "lucide-react";
 import { BOX_STYLE_IMAGES } from "@/components/sourcing/box-style-images";
 import { Button } from "@/components/ui/button";
 import { imageFileToDataUrl } from "@/lib/image-data-url";
 import { lpTrack, lpStep, flushLp, lpQuery, type LpVersion } from "@/lib/lp-tracking";
-import { LP_BOXES, lpErrors, lpWhatsAppUrl, LP_CONSENT, saveLpEnquiry, correctLpRequest, storeLpReceipt, type LpDraft, type LpReceipt } from "./lp-model";
+import { LP_BOXES, lpErrors, lpWhatsAppUrl, LP_CONSENT, prepareLpSave, saveLpEnquiry, correctLpRequest, storeLpReceipt, type LpDraft, type LpReceipt } from "./lp-model";
 
 export function LpQuoteForm({ draft, setDraft, photos, setPhotos, version, location, callback = false, leadId, chatId, busy, setBusy, editingReceipt, compactBox = false }: {
   draft: LpDraft; setDraft: (value: LpDraft) => void; photos: string[]; setPhotos: (value: string[]) => void;
   version: LpVersion; location: string; callback?: boolean; leadId: string; chatId: string; busy: boolean; setBusy: (value: boolean) => void; editingReceipt?: LpReceipt | null; compactBox?: boolean;
 }) {
   const hero = location === "hero";
+  const router = useRouter();
+  const prepared = useRef(false);
+  const prepare = () => {
+    if (prepared.current) return;
+    prepared.current = true;
+    void prepareLpSave().catch(() => { prepared.current = false; });
+    void router.preloadRoute({ to: "/lp/thanks" }).catch(() => {});
+  };
   const [boxLine, setBoxLine] = useState(compactBox);
   useEffect(() => setBoxLine(compactBox), [compactBox]);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -62,7 +71,10 @@ export function LpQuoteForm({ draft, setDraft, photos, setPhotos, version, locat
       lpStep("request_saved"); lpTrack("submit_success", { location, callback, correction: Boolean(editingReceipt) });
       storeLpReceipt({ ...saved, pending: !editingReceipt });
       void flushLp();
-      window.location.assign(`/lp/thanks${lpQuery()}`);
+      // Keep the loaded app alive instead of downloading and hydrating it again.
+      void router.navigate({ to: "/lp/thanks", search: () => defaultParseSearch(lpQuery()) }).catch(() => {
+        window.location.assign(`/lp/thanks${lpQuery()}`);
+      });
     } catch (error) {
       lpTrack("submit_fail", { location, message: "save_failed" });
       setErrors({ submit: error instanceof Error ? error.message : "Your details are kept. Please try again." });
@@ -76,7 +88,7 @@ export function LpQuoteForm({ draft, setDraft, photos, setPhotos, version, locat
     catch { setErrors(e => ({ ...e, photos: "Couldn’t add that image. Please choose a JPG, PNG or WebP photo." })); lpTrack("field_error", { field: "photos", message: "upload_failed", location }); }
     finally { setAdding(false); if (file.current) file.current.value = ""; }
   };
-  return <form ref={form} className="lp-form" aria-label={`${callback ? "Callback" : "Quote"} request ${location}`} noValidate onSubmit={e => void submit(e)} data-lp-section="form">
+  return <form ref={form} className="lp-form" aria-label={`${callback ? "Callback" : "Quote"} request ${location}`} noValidate onFocusCapture={prepare} onPointerDownCapture={prepare} onSubmit={e => void submit(e)} data-lp-section="form">
     {!hero && <div className="lp-form-head"><h2>{editingReceipt ? "Update your request" : callback ? "Request a call back" : "Get quotes on WhatsApp"}</h2><span className="lp-time">{editingReceipt ? "Already saved" : "About 30 seconds"}</span></div>}
     {editingReceipt && <p className="lp-note">Changes go to your existing conversation with Snaplogo; your original enquiry is kept.</p>}
     {hero && boxLine && draft.box ? <p className="lp-box-line" data-field="box">Box: {LP_BOXES.find(b => b.id === draft.box)?.label}. <Button type="button" variant="link" className="lp-link" onClick={() => setBoxLine(false)}>Change</Button></p> : <fieldset className="lp-field" data-field="box"><legend>Which box do you need? <span className="lp-optional">(skip if unsure)</span></legend><div className="lp-pills">{LP_BOXES.map(box => <Button key={box.id} type="button" variant="outline" className="lp-pill" aria-pressed={draft.box === box.id} onClick={() => { set("box", box.id); lpTrack("box_selected", { type: box.id, location }); lpTrack("step_viewed", { step: "quantity", location }); lpStep("brief_shown"); }}>{draft.box === box.id && <Check aria-hidden="true" />}{box.label}</Button>)}</div>{errorText("box")}</fieldset>}

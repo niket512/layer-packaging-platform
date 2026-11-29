@@ -1,6 +1,8 @@
 import { formBrief, formSubmission, indianMobile } from "@/lib/sourcing-form";
 // Loaded on submit only, so the database client is not part of the first paint.
 const db = async () => (await import("@/integrations/supabase/client")).supabase;
+/** Prepare the client during form entry; never send contact or create a lead here. */
+export async function prepareLpSave() { await db(); }
 import { lpParams, lpSessionId, lpSession, type LpVersion } from "@/lib/lp-tracking";
 
 export const LP_PHONE = "917424960090";

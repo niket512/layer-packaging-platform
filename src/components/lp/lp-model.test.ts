@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { emptyLpDraft, initialBox, lpErrors, lpQuantityMin, lpBrief, extraDetailsMessage, correctLpRequest } from "./lp-model";
+import { emptyLpDraft, initialBox, lpErrors, lpQuantityMin, lpBrief, extraDetailsMessage, correctLpRequest, prepareLpSave, saveLpEnquiry } from "./lp-model";
 import { canFireLpConversion } from "./lp-conversion";
 import { isInternal } from "@/lib/lp-tracking";
 
@@ -7,6 +7,18 @@ const cloud = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: cloud }));
 
 describe("isolated landing request rules", () => {
+  it("prepares saving without writing a contact or enquiry", async () => {
+    cloud.rpc.mockClear(); cloud.from.mockClear();
+    await prepareLpSave();
+    expect(cloud.from).not.toHaveBeenCalled();
+    expect(cloud.rpc).not.toHaveBeenCalled();
+  });
+  it("does not save a conversation or return a receipt when the enquiry save fails", async () => {
+    cloud.rpc.mockClear();
+    cloud.from.mockReturnValue({ insert: vi.fn().mockResolvedValue({ error: { message: "unavailable" } }) });
+    await expect(saveLpEnquiry({ ...emptyLpDraft("a"), phone: "9876543210" }, [], "lead", "chat", "a")).rejects.toThrow("couldn’t be sent");
+    expect(cloud.rpc).not.toHaveBeenCalled();
+  });
   it("starts without a box selection", () => {
     expect(initialBox("a", "")).toBe("");
     expect(initialBox("b", "")).toBe("");
