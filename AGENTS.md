@@ -42,3 +42,4 @@
 - LP maker cards are static entries in lp-makers.ts (name, area, summary, tags, website) from the directory or each maker's public website so the page does not ship the directory file; no unverified vetted/MOQ claims per maker.
 - LP search cities are allowlisted to cities with listed makers (Bangalore, Mumbai); no box signal selects no chip and saves "Not sure".
 - LP drafts keep only box and quantity in localStorage with a 7-day expiry, never the phone; the consent line under every LP button is the LP_CONSENT string stored with the lead.
+- LP confirmation imports its header from the lightweight LpHeader module, never LpLandingPage, so request forms, maker listings and catalogue images do not enter its interactive bundle.

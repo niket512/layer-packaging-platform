@@ -1,4 +1,5 @@
 # Manufacturer network
+- [x] Reduce confirmation-page JavaScript by isolating the shared header; phone/desktop checks confirm no landing form, maker list, catalogue images or dialog runtime loaded, saved receipt/WhatsApp/contact download work, internal receipt consumed once, and 15 tests/build passed. Production TTI verification remains in the existing publishing-blocked task below.
 - [x] Verify LP text contrast on phone/desktop and preserve intentional review/confirmation noindex; homepage remains crawlable. Axe checks passed for A/B and saved confirmation at 393px and 1280px.
 - [x] Research Daastaan and Meal Nest official websites and create two labelled brand-inspired box concepts for the LP case studies; retain supplied sourcing outcomes and homepage isolation.
 - [x] Refine review LPs: search-personalized compact opening, visual box choices, photos/message-only extras, supplied customer cases and ten real city listings; 13 tests and phone/desktop simulated-save flows passed, no publishing or real enquiries. Customer imagery remains labelled reference pending supplied photos.

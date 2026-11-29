@@ -1,21 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { CheckCircle2, MessageCircle, Download, Check, ArrowRight, Loader2 } from "lucide-react";
-import { useLpTracking, lpTrack, lpQuery, type LpVersion } from "@/lib/lp-tracking";
-import { LP_BOXES, LP_PHONE, LP_DISPLAY_PHONE, lpWhatsAppUrl, saveLpChat, storeLpReceipt, extraDetailsMessage, draftKey, type LpReceipt } from "./lp-model";
-import { LpHeader } from "./LpLandingPage";
+import { CheckCircle2, MessageCircle, Download, ArrowRight } from "lucide-react";
+import { useLpTracking, lpTrack } from "@/lib/lp-tracking";
+import { LP_BOXES, LP_PHONE, LP_DISPLAY_PHONE, lpWhatsAppUrl, storeLpReceipt, type LpReceipt } from "./lp-model";
+import { LpHeader } from "./LpHeader";
 import { canFireLpConversion } from "./lp-conversion";
 
 type Receipt = LpReceipt;
 export function LpThanksPage() {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const [name, setName] = useState("");
-  const [city, setCity] = useState("");
-  const [size, setSize] = useState({ length: "", width: "", height: "" });
-  const [printing, setPrinting] = useState("");
-  const [status, setStatus] = useState("");
-  const [saving, setSaving] = useState(false);
   const consumed = useRef(false);
   const lastStep = () => "saved";
   useLpTracking(receipt?.version ?? "a", "/lp/thanks", lastStep);
@@ -25,8 +19,7 @@ export function LpThanksPage() {
     let saved: Receipt | null = null;
     try { saved = JSON.parse(sessionStorage.getItem("snaplogo.lp.thanks") ?? "null") as Receipt | null; } catch { /* no saved enquiry */ }
     if (saved && saved.leadId && saved.draft && (saved.version === "a" || saved.version === "b")) {
-      setReceipt(saved); setName(saved.draft.name); setCity(saved.draft.city);
-      if (saved.extra) { setSize({ length: saved.extra.length, width: saved.extra.width, height: saved.extra.height }); setPrinting(saved.extra.printing); }
+      setReceipt(saved);
       const sendTo = import.meta.env["VITE_LP_GOOGLE_ADS_SEND_TO"] ?? "";
       if (canFireLpConversion(saved, sendTo)) {
         const w = window as Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
@@ -43,20 +36,6 @@ export function LpThanksPage() {
     const url = URL.createObjectURL(new Blob([vcard], { type: "text/vcard" }));
     const a = document.createElement("a"); a.href = url; a.download = "Snaplogo.vcf"; a.click(); URL.revokeObjectURL(url);
     lpTrack("cta_click", { location: "thanks", action: "save_number" });
-  };
-  const saveDetails = async () => {
-    if (!receipt || saving) return;
-    if (Object.values(size).some(v => v && (!Number.isFinite(Number(v)) || Number(v) <= 0))) { setStatus("Enter positive dimensions, or leave unknown dimensions blank."); return; }
-    const extra = { ...size, printing };
-    const draft = { ...receipt.draft, name, city, message: extraDetailsMessage(receipt.draft.message, extra) };
-    setSaving(true); setStatus("");
-    try {
-      await saveLpChat(draft, receipt.photos ?? [], receipt.leadId, receipt.chatId, receipt.version);
-      const next = { ...receipt, draft, extra, pending: false };
-      setReceipt(next); storeLpReceipt(next); sessionStorage.setItem(draftKey(receipt.version), JSON.stringify(draft));
-      setStatus("Extra details saved with your conversation."); lpTrack("field_done", { field: "extra_details", filled: true, location: "thanks" });
-    } catch { setStatus("Couldn’t save extra details. Your original request is saved; you can send these on WhatsApp."); }
-    finally { setSaving(false); }
   };
   const chosen = LP_BOXES.find(b => b.id === receipt?.draft.box);
   return <div className="lp-page" id="top"><LpHeader /><main className="lp-inner lp-thanks-main">

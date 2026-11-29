@@ -9,6 +9,7 @@ import { LP_BOXES, emptyLpDraft, draftKey, lpWhatsAppUrl, LP_DISPLAY_PHONE, type
 import { LpQuoteForm } from "./LpQuoteForm";
 import { lpSearchIntent } from "./lp-personalization";
 import { LP_MAKERS } from "./lp-makers";
+import { LpHeader } from "./LpHeader";
 
 const FAQ = [
   ["Do you take a commission or add a margin?", "No. Requesting quotes is free for brands and we add nothing to the manufacturer’s price. You pay the factory directly."],
@@ -22,7 +23,6 @@ const FAQ = [
   ["What about GST and shipping?", "Ask each manufacturer to confirm GST, shipping, tooling and any other charges so you can compare the total cost, not just the price per box."],
   ["How will you use my number?", "Snaplogo uses your number to follow up about this packaging request. See our Privacy Policy for how your information is handled."],
 ];
-export function LpHeader() { return <header className="lp-header"><div className="lp-inner"><a className="lp-logo" href="#top" aria-label="Snaplogo">Snaplogo<span>.</span></a><Button asChild className="lp-chat"><a href={lpWhatsAppUrl()} target="_blank" rel="noreferrer" onClick={() => lpTrack("whatsapp_click", { location: "header" })}><MessageCircle />Chat</a></Button></div></header>; }
 export function LpLandingPage({ version }: { version: LpVersion }) {
   const [draft, setDraft] = useState<LpDraft>(() => emptyLpDraft(version));
   const [photos, setPhotos] = useState<string[]>([]);
