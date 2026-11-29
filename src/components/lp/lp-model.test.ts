@@ -19,15 +19,17 @@ describe("isolated landing request rules", () => {
     expect(initialBox("a", "?utm_term=rigid%20box%20manufacturer")).toBe("rigid");
   });
   it("requires box type, quantity and exactly ten valid mobile digits", () => {
-    expect(lpErrors(emptyLpDraft("b"))).toEqual({ box: "Choose a box type, or tap Not sure.", quantity: "Pick a quantity, or tap Not sure.", phone: "Enter a valid 10-digit WhatsApp number." });
-    const draft = { ...emptyLpDraft("a"), quantity: "500–2,000", phone: "9876543210" };
+    expect(lpErrors(emptyLpDraft("b"))).toEqual({ box: "Choose a box type, or tap Not sure.", quantity: "Tap 500 or enter how many boxes you need.", phone: "Enter a valid 10-digit WhatsApp number." });
+    const draft = { ...emptyLpDraft("a"), quantity: "500", phone: "9876543210" };
     expect(lpErrors(draft)).toEqual({});
     expect(lpErrors({ ...draft, phone: "919876543210" })["phone"]).toBeTruthy();
   });
-  it("accepts Not sure quantity without inventing an exact quantity", () => {
-    const draft = { ...emptyLpDraft("a"), quantity: "Not sure", phone: "9876543210" };
+  it("accepts the 500 quick pick or a typed quantity, and rejects old bands", () => {
+    const draft = { ...emptyLpDraft("a"), quantity: "1200", phone: "9876543210" };
     expect(lpErrors(draft)).toEqual({});
-    expect(lpBrief(draft).find(f => f.topic === "quantity")?.value).toBe("Not sure");
+    expect(lpBrief(draft).find(f => f.topic === "quantity")?.value).toBe("1200");
+    expect(lpErrors({ ...draft, quantity: "100–500" })["quantity"]).toBeTruthy();
+    expect(lpErrors({ ...draft, quantity: "0" })["quantity"]).toBeTruthy();
   });
   it("never converts internal or already consumed leads", () => {
     const receipt = { leadId: "saved-lead", pending: true, internal: false };
@@ -53,7 +55,7 @@ describe("isolated landing request rules", () => {
   it("corrects the existing conversation without creating or converting another enquiry", async () => {
     cloud.rpc.mockResolvedValue({ error: null });
     cloud.from.mockClear();
-    const draft = { ...emptyLpDraft("a"), quantity: "500–2,000", phone: "9876543210" };
+    const draft = { ...emptyLpDraft("a"), quantity: "500", phone: "9876543210" };
     const receipt = { draft, leadId: "saved-lead", chatId: "existing-chat", version: "a" as const, internal: true, pending: false };
     const changed = await correctLpRequest(receipt, { ...draft, phone: "9876543211" }, ["data:image/jpeg;base64,reference"]);
     expect(changed.leadId).toBe("saved-lead");

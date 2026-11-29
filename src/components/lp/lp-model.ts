@@ -14,7 +14,9 @@ export const LP_BOXES = [
   { id: "unsure", label: "Not sure", title: "Not sure — help me choose", use: "We’ll help you choose", image: "" },
 ] as const;
 export type LpBox = typeof LP_BOXES[number]["id"];
-export const LP_QUANTITIES = ["100–500", "500–2,000", "2,000–10,000", "10,000+", "Not sure"] as const;
+export const LP_QUICK_QUANTITY = "500";
+/** Quantity is either the 500 quick pick or a whole number the buyer types. */
+export const validLpQuantity = (q: string) => /^\d{1,7}$/.test(q.trim()) && Number(q) > 0;
 export type LpDraft = { box: LpBox | ""; quantity: string; phone: string; name: string; city: string; brand: string; message: string };
 export type LpExtraDetails = { length: string; width: string; height: string; printing: string };
 export type LpReceipt = { leadId: string; chatId: string; version: LpVersion; draft: LpDraft; photos?: string[]; internal: boolean; pending: boolean; extra?: LpExtraDetails; requestMode?: "quote" | "callback" };
@@ -42,7 +44,7 @@ export const emptyLpDraft = (version: LpVersion, search = ""): LpDraft => ({ box
 export function lpErrors(draft: LpDraft) {
   const errors: Record<string, string> = {};
   if (!LP_BOXES.some(b => b.id === draft.box)) errors["box"] = "Choose a box type, or tap Not sure.";
-  if (!LP_QUANTITIES.some(q => q === draft.quantity)) errors["quantity"] = "Pick a quantity, or tap Not sure.";
+  if (!validLpQuantity(draft.quantity)) errors["quantity"] = "Tap 500 or enter how many boxes you need.";
   if (!/^\d{10}$/.test(draft.phone) || !indianMobile(draft.phone)) errors["phone"] = "Enter a valid 10-digit WhatsApp number.";
   return errors;
 }

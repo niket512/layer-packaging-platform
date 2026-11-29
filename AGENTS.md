@@ -37,3 +37,5 @@
 
 - Browser-only state (form drafts, chat history, form variant) is restored after hydration (`useHydrated`), and the A/B form variant is mirrored in a cookie so the server renders the same form — avoids hydration mismatches on server-rendered pages.
 - `tsconfig` keeps `strict` on with `exactOptionalPropertyTypes` off, because the router compatibility layer and shadcn components do not type-check under it.
+- LP quantity is the 500 quick pick or a typed whole number (validLpQuantity); range bands were retired so leads carry an exact figure.
+- LP maker cards derive tags/locality/MOQ only from directory text (lp-makers.ts) and say "Listed", never "Vetted", so no unverified claims appear.
