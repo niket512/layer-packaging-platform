@@ -33,6 +33,9 @@ import { Route as DashboardGramiyaaRouteImport } from './routes/dashboard.gramiy
 import { Route as DashboardProcureRouteImport } from './routes/dashboard.procure'
 import { Route as DesignsIndexRouteImport } from './routes/designs.index'
 import { Route as DesignsFlexiblePouchesRouteImport } from './routes/designs.flexible-pouches'
+import { Route as LpARouteImport } from './routes/lp.a'
+import { Route as LpBRouteImport } from './routes/lp.b'
+import { Route as LpThanksRouteImport } from './routes/lp.thanks'
 import { Route as SourcingIndexRouteImport } from './routes/sourcing.index'
 import { Route as SourcingCorrugatedBoxesRouteImport } from './routes/sourcing.corrugated-boxes'
 import { Route as SourcingCosmeticPackagingRouteImport } from './routes/sourcing.cosmetic-packaging'
@@ -163,6 +166,21 @@ const DesignsFlexiblePouchesRoute = DesignsFlexiblePouchesRouteImport.update({
   path: '/designs/flexible-pouches',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LpARoute = LpARouteImport.update({
+  id: '/lp/a',
+  path: '/lp/a',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LpBRoute = LpBRouteImport.update({
+  id: '/lp/b',
+  path: '/lp/b',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LpThanksRoute = LpThanksRouteImport.update({
+  id: '/lp/thanks',
+  path: '/lp/thanks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SourcingIndexRoute = SourcingIndexRouteImport.update({
   id: '/sourcing/',
   path: '/sourcing/',
@@ -230,6 +248,9 @@ export interface FileRoutesByFullPath {
   '/dashboard/gramiyaa': typeof DashboardGramiyaaRoute
   '/dashboard/procure': typeof DashboardProcureRoute
   '/designs/flexible-pouches': typeof DesignsFlexiblePouchesRoute
+  '/lp/a': typeof LpARoute
+  '/lp/b': typeof LpBRoute
+  '/lp/thanks': typeof LpThanksRoute
   '/sourcing/corrugated-boxes': typeof SourcingCorrugatedBoxesRoute
   '/sourcing/cosmetic-packaging': typeof SourcingCosmeticPackagingRoute
   '/sourcing/flexible-pouches': typeof SourcingFlexiblePouchesRoute
@@ -265,6 +286,9 @@ export interface FileRoutesByTo {
   '/dashboard/gramiyaa': typeof DashboardGramiyaaRoute
   '/dashboard/procure': typeof DashboardProcureRoute
   '/designs/flexible-pouches': typeof DesignsFlexiblePouchesRoute
+  '/lp/a': typeof LpARoute
+  '/lp/b': typeof LpBRoute
+  '/lp/thanks': typeof LpThanksRoute
   '/sourcing/corrugated-boxes': typeof SourcingCorrugatedBoxesRoute
   '/sourcing/cosmetic-packaging': typeof SourcingCosmeticPackagingRoute
   '/sourcing/flexible-pouches': typeof SourcingFlexiblePouchesRoute
@@ -301,6 +325,9 @@ export interface FileRoutesById {
   '/dashboard/gramiyaa': typeof DashboardGramiyaaRoute
   '/dashboard/procure': typeof DashboardProcureRoute
   '/designs/flexible-pouches': typeof DesignsFlexiblePouchesRoute
+  '/lp/a': typeof LpARoute
+  '/lp/b': typeof LpBRoute
+  '/lp/thanks': typeof LpThanksRoute
   '/sourcing/corrugated-boxes': typeof SourcingCorrugatedBoxesRoute
   '/sourcing/cosmetic-packaging': typeof SourcingCosmeticPackagingRoute
   '/sourcing/flexible-pouches': typeof SourcingFlexiblePouchesRoute
@@ -338,6 +365,9 @@ export interface FileRouteTypes {
     | '/dashboard/gramiyaa'
     | '/dashboard/procure'
     | '/designs/flexible-pouches'
+    | '/lp/a'
+    | '/lp/b'
+    | '/lp/thanks'
     | '/sourcing/corrugated-boxes'
     | '/sourcing/cosmetic-packaging'
     | '/sourcing/flexible-pouches'
@@ -373,6 +403,9 @@ export interface FileRouteTypes {
     | '/dashboard/gramiyaa'
     | '/dashboard/procure'
     | '/designs/flexible-pouches'
+    | '/lp/a'
+    | '/lp/b'
+    | '/lp/thanks'
     | '/sourcing/corrugated-boxes'
     | '/sourcing/cosmetic-packaging'
     | '/sourcing/flexible-pouches'
@@ -408,6 +441,9 @@ export interface FileRouteTypes {
     | '/dashboard/gramiyaa'
     | '/dashboard/procure'
     | '/designs/flexible-pouches'
+    | '/lp/a'
+    | '/lp/b'
+    | '/lp/thanks'
     | '/sourcing/corrugated-boxes'
     | '/sourcing/cosmetic-packaging'
     | '/sourcing/flexible-pouches'
@@ -444,6 +480,9 @@ export interface RootRouteChildren {
   DashboardGramiyaaRoute: typeof DashboardGramiyaaRoute
   DashboardProcureRoute: typeof DashboardProcureRoute
   DesignsFlexiblePouchesRoute: typeof DesignsFlexiblePouchesRoute
+  LpARoute: typeof LpARoute
+  LpBRoute: typeof LpBRoute
+  LpThanksRoute: typeof LpThanksRoute
   SourcingCorrugatedBoxesRoute: typeof SourcingCorrugatedBoxesRoute
   SourcingCosmeticPackagingRoute: typeof SourcingCosmeticPackagingRoute
   SourcingFlexiblePouchesRoute: typeof SourcingFlexiblePouchesRoute
@@ -630,6 +669,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DesignsFlexiblePouchesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lp/a': {
+      id: '/lp/a'
+      path: '/lp/a'
+      fullPath: '/lp/a'
+      preLoaderRoute: typeof LpARouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lp/b': {
+      id: '/lp/b'
+      path: '/lp/b'
+      fullPath: '/lp/b'
+      preLoaderRoute: typeof LpBRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/lp/thanks': {
+      id: '/lp/thanks'
+      path: '/lp/thanks'
+      fullPath: '/lp/thanks'
+      preLoaderRoute: typeof LpThanksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sourcing/': {
       id: '/sourcing/'
       path: '/sourcing'
@@ -716,6 +776,9 @@ const rootRouteChildren: RootRouteChildren = {
   DashboardGramiyaaRoute: DashboardGramiyaaRoute,
   DashboardProcureRoute: DashboardProcureRoute,
   DesignsFlexiblePouchesRoute: DesignsFlexiblePouchesRoute,
+  LpARoute: LpARoute,
+  LpBRoute: LpBRoute,
+  LpThanksRoute: LpThanksRoute,
   SourcingCorrugatedBoxesRoute: SourcingCorrugatedBoxesRoute,
   SourcingCosmeticPackagingRoute: SourcingCosmeticPackagingRoute,
   SourcingFlexiblePouchesRoute: SourcingFlexiblePouchesRoute,

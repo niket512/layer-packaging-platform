@@ -13,7 +13,7 @@ type LpSession = {
 };
 const KEY = "snaplogo.lp.session";
 const PARAMS_KEY = "snaplogo.lp.params";
-const KEPT = ["gclid", "gbraid", "wbraid", "kw", "mt", "net", "dev", "cmp", "adg", "ad", "test"];
+const KEPT = ["gclid", "gbraid", "wbraid", "kw", "mt", "net", "dev", "cmp", "adg", "ad", "test", "bt", "city"];
 let session: LpSession | undefined;
 let timer: number | undefined;
 
@@ -56,11 +56,12 @@ export async function flushLp() {
   persist();
   const s = session;
   try {
-    await fetch(`${import.meta.env["VITE_SUPABASE_URL"]}/rest/v1/rpc/save_lp_behaviour`, {
+    const response = await fetch(`${import.meta.env["VITE_SUPABASE_URL"]}/rest/v1/rpc/save_lp_behaviour`, {
       method: "POST", keepalive: true,
       headers: { "Content-Type": "application/json", apikey: import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"], Authorization: `Bearer ${import.meta.env["VITE_SUPABASE_PUBLISHABLE_KEY"]}` },
       body: JSON.stringify({ _id: s.id, _token: s.token, _revision: s.revision, _snapshot: { version: s.version, internal: s.internal, device: s.device, source: s.source, steps: s.steps, events: s.events.slice(-1500), perf: s.perf, attribution: s.attribution } }),
     });
+    if (!response.ok) schedule();
   } catch { /* next flush retries */ }
 }
 export function lpTrack(name: LpEventName, props: Props = {}) {
@@ -81,7 +82,7 @@ export const lpSession = () => { try { return current(); } catch { return null; 
 export function useLpTracking(version: LpVersion, page: string, lastStep: () => string) {
   useEffect(() => {
     const s = current(version);
-    s.version = version;
+    if (page !== "/lp/thanks") s.version = version;
     const loaded = performance.now();
     lpTrack("page_view", { page });
     lpStep("page_opened");
