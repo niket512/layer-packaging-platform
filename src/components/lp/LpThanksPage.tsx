@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, MessageCircle, Download, Check, ArrowRight, Loader2 } from "lucide-react";
 import { useLpTracking, lpTrack, lpQuery, type LpVersion } from "@/lib/lp-tracking";
-import { LP_BOXES, LP_PHONE, lpWhatsAppUrl, saveLpChat, type LpDraft } from "./lp-model";
+import { LP_BOXES, LP_PHONE, LP_DISPLAY_PHONE, lpWhatsAppUrl, saveLpChat, storeLpReceipt, extraDetailsMessage, draftKey, type LpReceipt } from "./lp-model";
 import { LpHeader } from "./LpLandingPage";
 import { canFireLpConversion } from "./lp-conversion";
 
-type Receipt = { leadId: string; chatId: string; version: LpVersion; draft: LpDraft; photos?: string[]; internal: boolean; pending: boolean };
+type Receipt = LpReceipt;
 export function LpThanksPage() {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -26,6 +26,7 @@ export function LpThanksPage() {
     try { saved = JSON.parse(sessionStorage.getItem("snaplogo.lp.thanks") ?? "null") as Receipt | null; } catch { /* no saved enquiry */ }
     if (saved && saved.leadId && saved.draft && (saved.version === "a" || saved.version === "b")) {
       setReceipt(saved); setName(saved.draft.name); setCity(saved.draft.city);
+      if (saved.extra) { setSize({ length: saved.extra.length, width: saved.extra.width, height: saved.extra.height }); setPrinting(saved.extra.printing); }
       const sendTo = import.meta.env["VITE_LP_GOOGLE_ADS_SEND_TO"] ?? "";
       if (canFireLpConversion(saved, sendTo)) {
         const w = window as Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
@@ -33,7 +34,7 @@ export function LpThanksPage() {
         emit("event", "conversion", { send_to: sendTo, transaction_id: saved.leadId });
       }
       // Consume the receipt once, including internal reviews and unconfigured conversions.
-      try { sessionStorage.setItem("snaplogo.lp.thanks", JSON.stringify({ ...saved, pending: false })); } catch { /* memory guard still prevents duplicate events */ }
+      try { storeLpReceipt({ ...saved, pending: false }); } catch { /* memory guard still prevents duplicate events */ }
     }
     setLoaded(true);
   }, []);
@@ -45,14 +46,14 @@ export function LpThanksPage() {
   };
   const saveDetails = async () => {
     if (!receipt || saving) return;
-    const dimensions = [size.length, size.width, size.height];
-    const details = [dimensions.some(Boolean) ? `Approximate size (mm): ${dimensions.map(v => v || "to confirm").join(" × ")}` : "", printing ? `Printing: ${printing}` : ""].filter(Boolean).join("\n");
-    const draft = { ...receipt.draft, name, city, message: [receipt.draft.message, details].filter(Boolean).join("\n") };
+    if (Object.values(size).some(v => v && (!Number.isFinite(Number(v)) || Number(v) <= 0))) { setStatus("Enter positive dimensions, or leave unknown dimensions blank."); return; }
+    const extra = { ...size, printing };
+    const draft = { ...receipt.draft, name, city, message: extraDetailsMessage(receipt.draft.message, extra) };
     setSaving(true); setStatus("");
     try {
       await saveLpChat(draft, receipt.photos ?? [], receipt.leadId, receipt.chatId, receipt.version);
-      const next = { ...receipt, draft, pending: false };
-      setReceipt(next); sessionStorage.setItem("snaplogo.lp.thanks", JSON.stringify(next));
+      const next = { ...receipt, draft, extra, pending: false };
+      setReceipt(next); storeLpReceipt(next); sessionStorage.setItem(draftKey(receipt.version), JSON.stringify(draft));
       setStatus("Extra details saved with your conversation."); lpTrack("field_done", { field: "extra_details", filled: true, location: "thanks" });
     } catch { setStatus("Couldn’t save extra details. Your original request is saved; you can send these on WhatsApp."); }
     finally { setSaving(false); }
@@ -60,10 +61,10 @@ export function LpThanksPage() {
   const chosen = LP_BOXES.find(b => b.id === receipt?.draft.box);
   return <div className="lp-page" id="top"><LpHeader /><main className="lp-inner lp-thanks-main">
     {!receipt ? <><h1>{loaded ? "Your box quotes start here" : "Checking your request…"}</h1><p>Submit your box type, quantity and WhatsApp number to request quotes.</p><Button asChild className="lp-primary"><a href="/lp/a">Get quotes<ArrowRight /></a></Button></> : <>
-      <span className="lp-received"><CheckCircle2 size={20} />Request received</span><h1>One tap to start your quotes</h1><p>Open WhatsApp with your request ready to send. You can share your box size, design and any extra details there.</p><Button asChild className="lp-primary"><a href={lpWhatsAppUrl(receipt.draft)} target="_blank" rel="noreferrer" onClick={() => lpTrack("whatsapp_click", { location: "thanks_confirm" })}><MessageCircle />Confirm on WhatsApp</a></Button><p className="lp-note lp-centred">Takes one tap. Your message is already written.</p>
+      <span className="lp-received"><CheckCircle2 size={20} />Request received</span><h1>Your box request is saved</h1><p>Open WhatsApp with your request ready to send. You can share your box size, design and any extra details there.</p><Button asChild className="lp-primary"><a href={lpWhatsAppUrl(receipt.draft)} target="_blank" rel="noreferrer" onClick={() => lpTrack("whatsapp_click", { location: "thanks_confirm" })}><MessageCircle />Continue on WhatsApp</a></Button><p className="lp-note lp-centred">WhatsApp is optional. Your request is already saved.</p>
       <section className="lp-thanks-summary"><div className="lp-form-head"><h2>Your request</h2><Button asChild variant="link" className="lp-link"><a href={`/lp/${receipt.version}${lpQuery()}${lpQuery() ? "&" : "?"}edit=1`} onClick={() => lpTrack("cta_click", { location: "thanks_edit" })}>Wrong number? Edit</a></Button></div><div className="lp-summary-row"><span>Box type</span><b>{chosen?.title}</b></div><div className="lp-summary-row"><span>Quantity</span><b>{receipt.draft.quantity}</b></div><div className="lp-summary-row"><span>WhatsApp</span><b>+91 {receipt.draft.phone}</b></div><div className="lp-summary-row"><span>Request ID</span><b>SL-{receipt.leadId.slice(0,8).toUpperCase()}</b></div></section>
-      <section><h2>What happens next</h2><div className="lp-how-grid lp-thanks-steps">{[["We’ll call you within 1 hour", "Expect a call from [VERIFY: +91 number]."], ["We confirm your request", "Keep ready: box size, print/design and budget."], ["Quotes arrive on WhatsApp", "Quotes reach your WhatsApp within 6 hours of the call."]].map(([title, text], i) => <div className="lp-how-item" key={title}><span className="lp-number">{i+1}</span><div><h3>{title}</h3><p>{text}</p></div></div>)}</div><p className="lp-note">Submitted after [VERIFY: 8 pm]? We’ll call by [VERIFY: 10 am].</p><Button variant="outline" className="lp-save-contact" onClick={saveNumber}><Download />Save our number</Button></section>
-      <section className="lp-thanks-summary"><h2>Get better quotes, faster</h2><p className="lp-note">Optional, about a minute. You can send these on WhatsApp instead.</p><div className="lp-extra"><div className="lp-field"><label htmlFor="lp-thanks-name">Your name</label><input id="lp-thanks-name" value={name} onChange={e => setName(e.target.value)} maxLength={150} /></div><fieldset className="lp-field"><legend>Box size, in mm</legend><div className="lp-size-grid">{(["length", "width", "height"] as const).map(key => <input key={key} aria-label={key} placeholder={key[0]?.toUpperCase() + key.slice(1)} type="number" min={1} value={size[key]} onChange={e => setSize(s => ({ ...s, [key]: e.target.value }))} />)}</div></fieldset><fieldset className="lp-field"><legend>Printing</legend><div className="lp-options">{["No print", "1 colour", "Full colour", "Not sure"].map(p => <Button type="button" variant="outline" className="lp-option" aria-pressed={printing === p} key={p} onClick={() => setPrinting(p)}>{printing === p && <Check />}{p}</Button>)}</div></fieldset><div className="lp-field"><label htmlFor="lp-thanks-city">City</label><input id="lp-thanks-city" value={city} onChange={e => setCity(e.target.value)} maxLength={150} /></div><p className="lp-note">Have a logo? Send it in the WhatsApp chat after you confirm.</p><Button className="lp-primary" onClick={() => void saveDetails()} disabled={saving}>{saving && <Loader2 className="animate-spin" />}Save details</Button>{status && <p role="status" className="lp-note">{status}</p>}</div></section>
+      <section><h2>What happens next</h2><div className="lp-how-grid lp-thanks-steps">{[["Snaplogo will follow up", `Our contact number is ${LP_DISPLAY_PHONE}.`], ["We confirm your request", "Keep ready: box size, print/design and budget."], ["Quotes arrive on WhatsApp", "Quotes reach your WhatsApp within 6 hours of the call."]].map(([title, text], i) => <div className="lp-how-item" key={title}><span className="lp-number">{i+1}</span><div><h3>{title}</h3><p>{text}</p></div></div>)}</div><p className="lp-note">Keep our number handy for questions about your request.</p><Button variant="outline" className="lp-save-contact" onClick={saveNumber}><Download />Save our number</Button></section>
+      <section className="lp-thanks-summary"><h2>Get better quotes, faster</h2><p className="lp-note">Optional, about a minute. You can send these on WhatsApp instead.</p><div className="lp-extra"><div className="lp-field"><label htmlFor="lp-thanks-name">Your name</label><input id="lp-thanks-name" value={name} onChange={e => setName(e.target.value)} maxLength={150} /></div><fieldset className="lp-field"><legend>Box size, in mm</legend><div className="lp-size-grid">{(["length", "width", "height"] as const).map(key => <input key={key} aria-label={key} placeholder={key[0]?.toUpperCase() + key.slice(1)} type="number" min={1} value={size[key]} onChange={e => setSize(s => ({ ...s, [key]: e.target.value }))} />)}</div></fieldset><fieldset className="lp-field"><legend>Printing</legend><div className="lp-options">{["No print", "1 colour", "Full colour", "Not sure"].map(p => <Button type="button" variant="outline" className="lp-option" aria-pressed={printing === p} key={p} onClick={() => setPrinting(p)}>{printing === p && <Check />}{p}</Button>)}</div></fieldset><div className="lp-field"><label htmlFor="lp-thanks-city">City</label><input id="lp-thanks-city" value={city} onChange={e => setCity(e.target.value)} maxLength={150} /></div><p className="lp-note">Have a logo? Send it in the WhatsApp chat when you’re ready.</p><Button className="lp-primary" onClick={() => void saveDetails()} disabled={saving}>{saving && <Loader2 className="animate-spin" />}Save details</Button>{status && <p role="status" className="lp-note">{status}</p>}</div></section>
       <section><h2>While you wait</h2><Button asChild variant="link" className="lp-link"><a href="/manufacturer-network" target="_blank" rel="noreferrer">Browse listed manufacturers<ArrowRight /></a></Button><p className="lp-note">Factories across India, by city and box type.</p><Button asChild variant="link" className="lp-link"><a href="/designs" target="_blank" rel="noreferrer">Explore box designs<ArrowRight /></a></Button><p className="lp-note">Save ideas to send with your request.</p><Button asChild variant="link" className="lp-link"><a href={lpWhatsAppUrl(receipt.draft)} target="_blank" rel="noreferrer" onClick={() => lpTrack("whatsapp_click", { location: "thanks_photos" })}>Send box photos on WhatsApp<MessageCircle /></a></Button></section>
     </>}
   </main><footer className="lp-footer"><div className="lp-inner"><p className="lp-note">© 2026 Snaplogo · India</p><a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy</a></div></footer></div>;
