@@ -11,8 +11,13 @@ describe("landing search intent", () => {
   it("uses an explicit supported box over keyword inference", () => {
     expect(lpSearchIntent("?bt=gift&kw=mailer+Mumbai&city=Bangalore")).toMatchObject({ box: "gift", city: "Bangalore" });
   });
-  it("does not mistake Navi Mumbai for Mumbai", () => {
-    expect(lpSearchIntent("?q=corrugated+boxes+navi+mumbai").city).toBe("Navi Mumbai");
+  it("accepts only cities with listed makers", () => {
+    expect(lpSearchIntent("?city=Pune").city).toBe("");
+    expect(lpSearchIntent("?kw=boxes+delhi").heading).toBe("Find trusted box manufacturers");
+  });
+  it("uses short box nouns in the heading", () => {
+    expect(lpSearchIntent("?bt=corrugated").heading).toBe("Find trusted corrugated box manufacturers");
+    expect(lpSearchIntent("?bt=display&city=Mumbai").heading).toBe("Find trusted display box manufacturers in Mumbai");
   });
   it("does not fabricate location or box type from tracking IDs", () => {
     expect(lpSearchIntent("?gclid=rigidMumbai")).toMatchObject({ box: "", city: "" });

@@ -1,5 +1,6 @@
 import { formBrief, formSubmission, indianMobile } from "@/lib/sourcing-form";
-import { supabase } from "@/integrations/supabase/client";
+// Loaded on submit only, so the database client is not part of the first paint.
+const db = async () => (await import("@/integrations/supabase/client")).supabase;
 import { lpParams, lpSessionId, lpSession, type LpVersion } from "@/lib/lp-tracking";
 
 export const LP_PHONE = "917424960090";
@@ -30,6 +31,8 @@ export function extraDetailsMessage(message: string, extra: LpExtraDetails) {
   const details = [dimensions.some(Boolean) ? `Approximate size (mm): ${dimensions.map(v => v || "to confirm").join(" × ")}` : "", extra.printing ? `Printing: ${extra.printing}` : ""].filter(Boolean).join("\n");
   return details ? `${original}\n\nAdditional box details:\n${details}`.trim() : original;
 }
+/** Shown under every LP submit button and stored with the lead word for word. */
+export const LP_CONSENT = "By continuing you agree to be contacted on WhatsApp about this request.";
 export const draftKey = (v: LpVersion) => `snaplogo.lp.${v}.draft`;
 export function initialBox(version: LpVersion, search: string): LpBox | "" {
   const params = new URLSearchParams(search);
@@ -38,12 +41,11 @@ export function initialBox(version: LpVersion, search: string): LpBox | "" {
   if (match) return match.id;
   const keyword = (params.get("kw") ?? params.get("utm_term") ?? "").toLowerCase();
   const keywordBox = LP_BOXES.find(b => b.id !== "unsure" && new RegExp(`\\b${b.id === "carton" ? "(?:carton|product)" : b.id}\\b`).test(keyword));
-  return keywordBox?.id ?? (version === "a" ? "mailer" : "");
+  return keywordBox?.id ?? "";
 }
 export const emptyLpDraft = (version: LpVersion, search = ""): LpDraft => ({ box: initialBox(version, search), quantity: "", phone: "", name: "", city: "", brand: "", message: "" });
 export function lpErrors(draft: LpDraft) {
   const errors: Record<string, string> = {};
-  if (!LP_BOXES.some(b => b.id === draft.box)) errors["box"] = "Choose a box type, or tap Not sure.";
   if (!validLpQuantity(draft.quantity)) errors["quantity"] = "Tap 500 or enter how many boxes you need.";
   if (!/^\d{10}$/.test(draft.phone) || !indianMobile(draft.phone)) errors["phone"] = "Enter a valid 10-digit WhatsApp number.";
   return errors;
@@ -57,7 +59,7 @@ export async function saveLpChat(draft: LpDraft, photos: string[], leadId: strin
   const key = `snaplogo.chat.write.${chatId}`;
   let token = sessionStorage.getItem(key);
   if (!token) { token = crypto.randomUUID(); sessionStorage.setItem(key, token); }
-  const { error } = await supabase.rpc("save_sourcing_chat", { _id: chatId, _token: token, _revision: Date.now(), _snapshot: { title: `Landing ${version.toUpperCase()} box enquiry`, transcript: [{ query: lpBrief(draft).map(f => `${f.topic}: ${f.value}`).join("\n"), images: photos }], brief: lpBrief(draft).map(f => ({ topic: f.topic, value: f.value, source: f.source })), status: "submitted", contact: indianMobile(draft.phone), submission_id: leadId, session_id: lpSessionId() } });
+  const { error } = await (await db()).rpc("save_sourcing_chat", { _id: chatId, _token: token, _revision: Date.now(), _snapshot: { title: `Landing ${version.toUpperCase()} box enquiry`, transcript: [{ query: lpBrief(draft).map(f => `${f.topic}: ${f.value}`).join("\n"), images: photos }], brief: lpBrief(draft).map(f => ({ topic: f.topic, value: f.value, source: f.source })), status: "submitted", contact: indianMobile(draft.phone), submission_id: leadId, session_id: lpSessionId() } });
   if (error) throw new Error("Couldn’t save the extra details. Please try again.");
 }
 export async function correctLpRequest(receipt: LpReceipt, draft: LpDraft, photos: string[]): Promise<LpReceipt> {
@@ -72,7 +74,7 @@ export async function saveLpEnquiry(draft: LpDraft, photos: string[], leadId: st
   const brief = lpBrief(draft);
   const payload = formSubmission(brief, number, brief.map(f => `${f.topic}: ${f.value}`).join("\n"), photos);
   if (!payload) throw new Error("Please check your request details.");
-  const { error } = await supabase.from("requirement_submissions").insert({ ...payload, id: leadId, landing_version: version, details: { form_variant: `lp-${version}`, request_mode: requestMode, box_type: draft.box, quantity_band: draft.quantity, consent: "By continuing you agree to be contacted on WhatsApp about this request.", consent_at: new Date().toISOString() }, attribution: { ...lpParams(), landing_version: version, internal: lpSession()?.internal ?? false, session_id: lpSessionId() } });
+  const { error } = await (await db()).from("requirement_submissions").insert({ ...payload, id: leadId, landing_version: version, details: { form_variant: `lp-${version}`, request_mode: requestMode, box_type: draft.box, quantity_band: draft.quantity, consent: LP_CONSENT, consent_at: new Date().toISOString() }, attribution: { ...lpParams(), landing_version: version, internal: lpSession()?.internal ?? false, session_id: lpSessionId() } });
   if (error) throw new Error("Your enquiry couldn’t be sent. Your details are kept — please try again.");
   await saveLpChat(draft, photos, leadId, chatId, version).catch(() => {});
   return { leadId, chatId, version, draft, photos, requestMode, internal: lpSession()?.internal ?? false };

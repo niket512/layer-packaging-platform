@@ -7,8 +7,8 @@ const cloud = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
 vi.mock("@/integrations/supabase/client", () => ({ supabase: cloud }));
 
 describe("isolated landing request rules", () => {
-  it("starts A on mailer and B without a selection", () => {
-    expect(initialBox("a", "")).toBe("mailer");
+  it("starts without a box selection", () => {
+    expect(initialBox("a", "")).toBe("");
     expect(initialBox("b", "")).toBe("");
   });
   it("selects only supported box types from ad parameters", () => {
@@ -18,8 +18,8 @@ describe("isolated landing request rules", () => {
     expect(initialBox("b", "?kw=corrugated%20box%20manufacturers")).toBe("corrugated");
     expect(initialBox("a", "?utm_term=rigid%20box%20manufacturer")).toBe("rigid");
   });
-  it("requires box type, quantity and exactly ten valid mobile digits", () => {
-    expect(lpErrors(emptyLpDraft("b"))).toEqual({ box: "Choose a box type, or tap Not sure.", quantity: "Tap 500 or enter how many boxes you need.", phone: "Enter a valid 10-digit WhatsApp number." });
+  it("lets box be skipped and requires quantity and exactly ten valid mobile digits", () => {
+    expect(lpErrors(emptyLpDraft("b"))).toEqual({ quantity: "Tap 500 or enter how many boxes you need.", phone: "Enter a valid 10-digit WhatsApp number." });
     const draft = { ...emptyLpDraft("a"), quantity: "500", phone: "9876543210" };
     expect(lpErrors(draft)).toEqual({});
     expect(lpErrors({ ...draft, phone: "919876543210" })["phone"]).toBeTruthy();

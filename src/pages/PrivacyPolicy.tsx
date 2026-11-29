@@ -21,6 +21,12 @@ const sections: { heading: string; body: string[] }[] = [
     ],
   },
   {
+    heading: "Advertising tags",
+    body: [
+      "Our pages load the Google tag (Google Ads) and the Reddit Pixel so we can tell which ads lead to saved enquiries. These tools may set cookies and receive page visits and a lead event when an enquiry is saved, which may include a one-way hashed form of your phone number; we do not send them your messages or photos.",
+    ],
+  },
+  {
     heading: "How long we keep it",
     body: [
       "We keep your sourcing requests and account records for as long as needed to serve you and to run our business. You can ask us to delete your information at any time.",

@@ -263,3 +263,12 @@
   .lp-section-head { margin-bottom: 24px; }
 }
 .lp-page .lp-more { width: 100%; margin-block: 12px 4px; }
+
+.lp-footer a { display: inline-flex; align-items: center; min-height: 44px; }
+.lp-maker-compact { gap: 10px; }
+.lp-maker-compact .lp-maker-card { padding: 14px; }
+.lp-maker-compact h3 { font-size: 16px; margin: 0; }
+.lp-maker-area { display: flex; align-items: center; gap: 4px; font-size: 13px; color: var(--lp-muted, #64748b); margin: 2px 0 4px; }
+.lp-maker-compact .lp-maker-summary { font-size: 15px; margin: 0; }
+.lp-study-text { grid-template-columns: 1fr; }
+.lp-optional { font-weight: 400; color: var(--lp-muted, #64748b); font-size: 14px; }
