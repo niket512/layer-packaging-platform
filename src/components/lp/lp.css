@@ -317,7 +317,7 @@
 .lp-cs-logo { font-size: 20px; font-weight: 800; letter-spacing: -.01em; }
 .lp-cs-chip { padding: 4px 12px; border-radius: 9999px; background: #FFF7ED; color: #C2410C; font-size: 13px; font-weight: 600; }
 .lp-cs-hero { display: flex; flex-direction: column; gap: 2px; }
-.lp-cs-big { font-size: 44px; line-height: 1; font-weight: 800; color: #F97316; }
+.lp-cs-big { font-size: 44px; line-height: 1; font-weight: 800; color: var(--lp-accent); }
 .lp-cs-big-label { font-size: 15px; color: #64748B; }
 .lp-cs-quote { margin: 0; padding: 12px 14px; border-left: 3px solid #F97316; background: #FFF7ED; border-radius: 0 12px 12px 0; }
 .lp-cs-quote p { margin: 0; font-size: 15px; line-height: 1.6; color: #334155; }

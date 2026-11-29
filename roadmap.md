@@ -1,4 +1,5 @@
 # Manufacturer network
+- [x] Verify LP text contrast on phone/desktop and preserve intentional review/confirmation noindex; homepage remains crawlable. Axe checks passed for A/B and saved confirmation at 393px and 1280px.
 - [x] Research Daastaan and Meal Nest official websites and create two labelled brand-inspired box concepts for the LP case studies; retain supplied sourcing outcomes and homepage isolation.
 - [x] Refine review LPs: search-personalized compact opening, visual box choices, photos/message-only extras, supplied customer cases and ten real city listings; 13 tests and phone/desktop simulated-save flows passed, no publishing or real enquiries. Customer imagery remains labelled reference pending supplied photos.
 - [x] Complete LP content with confirmed contact information and explicitly illustrative comparisons/journeys; verify phone/desktop photo restoration, resume, saved-detail replacement, same-lead corrections, contact download, callback and failed-save retry; 18 tests passed, no real leads or publishing, homepage unchanged.
