@@ -88,7 +88,7 @@ export function LpQuoteForm({ draft, setDraft, photos, setPhotos, version, locat
     {errorText("submit")}
     <Button type="submit" className="lp-primary" disabled={busy || adding}>{busy ? <><Loader2 className="animate-spin" />{editingReceipt ? "Saving changes…" : "Sending request…"}</> : <>{callback ? <Phone /> : <MessageCircle />}{editingReceipt ? "Save changes" : callback ? "Request a call back" : "Get quotes on WhatsApp"}</>}</Button>
     <p className="lp-note lp-centred">Free. No commission, no middlemen.</p>
-    <p className="lp-note lp-centred">By continuing you agree to be contacted on WhatsApp about this request. <a href="/privacy-policy" target="_blank" rel="noreferrer">Privacy</a></p>
+    <p className="lp-note lp-centred">{"\n"}</p>
     {!callback && <><div className="lp-divider">or</div><Button asChild variant="ghost" className="lp-link"><a href={lpWhatsAppUrl(draft)} target="_blank" rel="noreferrer" onClick={() => lpTrack("whatsapp_click", { location })}><MessageCircle />Chat on WhatsApp instead</a></Button></>}
   </form>;
 }
