@@ -76,6 +76,7 @@ export async function saveLpEnquiry(draft: LpDraft, photos: string[], leadId: st
   if (!payload) throw new Error("Please check your request details.");
   const { error } = await (await db()).from("requirement_submissions").insert({ ...payload, id: leadId, landing_version: version, details: { form_variant: `lp-${version}`, request_mode: requestMode, box_type: draft.box, quantity_band: draft.quantity || "Not sure", quantity_min: lpQuantityMin(draft.quantity), consent: LP_CONSENT, consent_at: new Date().toISOString() }, attribution: { ...lpParams(), landing_version: version, internal: lpSession()?.internal ?? false, session_id: lpSessionId() } });
   if (error) throw new Error("Your enquiry couldn’t be sent. Your details are kept — please try again.");
-  await saveLpChat(draft, photos, leadId, chatId, version).catch(() => {});
+  // The admin chat copy is secondary; save it in the background so confirmation is not held up.
+  void saveLpChat(draft, photos, leadId, chatId, version).catch(() => {});
   return { leadId, chatId, version, draft, photos, requestMode, internal: lpSession()?.internal ?? false };
 }
