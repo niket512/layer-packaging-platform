@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import data from "@/data/box-makers-bangalore.json";
-import { MAKERS, QUOTES, compute, emptyFilters, filtersFromSearch, filtersToSearch, scoreOf, sortList, waLink, type Filters } from "./makers";
-import { HI, LO, MARGIN, defaultsFor, dirTypeFor, priceModel, priceRange, priceTypeFor, realFor } from "./price-model";
+import { MAKERS, compute, emptyFilters, filtersFromSearch, filtersToSearch, scoreOf, sortList, waLink, type Filters } from "./makers";
+import model from "@/data/box-price-model.json";
+import { HI, LO, MARGIN, defaultsFor, dieEstimate, priceFinishesFor, priceRange, priceTypeFor, realFor, type PriceInput } from "./price-model";
 import { seoFor } from "@/lib/seo-metadata";
 
 const withF = (p: Partial<Filters>): Filters => ({ ...emptyFilters(), ...p });
@@ -87,36 +88,52 @@ describe("box-maker directory rules", () => {
 });
 
 describe("fair price model", () => {
-  const plainMailer = { ...defaultsFor("mailer"), qty: 5000, print: "none" as const, fin: [] };
+  const box = (b: PriceInput["box"], qty: number, extra: Partial<PriceInput> = {}): PriceInput => ({ ...defaultsFor(b), qty, ply: 3, gsm: 300, print: "none", fin: [], ...extra });
+  const mailer = box("mailer", 5000);
 
-  it("calibrates a plain 3 ply mailer at 5,000 to about ₹13.6", () => {
-    expect(priceModel(plainMailer, 5000).per).toBeCloseTo(13.6, 5);
+  it("covers real Bengaluru quotes for a plain 7 × 4 × 3.5 in mailer at 5,000", () => {
+    const r = priceRange(mailer);
+    for (const quote of [11.15, 12.81, 16.98]) { expect(quote).toBeGreaterThanOrEqual(r.lo); expect(quote).toBeLessThanOrEqual(r.hi); }
+    const five = priceRange(box("mailer", 5000, { ply: 5 }));
+    expect(16.64).toBeGreaterThanOrEqual(five.lo); expect(16.64).toBeLessThanOrEqual(five.hi);
   });
 
   it("gives a 0.75x to 1.30x range with a 15% margin", () => {
-    const r = priceRange(plainMailer);
-    expect(LO).toBe(0.75); expect(HI).toBe(1.3); expect(MARGIN).toBe(1.15);
-    expect(r.lo / r.best).toBeCloseTo(0.75); expect(r.hi / r.best).toBeCloseTo(1.3);
+    const r = priceRange(mailer);
+    expect(LO).toBeCloseTo(0.75, 3); expect(HI).toBeCloseTo(1.3, 2); expect(MARGIN).toBeCloseTo(1.15);
+    expect(r.lo / r.best).toBeCloseTo(0.75, 3); expect(r.hi / r.best).toBeCloseTo(1.3, 2);
     expect(r.conf).toBe("medium");
   });
 
   it("gets cheaper per box at larger runs and dearer with print and finishes", () => {
-    expect(priceModel(plainMailer, 10000).per).toBeLessThan(priceModel(plainMailer, 500).per);
-    expect(priceModel({ ...plainMailer, print: "full", fin: ["foil", "soft", "window"] }, 5000).per).toBeGreaterThan(priceModel(plainMailer, 5000).per);
+    expect(priceRange(mailer, 10000).best).toBeLessThan(priceRange(mailer, 500).best);
+    expect(priceRange(box("mailer", 5000, { print: "full", fin: ["foil", "lamination"] })).best).toBeGreaterThan(priceRange(mailer).best);
+    expect(priceRange(box("rigid", 500, { fin: ["magnetic"] })).best).toBeGreaterThan(priceRange(box("rigid", 500)).best);
   });
 
-  it("maps directory box types to the price check and back", () => {
-    expect(priceTypeFor("shipping")).toBe("ship");
+  it("charges a die for die-cut boxes but not plain shipping cartons", () => {
+    expect(dieEstimate(mailer)).toBeGreaterThan(0);
+    expect(dieEstimate(box("shipping", 1000))).toBe(0);
+  });
+
+  it("maps directory box types and finishes onto the model", () => {
+    expect(priceTypeFor("shipping")).toBe("shipping");
     expect(priceTypeFor("paper_bag")).toBeNull();
-    expect(dirTypeFor("ship")).toBe("shipping");
-    expect(dirTypeFor("agar")).toBe("mono");
+    expect(priceFinishesFor(["matte", "soft", "uv", "window"])).toEqual(["lamination", "spotuv"]);
   });
 
-  it("shows real anonymised quotes for mailers", () => {
-    expect(QUOTES.length).toBeGreaterThan(0);
-    const real = realFor("mailer", 5000);
-    expect(real.length).toBeGreaterThan(0);
-    for (const q of real) expect(q.t).toBe("mailer");
+  it("keeps Snaplogo quotes anonymous and leaves out marketplace snippets", () => {
+    for (const c of model.comparables) {
+      expect(c.kind).not.toBe("marketplace_snippet");
+      if (c.kind === "snaplogo_quote") expect(c.seller).toBe("Bengaluru manufacturer, quote to a Snaplogo brand");
+    }
+    expect(realFor(mailer).length).toBeGreaterThan(0);
+    for (const c of realFor(mailer)) expect(c.t).toBe("mailer");
+  });
+
+  it("records evidence for its main input rates", () => {
+    for (const k of ["kraft_kg", "duplex_kg", "greyboard_kg", "artpaper_kg", "margin"]) expect(model.evidence).toHaveProperty(k);
+    expect(model.P.margin).toBe(0.15);
   });
 });
 

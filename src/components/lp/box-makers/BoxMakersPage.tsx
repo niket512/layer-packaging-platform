@@ -9,7 +9,7 @@ import { Cta, Fact, Photos, PhoneIcon, ReviewChip, TermsChip, WaIcon, WarnChip, 
 import { MakerProfile } from "./MakerProfile";
 import { PriceCheck, priceInputFrom, type PriceState } from "./PriceCheck";
 import { HowWeRank } from "./HowWeRank";
-import { defaultsFor, priceTypeFor } from "./price-model";
+import { defaultsFor, priceFinishesFor, priceTypeFor } from "./price-model";
 
 type Dialog = { kind: "maker"; id: number } | { kind: "rank" } | { kind: "share"; link: string } | null;
 
@@ -78,8 +78,9 @@ export function BoxMakersPage() {
       const pbox = priceTypeFor(F.box);
       if (pbox && pbox !== P.box) P = { ...P, ...defaultsFor(pbox) };
       if (+F.qty >= 50) P = { ...P, qty: +F.qty };
-      if (F.print) P = { ...P, print: ({ flexo: "1", offset: "full", digital: "full", screen: "2", uv: "full" } as const)[F.print] };
-      if (F.fin.length) P = { ...P, fin: F.fin.slice() };
+      if (F.print) P = { ...P, print: ({ flexo: "logo", offset: "full", digital: "full", screen: "logo", uv: "full" } as const)[F.print] };
+      const fin = priceFinishesFor(F.fin);
+      if (fin.length) P = { ...P, fin };
       if (F.ply) P = { ...P, ply: +F.ply };
       return { P, key, rev: (prev.rev ?? 0) + 1 };
     });
