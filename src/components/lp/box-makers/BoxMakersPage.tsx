@@ -445,7 +445,7 @@ function copyText(txt: string, done: (ok: boolean) => void) {
 export function enquiryText(m: Maker, F: Filters, sizeIn?: [number, number, number]) {
   const r1 = (v: number) => Math.round(v * 10) / 10;
   const lines = [
-    `Hi ${m.name} team, I found you on Snaplogo (Bengaluru box makers).`,
+    `Hi ${m.name} team, I found you on https://snaplogo.in/lp/box-makers`,
     "I'd like a quote for custom boxes:",
     `• Box type: ${F.box ? TNAME[F.box] : "custom box (please suggest)"}`,
     `• Quantity: ${+F.qty ? `${fmt(+F.qty)} pcs` : "to confirm"}`,
