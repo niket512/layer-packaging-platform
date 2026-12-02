@@ -65,7 +65,7 @@ function blankM2(t: BoxTypeId, L: number, W: number, H: number) {
 }
 const corrGsm = (ply: number) => Math.floor((ply + 1) / 2) * P.liner_gsm + Math.floor(ply / 2) * (P.medium_gsm * P.takeup + P.starch_gsm);
 /** A box in factory terms: outside size in mm; whiteTop is a white duplex outer liner on corrugated board. */
-export type CostSpec = { t: BoxTypeId; L: number; W: number; H: number; qty: number; ply: number; gsm: number; print: PrintOpt; fin: Set<PriceFinish>; whiteTop?: boolean };
+export type CostSpec = { t: BoxTypeId; L: number; W: number; H: number; qty: number; ply: number; gsm: number; print: PrintOpt; fin: Set<PriceFinish>; whiteTop?: boolean; stock?: boolean };
 type Spec = CostSpec;
 type Route = "offset" | "digital";
 
@@ -100,6 +100,7 @@ function components(sp: Spec, route: Route) {
   if (sp.fin.has("lamination")) run += A * P.lam_m2;
   if (sp.fin.has("foil")) { fixed += P.foil_fixed; run += P.foil_run; }
   if (sp.fin.has("spotuv")) { fixed += P.spotuv_fixed; run += A * P.spotuv_m2; }
+  if (sp.stock) fixed = 0; // standard stock size: no job setup or tooling
   return { run, fixed, A };
 }
 export const famKey = (sp: Spec) => { const f = familyOf(sp.t); return f === "corr" || f === "corr_diecut" ? `${f}_${sp.print !== "none" ? "print" : "plain"}` : f; };

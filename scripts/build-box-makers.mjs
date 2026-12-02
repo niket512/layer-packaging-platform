@@ -98,7 +98,7 @@ for (const r of raw) {
   const c = r.contacts ?? {};
   const phones = (c.direct_phones ?? []).filter(p => !isDesk(p)).map(fmtPhone).filter(Boolean);
   const whatsapp = [...(c.whatsapp ?? []), ...(c.direct_phones ?? [])].filter(p => !isDesk(p)).map(mobile).filter(Boolean);
-  const label = m => ({ name: m.marker, quotes: (m.quotes ?? []).map(q => ({ d: q.date, t: q.text })) });
+  const label = m => ({ name: m.marker, n: m.count ?? (m.quotes ?? []).length, quotes: (m.quotes ?? []).map(q => ({ d: q.date, t: q.text })) });
   makers.push({
     id: rank, name: r.firm, area: area[0], lat: area[1], lng: area[2], addr: text(c.address), summary: text(r.summary),
     specialisation: r.specialisation ?? [], trust: r.trust_markers ?? [], types, other,
@@ -109,7 +109,7 @@ for (const r of raw) {
     ply: r.materials?.ply?.length ? r.materials.ply : null, plyEst: yp ? { ply: yp.ply, basis: yp.basis } : null,
     machines: (r.machines ?? []).map(m => m.name).filter(Boolean),
     lead: lt.days_min || lt.days_max || text(lt.text) ? { min: num(lt.days_min), max: num(lt.days_max), text: text(lt.text), src: lt.src } : null,
-    leadEst: lp ? { min: lp.min, max: lp.max, basis: lp.basis } : null,
+    leadEst: lp ? { min: lp.min, max: lp.max, conf: lp.confidence, basis: lp.basis } : null,
     pay: stated(r.payment_terms) ? { text: r.payment_terms.text, src: r.payment_terms.src } : null,
     payEst: pay ? { text: pay.text, basis: pay.basis } : null,
     samples: text(r.sample_policy?.text), design: text(r.design_help?.text), delivery: text(r.delivery?.text),
@@ -120,6 +120,9 @@ for (const r of raw) {
     contact: text(dm.name) && isPublic(dm.src) ? [dm.name, dm.role].filter(Boolean).join(", ") : null,
     phones: [...new Set(phones)].slice(0, 3), whatsapp: [...new Set(whatsapp)].slice(0, 1),
     website: text(r.website), maps: text(r.google?.maps_link),
+    /* Ranking v1 inputs (build_platform_site.py): own photos, a named contact (any source; only a yes/no ships), plain-only printing. */
+    ownPhotos: (r.photos ?? []).filter(p => p.own_work === "likely").length + (r.maps_photos ?? []).filter(p => p.kind === "product" || p.kind === "machine").length,
+    hasContact: Boolean(text(dm.name)), plainOnly: JSON.stringify(r.printing?.methods ?? []) === '["none"]',
     photos: [
       ...(r.photos ?? []).filter(p => p.own_work !== "stock" && p.url).map(p => ({ url: p.url, shows: p.shows, by: "site" })),
       ...(r.maps_photos ?? []).filter(p => p.url).map(p => ({ url: p.url, shows: p.shows, by: "maps", author: p.author })),

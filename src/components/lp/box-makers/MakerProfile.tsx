@@ -15,7 +15,7 @@ const Ask = () => <span className="muted">Not stated. Ask them.</span>;
 
 /** Slide-over profile: header, scrolling body, call and WhatsApp pinned at the bottom. */
 export function MakerProfile({ m, F, P, onClose, onWhatsApp }: { m: Maker; F: Filters; P: PriceInput; onClose: () => void; onWhatsApp: () => void }) {
-  const sc = scoreOf(m, F.area), gaps = gapList(m, F), phone = m.phones[0];
+  const sc = scoreOf(m, F.area, F.box), gaps = gapList(m, F), phone = m.phones[0];
   const fair = priceRange(P), q = Math.max(50, P.qty);
   const listed = (stated: boolean) => (stated ? "Listed by the manufacturer" : "Our estimate");
   const mo = F.box ? m.moq[F.box] ?? null : null;

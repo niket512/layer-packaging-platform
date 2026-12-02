@@ -1,97 +1,143 @@
 /**
- * Refits the /lp/box-makers price model's per-family calibration factors from real prices and rebuilds its reference prices.
+ * Refits the /lp/box-makers price model from real prices: a port of the pipeline's tools/price_model.py fit,
+ * using the page's own cost function (src/components/lp/box-makers/price-model.ts, which mirrors cost()).
  *   npx tsx scripts/fit-box-price-model.ts snaplogo_quotes.jsonl price_points_usable.jsonl [--write]
- * Input rates (P), the 0.75x–1.30x band, shop ratios and evidence notes stay as they are in src/data/box-price-model.json.
- * Fit rows: factory-direct prices for 100+ pieces that are not delivered (freight-included) prices.
- * k = median(price ÷ (raw cost × 1.15)) per family; a family with no fit rows keeps 1.0. Prints a report; --write saves.
+ * - Rows: drop marketplace snippets and rows without box type, size, price or a known print; GST-inclusive ÷ 1.05.
+ * - Factory rows (fit): factory-direct, not a stock-size seller, and 100+ pieces or a Snaplogo quote.
+ * - k per family = exp(median(log(price ÷ cost with margin))); missing families borrow (corr_* plain/print 1.0).
+ * - Held-out test: leave one seller out; band 0.75x–1.30x; median error = exp(median |log error|) − 1.
+ * - Shop ratios: stock-size or online sellers with 100+ pieces, price ÷ (cost with setup, × k), Python quartiles.
+ * Input rates (P) and evidence notes stay as they are in src/data/box-price-model.json. --write saves.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { famKey, familyOf, rawCost, type BoxTypeId, type CostSpec, type PriceFinish, type PrintOpt } from "../src/components/lp/box-makers/price-model";
+import { famKey, rawCost, type BoxTypeId, type CostSpec, type PriceFinish, type PrintOpt } from "../src/components/lp/box-makers/price-model";
 
 type Row = {
-  seller: string; seller_type: string; city?: string; box_type: string; style?: string | null; l: number | null; w: number | null; h: number | null; unit: string;
-  ply: number | null; board?: string | null; gsm_text?: string | null; print: string; finish?: string | null; qty: number | null; price_per_box: number;
-  gst?: string; freight?: string; source_kind: string; date?: string | null;
+  seller: string; seller_type: string; city?: string; box_type: string; style?: string | null; l: number | null; w: number | null; h: number | null; unit: string | null;
+  ply: number | null; board?: string | null; gsm_text?: string | null; print: string | null; finish?: string | null; qty: number | null; price_per_box: number | null;
+  gst?: string; source_kind: string; date?: string | null; notes?: string | null;
 };
 const [quotesPath, pointsPath] = process.argv.slice(2).filter(a => !a.startsWith("--"));
 if (!quotesPath || !pointsPath) { console.error("Usage: npx tsx scripts/fit-box-price-model.ts snaplogo_quotes.jsonl price_points_usable.jsonl [--write]"); process.exit(1); }
 const write = process.argv.includes("--write");
 const read = (p: string) => fs.readFileSync(p, "utf8").split("\n").filter(l => l.trim()).map(l => JSON.parse(l) as Row);
-const rowsIn = [...read(quotesPath), ...read(pointsPath)];
 const modelPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/data/box-price-model.json");
 const model = JSON.parse(fs.readFileSync(modelPath, "utf8"));
 const MARGIN = 1 + model.P.margin;
 
 const TYPE: Record<string, BoxTypeId> = { mailer: "mailer", shipping_carton: "shipping", mono_carton: "mono", food_box: "food", rigid_box: "rigid", die_cut_other: "die_cut" };
-const PRINT: Record<string, PrintOpt> = { none: "none", "1-2 colour": "logo", "full colour": "full" };
 const MM: Record<string, number> = { in: 25.4, cm: 10, mm: 1 };
-const usable = (r: Row) => r.source_kind !== "marketplace_snippet" && r.qty && r.print in PRINT && r.l && r.w && r.h && r.box_type in TYPE && r.unit in MM;
-const exGst = (r: Row) => (r.gst === "included" ? r.price_per_box / 1.05 : r.price_per_box);
+/* Sellers whose listed prices are for standard stock sizes (no custom setup or die). */
+const STOCK_SELLERS = new Set(["Parul", "Pacfo", "Shiprocket", "Schmancy", "The", "Amazon.in"]);
+const KEYS = ["corr_plain", "corr_print", "corr_diecut_plain", "corr_diecut_print", "carton", "rigid"];
+const FALLBACK: Record<string, string> = { corr_diecut_print: "corr_diecut_plain", corr_print: "corr_plain", corr_diecut_plain: "corr_plain", carton: "corr_plain", rigid: "carton" };
 
-function spec(r: Row): CostSpec {
-  const u = MM[r.unit]!, t = TYPE[r.box_type]!;
-  let L = Math.round(r.l! * u), W = Math.round(r.w! * u);
-  const H = Math.round(r.h! * u);
-  if (t !== "mono") [L, W] = [Math.max(L, W), Math.min(L, W)];
-  const board = (r.board ?? "").toLowerCase(), finish = (r.finish ?? "").toLowerCase(), style = (r.style ?? "").toLowerCase();
-  const gsm = /(\d{3})\s*gsm/.exec(`${r.gsm_text ?? ""} ${board}`);
-  const fin = new Set<PriceFinish>();
-  if (finish.includes("lamination") || /\b(matte|gloss)\b/.test(finish)) fin.add("lamination");
-  if (finish.includes("foil")) fin.add("foil");
-  if (finish.includes("spot uv")) fin.add("spotuv");
-  if (`${board} ${finish} ${style}`.includes("magnet")) fin.add("magnetic");
+function normPrint(r: Row): string {
+  const p = (r.print ?? "unknown").toLowerCase();
+  return /full|multi|cmyk/.test(p) ? "full colour" : p.includes("1") || p.includes("colour") ? "1-2 colour" : p === "none" || p === "plain" ? "none" : "unknown";
+}
+const PRINT_OPT: Record<string, PrintOpt> = { none: "none", "1-2 colour": "logo", "full colour": "full" };
+
+/** to_spec(): sizes in mm, L ≥ W; cartons written L × W × H with H tallest; gsm only for cartons and food boxes. */
+function toSpec(r: Row): CostSpec | null {
+  const t = TYPE[r.box_type];
+  if (!t || !r.l || !r.w || !r.h || !r.unit || !(r.unit in MM)) return null;
+  const u = MM[r.unit]!;
+  let [L, W] = [r.l * u, r.w * u].sort((a, b) => b - a) as [number, number];
+  let H = r.h * u;
+  if (t === "mono" && H < Math.max(L, W)) [W, L, H] = [r.l * u, r.w * u, r.h * u].sort((a, b) => a - b) as [number, number, number];
+  const fin = (r.finish ?? "").toLowerCase(), board = `${(r.board ?? "").toLowerCase()} ${(r.gsm_text ?? "").toLowerCase()}`;
+  let gsm: number | null = null;
+  for (const g of [250, 280, 300, 350, 400]) if (board.includes(String(g)) && (t === "mono" || t === "food")) gsm = g;
+  const f = new Set<PriceFinish>();
+  if (fin.includes("lamination")) f.add("lamination");
+  if (fin.includes("foil")) f.add("foil");
+  if (fin.includes("spot uv")) f.add("spotuv");
+  if ((r.style ?? "").toLowerCase().includes("magnet")) f.add("magnetic");
   return {
-    t, L, W, H, qty: r.qty!, ply: r.ply ?? 3, gsm: gsm && (t === "mono" || t === "food") ? +gsm[1]! : 300, print: PRINT[r.print]!, fin,
-    whiteTop: board.includes("duplex") || (board.includes("white") && /top|outside|both/.test(board)),
+    t, L, W, H, qty: r.qty ?? 1000, ply: r.ply || 3, gsm: gsm ?? 300, print: PRINT_OPT[normPrint(r)] ?? "none", fin: f,
+    whiteTop: board.includes("white") || board.includes("duplex"),
+    stock: STOCK_SELLERS.has(r.seller.split(" ")[0]!) || (r.notes ?? "").toLowerCase().includes("stock"),
   };
 }
-const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2; };
-const ratio = (r: Row) => exGst(r) / (rawCost(spec(r)).tot * MARGIN);
-function fitK(rows: Row[]) {
-  const by = new Map<string, number[]>();
-  for (const r of rows) { const k = famKey(spec(r)); by.set(k, [...(by.get(k) ?? []), ratio(r)]); }
-  return Object.fromEntries([...by].map(([k, v]) => [k, median(v)])) as Record<string, number>;
+const exGst = (r: Row) => (r.gst === "included" ? r.price_per_box! / 1.05 : r.price_per_box!);
+/** cost(): price per box before GST with margin, scaled by k. */
+const cost = (s: CostSpec, k = 1) => rawCost(s).tot * MARGIN * k;
+
+type D = { r: Row; s: CostSpec; p: number };
+const data: D[] = [];
+for (const r of [...read(quotesPath), ...read(pointsPath)]) {
+  const s = toSpec(r);
+  if (!s || !r.price_per_box || normPrint(r) === "unknown" || r.source_kind === "marketplace_snippet") continue;
+  data.push({ r, s, p: exGst(r) });
 }
-const KEYS = ["corr_diecut_plain", "corr_diecut_print", "carton", "rigid", "corr_plain", "corr_print"];
-/** A family with no fit rows borrows its print/plain sibling, else 1.0. */
-const kFor = (K: Record<string, number>, key: string) => K[key] ?? K[key.replace(/_(print|plain)$/, m => (m === "_print" ? "_plain" : "_print"))] ?? 1;
-const predict = (r: Row, K: Record<string, number>) => rawCost(spec(r)).tot * MARGIN * kFor(K, famKey(spec(r)));
+const median = (xs: number[]) => { const a = [...xs].sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
+/** Python statistics.quantiles(n=4), method "exclusive". */
+function quartiles(xs: number[]): [number, number, number] {
+  const d = [...xs].sort((a, b) => a - b), ld = d.length, m = ld + 1, n = 4, out: number[] = [];
+  for (let i = 1; i < n; i++) {
+    let j = Math.floor((i * m) / n);
+    j = j < 1 ? 1 : j > ld - 1 ? ld - 1 : j;
+    const delta = i * m - j * n;
+    out.push((d[j - 1]! * (n - delta) + d[j]! * delta) / n);
+  }
+  return out as [number, number, number];
+}
+function fit(rows: D[]) {
+  const by = new Map<string, number[]>();
+  for (const { s, p } of rows) { const k = famKey(s); by.set(k, [...(by.get(k) ?? []), Math.log(p / cost(s))]); }
+  return { k: Object.fromEntries([...by].map(([k, v]) => [k, Math.exp(median(v))])) as Record<string, number>, n: Object.fromEntries([...by].map(([k, v]) => [k, v.length])) as Record<string, number> };
+}
 
-const rows = rowsIn.filter(usable);
-const fitRows = rows.filter(r => r.seller_type === "factory_direct" && r.qty! >= 100 && r.freight !== "included");
-const K = fitK(fitRows);
-const k = Object.fromEntries(KEYS.map(key => [key, K[key] ?? 1]));
-const [lo, hi] = [Math.exp(model.band[0]), Math.exp(model.band[1])];
-const held = fitRows.map(r => { const m = predict(r, fitK(fitRows.filter(x => x.seller !== r.seller))); return { r, m, e: exGst(r) / m - 1 }; });
-const inside = held.filter(h => exGst(h.r) / h.m >= lo && exGst(h.r) / h.m <= hi).length;
-const medErr = median(held.map(h => Math.abs(h.e)));
+const factory = data.filter(x => x.r.seller_type === "factory_direct" && !x.s.stock && ((x.r.qty ?? 0) >= 100 || x.r.source_kind === "snaplogo_quote"));
+const retail = data.filter(x => (x.s.stock || ["online_box_shop", "print_platform"].includes(x.r.seller_type)) && (x.r.qty ?? 0) >= 100);
+const { k: kFit, n: nFit } = fit(factory);
+const k: Record<string, number> = { ...kFit };
+for (const f of KEYS) if (!(f in k)) k[f] = f === "corr_plain" || f === "corr_print" ? 1 : k[FALLBACK[f]!] ?? 1;
 
-const PRINT_LABEL: Record<string, string> = { none: "plain", "1-2 colour": "1-2 colour", "full colour": "full colour" };
-const num = (v: number) => String(Math.round(v * 10) / 10);
-const comparables = rows.map(r => {
-  const s = spec(r), quote = r.source_kind === "snaplogo_quote";
-  const finish = r.finish && !["none", "unknown"].includes(r.finish) ? r.finish : "";
+const band = [Math.log(0.75), Math.log(1.3)] as const;
+const errs: { seller: string; fam: string; p: number; m: number; e: number }[] = [];
+for (const seller of new Set(factory.map(x => x.r.seller))) {
+  const { k: kk } = fit(factory.filter(x => x.r.seller !== seller));
+  for (const { r, s, p } of factory.filter(x => x.r.seller === seller)) {
+    const kv = kk[famKey(s)] ?? kk[FALLBACK[famKey(s)] ?? ""];
+    if (kv) errs.push({ seller: r.seller, fam: famKey(s), p, m: cost(s, kv), e: Math.log(p / cost(s, kv)) });
+  }
+}
+const inside = errs.filter(e => e.e >= band[0] && e.e <= band[1]).length;
+const medErr = Math.exp(median(errs.map(e => Math.abs(e.e)))) - 1;
+
+const ratios: Record<string, number[]> = {};
+for (const { s, p } of retail) {
+  const kv = k[famKey(s)];
+  if (kv) (ratios[s.stock ? "stock_shop" : "print_platform"] ??= []).push(p / cost({ ...s, stock: false }, kv));
+}
+const shop = Object.fromEntries(Object.entries(ratios).map(([t, v]) => [t, v.length >= 4 ? quartiles(v) : [Math.min(...v), median(v), Math.max(...v)]]));
+
+const label = (r: Row) => { const p = normPrint(r); return p === "none" ? "plain" : p; };
+const comparables = data.map(({ r, s, p }) => {
+  const quote = r.source_kind === "snaplogo_quote";
   return {
     t: s.t, seller: quote ? `${r.city && r.city !== "unknown" ? r.city : "Indian"} manufacturer, quote to a Snaplogo brand` : r.seller,
-    sellerType: r.seller_type, kind: r.source_kind, size: `${num(r.l!)}×${num(r.w!)}×${num(r.h!)} ${r.unit}`,
-    spec: [r.ply ? `${r.ply} ply` : "", r.board ?? "", PRINT_LABEL[r.print] ?? r.print, finish].filter(Boolean).join(" · "),
-    qty: r.qty, price: Math.round(exGst(r) * 100) / 100, L: s.L, W: s.W, H: s.H, print: r.print, date: r.date ?? "",
+    sellerType: r.seller_type, kind: r.source_kind, size: `${r.l}×${r.w}×${r.h} ${r.unit}`,
+    spec: [r.ply ? `${r.ply} ply` : "", r.board ?? "", label(r), r.finish && !["none", "unknown"].includes(r.finish) ? r.finish : ""].filter(Boolean).join(" · "),
+    qty: r.qty, price: Math.round(p * 100) / 100, L: Math.round(s.L), W: Math.round(s.W), H: Math.round(s.H), print: normPrint(r), date: r.date ?? "",
   };
 });
 
-const pct = (v: number) => `${v >= 0 ? "+" : ""}${Math.round(v * 100)}%`;
-console.log(`Rows usable: ${rows.length} (fit rows: ${fitRows.length} factory-direct, 100+ pcs, not delivered prices)\n`);
-console.log("Calibration factors (median of price ÷ cost with margin):");
-for (const key of KEYS) console.log(`  ${key.padEnd(18)} ${k[key]!.toFixed(4)}  (was ${(model.k[key] ?? 1).toFixed(4)}; ${fitRows.filter(r => famKey(spec(r)) === key).length} prices)`);
-console.log(`\nHeld-out test (leave one seller out): ${inside} of ${held.length} inside 0.75x–1.30x, median error ${Math.round(medErr * 100)}%`);
-for (const h of held) console.log(`  ${h.r.seller.slice(0, 28).padEnd(28)} ${famKey(spec(h.r)).padEnd(18)} actual ₹${exGst(h.r).toFixed(2).padStart(7)}  model ₹${h.m.toFixed(2).padStart(7)}  ${pct(h.e)}`);
-console.log(`\nReference prices: ${comparables.length} (marketplace snippets and rows without quantity, print or size left out)`);
+const fx = (v: number) => v.toFixed(2);
+console.log(`Rows used: ${data.length} (${factory.length} factory-direct with qty ≥ 100, ${retail.length} online shops / print platforms).\n`);
+console.log("Scale factors by family (actual ÷ raw cost, median):");
+for (const f of [...KEYS].sort()) console.log(`  ${f.padEnd(18)} ${fx(k[f]!)}${nFit[f] ? ` (from ${nFit[f]} prices)` : " (borrowed)"}  was ${fx(model.k[f] ?? 1)}`);
+console.log(`\nHeld-out test (leave one seller out, ${errs.length} prices): ${inside} of ${errs.length} inside 0.75x–1.30x. Median absolute error ${Math.round(medErr * 100)}%.`);
+for (const e of [...errs].sort((a, b) => a.seller.localeCompare(b.seller))) console.log(`  ${e.seller.slice(0, 30).padEnd(30)} ${e.fam.padEnd(18)} ${fx(e.p).padStart(7)} ${fx(e.m).padStart(7)} ${(Math.exp(e.e) - 1 >= 0 ? "+" : "") + Math.round((Math.exp(e.e) - 1) * 100)}%`);
+console.log("\nOnline shops vs factory price (25th / median / 75th):");
+for (const [t, v] of Object.entries(shop)) console.log(`  ${t}: ${v.map(fx).join(" / ")} (n=${ratios[t]!.length})  was ${(model.shop[t] ?? []).map(fx).join(" / ")}`);
 
 if (write) {
-  const out = { ...model, k, comparables, fit: { asOf: new Date().toISOString().slice(0, 10), rows: rows.length, fitRows: fitRows.length, heldOut: { n: held.length, inside, medianError: Math.round(medErr * 1000) / 1000 } } };
+  const out = { ...model, k, shop, comparables, fit: { asOf: new Date().toISOString().slice(0, 10), rows: data.length, fitRows: factory.length, heldOut: { n: errs.length, inside, medianError: Math.round(medErr * 1000) / 1000 } } };
   fs.writeFileSync(modelPath, JSON.stringify(out, null, 1) + "\n");
   console.log(`\nWrote ${path.relative(process.cwd(), modelPath)}`);
 } else console.log("\nDry run. Add --write to save.");
-void familyOf;
