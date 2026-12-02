@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { TIER, TNAME, type Figure, type Lead, type Maker, plyLabel } from "./makers";
+import { useState, type ReactNode } from "react";
+import type { Figure, Lead, Maker, Photo } from "./makers";
 
 export const fmt = (n: number) => Number(n).toLocaleString("en-IN");
 export const inr = (n: number) => "₹" + (n >= 100 ? Math.round(n).toLocaleString("en-IN") : n.toFixed(1));
@@ -9,15 +9,24 @@ export const inrT = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN")
 export function Est({ children, tip }: { children: ReactNode; tip: string }) {
   return <button type="button" className="est">{children} <i>est.</i><span className="tip" role="tooltip">{tip}</span></button>;
 }
+const NotStated = () => <span className="unit">Not stated</span>;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export type FactValue = { v: ReactNode; s: string };
-export function moqFact(mo: Figure, pre = ""): FactValue {
+export function moqFact(mo: Figure | null, pre = ""): FactValue {
+  if (!mo) return { v: <NotStated />, s: "Ask them" };
   if (mo.stated) return { v: <><b className="num">{pre}{fmt(mo.v)}</b> <span className="unit">pcs</span></>, s: mo.src ?? "Stated" };
-  return { v: <Est tip={`Likely ${fmt(mo.lo)} to ${fmt(mo.hi)} pieces. Based on ${TIER[mo.tier ?? 4]}.`}><span className="num">{pre}~{fmt(mo.v)}</span> <span className="unit">pcs</span></Est>, s: "Our estimate" };
+  const range = mo.lo !== mo.hi ? `Likely ${fmt(mo.lo)} to ${fmt(mo.hi)} pieces. ` : "";
+  return { v: <Est tip={`${range}Based on ${mo.basis ?? "what is typical for a plant like theirs"}.`}><span className="num">{pre}~{fmt(mo.v)}</span> <span className="unit">pcs</span></Est>, s: "Our estimate" };
 }
-export function leadFact(l: Lead): FactValue {
-  if (l.stated) return { v: <><b className="num">{l.v}</b> <span className="unit">days</span></>, s: l.src ?? "Stated" };
-  return { v: <Est tip={`Likely ${l.lo} to ${l.hi} working days. Typical for their slowest box type (${l.slow ? TNAME[l.slow].toLowerCase() : "box"}).`}><span className="num">~{l.v}</span> <span className="unit">days</span></Est>, s: "Our estimate" };
+const days = (l: Lead) => (l.lo != null && l.hi != null && l.lo !== l.hi ? `${l.lo}–${l.hi}` : String(l.lo ?? l.hi));
+export function leadFact(l: Lead | null): FactValue {
+  if (!l) return { v: <NotStated />, s: "Ask them" };
+  if (l.stated) {
+    if (l.lo == null && l.hi == null) return { v: <span className="unit">{l.text}</span>, s: l.src ?? "Stated" };
+    return { v: <><b className="num">{days(l)}</b> <span className="unit">days</span></>, s: l.src ?? "Stated" };
+  }
+  return { v: <Est tip={`Likely ${days(l)} working days. ${cap(l.basis ?? "typical for their box types")}.`}><span className="num">~{days(l)}</span> <span className="unit">days</span></Est>, s: "Our estimate" };
 }
 export const ratingFact = (m: Maker): FactValue => ({ v: <><b className="num">{m.rating.toFixed(1)}</b> <span className="unit">★ ({m.reviews})</span></>, s: "Google Maps" });
 export function Fact({ k, f }: { k: string; f: FactValue }) {
@@ -25,13 +34,13 @@ export function Fact({ k, f }: { k: string; f: FactValue }) {
 }
 
 const PALETTES = [["#C9A26B", "#A98250", "#DDBB88"], ["#EDEBE6", "#CFCCC4", "#FAF9F6"], ["#232838", "#161A26", "#34405A"], ["#D9506F", "#B53C58", "#EE7B93"], ["#2F6FBD", "#21548F", "#4C8AD6"], ["#3F926C", "#2E7152", "#5AAD87"]];
-/** Placeholder box drawing until real photos are fetched. */
+/** Drawn box shown when a photo is missing or fails to load. */
 export function BoxArt({ seed }: { seed: number }) {
   const P = PALETTES[seed % 6]!;
   const w = 26 + ((seed * 5) % 11), d = 20 + ((seed * 3) % 11), h = 16 + ((seed * 7) % 15), cy = 16 + h;
   const iso = (x: number, y: number, z: number) => (60 + (x - y) * 0.866 - ((w - d) * 0.866) / 2).toFixed(1) + "," + (cy + (x + y) * 0.5 - z).toFixed(1);
   return (
-    <svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Placeholder box photo">
+    <svg viewBox="0 0 120 90" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       <polygon points={[iso(0, d, 0), iso(w, d, 0), iso(w, d, h), iso(0, d, h)].join(" ")} fill={P[0]} />
       <polygon points={[iso(w, 0, 0), iso(w, d, 0), iso(w, d, h), iso(w, 0, h)].join(" ")} fill={P[1]} />
       <polygon points={[iso(0, 0, h), iso(w, 0, h), iso(w, d, h), iso(0, d, h)].join(" ")} fill={P[2]} />
@@ -39,29 +48,28 @@ export function BoxArt({ seed }: { seed: number }) {
     </svg>
   );
 }
-export function Ph({ p, caption }: { p: Maker["photos"][number]; caption?: boolean }) {
-  return <div className="ph"><BoxArt seed={p.seed} />{p.maps ? <span className="cr">Google Maps · {p.by}</span> : caption ? <span className="cr">{p.cap}</span> : null}</div>;
+/** A maker's photo, hot-loaded from their website or Google Maps, credited on the image. */
+export function Ph({ p, seed, credit }: { p: Photo; seed: number; credit?: boolean }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="ph">
+      {failed ? <BoxArt seed={seed} /> : <img src={p.url} alt={p.shows} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
+      {credit !== false && p.by === "maps" && <span className="cr">Google Maps{p.author ? ` · ${p.author}` : ""}</span>}
+    </div>
+  );
 }
 export function Photos({ m }: { m: Maker }) {
   if (!m.photos.length) return <div className="photos"><div className="ph empty">No photos of their work yet</div></div>;
-  return <div className="photos">{m.photos.slice(0, 3).map(p => <Ph key={p.seed} p={p} />)}</div>;
+  return <div className="photos">{m.photos.slice(0, 3).map((p, i) => <Ph key={p.url} p={p} seed={m.id * 3 + i} />)}</div>;
 }
 
 export function StartupTag({ m }: { m: Maker }) {
-  if (m.startup === "dark") return <span className="tag startup-dark">Startup friendly</span>;
+  if (m.startup === "dark") return <span className="tag startup-dark" title="A startup said so in a review">Startup friendly</span>;
   if (m.startup === "outline") return <span className="tag startup-outline" title="Their stated terms suit startups">Startup friendly</span>;
   return null;
 }
-export function profileChips(m: Maker) {
-  const c: string[] = [];
-  const mach = m.machines[0] ?? "";
-  if (/Offset|Flexo|Digital/.test(mach)) c.push("Own " + mach.toLowerCase().replace(" printer-slotter", ""));
-  if (m.ply.length) c.push(plyLabel(m.ply));
-  if (m.design) c.push("Helps with dieline");
-  if (m.photos.length >= 3) c.push("Photos of real work");
-  if (m.fin.includes("foil")) c.push("Foil stamping");
-  return c.slice(0, 4);
-}
+/** Short capability tags from the maker's own profile (claims are marked "(claimed)" at source). */
+export const profileChips = (m: Maker) => m.trust.slice(0, 4);
 
 export function Get3({ href }: { href: string }) {
   return (

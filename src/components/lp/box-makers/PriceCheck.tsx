@@ -1,12 +1,13 @@
 import type { Dispatch, SetStateAction } from "react";
-import { FIN, TYPES, type BoxTypeId, type FinishId } from "./makers";
-import { HI, LO, defaultsFor, family, priceModel, priceRange, realFor, type PriceInput, type PrintOpt } from "./price-model";
+import { FIN, type FinishId } from "./makers";
+import { HI, LO, PRICE_TYPES, defaultsFor, family, priceModel, priceRange, realFor, type BoxTypeId, type PriceInput, type PrintOpt } from "./price-model";
 import { Get3, fmt, inr, inrT } from "./bits";
 
 /** rev changes only when the box is replaced from outside the form, so typed values are never rewritten mid-edit. */
 export type PriceState = { P: PriceInput; key: string; rev?: number };
 export const priceInputFrom = (box: BoxTypeId, qty: number, print: PrintOpt = "none", fin: FinishId[] = []): PriceInput => ({ ...defaultsFor(box), qty, print, fin });
 
+const monthYear = (d: string) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-IN", { month: "short", year: "numeric" }); };
 const pct = (a: number, b: number) => `${a > b ? "+" : "−"}${Math.abs(Math.round((a / b - 1) * 100))}%`;
 
 export function PriceCheck({ state, setState, quoteHref, onMatch }: { state: PriceState; setState: Dispatch<SetStateAction<PriceState>>; quoteHref: string; onMatch: (P: PriceInput) => void }) {
@@ -26,7 +27,7 @@ export function PriceCheck({ state, setState, quoteHref, onMatch }: { state: Pri
             <button className="chip" type="button" onClick={() => replace(priceInputFrom("agar", 5000, "full"))}>Agarbatti box, 5,000</button>
           </div>
           <div className="field"><label htmlFor="bm-p-box">Box type</label>
-            <select id="bm-p-box" value={P.box} onChange={e => replace({ ...P, ...defaultsFor(e.target.value as BoxTypeId) })}>{TYPES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
+            <select id="bm-p-box" value={P.box} onChange={e => replace({ ...P, ...defaultsFor(e.target.value as BoxTypeId) })}>{PRICE_TYPES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
           </div>
           <div className="field"><label>Outside size, inches</label>
             <div className="dims">
@@ -97,11 +98,11 @@ function PriceResults({ P, quoteHref, onMatch }: { P: PriceInput; quoteHref: str
       {plain && <div className="box" style={{ marginTop: 14 }}><h2>Online box shops</h2><p>Stock-size boxes near this size sell for about {inr(stock500 * 1.25)} to {inr(stock500 * 1.7)} per box at 50 to 100 pieces. That is a different market from custom boxes, and sizes are fixed.</p></div>}
       <div className="box" style={{ marginTop: 14 }}><h2>Real prices for similar boxes</h2>
         {real.length ? (
-          <div className="tablewrap"><table><thead><tr><th>Box</th><th className="r">Qty</th><th>Print</th><th className="r">Per box</th></tr></thead>
-            <tbody>{real.map((x, i) => <tr key={i}><td>{x.s}<span className="src">{x.src === "q" ? "Bengaluru manufacturer, quote to a Snaplogo brand" : "Indian box maker, public price"}</span></td><td className="r num">{fmt(x.q)}</td><td>{x.p}</td><td className="r num">{inr(x.v)}</td></tr>)}</tbody>
+          <div className="tablewrap"><table><thead><tr><th>Box</th><th className="r">Qty</th><th className="r">Per box</th></tr></thead>
+            <tbody>{real.map((x, i) => <tr key={i}><td>{x.spec}<span className="src">Bengaluru manufacturer, quote to a Snaplogo brand, {monthYear(x.date)}</span></td><td className="r num">{x.qty ? fmt(x.qty) : "—"}</td><td className="r num">{inr(x.price)}</td></tr>)}</tbody>
           </table></div>
-        ) : <p className="note">No real prices for this box type yet.</p>}
-        <p className="note" style={{ marginTop: 8 }}>Sample figures in this prototype. Quotes never show the manufacturer's name.</p>
+        ) : <p className="note">No real quotes for this box type yet.</p>}
+        <p className="note" style={{ marginTop: 8 }}>Before GST. Quotes never show the manufacturer's name. A dash means the quantity was not given.</p>
       </div>
       <p className="note" style={{ marginTop: 12 }}>How accurate is this? On 14 real prices we kept aside to test it, the typical error was 24%, and the range above contained 10 of the 14.</p>
       <div className="nextbar" style={{ marginTop: 14 }}><p><b>Next:</b> see which manufacturers can make this box, then contact them directly.</p><a className="btn btn-accent" href="#find" onClick={() => onMatch(P)}>See matching manufacturers</a></div>
