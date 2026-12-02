@@ -1,6 +1,5 @@
 /* /lp/box-makers, scoped to .bm-page. Kraft-on-canvas palette with Inter and JetBrains Mono for figures.
-   A solid figure is stated by the maker; a dotted one marked "est." is ours. Theme follows the system unless
-   the viewer picks one (data-theme on .bm-page). */
+   A solid figure is stated by the maker; a dotted one marked "est." is ours. Light theme only. */
 .bm-page {
   --canvas:#FAF9F6; --surface:#FFFFFF; --subtle:#F4F1EA; --line:#E7E3DC; --ink:#181614; --muted:#645E56;
   --accent:#B45309; --accent-strong:#92400E; --accent-ink:#78350F; --accent-soft:#FFFBEB; --accent-tint:#FEF3C7; --accent-line:#FDE68A; --accent-bright:#D97706;
@@ -10,24 +9,6 @@
   --shadow:0 1px 2px rgba(24,22,20,.04),0 4px 12px rgba(24,22,20,.03); --shadow-hover:0 4px 16px rgba(24,22,20,.08),0 1px 3px rgba(24,22,20,.04);
   --f-sans:Inter,system-ui,-apple-system,sans-serif; --f-mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
   color-scheme:light; min-height:100vh; background:var(--canvas); color:var(--ink); font:400 15px/1.5 var(--f-sans); -webkit-font-smoothing:antialiased;
-}
-@media (prefers-color-scheme: dark){
-  .bm-page:not([data-theme="light"]) {
-    --canvas:#141210; --surface:#1D1A17; --subtle:#26221E; --line:#332E29; --ink:#F5F2EB; --muted:#A39B90;
-    --accent:#F59E0B; --accent-strong:#FBBF24; --accent-ink:#FCD34D; --accent-soft:rgba(120,53,15,.22); --accent-tint:rgba(120,53,15,.35); --accent-line:rgba(146,64,14,.55); --accent-bright:#F59E0B;
-    --ok:#15803D; --ok-hover:#166534; --ok-soft:rgba(6,78,59,.4); --ok-line:rgba(6,95,70,.6); --ok-text:#34D399;
-    --warn:#F87171; --warn-soft:rgba(127,29,29,.35); --likely:#FBBF24; --likely-soft:rgba(120,53,15,.3);
-    --on-ink:#181614; --grid:rgba(217,119,6,.1); --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 12px rgba(0,0,0,.25); --shadow-hover:0 4px 16px rgba(0,0,0,.45);
-    color-scheme:dark;
-  }
-}
-.bm-page[data-theme="dark"] {
-  --canvas:#141210; --surface:#1D1A17; --subtle:#26221E; --line:#332E29; --ink:#F5F2EB; --muted:#A39B90;
-  --accent:#F59E0B; --accent-strong:#FBBF24; --accent-ink:#FCD34D; --accent-soft:rgba(120,53,15,.22); --accent-tint:rgba(120,53,15,.35); --accent-line:rgba(146,64,14,.55); --accent-bright:#F59E0B;
-  --ok:#15803D; --ok-hover:#166534; --ok-soft:rgba(6,78,59,.4); --ok-line:rgba(6,95,70,.6); --ok-text:#34D399;
-  --warn:#F87171; --warn-soft:rgba(127,29,29,.35); --likely:#FBBF24; --likely-soft:rgba(120,53,15,.3);
-  --on-ink:#181614; --grid:rgba(217,119,6,.1); --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 12px rgba(0,0,0,.25); --shadow-hover:0 4px 16px rgba(0,0,0,.45);
-  color-scheme:dark;
 }
 .bm-page *,.bm-page *::before,.bm-page *::after{box-sizing:border-box}
 .bm-page h1,.bm-page h2,.bm-page h3,.bm-page h4{margin:0;letter-spacing:-.015em;text-wrap:balance}
@@ -55,7 +36,6 @@
 .bm-page .btn.wa{background:var(--ok);border-color:var(--ok);color:#fff}
 .bm-page .btn.wa:hover{background:var(--ok-hover)}
 .bm-page .btn.kraft{background:var(--accent);border-color:var(--accent);color:#fff}
-.bm-page[data-theme="dark"] .btn.kraft{color:#181614}
 .bm-page .btn:disabled{opacity:.5;cursor:not-allowed}
 
 /* header */
@@ -64,10 +44,6 @@
 .bm-page .brand{display:flex;align-items:center;gap:10px;min-width:0}
 .bm-page .logo{display:flex;align-items:center}
 .bm-page .logo img{height:26px;width:auto;display:block}
-.bm-page .logo .on-dark{display:none}
-.bm-page[data-theme="dark"] .logo .on-light{display:none}
-.bm-page[data-theme="dark"] .logo .on-dark{display:block}
-@media (prefers-color-scheme: dark){.bm-page:not([data-theme="light"]) .logo .on-light{display:none}.bm-page:not([data-theme="light"]) .logo .on-dark{display:block}}
 .bm-page .slash{color:var(--line);font-size:18px}
 .bm-page .city{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:8px;font-size:13px;font-weight:500;background:var(--subtle);border:1px solid var(--line);white-space:nowrap}
 .bm-page .city svg{width:14px;height:14px;color:var(--accent)}
@@ -76,11 +52,6 @@
 .bm-page .trust i{width:6px;height:6px;border-radius:50%;background:var(--accent)}
 .bm-page .trust i.ok{background:var(--ok)}
 .bm-page .actions-top{display:flex;align-items:center;gap:8px}
-.bm-page .ic-moon,.bm-page .ic-sun{display:inline-flex}
-.bm-page .ic-sun{display:none;color:#FBBF24}
-.bm-page[data-theme="dark"] .ic-sun{display:inline-flex}
-.bm-page[data-theme="dark"] .ic-moon{display:none}
-@media (prefers-color-scheme: dark){.bm-page:not([data-theme="light"]) .ic-sun{display:inline-flex}.bm-page:not([data-theme="light"]) .ic-moon{display:none}}
 
 /* hero band */
 .bm-page .hero{border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--surface) 60%,transparent)}
@@ -487,6 +458,9 @@
 .bm-page .pc-quote input{width:90px;min-height:40px;border:0;background:none;color:var(--ink);font:600 14px var(--f-mono);text-align:right}
 .bm-page .pc-quote input:focus{outline:none}
 .bm-page .pc-quote:focus-within{outline:2px solid var(--accent-bright);border-color:transparent}
+.bm-page .pclink{display:none;align-items:center;gap:4px;font-size:13px;font-weight:600;color:var(--accent-strong);text-decoration:none}
+@media (max-width:980px){.bm-page .pclink{display:inline-flex}}
+.bm-page .pc-sub{margin-top:3px;font-size:12px;color:var(--muted);line-height:1.5}
 /* Phone filters: a sticky row of chips that scrolls sideways; each chip opens a bottom sheet. */
 .bm-page .pfilters,.bm-page .lead.sm-short{display:none}
 .bm-page .fchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0 16px;margin:0 -16px}

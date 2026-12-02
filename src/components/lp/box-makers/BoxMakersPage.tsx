@@ -6,8 +6,8 @@ import {
   type PrintId, type Result, type SortKey, type Toggles,
 } from "./makers";
 import {
-  ArrowIcon, CheckIcon, ChevronIcon, CloseIcon, CopyIcon, Cta, InfoIcon, Media, Metric, MoonIcon, PhoneIcon, PinIcon, ReviewChip, SearchIcon,
-  ShareIcon, SlidersIcon, SunIcon, Tags, TermsChip, WaIcon, WarnChip, fmt, leadValue, moqValue, ratingValue,
+  ArrowIcon, CheckIcon, ChevronIcon, CloseIcon, CopyIcon, Cta, InfoIcon, Media, Metric, PhoneIcon, PinIcon, ReviewChip, SearchIcon,
+  ShareIcon, SlidersIcon, Tags, TermsChip, WaIcon, WarnChip, fmt, leadValue, moqValue, ratingValue,
 } from "./bits";
 import { MakerProfile } from "./MakerProfile";
 import { PriceCheck, priceInputFrom, type PriceState } from "./PriceCheck";
@@ -15,8 +15,6 @@ import { HowWeRank } from "./HowWeRank";
 import { defaultsFor, priceFinishesFor, priceTypeFor } from "./price-model";
 
 type Dialog = { kind: "maker"; id: number } | { kind: "rank" } | { kind: "share"; link: string } | { kind: "wa"; id: number } | null;
-type Theme = "light" | "dark" | null;
-const THEME_KEY = "snaplogo.box-makers.theme";
 
 function dialogFromHash(hash: string): Dialog {
   const h = hash.replace(/^#/, "");
@@ -34,15 +32,13 @@ export function BoxMakersPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState("");
   const [quoteHref, setQuoteHref] = useState("/lp/a");
-  const [theme, setTheme] = useState<Theme>(null);
   const pushed = useRef(false);
   const resultsRef = useRef<HTMLElement>(null);
 
-  /* Browser-only state (shared search, hash dialog, ad params, theme) is read after hydration so server and client render the same page. */
+  /* Browser-only state (shared search, hash dialog, ad params) is read after hydration so server and client render the same page. */
   useEffect(() => {
     setF(filtersFromSearch(location.search));
     setQuoteHref(`/lp/a${lpQuery()}`);
-    try { const t = localStorage.getItem(THEME_KEY); if (t === "light" || t === "dark") setTheme(t); } catch { /* storage blocked */ }
     if (window.matchMedia("(max-width: 980px)").matches) setPriceOpen(false);
     const sync = () => {
       setDialog(prev => (prev?.kind === "share" || prev?.kind === "wa" ? prev : dialogFromHash(location.hash)));
@@ -55,12 +51,6 @@ export function BoxMakersPage() {
     return () => window.removeEventListener("hashchange", sync);
   }, []);
 
-  const toggleTheme = () => {
-    const current = theme ?? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    const next = current === "dark" ? "light" : "dark";
-    setTheme(next);
-    try { localStorage.setItem(THEME_KEY, next); } catch { /* memory only */ }
-  };
   const openMaker = (id: number) => { pushed.current = true; location.hash = `maker-${id}`; };
   const closeDialog = useCallback(() => {
     setDialog(null);
@@ -98,20 +88,18 @@ export function BoxMakersPage() {
   const def = defaultsFor(price.P.box);
   const sizeEdited = [def.L - price.P.L, def.W - price.P.W, def.H - price.P.H].some(d => Math.abs(d) > 0.01);
   return (
-    <div className="bm-page" data-theme={theme ?? undefined}>
+    <div className="bm-page">
       <header className="top">
         <div className="wrap">
           <div className="brand">
             <a className="logo" href="/lp/box-makers" aria-label="Snaplogo box makers">
               <img className="on-light" src="/snaplogo-logo.svg" alt="Snaplogo" width={289} height={60} />
-              <img className="on-dark" src="/snaplogo-logo-dark.svg" alt="" width={289} height={60} />
             </a>
             <span className="slash" aria-hidden="true">/</span>
             <span className="city"><PinIcon />Bengaluru</span>
           </div>
           <div className="actions-top">
             <button className="btn sm" type="button" onClick={share} aria-label="Share search"><ShareIcon /><span className="hide-sm">Share search</span></button>
-            <button className="btn sm soft" type="button" onClick={toggleTheme} aria-label="Switch between light and dark"><span className="ic-moon"><MoonIcon /></span><span className="ic-sun"><SunIcon /></span></button>
           </div>
         </div>
       </header>
@@ -120,9 +108,9 @@ export function BoxMakersPage() {
         <div className="wrap">
           <div className="hero-row">
             <div>
-              <h1>Find the right box manufacturer in Bengaluru</h1>
-              <p className="lead sm-short">Compare {MAKERS.length} factories, check a fair price and contact them directly. Free, no commission.</p>
-              <p className="lead lg-long">Compare {MAKERS.length} factories by minimum order, board, printing and what their buyers say, check a fair price for your box, then call or WhatsApp them directly. Free for brands, no commission.</p>
+              <h1>Box manufacturers in Bengaluru</h1>
+              <p className="lead sm-short">{MAKERS.length} factories you can WhatsApp or call directly for a quote. Free, no commission.</p>
+              <p className="lead lg-long">{MAKERS.length} factories you can WhatsApp or call directly for a quote. Filter by box type and quantity, compare minimum orders and reviews, and use the price guide to check if a quote is fair. Free for brands, no commission.</p>
             </div>
           </div>
         </div>
@@ -132,12 +120,12 @@ export function BoxMakersPage() {
         <FilterBar F={F} set={set} setBox={setBox} />
         <PhoneFilters F={F} set={set} setBox={setBox} />
         <div className="layout">
-          <aside className="bench-col" aria-label="Fair-price benchmark">
-            <PriceCheck open={priceOpen} onToggle={setPriceOpen} state={price} setState={setPrice} onPickQty={q => set({ qty: String(q) })} />
-          </aside>
           <section ref={resultsRef} className="results" aria-label="Manufacturers" style={{ scrollMarginTop: 72 }}>
             <ResultsList F={F} sort={sort} setSort={setSort} set={set} setArea={setArea} quoteHref={quoteHref} onOpen={openMaker} onWhatsApp={id => setDialog({ kind: "wa", id })} />
           </section>
+          <aside className="bench-col" aria-label="Price guide">
+            <PriceCheck open={priceOpen} onToggle={setPriceOpen} state={price} setState={setPrice} onPickQty={q => set({ qty: String(q) })} />
+          </aside>
         </div>
       </div>
       <footer className="bm-footer"><div className="wrap">Snaplogo box makers, Bengaluru. Profiles come from each maker's website, Google listing, buyer reviews and our calls, checked December 2026. Google ratings, reviews and photos are a December 2026 snapshot; photos belong to the makers or the Google Maps contributors credited on them. Estimates are ours and always marked.</div></footer>
@@ -386,7 +374,7 @@ function ResultsList({ F, sort, setSort, set, setArea, quoteHref, onOpen, onWhat
     <>
       <div className="rtool">
         <div>
-          <div className="cnt"><h2>{list.length} manufacturer{list.length === 1 ? "" : "s"}</h2>{R.fit && <span>· <span className="c">{conf.length} confirmed fit</span>, {likely.length} likely</span>}</div>
+          <div className="cnt"><h2>{list.length} manufacturer{list.length === 1 ? "" : "s"}</h2><a className="pclink" href="#price">What should it cost? ↓</a>{R.fit && <span>· <span className="c">{conf.length} confirmed fit</span>, {likely.length} likely</span>}</div>
           <p className="legend"><span className="e">~500 est.</span> marks a Snaplogo estimate where the maker hasn't published a figure.</p>
         </div>
         <div className="rctl">

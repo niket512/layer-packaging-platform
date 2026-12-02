@@ -62,7 +62,8 @@ export const PriceCheck = forwardRef<HTMLDivElement, Props>(function PriceCheck(
   return (
     <div ref={ref} id="price" className={`bench pc${open ? "" : " folded"}`} style={{ scrollMarginTop: 72 }}>
       <section className="bench-head">
-        <div className="pc-title"><RupeeIcon /><span>Fair price for your box</span></div>
+        <div className="pc-title"><RupeeIcon /><span>Price guide</span></div>
+        <p className="pc-sub">What factories usually charge for this box. Not a quote: makers quote you directly on WhatsApp or a call.</p>
         <div className="pc-price" aria-live="polite"><span className="num">{inr(lo)} – {inr(hi)}</span><span className="per">per box</span></div>
         <p className="pc-total">{inrT(lo * qty)} – {inrT(hi * qty)} for {fmt(qty)} · before GST</p>
         <button type="button" className="btn bench-more" aria-expanded={open} aria-controls="bm-pc-box" onClick={() => onToggle(!open)}>{open ? "Done" : "Change box, size or quantity"}</button>
