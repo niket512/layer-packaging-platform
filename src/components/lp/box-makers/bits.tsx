@@ -122,7 +122,7 @@ export function Cta({ href }: { href: string }) {
   return (
     <div className="cta">
       <div><h3>Want quotes without the calls?</h3><p>Send us your box spec and we'll get comparable quotes from 3 of these manufacturers, usually within 6 hours. Free for brands.</p></div>
-      <a href={href}>Get 3 quotes</a>
+      <a href={href} data-bm="get_quotes" data-at="list_end">Get 3 quotes</a>
     </div>
   );
 }

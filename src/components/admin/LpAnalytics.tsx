@@ -16,7 +16,7 @@ export function LpAnalytics({ dateRange, sourceFilter }: { dateRange: AdminDateR
     const load = async () => {
       const all: LpVisit[] = [];
       for (let offset = 0; ; offset += 500) {
-        const r = await supabase.from("visitor_behaviour").select("id,created_at,device,source,landing_version,internal,steps,lp_events,perf").not("landing_version", "is", null).eq("internal", false).order("created_at", { ascending: false }).range(offset, offset + 499);
+        const r = await supabase.from("visitor_behaviour").select("id,created_at,device,source,landing_version,internal,steps,lp_events,perf").in("landing_version", ["a", "b"]).eq("internal", false).order("created_at", { ascending: false }).range(offset, offset + 499);
         if (r.error) { if (live) setState("error"); return; }
         all.push(...(r.data as unknown as LpVisit[]));
         if (r.data.length < 500) break;

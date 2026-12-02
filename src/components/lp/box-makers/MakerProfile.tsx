@@ -84,7 +84,7 @@ export function MakerProfile({ m, F, P, onClose, onWhatsApp }: { m: Maker; F: Fi
         {m.clients.length > 0 && <div className="psec"><h4>Brands listed on their website</h4><div className="tags" style={{ marginTop: 0 }}>{m.clients.map(b => <span key={b} className="tag">{b}</span>)}</div><p className="note" style={{ marginTop: 6 }}>As stated by them.</p></div>}
 
         <div className="psec"><h4>What customers say</h4><dl className="kv">
-          <Row k="Google rating">{m.rating ? <><span style={{ color: "var(--star)" }}>★</span> {m.rating.toFixed(1)} from {fmt(m.reviews)} reviews</> : "No reviews"}{m.maps && <> · <a href={m.maps} target="_blank" rel="noopener noreferrer">read on Google</a></>}</Row>
+          <Row k="Google rating">{m.rating ? <><span style={{ color: "var(--star)" }}>★</span> {m.rating.toFixed(1)} from {fmt(m.reviews)} reviews</> : "No reviews"}{m.maps && <> · <a href={m.maps} target="_blank" rel="noopener noreferrer" data-bm="google_reviews" data-maker={m.id}>read on Google</a></>}</Row>
           {m.warns.length > 0 && <Row k="Buyers have reported">{m.warns.map(w => (
             <div key={w.name}><WarnChip l={w} /> <span className="note">{reviewCount(w.quotes.length)}</span><div className="rq">{w.quotes.map(x => <span key={x.d + x.t}><q>{x.t}</q> <span className="note">{x.d.slice(0, 7)}</span></span>)}</div></div>
           ))}<p className="note">Ask them about this before you pay an advance.</p></Row>}
@@ -104,17 +104,17 @@ export function MakerProfile({ m, F, P, onClose, onWhatsApp }: { m: Maker; F: Fi
             <Bar k="Complete profile" v={sc.complete} max={25} /><Bar k="Distance" v={sc.dist} max={15} />
             {sc.ded > 0 && <Bar k="Review warnings" v={sc.ded} max={20} neg />}
           </div>
-          <p className="note" style={{ marginTop: 8 }}>{F.area ? "" : "No delivery area chosen, so everyone gets half the distance points. "}<a href="#rank">How we rank</a></p>
+          <p className="note" style={{ marginTop: 8 }}>{F.area ? "" : "No delivery area chosen, so everyone gets half the distance points. "}<a href="#rank" data-bm="how_we_rank" data-maker={m.id}>How we rank</a></p>
         </div>
         <div className="row2">
-          {m.website && <a className="btn sm" href={m.website} target="_blank" rel="noopener noreferrer">Website</a>}
-          {m.maps && <a className="btn sm" href={m.maps} target="_blank" rel="noopener noreferrer">Google Maps</a>}
+          {m.website && <a className="btn sm" href={m.website} target="_blank" rel="noopener noreferrer" data-bm="website" data-maker={m.id}>Website</a>}
+          {m.maps && <a className="btn sm" href={m.maps} target="_blank" rel="noopener noreferrer" data-bm="google_maps" data-maker={m.id}>Google Maps</a>}
         </div>
         <p className="note">Please mention Snaplogo when you contact them. They deal with you directly; we take no commission. {m.addr ? `Address: ${m.addr}.` : ""}</p>
       </div>
       <div className="dfoot">
-        {phone ? <a className="btn" href={telHref(phone)}><PhoneIcon />{phone}</a> : <span className="btn" aria-disabled="true" style={{ opacity: .55 }}>No phone listed</span>}
-        <button className="btn wa" type="button" onClick={onWhatsApp}><WaIcon />WhatsApp enquiry</button>
+        {phone ? <a className="btn" href={telHref(phone)} data-bm="call" data-ev="call_click" data-maker={m.id} data-at="profile"><PhoneIcon />{phone}</a> : <span className="btn" aria-disabled="true" style={{ opacity: .55 }}>No phone listed</span>}
+        <button className="btn wa" type="button" onClick={onWhatsApp} data-bm="whatsapp_open" data-maker={m.id} data-at="profile"><WaIcon />WhatsApp enquiry</button>
       </div>
     </>
   );

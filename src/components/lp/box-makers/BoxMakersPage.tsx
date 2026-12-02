@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { lpQuery } from "@/lib/lp-tracking";
+import { bmTrack, flushBm, useBmTracking, type BmEventName } from "@/lib/bm-tracking";
 import {
   CORR, DELIVERY, FIN, MAKERS, PRINT, PRINT_SUB, QTY_RANGES, TNAME, TPLURAL, TOGGLE_LABELS, TYPECOUNT, TYPES, areaName, compute, emptyFilters, filtersFromSearch,
   filtersToSearch, qtyLabel, sortList, telHref, type AreaId, type BoxTypeId, type FinishId, type Filters, type HideReason, type Maker,
@@ -34,8 +35,14 @@ export function BoxMakersPage() {
   const resultsRef = useRef<HTMLElement>(null);
 
   /* Browser-only state (shared search, hash dialog, ad params) is read after hydration so server and client render the same page. */
+  useBmTracking();
+  const prevF = useRef<Filters | null>(null);
+  const qtyTimer = useRef<number | undefined>(undefined);
   useEffect(() => {
-    setF(filtersFromSearch(location.search));
+    const initial = filtersFromSearch(location.search);
+    prevF.current = initial;
+    if (filtersToSearch(initial)) bmTrack("cta_click", { action: "opened_with_search", value: filtersToSearch(initial).slice(1, 80) });
+    setF(initial);
     setQuoteHref(`/lp/a${lpQuery()}`);
     const sync = () => {
       setDialog(prev => (prev?.kind === "share" || prev?.kind === "wa" ? prev : dialogFromHash(location.hash)));
@@ -43,10 +50,36 @@ export function BoxMakersPage() {
     const open = Math.floor(+(new URLSearchParams(location.search).get("open") ?? ""));
     if (!location.hash && MAKERS.some(m => m.id === open)) history.replaceState(null, "", `#maker-${open}`);
     sync();
+    const linked = dialogFromHash(location.hash);
+    if (linked?.kind === "maker") bmTrack("cta_click", { action: "profile_open", maker: linked.id, location: "link" });
     window.addEventListener("hashchange", sync);
     return () => window.removeEventListener("hashchange", sync);
   }, []);
 
+  /* Filter changes from the desktop bar and the phone chips alike; typed quantities are recorded once typing pauses. */
+  useEffect(() => {
+    const prev = prevF.current;
+    prevF.current = F;
+    if (!prev) return;
+    const filter = (name: string, value: string) => bmTrack("cta_click", { action: "filter", filter: name, value: value || "any" });
+    if (!filtersToSearch(F) && filtersToSearch(prev)) { bmTrack("cta_click", { action: "clear_filters" }); return; }
+    if (F.box !== prev.box) { if (F.box) bmTrack("box_selected", { box: F.box }); else filter("box", ""); }
+    if (F.qty !== prev.qty) { window.clearTimeout(qtyTimer.current); const q = F.qty; qtyTimer.current = window.setTimeout(() => filter("qty", q), 1200); }
+    if (F.print !== prev.print) filter("print", F.print);
+    if (F.ply !== prev.ply) filter("ply", F.ply);
+    if (F.area !== prev.area) filter("area", F.area);
+    for (const f of F.fin) if (!prev.fin.includes(f)) filter("finish", f);
+    for (const k of Object.keys(F.tg) as (keyof Toggles)[]) if (F.tg[k] && !prev.tg[k]) filter("only_show", k);
+  }, [F]);
+  const chooseSort = (s: SortKey) => { setSort(s); bmTrack("cta_click", { action: "sort", value: s }); };
+  /* One listener for every labelled tap (data-bm): profiles, WhatsApp, calls, share, quotes and links out. */
+  const onBmClick = (e: ReactMouseEvent) => {
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[data-bm]");
+    if (!el) return;
+    const d = el.dataset;
+    bmTrack((d["ev"] as BmEventName | undefined) ?? "cta_click", { action: d["bm"] ?? "other", ...(d["maker"] ? { maker: +d["maker"] } : {}), ...(d["at"] ? { location: d["at"] } : {}) });
+    if (el.tagName === "A") void flushBm();
+  };
   const openMaker = (id: number) => { pushed.current = true; location.hash = `maker-${id}`; };
   const closeDialog = useCallback(() => {
     setDialog(null);
@@ -71,7 +104,7 @@ export function BoxMakersPage() {
   const dialogMaker = dialog?.kind === "maker" ? MAKERS.find(m => m.id === dialog.id) ?? null : null;
   const waMaker = dialog?.kind === "wa" ? MAKERS.find(m => m.id === dialog.id) ?? null : null;
   return (
-    <div className="bm-page">
+    <div className="bm-page" onClickCapture={onBmClick}>
       <header className="top">
         <div className="wrap">
           <div className="brand">
@@ -82,7 +115,7 @@ export function BoxMakersPage() {
             <span className="city"><PinIcon />Bengaluru</span>
           </div>
           <div className="actions-top">
-            <button className="btn sm" type="button" onClick={share} aria-label="Share search"><ShareIcon /><span className="hide-sm">Share search</span></button>
+            <button className="btn sm" type="button" onClick={share} aria-label="Share search" data-bm="share"><ShareIcon /><span className="hide-sm">Share search</span></button>
           </div>
         </div>
       </header>
@@ -104,7 +137,7 @@ export function BoxMakersPage() {
         <PhoneFilters F={F} set={set} setBox={setBox} />
         <div className="layout">
           <section ref={resultsRef} className="results" aria-label="Manufacturers" style={{ scrollMarginTop: 72 }}>
-            <ResultsList F={F} P={P} sort={sort} setSort={setSort} set={set} setArea={setArea} quoteHref={quoteHref} onOpen={openMaker} onWhatsApp={id => setDialog({ kind: "wa", id })} />
+            <ResultsList F={F} P={P} sort={sort} setSort={chooseSort} set={set} setArea={setArea} quoteHref={quoteHref} onOpen={openMaker} onWhatsApp={id => setDialog({ kind: "wa", id })} />
           </section>
         </div>
       </div>
@@ -315,7 +348,7 @@ function MakerCard({ r, F, onOpen, onWhatsApp }: { r: Result; F: Filters; onOpen
       <div>
         <Media m={m} />
         <div className="cbody">
-          <button type="button" className="cname" onClick={() => onOpen(m.id)}>{m.name}</button>
+          <button type="button" className="cname" onClick={() => onOpen(m.id)} data-bm="profile_open" data-maker={m.id} data-at="card_name">{m.name}</button>
           <div className="where"><span>{m.area}</span>{r.sc.d != null && <span className="km">· ~{r.sc.d < 10 ? r.sc.d.toFixed(1) : Math.round(r.sc.d)} km away</span>}</div>
           {(r.group !== "all" || m.quoted) && <div className="badges">{r.group !== "all" && <FitBadge r={r} />}{m.quoted && <span className="fit snap">Quoted through Snaplogo</span>}</div>}
           {(m.warns.length > 0 || m.chips.length > 0 || m.startup === "outline") && (
@@ -332,9 +365,9 @@ function MakerCard({ r, F, onOpen, onWhatsApp }: { r: Result; F: Filters; onOpen
         </div>
       </div>
       <div className="cfoot">
-        <button className="btn soft" type="button" onClick={() => onOpen(m.id)}>View profile</button>
-        <button className="btn wa" type="button" onClick={() => onWhatsApp(m.id)} disabled={!m.whatsapp && !phone} title={!m.whatsapp ? "No mobile number listed; the message can still be copied" : undefined}><WaIcon />WhatsApp</button>
-        {phone && <a className="btn call" href={telHref(phone)} aria-label={`Call ${m.name} on ${phone}`}><PhoneIcon /><span className="hide-sm">Call</span></a>}
+        <button className="btn soft" type="button" onClick={() => onOpen(m.id)} data-bm="profile_open" data-maker={m.id} data-at="card_button">View profile</button>
+        <button className="btn wa" type="button" onClick={() => onWhatsApp(m.id)} data-bm="whatsapp_open" data-maker={m.id} data-at="card" disabled={!m.whatsapp && !phone} title={!m.whatsapp ? "No mobile number listed; the message can still be copied" : undefined}><WaIcon />WhatsApp</button>
+        {phone && <a className="btn call" href={telHref(phone)} data-bm="call" data-ev="call_click" data-maker={m.id} data-at="card" aria-label={`Call ${m.name} on ${phone}`}><PhoneIcon /><span className="hide-sm">Call</span></a>}
       </div>
     </article>
   );
@@ -375,7 +408,7 @@ function ResultsList({ F, P, sort, setSort, set, setArea, quoteHref, onOpen, onW
       <PriceSummary F={F} P={P} />
       <div className="rchips">
         <ActiveChips F={F} set={set} />
-        {R.hidden.length > 0 && <button type="button" className="hidtog" aria-expanded={showHidden} aria-controls="bm-hidden" onClick={() => setShowHidden(o => !o)}><ChevronIcon />{R.hidden.length} {R.hidden.length === 1 ? "manufacturer is" : "manufacturers are"} hidden by your filters</button>}
+        {R.hidden.length > 0 && <button type="button" className="hidtog" data-bm={showHidden ? "hidden_list_close" : "hidden_list_open"} aria-expanded={showHidden} aria-controls="bm-hidden" onClick={() => setShowHidden(o => !o)}><ChevronIcon />{R.hidden.length} {R.hidden.length === 1 ? "manufacturer is" : "manufacturers are"} hidden by your filters</button>}
       </div>
       {showHidden && R.hidden.length > 0 && (
         <div className="hiddrawer" id="bm-hidden">
@@ -386,7 +419,7 @@ function ResultsList({ F, P, sort, setSort, set, setArea, quoteHref, onOpen, onW
       )}
       {!list.length ? (
         <div className="empty"><span className="i"><SearchIcon /></span><h3>No manufacturer matches all your filters</h3><p>Try a higher quantity (many corrugated plants start at 500–1,000 pieces), another box type or fewer filters, or let us find makers for you.</p>
-          <span className="row2" style={{ justifyContent: "center" }}><button className="btn" type="button" onClick={() => set(emptyFilters())}>Reset filters</button><a className="btn kraft" href={quoteHref}>Get 3 quotes</a></span></div>
+          <span className="row2" style={{ justifyContent: "center" }}><button className="btn" type="button" onClick={() => set(emptyFilters())} data-bm="reset_filters">Reset filters</button><a className="btn kraft" href={quoteHref} data-bm="get_quotes" data-at="no_results">Get 3 quotes</a></span></div>
       ) : grouped ? (
         <>
           {conf.length > 0 && <><div className="gsec"><h3>Confirmed fits</h3><p>Everything they have stated meets your filters.</p></div>{grid(conf)}</>}
@@ -447,8 +480,8 @@ function WhatsAppSheet({ m, F, onClose, toast }: { m: Maker; F: Filters; onClose
         </div>
         <div className="hint"><InfoIcon /><span>Attach a reference photo or your exact size in mm once WhatsApp opens; makers quote fastest with both. {href ? "The number is from their website or Google listing and may not be on WhatsApp." : "No mobile number is listed for them, so copy the message and use their website or call."}</span></div>
         <div className="row2">
-          <button className="btn" type="button" onClick={() => copyText(text, ok => toast(ok ? "Message copied" : "Select the text to copy it"))}><CopyIcon />Copy message</button>
-          {href && <a className="btn wa" href={href} target="_blank" rel="noopener noreferrer">Open WhatsApp<ArrowIcon /></a>}
+          <button className="btn" type="button" data-bm="whatsapp_copy" data-maker={m.id} onClick={() => copyText(text, ok => toast(ok ? "Message copied" : "Select the text to copy it"))}><CopyIcon />Copy message</button>
+          {href && <a className="btn wa" href={href} target="_blank" rel="noopener noreferrer" data-bm="whatsapp_send" data-ev="whatsapp_click" data-maker={m.id}>Open WhatsApp<ArrowIcon /></a>}
         </div>
         <p className="note">You deal with the manufacturer directly. Please mention Snaplogo; we take no commission.</p>
       </div>
