@@ -1,10 +1,9 @@
 import type { ReactNode } from "react";
-import { FIN, PRINT, TNAME, areaName, gapList, plyLabel, scoreOf, telHref, type FinishId, type Filters, type Maker } from "./makers";
+import { FIN, PRINT, TNAME, WEIGHTS, areaName, gapList, plyLabel, scoreOf, telHref, type FinishId, type Filters, type Maker } from "./makers";
 import { priceRange, type PriceInput } from "./price-model";
-import { CloseIcon, Est, Metric, Ph, PhoneIcon, ReviewChip, Tags, TermsChip, WaIcon, WarnChip, fmt, inr, inrT, leadValue, monthYear, moqValue, ratingValue } from "./bits";
+import { CloseIcon, Est, Metric, Ph, PhoneIcon, ReviewChip, Tags, TermsChip, WaIcon, WarnChip, fmt, inr, inrT, leadValue, monthYear, moqValue, reviewCount, yearValue } from "./bits";
 
 const finName = (f: FinishId | "lam") => (f === "lam" ? "Lamination (type not stated)" : FIN[f]);
-const reviewCount = (n: number) => (n === 1 ? "1 detailed review" : `${n} separate reviews`);
 function Row({ k, children, src }: { k: string; children: ReactNode; src?: string | undefined }) {
   return <><dt>{k}</dt><dd>{children}{src && <span className="src">{src}</span>}</dd></>;
 }
@@ -27,7 +26,7 @@ export function MakerProfile({ m, F, P, onClose, onWhatsApp }: { m: Maker; F: Fi
       </div>
       <div className="dbody">
         <div className="pmeta">
-          <span><b>{m.area}</b>{sc.d != null ? ` · about ${Math.round(sc.d)} km from ${areaName(F.area)}` : ""}{m.year ? ` · since ${m.year.stated ? "" : "at least "}${m.year.v}` : ""}</span>
+          <span><b>{m.area}</b>{sc.d != null ? ` · about ${Math.round(sc.d)} km from ${areaName(F.area)}` : ""}</span>
           <span className="badges" style={{ marginTop: 0 }}>{m.quoted && <span className="fit snap">Quoted through Snaplogo</span>}<TermsChip m={m} /></span>
         </div>
         {m.warns.length > 0 && <div className="badges" style={{ marginTop: -8 }}>{m.warns.map(w => <WarnChip key={w.name} l={w} />)}</div>}
@@ -42,11 +41,11 @@ export function MakerProfile({ m, F, P, onClose, onWhatsApp }: { m: Maker; F: Fi
         <div className="metrics" style={{ marginTop: 0 }}>
           <Metric k={F.box ? `Min. order · ${TNAME[F.box].toLowerCase()}` : "Min. order"}>{moqValue(mo ?? Object.values(m.moq).sort((a, b) => Number(b.stated) - Number(a.stated) || a.v - b.v)[0] ?? null)}</Metric>
           <Metric k="Lead time">{leadValue(m.lead)}</Metric>
-          <Metric k="Google rating" plain>{ratingValue(m)}</Metric>
+          <Metric k="In business since">{yearValue(m)}</Metric>
         </div>
 
         {m.photos.length > 0 && <div className="psec"><h4>Photos of their work</h4><div className="gallery">{m.photos.map((p, i) => (
-          <figure key={p.url}><Ph p={p} seed={m.id * 3 + i} /><figcaption>{p.shows}<br />{p.by === "maps" ? `${p.author ?? "A contributor"}, Google Maps` : "Their website"}</figcaption></figure>
+          <figure key={p.url}><Ph p={p} seed={m.id * 3 + i} /><figcaption>{p.shows}<br />Their website</figcaption></figure>
         ))}</div></div>}
 
         <div className="psec"><h4>Box formats they make</h4>
@@ -84,25 +83,25 @@ export function MakerProfile({ m, F, P, onClose, onWhatsApp }: { m: Maker; F: Fi
         {m.clients.length > 0 && <div className="psec"><h4>Brands listed on their website</h4><div className="tags" style={{ marginTop: 0 }}>{m.clients.map(b => <span key={b} className="tag">{b}</span>)}</div><p className="note" style={{ marginTop: 6 }}>As stated by them.</p></div>}
 
         <div className="psec"><h4>What customers say</h4><dl className="kv">
-          <Row k="Google rating">{m.rating ? <><span style={{ color: "var(--star)" }}>★</span> {m.rating.toFixed(1)} from {fmt(m.reviews)} reviews</> : "No reviews"}{m.maps && <> · <a href={m.maps} target="_blank" rel="noopener noreferrer">read on Google</a></>}</Row>
+          {m.maps && <Row k="Rating and reviews"><a href={m.maps} target="_blank" rel="noopener noreferrer">See them on Google Maps</a></Row>}
           {m.warns.length > 0 && <Row k="Buyers have reported">{m.warns.map(w => (
-            <div key={w.name}><WarnChip l={w} /> <span className="note">{reviewCount(w.quotes.length)}</span><div className="rq">{w.quotes.map(x => <span key={x.d + x.t}><q>{x.t}</q> <span className="note">{x.d.slice(0, 7)}</span></span>)}</div></div>
+            <div key={w.name}><WarnChip l={w} /> <span className="note">{reviewCount(w.n)}</span></div>
           ))}<p className="note">Ask them about this before you pay an advance.</p></Row>}
           {m.chips.length > 0 && <Row k="From their reviews">{m.chips.map(c => (
-            <div key={c.name}><ReviewChip l={c} /> <span className="note">{reviewCount(c.quotes.length)}</span><div className="rq">{c.quotes.map(x => <span key={x.d + x.t}><q>{x.t}</q> <span className="note">{x.d.slice(0, 7)}</span></span>)}</div></div>
+            <div key={c.name}><ReviewChip l={c} /> <span className="note">{reviewCount(c.n)}</span></div>
           ))}</Row>}
           {m.praise && <Row k="Praise">{m.praise}</Row>}
           {m.complaints && <Row k="Complaints">{m.complaints}</Row>}
         </dl>
-          <p className="note" style={{ marginTop: 8 }}>{m.solicited ? "Some of their reviews look solicited, so only 10 count and their rating points drop by 30% in the match score. " : ""}Praise and complaints are our summary of their Google reviews.</p>
+          <p className="note" style={{ marginTop: 8 }}>Chips, praise and complaints are our own reading of their Google reviews; we don't copy Google's ratings or review text.</p>
         </div>
 
         <div className="psec"><h4>Match score</h4>
           <div className="score"><b>{sc.total}</b><span className="muted">/ 100</span></div>
           <div className="bars">
-            <Bar k="Google rating" v={sc.rating} max={25} /><Bar k="Proof of work" v={sc.proof} max={20} /><Bar k="Snaplogo record" v={sc.quoted} max={15} />
-            <Bar k="Complete profile" v={sc.complete} max={25} /><Bar k="Distance" v={sc.dist} max={15} />
-            {sc.ded > 0 && <Bar k="Review warnings" v={sc.ded} max={20} neg />}
+            <Bar k="Proof of work" v={sc.proof} max={WEIGHTS.proof} /><Bar k="Snaplogo record" v={sc.quoted} max={WEIGHTS.quoted} />
+            <Bar k="Complete profile" v={sc.complete} max={WEIGHTS.complete} /><Bar k="Distance" v={sc.dist} max={WEIGHTS.dist} />
+            {sc.ded > 0 && <Bar k="Review warnings" v={sc.ded} max={WEIGHTS.ded} neg />}
           </div>
           <p className="note" style={{ marginTop: 8 }}>{F.area ? "" : "No delivery area chosen, so everyone gets half the distance points. "}<a href="#rank">How we rank</a></p>
         </div>

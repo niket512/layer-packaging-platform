@@ -43,15 +43,15 @@ export function sourceLabel(src: string | null | undefined): string {
 }
 
 /* ---------- raw records ---------- */
-type RawQuote = { d: string; t: string };
-type RawLabel = { name: string; quotes: RawQuote[] };
+type RawLabel = { name: string; n: number };
 type RawMaker = (typeof data.makers)[number];
 
 /* ---------- runtime model ---------- */
 export type Figure = { v: number; lo: number; hi: number; stated: boolean; src?: string; basis?: string; text?: string; conf?: string };
 export type Lead = { lo: number | null; hi: number | null; stated: boolean; src?: string; basis?: string; text?: string; conf?: string };
-export type ReviewLabel = { name: string; n?: number; quotes: RawQuote[] };
-export type Photo = { url: string; shows: string; by: "site" | "maps"; author?: string };
+/** A strength or problem from our analysis of their Google reviews: its name and how many separate reviews describe it. */
+export type ReviewLabel = { name: string; n: number };
+export type Photo = { url: string; shows: string };
 export type Maker = {
   id: number; name: string; area: string; lat: number; lng: number; addr: string | null; summary: string; about: string | null;
   specialisation: string[]; trust: string[]; types: BoxTypeId[]; other: string[];
@@ -64,7 +64,7 @@ export type Maker = {
   samples: string | null; design: string | null; delivery: string | null; certs: string[]; clients: string[];
   year: { v: number; stated: boolean; src?: string; basis?: string } | null;
   contact: string | null; phones: string[]; whatsapp: string | null; website: string | null; maps: string | null;
-  photos: Photo[]; seen: string[]; rating: number; reviews: number; solicited: boolean;
+  photos: Photo[]; seen: string[];
   chips: ReviewLabel[]; warns: ReviewLabel[]; praise: string | null; complaints: string | null;
   chipNames: string[]; warnNames: string[]; prices: { item: string; t: BoxTypeId | null; qty: number | null; price: number; date: string }[];
   quoted: boolean; smallOrders: string | null; largeRuns: string | null; statedMoqMin: number; startup: "dark" | "outline" | null; startupTerms: string | null;
@@ -108,7 +108,7 @@ function toMaker(r: RawMaker): Maker {
     samples: r.samples, design: r.design, delivery: r.delivery, certs: r.certs, clients: r.clients,
     year: r.founded ? { v: r.founded.y, stated: true, src: sourceLabel(r.founded.src) } : r.foundedEst ? { v: r.foundedEst.y, stated: false, basis: r.foundedEst.basis } : null,
     contact: r.contact, phones: r.phones, whatsapp: r.whatsapp[0] ?? null, website: r.website, maps: r.maps,
-    photos: r.photos as Photo[], seen: r.seen, rating: r.rating, reviews: r.reviews, solicited: r.solicited,
+    photos: r.photos, seen: r.seen,
     chips, warns, praise: r.praise, complaints: r.complaints, chipNames, warnNames, prices: r.prices.map(p => ({ ...p, t: p.t && isType(p.t) ? p.t : null })),
     quoted: r.quoted, smallOrders: r.smallOrders, largeRuns: r.largeRuns, statedMoqMin, startup, startupTerms,
     ownPhotos: (r as { ownPhotos?: number }).ownPhotos ?? 0, hasContact: Boolean((r as { hasContact?: boolean }).hasContact), plainOnly: Boolean((r as { plainOnly?: boolean }).plainOnly), leadEstConf: r.leadEst ? (r.leadEst as { conf?: string }).conf ?? "low" : null,
@@ -119,13 +119,18 @@ export const MAKERS: Maker[] = data.makers.map(toMaker);
 export const TYPECOUNT = Object.fromEntries(TYPES.map(t => [t.id, MAKERS.filter(m => m.types.includes(t.id)).length])) as Record<BoxTypeId, number>;
 
 /* ---------- search ---------- */
-export type Toggles = { startup: boolean; nowarn: boolean; photos: boolean; design: boolean; rated: boolean; quoted: boolean; confirmed: boolean };
+export type Toggles = { startup: boolean; nowarn: boolean; photos: boolean; design: boolean; quoted: boolean; confirmed: boolean };
 export type Filters = { box: BoxTypeId | ""; qty: string; area: AreaId | ""; print: PrintId | ""; fin: FinishId[]; ply: "" | "3" | "5" | "7"; tg: Toggles };
 export const TOGGLE_LABELS: Record<keyof Toggles, string> = {
   startup: "Startup friendly", nowarn: "No review warnings", photos: "Has photos of their work", design: "Helps with dieline or design",
-  rated: "Rated 4+ on Google, 10+ reviews", quoted: "Has quoted through Snaplogo", confirmed: "Confirmed fits only",
+  quoted: "Has quoted through Snaplogo", confirmed: "Confirmed fits only",
 };
-export const emptyFilters = (): Filters => ({ box: "", qty: "", area: "", print: "", fin: [], ply: "", tg: { startup: false, nowarn: false, photos: false, design: false, rated: false, quoted: false, confirmed: false } });
+export const emptyFilters = (): Filters => ({ box: "", qty: "", area: "", print: "", fin: [], ply: "", tg: { startup: false, nowarn: false, photos: false, design: false, quoted: false, confirmed: false } });
+/** Quantity ranges for the phone filter. The search uses the top of the range: a stated minimum above it hides a maker. */
+export const QTY_RANGES: readonly (readonly [number, string])[] = [
+  [250, "Up to 250"], [500, "250 – 500"], [1000, "500 – 1,000"], [2500, "1,000 – 2,500"], [5000, "2,500 – 5,000"], [10000, "5,000 or more"],
+];
+export const qtyLabel = (qty: string) => { const q = +qty || 0; return q ? QTY_RANGES.find(([v]) => v === q)?.[1] ?? `${Number(q).toLocaleString("en-IN")} pcs` : ""; };
 export const hasFit = (F: Filters) => Boolean(F.box || +F.qty || F.print || F.fin.length || F.ply);
 /** Lowest known minimum across the maker's box types, preferring stated figures. */
 export function bestMoq(m: Maker): Figure | null {
@@ -146,16 +151,9 @@ export function km(m: Maker, area: AreaId | ""): number | null {
   return 2 * R * Math.asin(Math.sqrt(h));
 }
 
-/* Ranking v1 (the platform pipeline's build_platform_site.py template). */
-const rated = MAKERS.filter(m => m.rating && m.reviews);
-export const CITY_MEAN = rated.reduce((s, m) => s + m.rating * m.reviews, 0) / Math.max(1, rated.reduce((s, m) => s + m.reviews, 0));
-const PRIOR_N = 10;
+/* Ranking v1 (the platform pipeline's build_platform_site.py template) without the Google rating, which Google's terms
+   don't let us store: its 25 points are shared out so proof of work is 25, Snaplogo record 20, complete profile 35, distance 20. */
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
-/** Google rating pulled towards the city mean by 10 reviews; solicited-looking listings count at most 10 reviews. */
-export function adjRating(m: Maker) {
-  const v = m.solicited ? Math.min(m.reviews || 0, PRIOR_N) : m.reviews || 0, R = m.rating || CITY_MEAN;
-  return (v * R + PRIOR_N * CITY_MEAN) / (v + PRIOR_N);
-}
 /** Minimums for the box types in play (the chosen type, else all): stated ones, and the lowest estimate where none is stated. */
 export function moqInfo(m: Maker, box: BoxTypeId | "") {
   const pool = box ? (m.types.includes(box) ? [box] : []) : m.types;
@@ -166,23 +164,23 @@ export function moqInfo(m: Maker, box: BoxTypeId | "") {
   return { known, min: known.length ? Math.min(...known) : null, bestEst, anyUnknown: figs.some(f => !f?.stated) };
 }
 
-export type Score = { rating: number; proof: number; quoted: number; complete: number; dist: number; ded: number; total: number; d: number | null };
-/** Match score out of 100: rating 25, proof of work 20, Snaplogo record 15, complete profile 25, distance 15, minus review warnings (up to 20). */
+export const WEIGHTS = { proof: 25, quoted: 20, complete: 35, dist: 20, ded: 20 } as const;
+export type Score = { proof: number; quoted: number; complete: number; dist: number; ded: number; total: number; d: number | null };
+/** Match score out of 100: proof of work 25, Snaplogo record 20, complete profile 35, distance 20, minus review warnings (up to 20). */
 export function scoreOf(m: Maker, area: AreaId | "", box: BoxTypeId | "" = ""): Score {
-  const rating = clamp((adjRating(m) - 3.8) / (4.8 - 3.8), 0, 1) * 25 * (m.solicited ? 0.7 : 1);
   let proof = (Math.min(m.ownPhotos, 3) / 3) * 8 + (m.machines.length ? 5 : 0) + (m.hasContact ? 5 : 0) + (m.clients.length ? 4 : 0) + (m.year?.stated ? 3 : 0);
-  proof += Math.min(m.chips.reduce((s, c) => s + ((c.n ?? c.quotes.length) >= 2 ? 2 : 1), 0), 6); // strengths buyers confirm
-  proof = Math.min(20, proof * 0.8);
-  const quoted = m.prices.length ? 15 : 0;
+  proof += Math.min(m.chips.reduce((s, c) => s + (c.n >= 2 ? 2 : 1), 0), 6); // strengths buyers confirm
+  proof = Math.min(WEIGHTS.proof, proof * 0.8 * (WEIGHTS.proof / 20));
+  const quoted = m.prices.length ? WEIGHTS.quoted : 0;
   const mi = moqInfo(m, box);
   const estPts = (e: Figure | null) => (!e ? 0 : e.conf === "medium" ? 5 : 2);
   const hasLeadDays = Boolean(m.lead?.stated && (m.lead.lo || m.lead.hi));
-  const complete = (mi.known.length ? 10 : m.smallOrders ? Math.max(4, estPts(mi.bestEst)) : estPts(mi.bestEst))
-    + (hasLeadDays ? 6 : m.leadEstConf ? (m.leadEstConf === "medium" ? 3 : 1) : 0) + (m.pay?.stated ? 5 : 0) + (m.printStated || m.plainOnly ? 4 : 0);
+  const complete = (WEIGHTS.complete / 25) * ((mi.known.length ? 10 : m.smallOrders ? Math.max(4, estPts(mi.bestEst)) : estPts(mi.bestEst))
+    + (hasLeadDays ? 6 : m.leadEstConf ? (m.leadEstConf === "medium" ? 3 : 1) : 0) + (m.pay?.stated ? 5 : 0) + (m.printStated || m.plainOnly ? 4 : 0));
   const d = km(m, area);
-  const dist = d == null ? 7.5 : clamp(1 - d / 40, 0, 1) * 15;
-  const ded = Math.min(20, m.warns.reduce((s, w) => s + (w.name === "Advance not honoured" ? 10 : 6), 0));
-  return { rating, proof, quoted, complete, dist, ded, total: Math.max(0, Math.round(rating + proof + quoted + complete + dist - ded)), d };
+  const dist = (d == null ? 0.5 : clamp(1 - d / 40, 0, 1)) * WEIGHTS.dist;
+  const ded = Math.min(WEIGHTS.ded, m.warns.reduce((s, w) => s + (w.name === "Advance not honoured" ? 10 : 6), 0));
+  return { proof, quoted, complete, dist, ded, total: Math.max(0, Math.round(proof + quoted + complete + dist - ded)), d };
 }
 
 export type Group = "confirmed" | "likely1" | "likely2" | "all";
@@ -209,7 +207,6 @@ export function compute(F: Filters, makers: Maker[] = MAKERS) {
     if (!why && t.nowarn && m.warns.length) why = "tg:nowarn";
     if (!why && t.photos && !m.photos.length) why = "tg:photos";
     if (!why && t.design && !m.design) why = "tg:design";
-    if (!why && t.rated && !(m.rating >= 4 && m.reviews >= 10)) why = "tg:rated";
     if (!why && t.quoted && !m.quoted) why = "tg:quoted";
     if (why) { hidden.push({ m, why }); continue; }
     const missing: Missing[] = [];
@@ -246,14 +243,13 @@ export function compute(F: Filters, makers: Maker[] = MAKERS) {
   return { shown, hidden, fit };
 }
 
-export type SortKey = "best" | "near" | "rating" | "moq" | "lead";
+export type SortKey = "best" | "near" | "moq" | "lead";
 /** Stated minimum first at its value; an estimate just after a stated value of the same size; small-order evidence before nothing. */
 const moqSortKey = (r: Result) => (r.mo?.stated ? r.mo.v : r.mo ? r.mo.v + 0.5 : r.m.smallOrders ? 5e11 : 1e12);
 export function sortList(list: Result[], sort: SortKey) {
   const by: Record<SortKey, (a: Result, b: Result) => number> = {
     best: (a, b) => Number(a.group !== "confirmed") - Number(b.group !== "confirmed") || a.uncovered - b.uncovered || a.qtier - b.qtier || b.sc.total - a.sc.total,
     near: (a, b) => (a.sc.d ?? 1e9) - (b.sc.d ?? 1e9) || b.sc.total - a.sc.total,
-    rating: (a, b) => adjRating(b.m) - adjRating(a.m),
     moq: (a, b) => moqSortKey(a) - moqSortKey(b) || b.sc.total - a.sc.total,
     lead: (a, b) => (a.m.lead?.lo ?? a.m.lead?.hi ?? Infinity) - (b.m.lead?.lo ?? b.m.lead?.hi ?? Infinity) || Number(Boolean(b.m.lead?.stated)) - Number(Boolean(a.m.lead?.stated)) || b.sc.total - a.sc.total,
   };
