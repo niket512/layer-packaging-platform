@@ -56,11 +56,9 @@ export function leadValue(l: Lead | null, full = false): ReactNode {
   }
   return <Est tip={`Snaplogo estimate: likely ${days(l)} working days. ${cap(l.basis ?? "typical for their box types")}.`}>~{days(l)}{full ? " days" : "d"}</Est>;
 }
-/** Year they started: stated solid, our estimate dotted ("at least" the year of their earliest trace). */
-export function yearValue(m: Maker): ReactNode {
-  if (!m.year) return <NotStated />;
-  if (m.year.stated) return <>{m.year.v}</>;
-  return <Est tip={`Snaplogo estimate: in business since at least ${m.year.v}. ${cap(m.year.basis ?? "from their earliest public trace")}.`}>{m.year.v}</Est>;
+export function ratingValue(m: Maker): ReactNode {
+  if (!m.rating) return <NotStated title="No Google reviews yet" />;
+  return <span title={`${fmt(m.reviews)} Google reviews${m.reviews < 10 ? " (few)" : ""}`}><span className="star">★</span> {m.rating.toFixed(1)} <span className="rc">({fmt(m.reviews)})</span></span>;
 }
 export function Metric({ k, children, plain }: { k: string; children: ReactNode; plain?: boolean }) {
   return <div className="metric"><div className="k">{k}</div><div className={`v${plain ? " plain" : ""}`}>{children}</div></div>;
@@ -80,7 +78,7 @@ export function BoxArt({ seed }: { seed: number }) {
     </svg>
   );
 }
-/** A photo hot-loaded from the maker's website; a drawn box if it fails. */
+/** A photo hot-loaded from the maker's site or Google Maps; a drawn box if it fails. */
 export function Ph({ p, seed }: { p: Photo; seed: number }) {
   const [failed, setFailed] = useState(false);
   return <div className="ph">{failed ? <BoxArt seed={seed} /> : <img src={p.url} alt={p.shows} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}</div>;
@@ -92,7 +90,8 @@ export function Blueprint({ area }: { area: string }) {
 export function Media({ m }: { m: Maker }) {
   if (!m.photos.length) return <Blueprint area={m.area} />;
   const ps = m.photos.slice(0, 3);
-  const credit = "Photos from their website";
+  const authors = [...new Set(m.photos.filter(p => p.by === "maps").map(p => p.author).filter(Boolean))].slice(0, 2);
+  const credit = authors.length ? `Photos: ${authors.join(", ")} on Google Maps` : m.photos.some(p => p.by === "maps") ? "Photos: contributors on Google Maps" : "Photos from their website";
   return (
     <div className="media">
       <div className={`shots n${ps.length}`}>{ps.map((p, i) => <Ph key={p.url} p={p} seed={m.id * 3 + i} />)}</div>
@@ -102,8 +101,7 @@ export function Media({ m }: { m: Maker }) {
   );
 }
 
-export const reviewCount = (n: number) => (n === 1 ? "1 detailed review" : `${n} separate reviews`);
-const quoteTip = (l: ReviewLabel, verb: string) => `${verb} ${reviewCount(l.n)} on their Google listing (our reading of the reviews). Read them on Google Maps.`;
+const quoteTip = (l: ReviewLabel, verb: string) => `${verb} ${l.quotes.length} Google review${l.quotes.length === 1 ? "" : "s"}: ` + l.quotes.map(q => `“${q.t}” (${q.d.slice(0, 7)})`).join("  ");
 export function ReviewChip({ l }: { l: ReviewLabel }) {
   return <button type="button" className={`rchip${l.name === "Startup friendly" ? " star" : ""}`}><Bubble />{l.name}<span className="tip" role="tooltip">{quoteTip(l, "Said in")}</span></button>;
 }
