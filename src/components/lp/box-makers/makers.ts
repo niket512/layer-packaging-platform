@@ -92,7 +92,9 @@ function toMaker(r: RawMaker): Maker {
   const lead: Lead | null = r.lead
     ? { lo: r.lead.min, hi: r.lead.max ?? r.lead.min, stated: true, src: sourceLabel(r.lead.src), ...(r.lead.text ? { text: r.lead.text } : {}) }
     : r.leadEst ? { lo: r.leadEst.min, hi: r.leadEst.max, stated: false, basis: r.leadEst.basis } : null;
-  const startup = chipNames.includes("Startup friendly") ? "dark" : statedMoqMin <= 500 && r.design && !warnNames.includes("Advance not honoured") ? "outline" : null;
+  /* The outlined chip rests on their terms alone, so any buyer complaint about an advance (even a single review) withholds it. */
+  const advanceComplaint = warnNames.includes("Advance not honoured") || /\badvance\b/i.test(r.complaints ?? "");
+  const startup = chipNames.includes("Startup friendly") ? "dark" : statedMoqMin <= 500 && r.design && !advanceComplaint ? "outline" : null;
   return {
     id: r.id, name: r.name, area: r.area, lat: r.lat, lng: r.lng, addr: r.addr, about: r.summary,
     summary: r.specialisation.length ? r.specialisation.join(" · ") + "." : `Makes ${types.map(t => TPLURAL[t]).join(", ")}.`,
