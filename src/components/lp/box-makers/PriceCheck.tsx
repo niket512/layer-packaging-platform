@@ -17,16 +17,16 @@ const kLabel = (q: number) => (q >= 1000 ? `${q / 1000}k` : String(q));
 const SIZES = [["Small", 0.7], ["Medium", 1], ["Large", 1.4]] as const;
 const sizeOf = (box: BoxTypeId, f: number) => { const d = defaultsFor(box); return { L: half(d.L * f), W: half(d.W * f), H: half(d.H * f) }; };
 const sameSize = (a: { L: number; W: number; H: number }, b: { L: number; W: number; H: number }) => Math.abs(a.L - b.L) + Math.abs(a.W - b.W) + Math.abs(a.H - b.H) < 0.05;
-const splitName = (n: string) => { const m = /^(.*?)\s*\((.*)\)$/.exec(n); return m ? [m[1]!, m[2]!] : [n, ""]; };
 
-const Step = ({ n, title, children, aside }: { n: number; title: string; children: ReactNode; aside?: ReactNode }) => (
-  <div className="pc-step"><div className="pc-step-h"><span className="pc-n">{n}</span><span>{title}</span>{aside}</div>{children}</div>
+const Step = ({ title, children }: { title: string; children: ReactNode }) => (
+  <div className="pc-step"><div className="pc-step-h">{title}</div>{children}</div>
 );
+const SHORT: Record<BoxTypeId, string> = { mailer: "Mailer", shipping: "Shipping carton", mono: "Mono carton", food: "Food box", rigid: "Rigid box", die_cut: "Die-cut box" };
 
 type Props = { open: boolean; onToggle: (open: boolean) => void; state: PriceState; setState: Dispatch<SetStateAction<PriceState>>; onPickQty: (q: number) => void };
 /**
- * Fair-price check. The price sits on top; below it, four quick picks with presets (box, size, quantity, printing)
- * and optional extras, then a box to check a quote you already have. Detail lives in one fold.
+ * Fair-price check, kept quiet: the price on top, four rows of plain preset buttons (box, size, quantity, printing),
+ * optional extras, a one-line quote check, and everything else in one fold.
  * On phones it folds to the price and one button that opens the picks.
  */
 export const PriceCheck = forwardRef<HTMLDivElement, Props>(function PriceCheck({ open, onToggle, state, setState, onPickQty }, ref) {
@@ -59,29 +59,27 @@ export const PriceCheck = forwardRef<HTMLDivElement, Props>(function PriceCheck(
   const die = dieEstimate(P);
   const shop = stockShopRange(P);
   const real = realFor(P, qty);
-  const plural = PRICE_TYPES.find(t => t.id === P.box)?.plural ?? "boxes";
   return (
     <div ref={ref} id="price" className={`bench pc${open ? "" : " folded"}`} style={{ scrollMarginTop: 72 }}>
       <section className="bench-head">
         <div className="pc-title"><RupeeIcon /><span>Fair price for your box</span></div>
         <div className="pc-price" aria-live="polite"><span className="num">{inr(lo)} – {inr(hi)}</span><span className="per">per box</span></div>
-        <p className="pc-total"><b>{inrT(lo * qty)} – {inrT(hi * qty)}</b> for {fmt(qty)} {plural} · {round(P.L)} × {round(P.W)} × {round(P.H)} in · before GST and delivery</p>
-        {die > 0 && <p className="pc-die">Plus a one-time cutting die, about <b>{inrT(die * 0.7)} – {inrT(die * 1.4)}</b>, on the first order only.</p>}
+        <p className="pc-total">{inrT(lo * qty)} – {inrT(hi * qty)} for {fmt(qty)} · before GST</p>
         <button type="button" className="btn bench-more" aria-expanded={open} aria-controls="bm-pc-box" onClick={() => onToggle(!open)}>{open ? "Done" : "Change box, size or quantity"}</button>
       </section>
 
       <section className="pc-form" id="bm-pc-box" key={`${state.rev ?? 0}-${unit}`}>
-        <Step n={1} title="Box">
-          <div className="pc-tiles">{PRICE_TYPES.map(t => { const [name, hint] = splitName(t.name); return (
-            <button key={t.id} type="button" aria-pressed={P.box === t.id} onClick={() => { setCustom(false); replace({ ...P, ...defaultsFor(t.id) }); }}><b>{name}</b>{hint && <small>{hint}</small>}</button>
-          ); })}</div>
+        <Step title="Box">
+          <div className="pc-opts box">{PRICE_TYPES.map(t => (
+            <button key={t.id} type="button" title={t.name} aria-pressed={P.box === t.id} onClick={() => { setCustom(false); replace({ ...P, ...defaultsFor(t.id) }); }}>{SHORT[t.id]}</button>
+          ))}</div>
         </Step>
-        <Step n={2} title="Size" aside={<span className="pc-aside">outside, L × W × H</span>}>
+        <Step title={`Size · ${round(P.L)} × ${round(P.W)} × ${round(P.H)} in`}>
           <div className="pc-opts">
             {SIZES.map(([name, f]) => { const s = sizeOf(P.box, f); return (
-              <button key={name} type="button" aria-pressed={!showCustom && sizePick === name} onClick={() => { setCustom(false); replace({ ...P, ...s }); }}><b>{name}</b><small>{s.L}×{s.W}×{s.H} in</small></button>
+              <button key={name} type="button" aria-pressed={!showCustom && sizePick === name} onClick={() => { setCustom(false); replace({ ...P, ...s }); }} title={`${s.L} × ${s.W} × ${s.H} in`}>{name}</button>
             ); })}
-            <button type="button" aria-pressed={showCustom} onClick={() => setCustom(true)}><b>Custom</b><small>type your size</small></button>
+            <button type="button" aria-pressed={showCustom} onClick={() => setCustom(true)}>Custom</button>
           </div>
           {showCustom && (
             <div className="pc-dims" role="group" aria-label="Your size">
@@ -96,43 +94,40 @@ export const PriceCheck = forwardRef<HTMLDivElement, Props>(function PriceCheck(
             </div>
           )}
         </Step>
-        <Step n={3} title="Quantity">
+        <Step title="Quantity">
           <div className="pc-opts q">
-            {QTYS.map(x => <button key={x} type="button" aria-pressed={qty === x} onClick={() => onPickQty(x)}><b>{kLabel(x)}</b></button>)}
+            {QTYS.map(x => <button key={x} type="button" aria-pressed={qty === x} onClick={() => onPickQty(x)}>{kLabel(x)}</button>)}
             <label className="pc-other"><input type="number" inputMode="numeric" min={50} step={50} placeholder="Other" value={qtyText} onChange={e => typeQty(e.target.value)} aria-label="Other quantity" /></label>
           </div>
-          <p className="pc-hint">Also hides makers whose stated minimum is higher.</p>
         </Step>
-        <Step n={4} title="Printing">
+        <Step title="Printing">
           <div className="pc-opts">
-            {([["none", "Plain", "no print"], ["logo", "Logo", "1–2 colours"], ["full", "Full colour", "photo, design"]] as const).map(([v, name, sub]) => (
-              <button key={v} type="button" aria-pressed={P.print === v} onClick={() => patch({ print: v })}><b>{name}</b><small>{sub}</small>{plus(addPrint(v)) && <small className="add">{plus(addPrint(v))}</small>}</button>
+            {([["none", "Plain", "No print"], ["logo", "Logo", "1–2 colour logo"], ["full", "Full colour", "Full-colour design"]] as const).map(([v, name, tip]) => (
+              <button key={v} type="button" title={`${tip}${plus(addPrint(v)) ? `, ${plus(addPrint(v))} per box` : ""}`} aria-pressed={P.print === v} onClick={() => patch({ print: v })}>{name}</button>
             ))}
           </div>
         </Step>
         <details className="pc-extras" open={extras > 0}>
-          <summary>Extras: stronger board, finishes <span>{extras ? `${extras} added` : "optional"}</span></summary>
+          <summary>Extras <span>{extras ? `${extras} added` : "board, finishes"}</span></summary>
           <div className="pc-extras-body">
-            {corr && <div className="pc-opts">{[3, 5, 7].map(v => <button key={v} type="button" aria-pressed={P.ply === v} onClick={() => patch({ ply: v })}><b>{v} ply</b><small>{v === 3 ? "standard" : plus(addPly(v))}</small></button>)}</div>}
-            {fam === "carton" && <div className="pc-opts">{[250, 300, 350, 400].map(v => <button key={v} type="button" aria-pressed={P.gsm === v} onClick={() => patch({ gsm: v })}><b>{v}</b><small>GSM</small></button>)}</div>}
+            {corr && <div className="pc-opts">{[3, 5, 7].map(v => <button key={v} type="button" title={v === 3 ? "Standard" : `${plus(addPly(v))} per box`} aria-pressed={P.ply === v} onClick={() => patch({ ply: v })}>{v} ply</button>)}</div>}
+            {fam === "carton" && <div className="pc-opts">{[250, 300, 350, 400].map(v => <button key={v} type="button" aria-pressed={P.gsm === v} onClick={() => patch({ gsm: v })}>{v} GSM</button>)}</div>}
             <div className="pc-chips">{finishes.map(f => (
-              <button key={f.id} type="button" className="chip" aria-pressed={P.fin.includes(f.id)} onClick={() => toggleFin(f.id)}>{P.fin.includes(f.id) ? "✓ " : "+ "}{f.name}<small>{plus(addFin(f.id))}</small></button>
+              <button key={f.id} type="button" className="chip" title={`${plus(addFin(f.id))} per box`} aria-pressed={P.fin.includes(f.id)} onClick={() => toggleFin(f.id)}>{f.name}</button>
             ))}</div>
           </div>
         </details>
       </section>
 
       <section className="pc-check">
-        <label className="pc-step-h" htmlFor="bm-p-quote"><span className="pc-n q">₹</span><span>Got a quote? Check it</span></label>
-        <div className="pc-quote"><span>₹</span><input id="bm-p-quote" type="text" inputMode="decimal" placeholder="price per box" value={quote} onChange={e => setQuote(e.target.value)} /><span>/ box</span></div>
-        {verdict === "ok" && <p className="pc-verdict ok"><b>Fair.</b> {inr(q)} is inside the {inr(lo)} – {inr(hi)} range.</p>}
-        {verdict === "lo" && <p className="pc-verdict lo"><b>Low.</b> Check the board, ply and print match your box before you pay an advance.</p>}
-        {verdict === "hi" && <p className="pc-verdict hi"><b>High.</b> Ask what's included (die, lamination, delivery) and get a second quote.</p>}
-        {!verdict && <p className="pc-hint">Type the per-box price from a quote to see if it's fair for this box.</p>}
+        <label className="pc-quote"><span className="l">Got a quote?</span><span>₹</span><input type="text" inputMode="decimal" placeholder="per box" value={quote} onChange={e => setQuote(e.target.value)} aria-label="Quoted price per box" /></label>
+        {verdict === "ok" && <p className="pc-verdict ok"><b>Fair</b> for this box.</p>}
+        {verdict === "lo" && <p className="pc-verdict lo"><b>Low.</b> Check board, ply and print before paying an advance.</p>}
+        {verdict === "hi" && <p className="pc-verdict hi"><b>High.</b> Ask what's included and get a second quote.</p>}
       </section>
 
       <details className="pc-more">
-        <summary>Prices at other quantities, real quotes, how we work it out</summary>
+        <summary>More detail</summary>
         <div className="pc-more-body">
           <div className="sec-h"><span className="kicker">Price at other quantities</span><span className="note">Tap a row to use it</span></div>
           <div className="tiers">
@@ -142,6 +137,7 @@ export const PriceCheck = forwardRef<HTMLDivElement, Props>(function PriceCheck(
                 <span className="mono">{fmt(x)}</span><span className="mono">{inr(b * LO)} – {inr(b * HI)}</span><span className="mono">{inrT(b * LO * x)} – {inrT(b * HI * x)}</span>
               </button>); })}
           </div>
+          {die > 0 && <p className="bench-note">A one-time cutting die adds about <span className="mono">{inrT(die * 0.7)} – {inrT(die * 1.4)}</span> to the first order.</p>}
           {shop && <p className="bench-note">Online box shops sell stock sizes like this at roughly <span className="mono">{inr(shop.lo)} – {inr(shop.hi)}</span> per box delivered, but only in fixed sizes.</p>}
           <div className="kicker" style={{ marginTop: 14 }}>Real prices for similar boxes</div>
           {real.length ? <div style={{ marginTop: 6 }}>{real.map((x, i) => (
