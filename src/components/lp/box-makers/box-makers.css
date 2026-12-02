@@ -414,6 +414,66 @@
   .bm-page .cbody{padding:16px 16px 4px}
   .bm-page .cfoot{padding:12px 16px 16px}
 }
+/* Price check: the answer, then "Your box" inputs, then a fold with the detail. */
+.bm-page .pc .bench-head{padding:18px 20px}
+.bm-page .pc-title{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--ink)}
+.bm-page .pc-title svg{width:18px;height:18px;color:var(--accent)}
+.bm-page .pc-sub{margin-top:4px;font-size:12.5px;color:var(--muted)}
+.bm-page .pc-sub b{color:var(--ink);font-weight:600}
+.bm-page .pc-price{margin-top:12px;display:flex;align-items:baseline;flex-wrap:wrap;gap:8px}
+.bm-page .pc-price .num{font:700 30px/1.1 var(--f-sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:var(--ink)}
+.bm-page .pc-price .per{font-size:14px;font-weight:600;color:var(--muted)}
+.bm-page .pc-total{margin-top:6px;font-size:12px;color:var(--muted);line-height:1.6}
+.bm-page .pc-total .conf{margin-left:4px;vertical-align:1px;text-transform:none}
+.bm-page .pc .bench-more{background:var(--ink);border-color:var(--ink);color:var(--on-ink);font-weight:600;min-height:44px;justify-content:center;gap:8px}
+.bm-page .pc .bench-more[aria-expanded="true"]{background:var(--surface);color:var(--ink);border-color:var(--line)}
+.bm-page .pc-guide{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:6px}
+.bm-page .pc-guide li{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:baseline;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:12px;color:var(--muted)}
+.bm-page .pc-guide li b{font-family:var(--f-mono);font-size:12px;white-space:nowrap;color:var(--ink)}
+.bm-page .pc-guide li::before{content:"";grid-row:1;width:8px;height:8px;border-radius:50%;align-self:center;display:none}
+.bm-page .pc-guide .ok{border-color:color-mix(in srgb,var(--ok) 45%,var(--line));background:color-mix(in srgb,var(--ok) 9%,var(--surface))}
+.bm-page .pc-guide .ok b{color:var(--ok-text)}
+.bm-page .pc-guide .lo b,.bm-page .pc-guide .hi b{color:var(--accent-strong)}
+.bm-page .pc-die{margin-top:10px;font-size:12px;color:var(--muted)}
+.bm-page .pc-die b{color:var(--ink);font-family:var(--f-mono);font-weight:600}
+.bm-page .pc-form{display:grid;gap:14px}
+.bm-page .pc-h{font-size:14px;font-weight:700;display:flex;flex-direction:column;gap:2px}
+.bm-page .pc-h span{font-size:12px;font-weight:400;color:var(--muted)}
+.bm-page .pc-field{display:grid;gap:6px;min-width:0}
+.bm-page .pc-lab{font-size:12.5px;font-weight:600;color:var(--ink)}
+.bm-page .pc-lab em{font-style:normal;font-weight:400;color:var(--muted);margin-left:4px}
+.bm-page .pc-hint{font-size:11.5px;color:var(--muted)}
+.bm-page .pc-form .sel{min-height:42px;font-size:13.5px;border-radius:10px}
+.bm-page .pc-dims{display:flex;align-items:flex-start;gap:6px}
+.bm-page .pc-dim{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:6px;align-items:center}
+.bm-page .pc-dim .x{grid-row:1;color:var(--muted);font-size:13px}
+.bm-page .pc-dim input{grid-column:-2;width:100%;min-height:42px;border:1px solid var(--line);border-radius:10px;background:var(--canvas);color:var(--ink);padding:6px 8px;font:600 15px var(--f-mono);text-align:center}
+.bm-page .pc-dim input:focus{outline:2px solid var(--accent-bright);outline-offset:0;border-color:transparent}
+.bm-page .pc-dim small{grid-column:-2;margin-top:3px;text-align:center;font-size:10.5px;color:var(--muted)}
+.bm-page .seg{display:flex;flex-wrap:wrap;gap:6px}
+.bm-page .seg button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:42px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--canvas);color:var(--ink);font-size:13px;font-weight:600;line-height:1.2;text-align:center}
+.bm-page .seg button small{font:500 10.5px var(--f-mono);color:var(--muted)}
+.bm-page .seg button:hover{border-color:var(--accent-line)}
+.bm-page .seg button[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
+.bm-page .seg button[aria-pressed="true"] small{color:var(--on-ink);opacity:.75}
+.bm-page .seg.unit{flex:none;flex-wrap:nowrap;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.bm-page .seg.unit button{flex:none;width:38px;min-height:40px;border:0;border-radius:0;font:600 12px var(--f-mono)}
+.bm-page .pc-qty{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:var(--canvas);overflow:hidden}
+.bm-page .pc-qty button{width:44px;min-height:42px;font-size:18px;font-weight:600;color:var(--ink);background:none;border:0}
+.bm-page .pc-qty button:hover{background:var(--subtle)}
+.bm-page .pc-qty input{flex:1;min-width:0;border:0;background:none;color:var(--ink);text-align:center;font:600 15px var(--f-mono);min-height:42px}
+.bm-page .pc-qty span{font-size:12px;color:var(--muted);padding-right:6px}
+.bm-page .pc-chips{display:flex;flex-wrap:wrap;gap:6px}
+.bm-page .pc-chips .chip{gap:6px;padding:7px 12px;font-size:13px}
+.bm-page .pc-chips .chip small{font:500 10.5px var(--f-mono);color:var(--muted)}
+.bm-page .pc-chips .chip[aria-pressed="true"] small{color:inherit;opacity:.8}
+.bm-page .pc-more{border-top:1px solid var(--line)}
+.bm-page .pc-more>summary{list-style:none;cursor:pointer;padding:14px 20px;font-size:12.5px;font-weight:600;color:var(--accent-strong);display:flex;justify-content:space-between;gap:8px}
+.bm-page .pc-more>summary::after{content:"+";font:600 15px var(--f-mono)}
+.bm-page .pc-more[open]>summary::after{content:"−"}
+.bm-page .pc-more>summary::-webkit-details-marker{display:none}
+.bm-page .pc-more-body{padding:0 20px 18px}
+.bm-page .bench.folded .pc-more{display:none}
 /* Phone filters: a sticky row of chips that scrolls sideways; each chip opens a bottom sheet. */
 .bm-page .pfilters,.bm-page .lead.sm-short{display:none}
 .bm-page .fchips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0 16px;margin:0 -16px}
@@ -452,7 +512,9 @@
   .bm-page .rctl{width:100%;flex-wrap:nowrap;gap:8px}
   .bm-page .rctl .sortw{flex:1;min-width:0;flex-direction:column;align-items:stretch;gap:3px}
   .bm-page .rctl .sortw .sel{width:100%;min-width:0}
-  .bm-page .bench.folded .gauge,.bm-page .bench.folded .spec{display:none}
+  .bm-page .bench.folded .gauge,.bm-page .bench.folded .spec,.bm-page .bench.folded .pc-guide,.bm-page .bench.folded .pc-die{display:none}
+  .bm-page .pc .bench-head{padding:14px 16px}
+  .bm-page .pc-price .num{font-size:26px}
   .bm-page .bench.folded .bench-total{font-size:24px}
   .bm-page .bench.folded .bench-more{margin-top:8px}
   .bm-page dialog.sheet{margin:auto 0 0;width:100%;max-width:100%;height:auto;max-height:85vh;border-radius:18px 18px 0 0;border-width:1px 0 0}
