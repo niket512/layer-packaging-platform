@@ -4,6 +4,7 @@ import { MAKERS, compute, emptyFilters, filtersFromSearch, filtersToSearch, scor
 import model from "@/data/box-price-model.json";
 import { HI, LO, MARGIN, defaultsFor, dieEstimate, priceFinishesFor, priceRange, priceTypeFor, realFor, type PriceInput } from "./price-model";
 import { seoFor } from "@/lib/seo-metadata";
+import { enquiryText } from "./BoxMakersPage";
 
 const withF = (p: Partial<Filters>): Filters => ({ ...emptyFilters(), ...p });
 
@@ -149,6 +150,16 @@ describe("fair price model", () => {
   it("records evidence for its main input rates", () => {
     for (const k of ["kraft_kg", "duplex_kg", "greyboard_kg", "artpaper_kg", "margin"]) expect(model.evidence).toHaveProperty(k);
     expect(model.P.margin).toBe(0.15);
+  });
+});
+
+describe("WhatsApp enquiry", () => {
+  it("carries the search but never a size the buyer did not enter", () => {
+    const m = MAKERS[0]!;
+    const plain = enquiryText(m, withF({ box: "mailer", qty: "2000", area: "hsr" }));
+    expect(plain).toContain("Mailer box"); expect(plain).toContain("2,000 pcs"); expect(plain).toContain("HSR Layout");
+    expect(plain).toContain("I'll share it");
+    expect(enquiryText(m, withF({ box: "mailer" }), [9, 4, 3.5])).toContain("9 × 4 × 3.5 in");
   });
 });
 

@@ -213,7 +213,7 @@ export function compute(F: Filters, makers: Maker[] = MAKERS) {
   return { shown, hidden, fit };
 }
 
-export type SortKey = "best" | "near" | "rating" | "moq";
+export type SortKey = "best" | "near" | "rating" | "moq" | "lead";
 export function sortList(list: Result[], sort: SortKey) {
   const g: Record<Group, number> = { confirmed: 0, likely1: 1, likely2: 2, all: 0 };
   const by: Record<SortKey, (a: Result, b: Result) => number> = {
@@ -221,6 +221,7 @@ export function sortList(list: Result[], sort: SortKey) {
     near: (a, b) => (a.sc.d ?? 999) - (b.sc.d ?? 999),
     rating: (a, b) => b.m.rating - a.m.rating || b.m.reviews - a.m.reviews,
     moq: (a, b) => (a.mo?.v ?? Infinity) - (b.mo?.v ?? Infinity),
+    lead: (a, b) => (a.m.lead?.lo ?? a.m.lead?.hi ?? Infinity) - (b.m.lead?.lo ?? b.m.lead?.hi ?? Infinity) || Number(Boolean(b.m.lead?.stated)) - Number(Boolean(a.m.lead?.stated)),
   };
   return list.slice().sort((a, b) => (sort === "best" ? g[a.group] - g[b.group] : 0) || by[sort](a, b) || a.m.id - b.m.id);
 }

@@ -133,6 +133,17 @@ export function priceRange(p: PriceInput, qty = p.qty) {
   const [conf, basis] = CONF[famKey(sp)] ?? ["low", "the cost model"];
   return { best: mid, lo: mid * LO, hi: mid * HI, route: best!.route, method, conf, basis, area: best!.A };
 }
+/**
+ * What one option (print, ply, a finish) adds per box: its production cost difference at the current family's
+ * calibration factor. Switching between plain and printed calibration families would otherwise make an added
+ * option look cheaper, because the fitted factors differ between those families.
+ */
+export function optionDelta(p: PriceInput, change: Partial<PriceInput>, qty = p.qty) {
+  const cur = toSpec(p, qty), next = toSpec({ ...p, ...change }, qty);
+  const k = (model.k as Record<string, number>)[famKey(cur)] ?? 1;
+  return (rawCost(next).tot - rawCost(cur).tot) * MARGIN * k;
+}
+
 /** One-time cutting die (zero for plain RSC shipping cartons); shown as a 0.7x–1.4x range. */
 export function dieEstimate(p: PriceInput) {
   if (familyOf(p.box) === "corr") return 0;
