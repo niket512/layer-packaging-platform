@@ -67,7 +67,7 @@ export type Maker = {
   contact: string | null; phones: string[]; whatsapp: string | null; website: string | null; maps: string | null;
   photos: Photo[]; seen: string[]; rating: number; reviews: number; solicited: boolean;
   chips: ReviewLabel[]; warns: ReviewLabel[]; praise: string | null; complaints: string | null;
-  chipNames: string[]; warnNames: string[]; prices: { item: string; qty: number | null; price: number; date: string }[];
+  chipNames: string[]; warnNames: string[]; prices: { item: string; t: BoxTypeId | null; qty: number | null; price: number; date: string }[];
   quoted: boolean; smallOrders: string | null; largeRuns: string | null; statedMoqMin: number; startup: "dark" | "outline" | null;
 };
 
@@ -107,7 +107,7 @@ function toMaker(r: RawMaker): Maker {
     year: r.founded ? { v: r.founded.y, stated: true, src: sourceLabel(r.founded.src) } : r.foundedEst ? { v: r.foundedEst.y, stated: false, basis: r.foundedEst.basis } : null,
     contact: r.contact, phones: r.phones, whatsapp: r.whatsapp[0] ?? null, website: r.website, maps: r.maps,
     photos: r.photos as Photo[], seen: r.seen, rating: r.rating, reviews: r.reviews, solicited: r.solicited,
-    chips, warns, praise: r.praise, complaints: r.complaints, chipNames, warnNames, prices: r.prices,
+    chips, warns, praise: r.praise, complaints: r.complaints, chipNames, warnNames, prices: r.prices.map(p => ({ ...p, t: p.t && isType(p.t) ? p.t : null })),
     quoted: r.quoted, smallOrders: r.smallOrders, largeRuns: r.largeRuns, statedMoqMin, startup,
   };
 }
