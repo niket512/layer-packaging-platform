@@ -11,7 +11,8 @@ import type { SourcingBriefField } from "@/lib/sourcing-intake";
 import { VisitorAnalytics } from "@/components/sourcing/VisitorAnalytics";
 import { ChatAnalytics } from "@/components/sourcing/ChatAnalytics";
 import { LpAnalytics } from "@/components/admin/LpAnalytics";
-import { LayoutTemplate } from "lucide-react";
+import { BoxMakersAnalytics } from "@/components/admin/BoxMakersAnalytics";
+import { LayoutTemplate, Package } from "lucide-react";
 import { chatStats } from "@/lib/chatAnalytics";
 import { inAdminDateRange } from "@/lib/admin-date-range";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -100,14 +101,16 @@ export default function AdminChats() {
     </div>
     {dateRange.from && dateRange.to && dateRange.from > dateRange.to && <p role="alert" className="mb-3 text-sm text-destructive">Choose an end date on or after the start date.</p>}
     <Tabs value={view} onValueChange={setView}>
-      <TabsList aria-label="Admin workspace views" className="mb-5 grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-4 rounded-none border-b border-border bg-transparent p-0 pb-2 sm:flex sm:justify-start">
+      <TabsList aria-label="Admin workspace views" className="mb-5 grid h-auto w-full grid-cols-2 gap-1 sm:grid-cols-5 rounded-none border-b border-border bg-transparent p-0 pb-2 sm:flex sm:justify-start">
         <TabsTrigger value="activity" className="gap-1 px-2 py-3 text-xs sm:gap-2 sm:px-3 sm:text-sm data-[state=active]:bg-accent data-[state=active]:text-primary"><Activity className="h-4 w-4" />Visitor funnel</TabsTrigger>
         <TabsTrigger value="conversations" className="gap-1 px-2 py-3 text-xs sm:gap-2 sm:px-3 sm:text-sm data-[state=active]:bg-accent data-[state=active]:text-primary"><MessageSquare className="h-4 w-4" />Conversations</TabsTrigger>
         <TabsTrigger value="insights" className="gap-1 px-2 py-3 text-xs sm:gap-2 sm:px-3 sm:text-sm data-[state=active]:bg-accent data-[state=active]:text-primary"><BarChart3 className="h-4 w-4" />Chat insights</TabsTrigger>
         <TabsTrigger value="landing" className="gap-1 px-2 py-3 text-xs sm:gap-2 sm:px-3 sm:text-sm data-[state=active]:bg-accent data-[state=active]:text-primary"><LayoutTemplate className="h-4 w-4" />Landing pages</TabsTrigger>
+        <TabsTrigger value="box-makers" className="gap-1 px-2 py-3 text-xs sm:gap-2 sm:px-3 sm:text-sm data-[state=active]:bg-accent data-[state=active]:text-primary"><Package className="h-4 w-4" />Box makers</TabsTrigger>
       </TabsList>
       <TabsContent value="activity" forceMount className="data-[state=inactive]:hidden"><VisitorAnalytics dateRange={dateRange} sourceFilter={source} onSourceChange={value => { setSource(value); setSelectedId(null); }} sessionId={chats.find(chat => chat.id === selectedId)?.session_id} /></TabsContent>
       <TabsContent value="landing"><LpAnalytics dateRange={dateRange} sourceFilter={source} /></TabsContent>
+      <TabsContent value="box-makers"><BoxMakersAnalytics dateRange={dateRange} sourceFilter={source} /></TabsContent>
       <TabsContent value="insights"><ChatAnalytics chats={datedChats} /></TabsContent>
       <TabsContent value="conversations">
     <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><Tabs value={filter} onValueChange={setFilter}><TabsList><TabsTrigger value="all">All records</TabsTrigger><TabsTrigger value="ongoing">Not submitted</TabsTrigger><TabsTrigger value="submitted">Enquiry saved</TabsTrigger></TabsList></Tabs><div className="relative w-full sm:w-72"><Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" /><Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search chats or contact…" aria-label="Search chats" className="pl-9" /></div></div>
