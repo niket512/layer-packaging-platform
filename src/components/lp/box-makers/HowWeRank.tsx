@@ -16,9 +16,11 @@ export function HowWeRank({ quoteHref }: { quoteHref: string }) {
       <div className="pcols" style={{ gridTemplateColumns: "minmax(0,1fr)", paddingBottom: 24 }}>
         <div className="prose">
           <h2>Who you see</h2>
-          <p>A manufacturer is hidden only when something they have stated rules it out: they don't make the box type, their stated minimum order is above your quantity, or they don't offer the printing, finishes or board strength you chose. An estimate never hides anyone.</p>
+          <p>A manufacturer is hidden only when something they have stated rules it out: they don't list the box type you chose, or their stated minimum order is above your quantity. If they don't list the printing, finish or board strength you chose, they stay in the list as a likely fit and the card says what to ask. An estimate never hides anyone.</p>
+          <h2>Where the facts come from</h2>
+          <p>Each profile is built from the maker's own website, their Google listing and reviews, and what they told us on calls or in quotes to Snaplogo brands. Every figure shows its source. Our summaries are marked as ours.</p>
           <h2>The order</h2>
-          <ul><li><b>Confirmed fits</b> first. Everything they have stated meets every filter.</li><li><b>Likely fits</b> whose estimates say they qualify.</li><li><b>Other likely fits.</b> Each card says what is missing.</li></ul>
+          <ul><li><b>Confirmed fits</b> first. Everything they have stated meets every filter.</li><li><b>Likely fits</b> whose estimates say they qualify.</li><li><b>Other likely fits.</b> Each card says what is missing or not listed.</li></ul>
           <p>Inside each group, the match score decides the order, unless you sort by distance, rating or lowest minimum order.</p>
           <h2>The match score, out of 100</h2>
         </div>

@@ -1,4 +1,4 @@
-import type { BoxTypeId, FinishId } from "./makers";
+import { QUOTES, type BoxTypeId as DirType, type FinishId } from "./makers";
 
 /**
  * Fair factory price per box, before GST: board + converting + printing + finishes,
@@ -8,6 +8,17 @@ type Kind = "corr" | "carton" | "rigid";
 type Shape = "mailer" | "rsc" | "tuck" | "sleeve" | "rigid" | "tray" | "display" | "food";
 export type Confidence = "medium" | "low";
 type Family = { k: Kind; shape: Shape; die: 0 | 1; cal: number; conf: Confidence; basis: string };
+/** Box types the price check models (a wider set than the directory filters). */
+export type BoxTypeId = "mailer" | "ship" | "mono" | "rigid" | "gift" | "display" | "food" | "sleeve" | "tray" | "agar";
+export const PRICE_TYPES: { id: BoxTypeId; name: string }[] = [
+  { id: "mailer", name: "Mailer box" }, { id: "ship", name: "Shipping carton" }, { id: "mono", name: "Mono carton" },
+  { id: "rigid", name: "Rigid box" }, { id: "gift", name: "Gift box" }, { id: "display", name: "Display box" },
+  { id: "food", name: "Food box" }, { id: "sleeve", name: "Sleeve box" }, { id: "tray", name: "Tray and lid box" }, { id: "agar", name: "Agarbatti box" },
+];
+const FROM_DIR: Partial<Record<DirType, BoxTypeId>> = { mailer: "mailer", shipping: "ship", mono: "mono", rigid: "rigid", food: "food", tray_sleeve: "tray", die_cut: "display" };
+/** The price-check box for a directory box type, if the cost model covers it. */
+export const priceTypeFor = (t: DirType | "") => (t ? FROM_DIR[t] ?? null : null);
+export const dirTypeFor = (t: BoxTypeId): DirType | "" => (Object.entries(FROM_DIR).find(([, v]) => v === t)?.[0] as DirType | undefined) ?? (t === "gift" ? "rigid" : t === "sleeve" ? "tray_sleeve" : t === "agar" ? "mono" : "");
 
 const FAM_BASE: Record<BoxTypeId, Family> = {
   mailer: { k: "corr", shape: "mailer", die: 1, cal: 1, conf: "medium", basis: "8 quotes" },
@@ -59,6 +70,8 @@ function finCost(f: FinishId, am: number, ai: number, k: Kind) {
     case "uv": return { setup: 1200, per: 0.6 + 0.004 * ai };
     case "foil": return { setup: 2500, per: 1.1 + 0.002 * ai };
     case "emboss": return { setup: 3000, per: 0.8 };
+    case "soft": return { setup: 0, per: am * 20 * lam + 0.15 };
+    case "window": return { setup: 1500, per: 0.8 + 0.002 * ai };
     default: return { setup: 0, per: am * 5 + 0.05 };
   }
 }
@@ -95,25 +108,11 @@ export function defaultsFor(box: BoxTypeId): Pick<PriceInput, "box" | "L" | "W" 
   return { box, L: d[0], W: d[1], H: d[2], ply: 3, gsm: 300, mm: 2 };
 }
 
-type Real = { f: BoxTypeId; s: string; q: number; p: string; v: number; src: "q" | "p" };
-const REAL: Real[] = [
-  { f: "mailer", s: "7 × 4 × 3.5 in, 3 ply", q: 5000, p: "Unprinted", v: 9.8, src: "q" }, { f: "mailer", s: "7 × 4 × 3.5 in, 3 ply", q: 5000, p: "Unprinted", v: 12.6, src: "q" },
-  { f: "mailer", s: "7 × 4 × 3.5 in, 3 ply", q: 5000, p: "Unprinted", v: 15.2, src: "q" }, { f: "mailer", s: "7 × 4 × 3.5 in, 3 ply", q: 5000, p: "Unprinted", v: 19, src: "q" },
-  { f: "mailer", s: "9 × 6 × 3 in, 3 ply", q: 1000, p: "1 colour", v: 21.4, src: "q" }, { f: "mailer", s: "8 × 5 × 3 in, 3 ply", q: 2000, p: "1 colour", v: 17.2, src: "q" },
-  { f: "mono", s: "4 × 2 × 6 in, 300 GSM", q: 5000, p: "Full colour", v: 5.7, src: "q" }, { f: "mono", s: "4 × 2 × 6 in, 300 GSM", q: 5000, p: "Full colour", v: 7.2, src: "q" },
-  { f: "mono", s: "3 × 3 × 5 in, 300 GSM", q: 2000, p: "Full colour", v: 8.9, src: "q" }, { f: "mono", s: "3 × 3 × 5 in, 300 GSM", q: 10000, p: "Full colour", v: 4.6, src: "q" },
-  { f: "rigid", s: "8 × 6 × 2.5 in, 2 mm", q: 500, p: "Printed wrap", v: 96, src: "p" }, { f: "rigid", s: "8 × 6 × 2.5 in, 2 mm", q: 1000, p: "Printed wrap", v: 82, src: "p" },
-  { f: "rigid", s: "9 × 7 × 3 in, 2 mm", q: 300, p: "Printed wrap", v: 128, src: "p" }, { f: "rigid", s: "6 × 6 × 2 in, 1.5 mm", q: 500, p: "Printed wrap", v: 74, src: "p" }, { f: "rigid", s: "10 × 8 × 3 in, 2.5 mm", q: 250, p: "Foil on lid", v: 165, src: "p" },
-  { f: "gift", s: "9 × 7 × 3 in, 2 mm", q: 500, p: "Printed wrap", v: 104, src: "p" }, { f: "gift", s: "7 × 5 × 2 in, 1.5 mm", q: 1000, p: "Printed wrap", v: 68, src: "p" },
-  { f: "ship", s: "12 × 10 × 8 in, 5 ply", q: 1000, p: "Unprinted", v: 38, src: "p" }, { f: "ship", s: "12 × 10 × 8 in, 3 ply", q: 1000, p: "Unprinted", v: 21, src: "p" }, { f: "ship", s: "16 × 12 × 10 in, 5 ply", q: 500, p: "Unprinted", v: 58, src: "p" },
-  { f: "display", s: "10 × 8 × 12 in, 3 ply", q: 500, p: "Full colour", v: 46, src: "p" }, { f: "food", s: "10 × 10 × 1.8 in, 3 ply", q: 2000, p: "1 colour", v: 14, src: "p" },
-  { f: "sleeve", s: "8 × 2 × 6 in, 300 GSM", q: 2000, p: "Full colour", v: 6.4, src: "p" }, { f: "tray", s: "8 × 6 × 3 in, 2 mm", q: 500, p: "Printed wrap", v: 88, src: "p" },
-  { f: "agar", s: "9 × 1.6 × 1.6 in, 300 GSM", q: 5000, p: "Full colour", v: 5.9, src: "q" }, { f: "agar", s: "9 × 1.6 × 1.6 in, 300 GSM", q: 5000, p: "Full colour", v: 7.2, src: "q" },
-  { f: "agar", s: "9 × 1.6 × 1.6 in, 300 GSM", q: 2000, p: "Full colour", v: 8.4, src: "q" }, { f: "agar", s: "8 × 1.5 × 1.5 in, 300 GSM", q: 5000, p: "Full colour", v: 5.7, src: "q" },
-];
-const REAL_GROUP: Record<BoxTypeId, BoxTypeId[]> = { mailer: ["mailer"], ship: ["ship"], mono: ["mono", "agar"], agar: ["agar", "mono"], rigid: ["rigid", "gift", "tray"], gift: ["gift", "rigid"], display: ["display"], food: ["food"], sleeve: ["sleeve", "mono"], tray: ["tray", "rigid"] };
-/** Up to 4 reference prices closest in box family and quantity. */
+const QUOTE_GROUP: Record<BoxTypeId, DirType[]> = { mailer: ["mailer"], ship: ["shipping"], mono: ["mono"], agar: ["mono"], rigid: ["rigid"], gift: ["rigid"], display: ["die_cut"], food: ["food"], sleeve: ["tray_sleeve", "mono"], tray: ["tray_sleeve", "rigid"] };
+/** Up to 4 real quotes to Snaplogo brands closest in box family and quantity; makers are never named. */
 export function realFor(box: BoxTypeId, qty: number) {
-  const grp = REAL_GROUP[box];
-  return REAL.filter(x => grp.includes(x.f)).map(x => ({ ...x, d: Math.abs(Math.log(x.q / qty)) + (x.f === box ? 0 : 0.5) })).sort((a, b) => a.d - b.d).slice(0, 4);
+  const grp = QUOTE_GROUP[box];
+  return QUOTES.filter(x => grp.includes(x.t))
+    .map(x => ({ ...x, d: (x.qty ? Math.abs(Math.log(x.qty / qty)) : 1) + grp.indexOf(x.t) * 0.5 }))
+    .sort((a, b) => a.d - b.d).slice(0, 4);
 }

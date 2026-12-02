@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { lpQuery } from "@/lib/lp-tracking";
 import {
   CORR, DELIVERY, FIN, MAKERS, PRINT, PRINT_SUB, TNAME, TOGGLE_LABELS, TYPECOUNT, TYPES, areaName, compute, emptyFilters, filtersFromSearch,
-  filtersToSearch, gapList, hasFit, sortList, waText, type AreaId, type BoxTypeId, type FinishId, type Filters, type HideReason, type Maker,
+  filtersToSearch, gapList, hasFit, sortList, telHref, waLink, waText, type AreaId, type BoxTypeId, type FinishId, type Filters, type HideReason, type Maker,
   type PrintId, type Result, type SortKey, type Toggles,
 } from "./makers";
 import { Fact, Get3, Photos, StartupTag, fmt, leadFact, moqFact, profileChips, ratingFact } from "./bits";
 import { MakerProfile } from "./MakerProfile";
 import { PriceCheck, priceInputFrom, type PriceState } from "./PriceCheck";
-import { defaultsFor } from "./price-model";
+import { defaultsFor, dirTypeFor, priceTypeFor } from "./price-model";
 import { HowWeRank } from "./HowWeRank";
 
 type View = { name: "find" | "price" | "rank" } | { name: "profile"; id: number };
@@ -77,9 +77,10 @@ export function BoxMakersPage() {
       const key = JSON.stringify([F.box, F.qty, F.print, F.fin, F.ply]);
       if (key === prev.key) return prev;
       let P = prev.P;
-      if (F.box && F.box !== P.box) P = { ...P, ...defaultsFor(F.box) };
+      const pbox = priceTypeFor(F.box);
+      if (pbox && pbox !== P.box) P = { ...P, ...defaultsFor(pbox) };
       if (+F.qty) P = { ...P, qty: +F.qty };
-      if (F.print) P = { ...P, print: ({ flexo: "1", offset: "full", digital: "full", screen: "2" } as const)[F.print] };
+      if (F.print) P = { ...P, print: ({ flexo: "1", offset: "full", digital: "full", screen: "2", uv: "full" } as const)[F.print] };
       if (F.fin.length) P = { ...P, fin: F.fin.slice() };
       if (F.ply) P = { ...P, ply: +F.ply };
       return { P, key, rev: (prev.rev ?? 0) + 1 };
@@ -95,7 +96,8 @@ export function BoxMakersPage() {
   } else if (view.name === "price") {
     body = <PriceCheck state={price} setState={setPrice} quoteHref={quoteHref} onMatch={P => {
       const print: PrintId | "" = P.print === "none" ? "" : P.print === "full" ? "offset" : "flexo";
-      const next: Filters = { ...F, box: P.box, qty: String(P.qty), print, fin: P.fin.slice(), ply: CORR.has(P.box) ? F.ply : "" };
+      const box = dirTypeFor(P.box);
+      const next: Filters = { ...F, box, qty: String(P.qty), print, fin: P.fin.slice(), ply: box && !CORR.has(box) ? "" : F.ply };
       setF(next);
       setPrice(prev => ({ ...prev, key: JSON.stringify([next.box, next.qty, next.print, next.fin, next.ply]) }));
     }} />;
@@ -138,11 +140,11 @@ export function BoxMakersPage() {
           </nav>
         </div>
       </header>
-      <div className="proto">Prototype. Every maker, photo, review and price on this page is a placeholder, not real data.</div>
+      <div className="snapshot">Profiles come from each maker's website, Google listing, buyer reviews and our calls, checked December 2026. Confirm details with the maker before you order.</div>
       <div className="trust"><div className="wrap"><span><b>Free for brands</b>, no commission</span><span><b>No paid placements</b></span><span>Every estimate is labelled</span><span>You contact makers directly</span></div></div>
       <div className="wrap"><Steps now={step} /></div>
       <main className="wrap" aria-live="polite">{body}</main>
-      <footer className="bm-footer"><div className="wrap">Snaplogo box makers, Bengaluru. Estimates are ours and always marked. Google ratings and photos will be fetched live in the public version.</div></footer>
+      <footer className="bm-footer"><div className="wrap">Snaplogo box makers, Bengaluru. Estimates are ours and always marked. Google ratings, reviews and photos are a December 2026 snapshot. Photos belong to the makers or the Google Maps contributors credited on them.</div></footer>
       <ContactDialog modal={modal} F={F} onClose={() => setModal(null)} toast={showToast} />
       <div className="toast" role="status" style={{ display: toast ? "block" : "none" }}>{toast}</div>
     </div>
@@ -231,9 +233,7 @@ function HiddenSummary({ hidden, F }: { hidden: { why: HideReason }[]; F: Filter
     switch (k) {
       case "box": return `${n} don't make ${F.box ? TNAME[F.box].toLowerCase() : "this box"}`;
       case "moq": return `${n} state a minimum order above ${fmt(+F.qty)}`;
-      case "print": return `${n} don't offer ${F.print ? PRINT[F.print].toLowerCase() : "this printing"}`;
-      case "fin": return `${n} don't offer a finish you chose`;
-      case "ply": return `${n} don't offer ${F.ply} ply`;
+      case "ply": return `${n} don't list any corrugated box, so ply does not apply`;
       default: return `${n} fail “${TOGGLE_LABELS[k.slice(3) as keyof Toggles]}”`;
     }
   };
@@ -247,7 +247,7 @@ function HiddenSummary({ hidden, F }: { hidden: { why: HideReason }[]; F: Filter
 }
 
 function MakerCard({ r, F, onContact }: { r: Result; F: Filters; onContact: (k: "wa" | "call", m: Maker) => void }) {
-  const m = r.m, pre = !F.box && m.types.length > 1 ? "from " : "";
+  const m = r.m, pre = !F.box && m.types.length > 1 && Object.keys(m.moq).length > 1 ? "from " : "";
   const likely = r.group === "likely1" || r.group === "likely2";
   const chips = m.chips.filter(c => !(c.name === "Startup friendly" && m.startup === "dark"));
   return (
@@ -344,11 +344,10 @@ function copyText(txt: string, done: (ok: boolean) => void) {
 
 function ContactDialog({ modal, F, onClose, toast }: { modal: Modal; F: Filters; onClose: () => void; toast: (t: string) => void }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [waNote, setWaNote] = useState("");
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (modal && !d.open) { setWaNote(""); d.showModal(); }
+    if (modal && !d.open) d.showModal();
     else if (!modal && d.open) d.close();
   }, [modal]);
   let content: ReactNode = null;
@@ -363,6 +362,7 @@ function ContactDialog({ modal, F, onClose, toast }: { modal: Modal; F: Filters;
   else if (modal) {
     const m = modal.m, gaps = gapList(m, F);
     const ask = gaps.length > 0 && <div className="askbox"><b>Worth asking them for:</b><ul>{gaps.map(g => <li key={g}>{g}</li>)}</ul></div>;
+    const wa = waLink(m, F);
     content = modal.kind === "wa" ? (
       <>
         <h2 id="bm-modal-title">Message {m.name} on WhatsApp</h2>
@@ -370,16 +370,17 @@ function ContactDialog({ modal, F, onClose, toast }: { modal: Modal; F: Filters;
         <div className="msgbox">{waText(m, F)}</div>
         {ask}
         <div className="actions">
-          <button className="btn btn-accent" type="button" onClick={() => setWaNote(`Prototype: ${m.name} has a sample number, so no chat opens here. On the live site this opens a WhatsApp chat with this message already typed.`)}>Open WhatsApp chat</button>
+          {wa ? <a className="btn btn-accent" href={wa} target="_blank" rel="noopener noreferrer">Open WhatsApp chat</a> : <span className="note">No mobile number is listed for them. Call instead, or copy the message.</span>}
           <button className="btn" type="button" onClick={() => copyText(waText(m, F), ok => toast(ok ? "Message copied" : "Select the text to copy it"))}>Copy message</button>
           <button className="btn btn-ghost" type="button" onClick={onClose}>Close</button>
         </div>
-        <p className="note">{waNote || "You deal with the manufacturer directly. Snaplogo takes no commission."}</p>
+        <p className="note">{wa ? "The number comes from their website or Google listing and may not be on WhatsApp. " : ""}You deal with the manufacturer directly. Snaplogo takes no commission.</p>
       </>
     ) : (
       <>
         <h2 id="bm-modal-title">Call {m.name}</h2>
-        <p className="note">Prototype: sample makers have no real phone number, so none is shown or dialled. On the live site the number appears here. Say you found them on Snaplogo.</p>
+        {m.phones.length ? m.phones.map(ph => <div key={ph} className="phone"><span>{ph}</span><a className="btn btn-accent small" href={telHref(ph)}>Call</a></div>) : <p className="note">No phone number is listed for them.{m.website ? " Try their website." : ""}</p>}
+        <p className="note">Numbers come from their website or Google listing. Please say you found them on Snaplogo.</p>
         {ask}
         <div className="actions"><button className="btn btn-ghost" type="button" onClick={onClose}>Close</button></div>
       </>
