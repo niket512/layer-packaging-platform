@@ -1,1 +1,0 @@
-var e=()=>window.location.hostname,t=e=>e.startsWith(`app.`);export{t as n,e as t};

@@ -1,1 +1,0 @@
-var e=`/assets/category-stand-up-pouches-7j_j9prC.webp`,t=`/assets/category-flat-pouches-C-tSKbSA.webp`;export{e as n,t};

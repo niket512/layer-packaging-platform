@@ -1,1 +1,0 @@
-import{t as e}from"./PackagingGuides-DBDBj7tz.js";var t=e;export{t as component};

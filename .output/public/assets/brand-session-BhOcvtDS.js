@@ -1,1 +1,0 @@
-var e=`snaplogo.brand`;function t(){try{return localStorage.getItem(e)}catch{return null}}function n(t){try{localStorage.setItem(e,t)}catch{}}function r(){try{localStorage.removeItem(e)}catch{}}export{t as n,n as r,r as t};
