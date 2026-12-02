@@ -9,6 +9,11 @@ const pages: Record<string, { title: string; description: string; noindex?: bool
     title: "Compare Custom Box Manufacturers in Bangalore & Mumbai | Snaplogo",
     description: "Compare custom box quotes from manufacturers in Bangalore and Mumbai. Share your request with Snaplogo for first quotes on WhatsApp in about six hours.",
   },
+  "/lp/box-makers": {
+    title: "Box Makers in Bengaluru: Compare Fits and Fair Prices | Snaplogo",
+    description: "Describe your box, compare Bengaluru box manufacturers with every estimate labelled, check a fair factory price, then contact makers directly. Free for brands.",
+    noindex: true,
+  },
   "/request-form": { title: `Chat Request | ${SITE_TITLE}`, description: SITE_DESCRIPTION, noindex: true },
   "/request": { title: "Chat Preview | Snaplogo", description: "Internal packaging chat UI preview with simulated manufacturer matching.", noindex: true },
   "/admin/chats": { title: "Private Chats | Snaplogo", description: "Private sourcing conversation inbox for Snaplogo administrators.", noindex: true },
