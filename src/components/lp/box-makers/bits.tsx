@@ -83,7 +83,7 @@ export function WarnChip({ l }: { l: ReviewLabel }) {
 /** Outlined chip when only their stated terms (not reviews) suit startups. */
 export function TermsChip({ m }: { m: Maker }) {
   if (m.startup !== "outline") return null;
-  return <button type="button" className="rmarker terms">Startup friendly<span className="tip" role="tooltip">Based on their stated terms, not reviews: a minimum of 500 or less, plus help with box design.</span></button>;
+  return <button type="button" className="rmarker terms">Startup friendly<span className="tip" role="tooltip">Based on their terms, not reviews: {m.startupTerms ?? "a published minimum of 500 or less, plus help with box design"}.</span></button>;
 }
 
 export function Cta({ href }: { href: string }) {

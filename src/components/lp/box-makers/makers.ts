@@ -67,7 +67,7 @@ export type Maker = {
   photos: Photo[]; seen: string[]; rating: number; reviews: number; solicited: boolean;
   chips: ReviewLabel[]; warns: ReviewLabel[]; praise: string | null; complaints: string | null;
   chipNames: string[]; warnNames: string[]; prices: { item: string; t: BoxTypeId | null; qty: number | null; price: number; date: string }[];
-  quoted: boolean; smallOrders: string | null; largeRuns: string | null; statedMoqMin: number; startup: "dark" | "outline" | null;
+  quoted: boolean; smallOrders: string | null; largeRuns: string | null; statedMoqMin: number; startup: "dark" | "outline" | null; startupTerms: string | null;
 };
 
 const isType = (t: string): t is BoxTypeId => t in TNAME;
@@ -92,9 +92,9 @@ function toMaker(r: RawMaker): Maker {
   const lead: Lead | null = r.lead
     ? { lo: r.lead.min, hi: r.lead.max ?? r.lead.min, stated: true, src: sourceLabel(r.lead.src), ...(r.lead.text ? { text: r.lead.text } : {}) }
     : r.leadEst ? { lo: r.leadEst.min, hi: r.leadEst.max, stated: false, basis: r.leadEst.basis } : null;
-  /* The outlined chip rests on their terms alone, so any buyer complaint about an advance (even a single review) withholds it. */
-  const advanceComplaint = warnNames.includes("Advance not honoured") || /\badvance\b/i.test(r.complaints ?? "");
-  const startup = chipNames.includes("Startup friendly") ? "dark" : statedMoqMin <= 500 && r.design && !advanceComplaint ? "outline" : null;
+  /* Dark: a startup said so in a review. Outlined: their published terms suit startups (set by the build script, never with an advance complaint). */
+  const startupTerms = (r as { startupTerms?: string | null }).startupTerms ?? null;
+  const startup = chipNames.includes("Startup friendly") ? "dark" : startupTerms ? "outline" : null;
   return {
     id: r.id, name: r.name, area: r.area, lat: r.lat, lng: r.lng, addr: r.addr, about: r.summary,
     summary: r.specialisation.length ? r.specialisation.join(" · ") + "." : `Makes ${types.map(t => TPLURAL[t]).join(", ")}.`,
@@ -109,7 +109,7 @@ function toMaker(r: RawMaker): Maker {
     contact: r.contact, phones: r.phones, whatsapp: r.whatsapp[0] ?? null, website: r.website, maps: r.maps,
     photos: r.photos as Photo[], seen: r.seen, rating: r.rating, reviews: r.reviews, solicited: r.solicited,
     chips, warns, praise: r.praise, complaints: r.complaints, chipNames, warnNames, prices: r.prices.map(p => ({ ...p, t: p.t && isType(p.t) ? p.t : null })),
-    quoted: r.quoted, smallOrders: r.smallOrders, largeRuns: r.largeRuns, statedMoqMin, startup,
+    quoted: r.quoted, smallOrders: r.smallOrders, largeRuns: r.largeRuns, statedMoqMin, startup, startupTerms,
   };
 }
 

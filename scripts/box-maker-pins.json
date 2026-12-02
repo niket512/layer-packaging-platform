@@ -1,0 +1,305 @@
+{
+ "about": "Google Maps pin, locality and city per listed maker (rank100), from build_platform_site.py via places_bangalore.csv, Dec 2026.",
+ "pins": {
+  "1": {
+   "locality": "Zuzuvadi",
+   "city": "Hosur",
+   "lat": 12.7780159,
+   "lng": 77.79326499999999
+  },
+  "2": {
+   "locality": "Govt School Road",
+   "city": "Hosur",
+   "lat": 12.6744112,
+   "lng": 77.7715882
+  },
+  "3": {
+   "locality": "Koramangala",
+   "city": "Bengaluru",
+   "lat": 12.94111,
+   "lng": 77.6219912
+  },
+  "4": {
+   "locality": "Yelachaguppe",
+   "city": "Bengaluru",
+   "lat": 12.9625009,
+   "lng": 77.4360792
+  },
+  "5": {
+   "locality": "Sipcot Ph. I",
+   "city": "Hosur",
+   "lat": 12.7609367,
+   "lng": 77.7903432
+  },
+  "6": {
+   "locality": "Gangondanahalli",
+   "city": "Bengaluru",
+   "lat": 13.012725099999999,
+   "lng": 77.4686902
+  },
+  "7": {
+   "locality": "Dodda Aladmara Road",
+   "city": "Bengaluru",
+   "lat": 12.886738399999999,
+   "lng": 77.4438912
+  },
+  "8": {
+   "locality": "Kumbalgodu",
+   "city": "Bengaluru",
+   "lat": 12.8852298,
+   "lng": 77.4457206
+  },
+  "9": {
+   "locality": "Sunkadakatte",
+   "city": "Bengaluru",
+   "lat": 12.990406199999999,
+   "lng": 77.4857516
+  },
+  "11": {
+   "locality": "Peenya",
+   "city": "Bengaluru",
+   "lat": 13.015515899999999,
+   "lng": 77.498233
+  },
+  "12": {
+   "locality": "Anekal",
+   "city": "Bengaluru",
+   "lat": 12.7949606,
+   "lng": 77.6574873
+  },
+  "13": {
+   "locality": "Bommasandra",
+   "city": "Bengaluru",
+   "lat": 12.8104862,
+   "lng": 77.6860751
+  },
+  "14": {
+   "locality": "Vaddarapalya",
+   "city": "Bengaluru",
+   "lat": 12.860244,
+   "lng": 77.5749503
+  },
+  "15": {
+   "locality": "Kamakshipalya",
+   "city": "Bengaluru",
+   "lat": 12.9856237,
+   "lng": 77.532701
+  },
+  "16": {
+   "locality": "Rajajinagar",
+   "city": "Bengaluru",
+   "lat": 12.9816598,
+   "lng": 77.5569545
+  },
+  "17": {
+   "locality": "Bhovi Palya",
+   "city": "Bengaluru",
+   "lat": 12.8480404,
+   "lng": 77.69020789999999
+  },
+  "18": {
+   "locality": "Bommanahalli",
+   "city": "Bengaluru",
+   "lat": 12.900985499999999,
+   "lng": 77.6374144
+  },
+  "19": {
+   "locality": "Hegganahalli",
+   "city": "Bengaluru",
+   "lat": 13.0055748,
+   "lng": 77.5156379
+  },
+  "20": {
+   "locality": "Dasanapura",
+   "city": "Bengaluru",
+   "lat": 12.997742899999999,
+   "lng": 77.4677167
+  },
+  "21": {
+   "locality": "Ganukal",
+   "city": "Bengaluru",
+   "lat": 12.952409,
+   "lng": 77.381596
+  },
+  "22": {
+   "locality": "Vaddarapalya",
+   "city": "Bengaluru",
+   "lat": 12.7709078,
+   "lng": 77.6403138
+  },
+  "24": {
+   "locality": "Yalachaguppe Dhakhale Gidadapalya Village",
+   "city": "Bengaluru",
+   "lat": 12.962062099999999,
+   "lng": 77.4366175
+  },
+  "25": {
+   "locality": "Rajajinagar",
+   "city": "Bengaluru",
+   "lat": 12.981088000000002,
+   "lng": 77.55687
+  },
+  "27": {
+   "locality": "Hongasandra",
+   "city": "Bengaluru",
+   "lat": 12.8973058,
+   "lng": 77.62471339999999
+  },
+  "28": {
+   "locality": "Sudhama Nagar",
+   "city": "Bengaluru",
+   "lat": 12.9580261,
+   "lng": 77.5892747
+  },
+  "29": {
+   "locality": "Gollarahatti",
+   "city": "Bengaluru",
+   "lat": 12.989687,
+   "lng": 77.47355170000002
+  },
+  "30": {
+   "locality": "Kagganur",
+   "city": "Hosur",
+   "lat": 12.847370399999999,
+   "lng": 77.8201642
+  },
+  "31": {
+   "locality": "Thagachaguppe",
+   "city": "Bengaluru",
+   "lat": 12.859639699999999,
+   "lng": 77.45323259999999
+  },
+  "32": {
+   "locality": "Kachohalli",
+   "city": "Bengaluru",
+   "lat": 12.995880099999999,
+   "lng": 77.4631147
+  },
+  "34": {
+   "locality": "J. P. Nagar",
+   "city": "Bengaluru",
+   "lat": 12.9069506,
+   "lng": 77.5949627
+  },
+  "36": {
+   "locality": "Chikkabanavara",
+   "city": "Bengaluru",
+   "lat": 13.0760344,
+   "lng": 77.52768689999999
+  },
+  "37": {
+   "locality": "Ramapura",
+   "city": "Bengaluru",
+   "lat": 13.0530121,
+   "lng": 77.68254999999999
+  },
+  "38": {
+   "locality": "Machohalli",
+   "city": "Bengaluru",
+   "lat": 12.989322,
+   "lng": 77.4512814
+  },
+  "39": {
+   "locality": "Thorapalli Agraharam",
+   "city": "Hosur",
+   "lat": 12.712395299999999,
+   "lng": 77.88512709999999
+  },
+  "41": {
+   "locality": "Gangasandra",
+   "city": "Bengaluru",
+   "lat": 12.8423305,
+   "lng": 77.4699955
+  },
+  "43": {
+   "locality": "Bommanahalli",
+   "city": "Bengaluru",
+   "lat": 12.9012752,
+   "lng": 77.6335321
+  },
+  "45": {
+   "locality": "Hegganahalli",
+   "city": "Bengaluru",
+   "lat": 13.003876300000002,
+   "lng": 77.51228290000002
+  },
+  "46": {
+   "locality": "Yeswanthpur",
+   "city": "Bengaluru",
+   "lat": 13.031906,
+   "lng": 77.5299811
+  },
+  "47": {
+   "locality": "Harohalli",
+   "city": "Bengaluru",
+   "lat": 12.687144499999999,
+   "lng": 77.4493312
+  },
+  "48": {
+   "locality": "Channenahalli",
+   "city": "Bengaluru",
+   "lat": 12.9740866,
+   "lng": 77.4409245
+  },
+  "49": {
+   "locality": "Banashankari",
+   "city": "Bengaluru",
+   "lat": 12.9515353,
+   "lng": 77.5472648
+  },
+  "50": {
+   "locality": "Bommanahalli",
+   "city": "Bengaluru",
+   "lat": 12.903020699999999,
+   "lng": 77.6292122
+  },
+  "51": {
+   "locality": "Bommanahalli",
+   "city": "Bengaluru",
+   "lat": 12.899177199999999,
+   "lng": 77.6351837
+  },
+  "52": {
+   "locality": "Yarandahalli",
+   "city": "Bengaluru",
+   "lat": 12.794793499999999,
+   "lng": 77.66181
+  },
+  "53": {
+   "locality": "Kachohalli",
+   "city": "Bengaluru",
+   "lat": 13.0074965,
+   "lng": 77.4704604
+  },
+  "54": {
+   "locality": "Avverahalli",
+   "city": "Bengaluru",
+   "lat": 13.1907427,
+   "lng": 77.2548837
+  },
+  "55": {
+   "locality": "Hongasandra",
+   "city": "Bengaluru",
+   "lat": 12.8947709,
+   "lng": 77.6319443
+  },
+  "56": {
+   "locality": "Yarandahalli",
+   "city": "Bengaluru",
+   "lat": 12.8148936,
+   "lng": 77.6739767
+  },
+  "63": {
+   "locality": "Jigani",
+   "city": "Bengaluru",
+   "lat": 12.7758985,
+   "lng": 77.64934869999999
+  },
+  "96": {
+   "locality": "Bashettihalli",
+   "city": "Bengaluru",
+   "lat": 13.266041399999999,
+   "lng": 77.5619526
+  }
+ }
+}
