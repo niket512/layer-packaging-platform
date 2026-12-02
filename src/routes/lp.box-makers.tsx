@@ -6,11 +6,11 @@ const TITLE = "Box Makers in Bengaluru: Compare Fits and Fair Prices | Snaplogo"
 const DESCRIPTION = "Describe your box, compare Bengaluru box manufacturers with every estimate labelled, check a fair factory price, then contact makers directly. Free for brands.";
 const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap";
 
-/** Noindex until Google ratings and photos are fetched live; central metadata in seo-metadata.ts says the same. */
+/** Indexable leaf page; central metadata in seo-metadata.ts and public/sitemap.xml say the same. */
 export const Route = createFileRoute("/lp/box-makers")({
   head: () => ({
     meta: [
-      { title: TITLE }, { name: "description", content: DESCRIPTION }, { name: "robots", content: "noindex,nofollow" },
+      { title: TITLE }, { name: "description", content: DESCRIPTION }, { name: "robots", content: "index,follow" },
       { property: "og:title", content: TITLE }, { property: "og:description", content: DESCRIPTION }, { property: "og:type", content: "website" },
     ],
     links: [{ rel: "stylesheet", href: FONTS }, { rel: "stylesheet", href: boxMakersCss }],

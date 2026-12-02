@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CXCudH8Z.js";import{t}from"./SourcingAgent-U6Dcu39_.js";var n=e(),r=()=>(0,n.jsx)(t,{category:`flexible-pouches`,requirementMode:`form`});export{r as component};

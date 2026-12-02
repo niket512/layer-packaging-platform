@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CXCudH8Z.js";import{d as t}from"./index-BbKjQPtJ.js";var n=e();function r({dark:e=!1,className:r}){return(0,n.jsx)(`img`,{src:e?`/snaplogo-logo-dark.svg`:`/snaplogo-logo.svg`,alt:`Snaplogo`,width:289,height:60,className:t(`h-7 w-auto md:h-8`,r)})}export{r as t};

@@ -1,0 +1,1 @@
+import{t as e}from"./Designs-kP-0jahj.js";var t=e;export{t as component};

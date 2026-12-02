@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CXCudH8Z.js";import{t}from"./LpLandingPage-DnT68cCQ.js";var n=e(),r=()=>(0,n.jsx)(t,{version:`b`});export{r as component};

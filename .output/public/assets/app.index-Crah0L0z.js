@@ -1,0 +1,1 @@
+import e from"./AppHome-BrOThO2i.js";var t=e;export{t as component};

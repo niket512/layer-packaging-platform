@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-CXCudH8Z.js";import{t}from"./Designs-kP-0jahj.js";var n=e(),r=()=>(0,n.jsx)(t,{onlyFamily:`pouches`});export{r as component};

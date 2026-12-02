@@ -1,0 +1,71 @@
+import { t as LP_BOXES } from "./lp-model-DeS5IjCc.mjs";
+//#region node_modules/.nitro/vite/services/ssr/assets/lp-personalization-CbztjXlc.js
+var BOX_TERMS = [
+	{
+		box: "mailer",
+		pattern: /\bmailers?\b/i
+	},
+	{
+		box: "corrugated",
+		pattern: /\b(corrugated|shipping|courier|brown|cardboard)\b/i
+	},
+	{
+		box: "carton",
+		pattern: /\b(cartons?|product|mono|folding|retail)\b/i
+	},
+	{
+		box: "rigid",
+		pattern: /\b(rigid|luxury|premium|hard)\b/i
+	},
+	{
+		box: "gift",
+		pattern: /\b(gifts?|hampers?)\b/i
+	},
+	{
+		box: "display",
+		pattern: /\b(display|counter)\b/i
+	}
+];
+var CITIES = [{
+	name: "Bangalore",
+	pattern: /\b(bangalore|bengaluru)\b/i
+}, {
+	name: "Mumbai",
+	pattern: /\bmumbai\b/i
+}];
+var NOUN = {
+	mailer: "mailer box",
+	corrugated: "corrugated box",
+	carton: "carton box",
+	rigid: "rigid box",
+	gift: "gift box",
+	display: "display box"
+};
+function lpSearchIntent(search) {
+	const params = new URLSearchParams(search);
+	const query = [
+		"kw",
+		"utm_term",
+		"q",
+		"query"
+	].map((key) => params.get(key) ?? "").join(" ").slice(0, 1e3);
+	const box = LP_BOXES.find((box) => box.id === params.get("bt"))?.id ?? BOX_TERMS.find((term) => term.pattern.test(query))?.box ?? "";
+	const city = CITIES.find((item) => item.pattern.test(params.get("city") ?? ""))?.name ?? CITIES.find((item) => item.pattern.test(query))?.name ?? "";
+	const title = box && NOUN[box] || "box";
+	return {
+		box,
+		city,
+		noun: title,
+		heading: `Compare quotes from top ${title} manufacturers${city ? ` in ${city}` : ""}`
+	};
+}
+/** Tab and share text for an LP, from the bt box param only. */
+function lpMetaText(bt) {
+	const noun = typeof bt === "string" && bt in NOUN ? NOUN[bt] : "box";
+	return {
+		title: noun === "box" ? "Compare Quotes from Top Box Manufacturers | Snaplogo" : `${noun.replace(/\b\w/g, (c) => c.toUpperCase())} Quotes from Top Manufacturers | Snaplogo`,
+		description: `Compare quotes from top ${noun} manufacturers on WhatsApp. First quotes in 6 hours. No middlemen, no commission.`
+	};
+}
+//#endregion
+export { lpSearchIntent as n, lpMetaText as t };

@@ -1,0 +1,1 @@
+import{t as e}from"./AppStore-C38O7Lxt.js";var t=e;export{t as component};

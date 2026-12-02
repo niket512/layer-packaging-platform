@@ -1,0 +1,1 @@
+var e=`/assets/design-ship-kraft-BWANQ0LI.webp`,t=`/assets/design-mailer-white-Mc5RE-y3.webp`,n=`/assets/design-printed-kraft-Dre19JwV.webp`,r=`/assets/design-diecut-open-6fF12xqA.webp`;export{e as i,n,t as r,r as t};
