@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { lpQuery } from "@/lib/lp-tracking";
 import {
-  CORR, DELIVERY, FIN, MAKERS, PRINT, PRINT_SUB, TNAME, TPLURAL, TOGGLE_LABELS, TYPECOUNT, TYPES, areaName, compute, emptyFilters, filtersFromSearch,
-  filtersToSearch, sortList, telHref, type AreaId, type BoxTypeId, type FinishId, type Filters, type HideReason, type Maker,
+  CORR, DELIVERY, FIN, MAKERS, PRINT, PRINT_SUB, QTY_RANGES, TNAME, TPLURAL, TOGGLE_LABELS, TYPECOUNT, TYPES, areaName, compute, emptyFilters, filtersFromSearch,
+  filtersToSearch, qtyLabel, sortList, telHref, type AreaId, type BoxTypeId, type FinishId, type Filters, type HideReason, type Maker,
   type PrintId, type Result, type SortKey, type Toggles,
 } from "./makers";
 import {
@@ -133,7 +133,8 @@ export function BoxMakersPage() {
           <div className="hero-row">
             <div>
               <h1>Find the right box manufacturer in Bengaluru</h1>
-              <p className="lead">Compare {MAKERS.length} factories by minimum order, board, printing and what their buyers say, check a fair price for your box, then call or WhatsApp them directly. Free for brands, no commission.</p>
+              <p className="lead sm-short">Compare {MAKERS.length} factories, check a fair price and contact them directly. Free, no commission.</p>
+              <p className="lead lg-long">Compare {MAKERS.length} factories by minimum order, board, printing and what their buyers say, check a fair price for your box, then call or WhatsApp them directly. Free for brands, no commission.</p>
             </div>
             <div className="tpills sm-only"><span className="tpill k">{MAKERS.length} manufacturers checked</span><span className="tpill">Direct contacts</span><span className="tpill">No paid placements</span></div>
           </div>
@@ -148,6 +149,7 @@ export function BoxMakersPage() {
 
       <div className="wrap">
         <FilterBar F={F} set={set} setBox={setBox} setArea={setArea} />
+        <PhoneFilters F={F} set={set} setBox={setBox} setArea={setArea} />
         <div className="layout">
           <aside className="bench-col" aria-label="Fair-price benchmark">
             <PriceCheck open={priceOpen} onToggle={setPriceOpen} state={price} setState={setPrice} onPickQty={q => set({ qty: String(q) })} />
@@ -175,7 +177,7 @@ export function BoxMakersPage() {
 }
 
 /** Native modal dialog (focus trap, Escape, backdrop click), centred or as a right slide-over drawer. */
-function Modal({ open, onClose, labelledBy, variant, children }: { open: boolean; onClose: () => void; labelledBy: string; variant?: "drawer" | "wide"; children: ReactNode }) {
+function Modal({ open, onClose, labelledBy, variant, children }: { open: boolean; onClose: () => void; labelledBy: string; variant?: "drawer" | "wide" | "sheet"; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current;
@@ -188,6 +190,80 @@ function Modal({ open, onClose, labelledBy, variant, children }: { open: boolean
       onCancel={e => { e.preventDefault(); onClose(); }} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
       {children}
     </dialog>
+  );
+}
+
+type Sheet = "box" | "qty" | "print" | "ply" | "area" | "more" | null;
+const SHEET_TITLE: Record<Exclude<Sheet, null>, string> = { box: "Box type", qty: "Order quantity", print: "Printing", ply: "Board strength", area: "Deliver to", more: "More filters" };
+
+/** Phones: one sticky row of filter chips that scrolls sideways; each opens a bottom sheet of preset choices. */
+function PhoneFilters({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<Filters>) => void; setBox: (b: BoxTypeId | "") => void; setArea: (a: AreaId | "") => void }) {
+  const [sheet, setSheet] = useState<Sheet>(null);
+  const corr = !F.box || CORR.has(F.box);
+  const extra = F.fin.length + Object.values(F.tg).filter(Boolean).length;
+  const active = Boolean(F.box || +F.qty || F.print || (corr && F.ply) || F.area || extra);
+  const close = () => setSheet(null);
+  const pick = (fn: () => void) => () => { fn(); close(); };
+  const Chip = ({ k, value, label }: { k: Exclude<Sheet, null>; value: string; label: string }) => (
+    <button type="button" className={`fchip${value ? " on" : ""}`} aria-haspopup="dialog" onClick={() => setSheet(k)}>{value || label}<span className="dd"><ChevronIcon /></span></button>
+  );
+  const Opt = ({ on, onPick, children, sub }: { on: boolean; onPick: () => void; children: ReactNode; sub?: ReactNode }) => (
+    <button type="button" className="opt" aria-pressed={on} onClick={pick(onPick)}><span>{children}</span>{sub != null && <small>{sub}</small>}{on && <CheckIcon />}</button>
+  );
+  return (
+    <div className="pfilters" role="group" aria-label="Filters">
+      <div className="fchips">
+        <Chip k="box" value={F.box ? TNAME[F.box] : ""} label="Box type" />
+        <Chip k="qty" value={qtyLabel(F.qty)} label="Quantity" />
+        <Chip k="print" value={F.print ? PRINT[F.print] : ""} label="Printing" />
+        {corr && <Chip k="ply" value={F.ply ? `${F.ply} ply` : ""} label="Ply" />}
+        <Chip k="area" value={F.area ? DELIVERY[F.area][0] : ""} label="Deliver to" />
+        <button type="button" className={`fchip${extra ? " on" : ""}`} aria-haspopup="dialog" onClick={() => setSheet("more")}><SlidersIcon />More{extra > 0 && <span className="badge">{extra}</span>}</button>
+        {active && <button type="button" className="fchip clear" onClick={() => set(emptyFilters())}>Clear</button>}
+      </div>
+      <Modal open={sheet !== null} onClose={close} labelledBy="bm-sheet-title" variant="sheet">
+        {sheet && <>
+          <div className="mhead"><h2 id="bm-sheet-title">{SHEET_TITLE[sheet]}</h2><button className="close" type="button" onClick={close} aria-label="Close"><CloseIcon /></button></div>
+          <div className="sheet-body">
+            {sheet === "box" && <>
+              <Opt on={!F.box} onPick={() => setBox("")} sub={MAKERS.length}>Any box</Opt>
+              {TYPES.map(t => <Opt key={t.id} on={F.box === t.id} onPick={() => setBox(t.id)} sub={TYPECOUNT[t.id]}>{t.name}</Opt>)}
+            </>}
+            {sheet === "qty" && <>
+              <Opt on={!+F.qty} onPick={() => set({ qty: "" })}>Any quantity</Opt>
+              {QTY_RANGES.map(([v, l]) => <Opt key={v} on={+F.qty === v} onPick={() => set({ qty: String(v) })}>{l} pcs</Opt>)}
+              <form className="qexact" onSubmit={e => { e.preventDefault(); const v = new FormData(e.currentTarget).get("q"); set({ qty: String(Math.max(0, Math.round(+(v ?? 0))) || "") }); close(); }}>
+                <label htmlFor="bm-qty-exact" className="kicker">Or an exact number</label>
+                <div><input id="bm-qty-exact" name="q" type="number" inputMode="numeric" min={1} placeholder="e.g. 1,200" defaultValue={QTY_RANGES.some(([v]) => v === +F.qty) ? "" : F.qty} /><button className="btn sm" type="submit">Apply</button></div>
+              </form>
+              <p className="note">Makers whose stated minimum is above the top of your range are hidden; estimates never hide anyone.</p>
+            </>}
+            {sheet === "print" && <>
+              <Opt on={!F.print} onPick={() => set({ print: "" })}>Any printing</Opt>
+              {(Object.keys(PRINT) as PrintId[]).map(p => <Opt key={p} on={F.print === p} onPick={() => set({ print: p })} sub={PRINT_SUB[p]}>{PRINT[p]}</Opt>)}
+            </>}
+            {sheet === "ply" && <>
+              <Opt on={!F.ply} onPick={() => set({ ply: "" })}>Any ply</Opt>
+              {(["3", "5", "7"] as const).map(p => <Opt key={p} on={F.ply === p} onPick={() => set({ ply: p })}>{p} ply corrugated</Opt>)}
+            </>}
+            {sheet === "area" && <>
+              <Opt on={!F.area} onPick={() => setArea("")}>Anywhere in Bengaluru</Opt>
+              {(Object.keys(DELIVERY) as AreaId[]).map(k => <Opt key={k} on={F.area === k} onPick={() => setArea(k)}>{DELIVERY[k][0]}</Opt>)}
+              <p className="note">Sets the distance on each card and the nearest-first sort.</p>
+            </>}
+            {sheet === "more" && <>
+              <span className="kicker">Finishes</span>
+              <div className="chips">{(Object.keys(FIN) as FinishId[]).map(f => <button key={f} type="button" className="chip" aria-pressed={F.fin.includes(f)} onClick={() => set({ fin: F.fin.includes(f) ? F.fin.filter(x => x !== f) : [...F.fin, f] })}>{FIN[f]}</button>)}</div>
+              <span className="kicker" style={{ marginTop: 8 }}>Only show</span>
+              <div>{(Object.keys(TOGGLE_LABELS) as (keyof Toggles)[]).map(k => (
+                <label key={k} className="check"><input type="checkbox" checked={F.tg[k]} onChange={e => set({ tg: { ...F.tg, [k]: e.target.checked } })} />{TOGGLE_LABELS[k]}</label>
+              ))}</div>
+              <button className="btn" type="button" onClick={close} style={{ marginTop: 8 }}>Show results</button>
+            </>}
+          </div>
+        </>}
+      </Modal>
+    </div>
   );
 }
 
@@ -314,7 +390,7 @@ function MakerCard({ r, F, onOpen, onWhatsApp }: { r: Result; F: Filters; onOpen
           <div className="metrics">
             <Metric k="Min. order">{moqValue(r.mo, pre)}</Metric>
             <Metric k="Lead time">{leadValue(m.lead)}</Metric>
-            <Metric k="In business since">{yearValue(m)}</Metric>
+            <Metric k="Since">{yearValue(m)}</Metric>
           </div>
           <p className="makes"><b>Makes:</b> <span>{types.slice(0, 5).join(", ")}{types.length > 5 ? ` +${types.length - 5}` : ""}</span></p>
           {m.about && <p className="sum">{m.about}</p>}

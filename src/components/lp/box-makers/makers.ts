@@ -126,6 +126,11 @@ export const TOGGLE_LABELS: Record<keyof Toggles, string> = {
   quoted: "Has quoted through Snaplogo", confirmed: "Confirmed fits only",
 };
 export const emptyFilters = (): Filters => ({ box: "", qty: "", area: "", print: "", fin: [], ply: "", tg: { startup: false, nowarn: false, photos: false, design: false, quoted: false, confirmed: false } });
+/** Quantity ranges for the phone filter. The search uses the top of the range: a stated minimum above it hides a maker. */
+export const QTY_RANGES: readonly (readonly [number, string])[] = [
+  [250, "Up to 250"], [500, "250 – 500"], [1000, "500 – 1,000"], [2500, "1,000 – 2,500"], [5000, "2,500 – 5,000"], [10000, "5,000 or more"],
+];
+export const qtyLabel = (qty: string) => { const q = +qty || 0; return q ? QTY_RANGES.find(([v]) => v === q)?.[1] ?? `${Number(q).toLocaleString("en-IN")} pcs` : ""; };
 export const hasFit = (F: Filters) => Boolean(F.box || +F.qty || F.print || F.fin.length || F.ply);
 /** Lowest known minimum across the maker's box types, preferring stated figures. */
 export function bestMoq(m: Maker): Figure | null {
