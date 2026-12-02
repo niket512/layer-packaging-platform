@@ -43,6 +43,9 @@ const digits = p => String(p).replace(/\D/g, "");
 const mobile = p => { const d = digits(p).replace(/^(91|0)(?=\d{10}$)/, ""); return /^[6-9]\d{9}$/.test(d) ? d : null; };
 const fmtPhone = p => { const m = mobile(p); if (m) return `+91 ${m.slice(0, 5)} ${m.slice(5)}`; const d = digits(p).replace(/^91/, "").replace(/^0/, ""); return d.length >= 8 ? `+91 ${d.replace(/^80/, "80 ")}` : null; };
 const proxy = p => (p && p.proxy ? p : null);
+/* IndiaMART desk numbers route to an IndiaMART call desk, not the maker (extraction spec rule 5): never shown as contacts. */
+const DESK = ["8037", "8045", "8046", "8047", "8048", "8069", "7942", "7949"];
+const isDesk = p => DESK.some(d => digits(p).replace(/^(91|0)/, "").startsWith(d));
 
 const quotes = [];
 const makers = [];
@@ -74,8 +77,8 @@ for (const r of raw) {
   const lt = r.lead_time ?? {};
   const dm = r.decision_maker ?? {};
   const c = r.contacts ?? {};
-  const phones = [...(c.direct_phones ?? []), ...(c.desk_phones ?? [])].map(fmtPhone).filter(Boolean);
-  const whatsapp = [...(c.whatsapp ?? []), ...(c.direct_phones ?? [])].map(mobile).filter(Boolean);
+  const phones = (c.direct_phones ?? []).filter(p => !isDesk(p)).map(fmtPhone).filter(Boolean);
+  const whatsapp = [...(c.whatsapp ?? []), ...(c.direct_phones ?? [])].filter(p => !isDesk(p)).map(mobile).filter(Boolean);
   const label = m => ({ name: m.marker, quotes: (m.quotes ?? []).map(q => ({ d: q.date, t: q.text })) });
   makers.push({
     id: rank, name: r.firm, area: area[0], lat: area[1], lng: area[2], addr: text(c.address), summary: text(r.summary),

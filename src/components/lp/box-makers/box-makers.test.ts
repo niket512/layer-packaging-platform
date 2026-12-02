@@ -23,6 +23,11 @@ describe("box-maker data", () => {
     for (const key of ['"flags"', '"priority"', '"emails"', '"decision_maker"', '"listing_status"']) expect(text).not.toContain(key);
   });
 
+  it("never shows IndiaMART desk numbers as contacts", () => {
+    const desk = /^(8037|8045|8046|8047|8048|8069|7942|7949)/;
+    for (const m of MAKERS) for (const ph of m.phones) expect(ph.replace(/\D/g, "").replace(/^(91|0)/, "")).not.toMatch(desk);
+  });
+
   it("only offers WhatsApp for a 10-digit Indian mobile number", () => {
     for (const m of MAKERS) {
       const link = waLink(m, emptyFilters());
