@@ -62,7 +62,6 @@ export function BoxMakersPage() {
     try { localStorage.setItem(THEME_KEY, next); } catch { /* memory only */ }
   };
   const openMaker = (id: number) => { pushed.current = true; location.hash = `maker-${id}`; };
-  const openRank = () => { pushed.current = true; location.hash = "rank"; };
   const closeDialog = useCallback(() => {
     setDialog(null);
     if (location.hash === "#rank" || location.hash.startsWith("#maker-")) {
@@ -110,11 +109,7 @@ export function BoxMakersPage() {
             <span className="slash" aria-hidden="true">/</span>
             <span className="city"><PinIcon />Bengaluru</span>
           </div>
-          <div className="trust">
-            <span><i className="ok" />{MAKERS.length} manufacturers checked</span><span><i />Direct factory contacts</span><span><i />No paid placements</span><span><i />Every estimate labelled</span>
-          </div>
           <div className="actions-top">
-            <button className="btn sm hide-sm" type="button" onClick={openRank}>How we rank</button>
             <button className="btn sm" type="button" onClick={share} aria-label="Share search"><ShareIcon /><span className="hide-sm">Share search</span></button>
             <button className="btn sm soft" type="button" onClick={toggleTheme} aria-label="Switch between light and dark"><span className="ic-moon"><MoonIcon /></span><span className="ic-sun"><SunIcon /></span></button>
           </div>
@@ -129,7 +124,6 @@ export function BoxMakersPage() {
               <p className="lead sm-short">Compare {MAKERS.length} factories, check a fair price and contact them directly. Free, no commission.</p>
               <p className="lead lg-long">Compare {MAKERS.length} factories by minimum order, board, printing and what their buyers say, check a fair price for your box, then call or WhatsApp them directly. Free for brands, no commission.</p>
             </div>
-            <div className="tpills sm-only"><span className="tpill k">{MAKERS.length} manufacturers checked</span><span className="tpill">Direct contacts</span><span className="tpill">No paid placements</span></div>
           </div>
         </div>
       </section>
