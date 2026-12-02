@@ -46,7 +46,6 @@ export function sourceLabel(src: string | null | undefined): string {
 type RawQuote = { d: string; t: string };
 type RawLabel = { name: string; quotes: RawQuote[] };
 type RawMaker = (typeof data.makers)[number];
-export type PriceQuote = { t: BoxTypeId; spec: string; qty: number | null; price: number; date: string };
 
 /* ---------- runtime model ---------- */
 export type Figure = { v: number; lo: number; hi: number; stated: boolean; src?: string; basis?: string; text?: string };
@@ -113,7 +112,6 @@ function toMaker(r: RawMaker): Maker {
 }
 
 export const MAKERS: Maker[] = data.makers.map(toMaker);
-export const QUOTES: PriceQuote[] = data.quotes.filter((q): q is PriceQuote => isType(q.t));
 export const TYPECOUNT = Object.fromEntries(TYPES.map(t => [t.id, MAKERS.filter(m => m.types.includes(t.id)).length])) as Record<BoxTypeId, number>;
 
 /* ---------- search ---------- */
