@@ -47,14 +47,20 @@
 .bm-page .promise span{background:var(--tan-soft);color:var(--brown);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
 .bm-page .try{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px;color:var(--muted);margin-top:4px}
 
-/* layout + filters */
-.bm-page .layout{display:grid;grid-template-columns:290px minmax(0,1fr);gap:24px;padding:18px 0 60px;align-items:start}
-.bm-page .filters{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;position:sticky;top:80px;max-height:calc(100vh - 96px);overflow:auto}
-.bm-page .fhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
-.bm-page .fhead h2{font-size:16px}
-.bm-page .fgroup{padding:14px 0;border-top:1px solid var(--line)}
-.bm-page .fgroup:first-of-type{border-top:0;padding-top:6px}
-.bm-page .flabel{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:8px;display:block}
+/* filter bar (top) + layout: price estimate on the left, makers on the right */
+.bm-page .fbar{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:14px 18px;margin-top:18px;display:grid;gap:14px}
+.bm-page .ffields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:10px 14px;align-items:end}
+.bm-page .ffields select,.bm-page .ffields .input{width:100%}
+.bm-page .ffields select:disabled{opacity:.55}
+.bm-page .fmore{white-space:nowrap}
+.bm-page .fmore[aria-expanded="true"]{background:var(--ink);color:var(--on-ink);border-color:var(--ink)}
+.bm-page .fextra{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:16px 24px;border-top:1px solid var(--line);padding-top:12px}
+.bm-page .checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
+.bm-page .ffoot{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;font-size:12px;color:var(--muted);border-top:1px solid var(--line);padding-top:10px}
+.bm-page .layout{display:grid;grid-template-columns:380px minmax(0,1fr);gap:24px;padding:18px 0 60px;align-items:start}
+.bm-page .pcside{position:sticky;top:80px;max-height:calc(100vh - 96px);overflow:auto;border-radius:var(--radius)}
+.bm-page .pcside .pc{margin-bottom:0}
+.bm-page .flabel{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:6px;display:block}
 .bm-page .chips{display:flex;flex-wrap:wrap;gap:6px}
 .bm-page .chip{border:1px solid var(--line-2);background:var(--card);border-radius:999px;padding:5px 11px;font-size:13px;color:var(--ink-2);min-height:32px;display:inline-flex;align-items:center;gap:5px;line-height:1.2}
 .bm-page .chip small{font-size:11.5px;color:var(--muted)}
@@ -62,22 +68,21 @@
 .bm-page .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--on-ink)}
 .bm-page .chip[aria-pressed="true"] small{color:inherit;opacity:.75}
 .bm-page .chip:disabled{opacity:.4;cursor:not-allowed}
-.bm-page .input,.bm-page .filters select,.bm-page .resbar select,.bm-page .pcform select,.bm-page .pcform input{width:100%;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;background:var(--card);min-height:40px}
+.bm-page .input,.bm-page .fbar select,.bm-page .resbar select,.bm-page .pcform select,.bm-page .pcform input{width:100%;border:1px solid var(--line-2);border-radius:10px;padding:8px 10px;background:var(--card);min-height:40px}
 .bm-page .check{display:flex;gap:9px;align-items:center;font-size:14px;margin:7px 0;color:var(--ink-2);cursor:pointer}
 .bm-page .check input{accent-color:var(--brown);width:16px;height:16px;flex:none}
 .bm-page .hint{font-size:12px;color:var(--muted);margin-top:6px}
-.bm-page .btn.ftoggle,.bm-page .btn.fdone{display:none}
 
 /* price panel */
 .bm-page .pc{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);margin-bottom:18px;scroll-margin-top:80px}
-.bm-page .pc>summary{list-style:none;cursor:pointer;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;gap:14px}
+.bm-page .pc>summary{list-style:none;cursor:pointer;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:14px}
 .bm-page .pc>summary::-webkit-details-marker{display:none}
 .bm-page .pc>summary h2{font-size:18px}
 .bm-page .pc>summary p{color:var(--muted);font-size:13.5px;margin-top:2px}
 .bm-page .pc>summary .live{color:var(--ink);font-weight:600}
 .bm-page .pc .tog{font-size:13px;font-weight:600;color:var(--brown);white-space:nowrap}
 .bm-page .pc[open] .tog .closed,.bm-page .pc:not([open]) .tog .opened{display:none}
-.bm-page .pcbody{padding:0 18px 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:18px}
+.bm-page .pcbody{padding:0 16px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
 .bm-page .pcform{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;align-content:start}
 .bm-page .pcform label,.bm-page .pcform .lab{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);display:block;margin-bottom:4px}
 .bm-page .pcform .full{grid-column:1 / -1}
@@ -241,10 +246,10 @@
 
 @media (max-width:980px){
   .bm-page .layout{grid-template-columns:minmax(0,1fr)}
-  .bm-page .filters{position:static;max-height:none;display:none}
-  .bm-page .filters.open{display:block}
-  .bm-page .btn.ftoggle,.bm-page .btn.fdone{display:inline-flex}
-  .bm-page .pcbody{grid-template-columns:minmax(0,1fr)}
+  .bm-page .pcside{position:static;max-height:none;overflow:visible}
+  .bm-page .ffields{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bm-page .fmore{grid-column:1 / -1}
+  .bm-page .fextra{grid-template-columns:minmax(0,1fr)}
   .bm-page .mgrid{grid-template-columns:minmax(0,1fr)}
   .bm-page .side{position:static}
 }
@@ -254,6 +259,7 @@
   .bm-page .rtools{width:100%}
   .bm-page .rtools select{flex:1;min-width:0}
   .bm-page .grid{grid-template-columns:minmax(0,1fr)}
+  .bm-page .checks{grid-template-columns:minmax(0,1fr)}
   .bm-page .kv{grid-template-columns:minmax(0,1fr)}
   .bm-page .kv dt{margin-top:6px}
   .bm-page .pcform{grid-template-columns:minmax(0,1fr)}

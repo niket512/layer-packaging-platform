@@ -30,7 +30,6 @@ const EXAMPLES: Record<string, Partial<Filters>> = {
 export function BoxMakersPage() {
   const [F, setF] = useState<Filters>(emptyFilters);
   const [sort, setSort] = useState<SortKey>("best");
-  const [fopen, setFopen] = useState(false);
   const [price, setPrice] = useState<PriceState>(() => ({ P: priceInputFrom("mailer", 1000), key: "" }));
   const [priceOpen, setPriceOpen] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -49,6 +48,7 @@ export function BoxMakersPage() {
       if (location.hash === "#price") { setPriceOpen(true); requestAnimationFrame(() => priceRef.current?.scrollIntoView({ block: "start" })); }
     };
     const open = Math.floor(+(new URLSearchParams(location.search).get("open") ?? ""));
+    if (window.matchMedia("(min-width: 981px)").matches) setPriceOpen(true);
     if (!location.hash && MAKERS.some(m => m.id === open)) history.replaceState(null, "", `#maker-${open}`);
     sync();
     window.addEventListener("hashchange", sync);
@@ -108,14 +108,13 @@ export function BoxMakersPage() {
             ))}
           </div>
         </section>
+        <FilterBar F={F} set={set} setBox={setBox} setArea={setArea} />
         <div className="layout">
-          <aside className={`filters ${fopen ? "open" : ""}`} id="bm-filters" aria-label="Filters">
-            <FilterPanel F={F} set={set} setBox={setBox} setArea={setArea} onDone={() => setFopen(false)} />
+          <aside className="pcside" aria-label="Price estimate">
+            <PriceCheck ref={priceRef} open={priceOpen} onToggle={setPriceOpen} state={price} setState={setPrice} />
           </aside>
           <section ref={resultsRef} aria-label="Manufacturers" style={{ scrollMarginTop: 80 }}>
-            <PriceCheck ref={priceRef} open={priceOpen} onToggle={setPriceOpen} state={price} setState={setPrice} />
             <ResultsList F={F} sort={sort} setSort={setSort} set={set} quoteHref={quoteHref} onOpen={openMaker}
-              onToggleFilters={() => setFopen(o => !o)}
               onShare={() => setDialog({ kind: "share", link: location.origin + location.pathname + filtersToSearch(F) })} />
           </section>
         </div>
@@ -154,51 +153,68 @@ function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () =>
   return <button type="button" className="chip" aria-pressed={on} onClick={onClick} disabled={disabled}>{children}</button>;
 }
 
-function FilterPanel({ F, set, setBox, setArea, onDone }: { F: Filters; set: (p: Partial<Filters>) => void; setBox: (b: BoxTypeId | "") => void; setArea: (a: AreaId | "") => void; onDone: () => void }) {
+/** Filters across the top: box type, the main specs in one row, finishes and "only show" behind More filters. */
+function FilterBar({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<Filters>) => void; setBox: (b: BoxTypeId | "") => void; setArea: (a: AreaId | "") => void }) {
+  const [more, setMore] = useState(false);
   const corr = !F.box || CORR.has(F.box);
+  const extra = F.fin.length + Object.values(F.tg).filter(Boolean).length;
   const toggleFin = (f: FinishId) => set({ fin: F.fin.includes(f) ? F.fin.filter(x => x !== f) : [...F.fin, f] });
   return (
-    <>
-      <div className="fhead"><h2>Describe your box</h2><button className="btn fdone" type="button" onClick={onDone}>Done</button></div>
-      <div className="fgroup"><span className="flabel">Box type</span><div className="chips">
-        <Chip on={!F.box} onClick={() => setBox("")}>Any<small>{MAKERS.length}</small></Chip>
-        {TYPES.map(t => <Chip key={t.id} on={F.box === t.id} onClick={() => setBox(t.id)}>{t.name}<small>{TYPECOUNT[t.id]}</small></Chip>)}
-      </div></div>
-      <div className="fgroup">
-        <label className="flabel" htmlFor="bm-qty">Quantity you need</label>
-        <input id="bm-qty" className="input" type="number" inputMode="numeric" min={0} step={50} placeholder="e.g. 1000" value={F.qty} onChange={e => set({ qty: e.target.value })} />
-        <div className="chips" style={{ marginTop: 8 }}>{[100, 500, 1000, 2000, 5000].map(q => <Chip key={q} on={+F.qty === q} onClick={() => set({ qty: String(q) })}>{fmt(q)}</Chip>)}</div>
-        <p className="hint">Hides manufacturers whose stated minimum is higher. An estimated minimum never hides anyone.</p>
+    <section className="fbar" aria-label="Describe your box">
+      <div>
+        <span className="flabel">Box type</span>
+        <div className="chips">
+          <Chip on={!F.box} onClick={() => setBox("")}>Any<small>{MAKERS.length}</small></Chip>
+          {TYPES.map(t => <Chip key={t.id} on={F.box === t.id} onClick={() => setBox(t.id)}>{t.name}<small>{TYPECOUNT[t.id]}</small></Chip>)}
+        </div>
       </div>
-      <div className="fgroup">
-        <label className="flabel" htmlFor="bm-print">Printing</label>
-        <select id="bm-print" value={F.print} onChange={e => set({ print: e.target.value as PrintId | "" })}>
-          <option value="">Any</option>
-          {(Object.keys(PRINT) as PrintId[]).map(p => <option key={p} value={p}>{PRINT[p]} ({PRINT_SUB[p]})</option>)}
-        </select>
+      <div className="ffields">
+        <div>
+          <label className="flabel" htmlFor="bm-qty">Quantity</label>
+          <input id="bm-qty" className="input" type="number" inputMode="numeric" min={0} step={50} placeholder="e.g. 1000" value={F.qty} onChange={e => set({ qty: e.target.value })} title="Hides makers whose stated minimum is higher. An estimate never hides anyone." />
+        </div>
+        <div>
+          <label className="flabel" htmlFor="bm-print">Printing</label>
+          <select id="bm-print" value={F.print} onChange={e => set({ print: e.target.value as PrintId | "" })}>
+            <option value="">Any</option>
+            {(Object.keys(PRINT) as PrintId[]).map(p => <option key={p} value={p}>{PRINT[p]} ({PRINT_SUB[p]})</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="flabel" htmlFor="bm-ply">Board strength</label>
+          <select id="bm-ply" value={corr ? F.ply : ""} disabled={!corr} onChange={e => set({ ply: e.target.value as Filters["ply"] })} title={corr ? undefined : "Ply applies to corrugated boxes only"}>
+            <option value="">{corr ? "Any" : "Not corrugated"}</option>
+            {(["3", "5", "7"] as const).map(p => <option key={p} value={p}>{p} ply</option>)}
+          </select>
+        </div>
+        <div>
+          <label className="flabel" htmlFor="bm-area">Deliver to</label>
+          <select id="bm-area" value={F.area} onChange={e => setArea(e.target.value as AreaId | "")}>
+            <option value="">Anywhere in Bengaluru</option>
+            {(Object.keys(DELIVERY) as AreaId[]).map(k => <option key={k} value={k}>{DELIVERY[k][0]}</option>)}
+          </select>
+        </div>
+        <button className="btn fmore" type="button" aria-expanded={more} aria-controls="bm-more" onClick={() => setMore(o => !o)}>
+          {more ? "Fewer filters" : "More filters"}{extra ? ` (${extra})` : ""}
+        </button>
       </div>
-      <div className="fgroup"><span className="flabel">Finishes</span><div className="chips">
-        {(Object.keys(FIN) as FinishId[]).map(f => <Chip key={f} on={F.fin.includes(f)} onClick={() => toggleFin(f)}>{FIN[f]}</Chip>)}
-      </div></div>
-      <div className="fgroup"><span className="flabel">Board strength</span><div className="chips">
-        <Chip on={!F.ply} onClick={() => set({ ply: "" })}>Any</Chip>
-        {(["3", "5", "7"] as const).map(p => <Chip key={p} on={F.ply === p} onClick={() => set({ ply: p })} disabled={!corr}>{p} ply</Chip>)}
-      </div>{!corr && <p className="hint">Ply applies to corrugated boxes only.</p>}</div>
-      <div className="fgroup">
-        <label className="flabel" htmlFor="bm-area">Deliver to</label>
-        <select id="bm-area" value={F.area} onChange={e => setArea(e.target.value as AreaId | "")}>
-          <option value="">Anywhere in Bengaluru</option>
-          {(Object.keys(DELIVERY) as AreaId[]).map(k => <option key={k} value={k}>{DELIVERY[k][0]}</option>)}
-        </select>
-        <p className="hint">Used for distance. Nearer plants usually mean cheaper freight and easy visits.</p>
+      {more && (
+        <div className="fextra" id="bm-more">
+          <div><span className="flabel">Finishes</span><div className="chips">
+            {(Object.keys(FIN) as FinishId[]).map(f => <Chip key={f} on={F.fin.includes(f)} onClick={() => toggleFin(f)}>{FIN[f]}</Chip>)}
+          </div></div>
+          <div><span className="flabel">Only show</span><div className="checks">
+            {(Object.keys(TOGGLE_LABELS) as (keyof Toggles)[]).map(k => (
+              <label key={k} className="check"><input type="checkbox" checked={F.tg[k]} onChange={e => set({ tg: { ...F.tg, [k]: e.target.checked } })} />{TOGGLE_LABELS[k]}</label>
+            ))}
+          </div></div>
+        </div>
+      )}
+      <div className="ffoot">
+        <span>A stated minimum above your quantity hides a maker; an estimate never does. Delivery area sets distance and the nearest-first sort.</span>
+        <button className="linkbtn" type="button" onClick={() => set(emptyFilters())}>Clear all filters</button>
       </div>
-      <div className="fgroup"><span className="flabel">Only show</span>
-        {(Object.keys(TOGGLE_LABELS) as (keyof Toggles)[]).map(k => (
-          <label key={k} className="check"><input type="checkbox" checked={F.tg[k]} onChange={e => set({ tg: { ...F.tg, [k]: e.target.checked } })} />{TOGGLE_LABELS[k]}</label>
-        ))}
-      </div>
-      <button className="linkbtn" type="button" onClick={() => set(emptyFilters())}>Clear all filters</button>
-    </>
+    </section>
   );
 }
 
@@ -274,9 +290,9 @@ function MakerCard({ r, F, onOpen }: { r: Result; F: Filters; onOpen: (id: numbe
   );
 }
 
-function ResultsList({ F, sort, setSort, set, quoteHref, onOpen, onToggleFilters, onShare }: {
+function ResultsList({ F, sort, setSort, set, quoteHref, onOpen, onShare }: {
   F: Filters; sort: SortKey; setSort: (s: SortKey) => void; set: (p: Partial<Filters>) => void; quoteHref: string;
-  onOpen: (id: number) => void; onToggleFilters: () => void; onShare: () => void;
+  onOpen: (id: number) => void; onShare: () => void;
 }) {
   const R = useMemo(() => compute(F), [F]);
   const list = useMemo(() => sortList(R.shown, sort), [R, sort]);
@@ -289,7 +305,6 @@ function ResultsList({ F, sort, setSort, set, quoteHref, onOpen, onToggleFilters
       <div className="resbar">
         <div className="count">{list.length ? <><b>{list.length}</b> manufacturer{list.length === 1 ? "" : "s"}{R.fit ? ` · ${conf.length} confirmed, ${likely.length} likely` : ""}</> : "No matches"}</div>
         <div className="rtools">
-          <button className="btn ftoggle" type="button" onClick={onToggleFilters} aria-controls="bm-filters">Filters</button>
           <label className="sr" htmlFor="bm-sort">Sort</label>
           <select id="bm-sort" value={sort} onChange={e => setSort(e.target.value as SortKey)}>
             {sortOpts.map(([k, l]) => <option key={k} value={k} disabled={k === "near" && !F.area}>{l}{k === "near" && !F.area ? " (choose where to deliver)" : ""}</option>)}
