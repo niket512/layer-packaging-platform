@@ -7,7 +7,7 @@ import {
 } from "./makers";
 import {
   ArrowIcon, CheckIcon, ChevronIcon, CloseIcon, CopyIcon, Cta, InfoIcon, Media, Metric, MoonIcon, PhoneIcon, PinIcon, ReviewChip, SearchIcon,
-  ShareIcon, SlidersIcon, SunIcon, Tags, TermsChip, WaIcon, WarnChip, fmt, leadValue, moqValue, yearValue,
+  ShareIcon, SlidersIcon, SunIcon, Tags, TermsChip, WaIcon, WarnChip, fmt, leadValue, moqValue, ratingValue,
 } from "./bits";
 import { MakerProfile } from "./MakerProfile";
 import { PriceCheck, priceInputFrom, type PriceState } from "./PriceCheck";
@@ -159,7 +159,7 @@ export function BoxMakersPage() {
           </section>
         </div>
       </div>
-      <footer className="bm-footer"><div className="wrap">Snaplogo box makers, Bengaluru. Profiles come from each maker's website, Google listing, buyer reviews and our calls, checked December 2026. We don't copy Google ratings, reviews or photos; each profile links to the maker's Google Maps listing. Photos are from the makers' own websites and belong to them. Estimates are ours and always marked.</div></footer>
+      <footer className="bm-footer"><div className="wrap">Snaplogo box makers, Bengaluru. Profiles come from each maker's website, Google listing, buyer reviews and our calls, checked December 2026. Google ratings, reviews and photos are a December 2026 snapshot; photos belong to the makers or the Google Maps contributors credited on them. Estimates are ours and always marked.</div></footer>
 
       <Modal open={Boolean(dialogMaker)} onClose={closeDialog} labelledBy="bm-maker-title" variant="drawer">
         {dialogMaker && <MakerProfile m={dialogMaker} F={F} P={price.P} onClose={closeDialog} onWhatsApp={() => { const id = dialogMaker.id; closeDialog(); setDialog({ kind: "wa", id }); }} />}
@@ -390,7 +390,7 @@ function MakerCard({ r, F, onOpen, onWhatsApp }: { r: Result; F: Filters; onOpen
           <div className="metrics">
             <Metric k="Min. order">{moqValue(r.mo, pre)}</Metric>
             <Metric k="Lead time">{leadValue(m.lead)}</Metric>
-            <Metric k="Since">{yearValue(m)}</Metric>
+            <Metric k="Google rating" plain>{ratingValue(m)}</Metric>
           </div>
           <p className="makes"><b>Makes:</b> <span>{types.slice(0, 5).join(", ")}{types.length > 5 ? ` +${types.length - 5}` : ""}</span></p>
           {m.about && <p className="sum">{m.about}</p>}
@@ -414,7 +414,7 @@ function ResultsList({ F, sort, setSort, set, quoteHref, onOpen, onWhatsApp }: {
   const conf = list.filter(x => x.group === "confirmed"), likely = list.filter(x => x.group === "likely1" || x.group === "likely2");
   const grid = (arr: Result[]) => <div className="grid">{arr.map(r => <MakerCard key={r.m.id} r={r} F={F} onOpen={onOpen} onWhatsApp={onWhatsApp} />)}</div>;
   const grouped = R.fit && sort === "best";
-  const sortOpts: [SortKey, string][] = [["best", "Best match"], ["near", "Nearest to delivery area"], ["moq", "Lowest minimum order"], ["lead", "Fastest lead time"]];
+  const sortOpts: [SortKey, string][] = [["best", "Best match"], ["near", "Nearest to delivery area"], ["rating", "Google rating"], ["moq", "Lowest minimum order"], ["lead", "Fastest lead time"]];
   return (
     <>
       <div className="rtool">

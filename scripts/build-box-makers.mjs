@@ -4,8 +4,6 @@
  *   node scripts/build-box-makers.mjs path/to/platform_bangalore.json
  * Keeps only makers marked listing_status "list" and only the fields the page shows.
  * Emails, internal flags, call priority and names or numbers from private notes/quotes are left out.
- * Google content (ratings, review counts, Maps photos, review text) is left out too: Google's terms allow only the
- * place link to be kept, so the page shows our own review analysis (chip names and counts) and links to Google Maps.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -40,6 +38,7 @@ const FINISH = { lamination_matte: "matte", lamination_gloss: "gloss", spot_uv: 
 const PRINTS = new Set(["offset", "flexo", "digital", "screen", "uv"]);
 
 /* From build_platform_site.py (extraction notes of 2 Dec 2026). */
+const SOLICITED_IDS = new Set([1, 2, 4, 8, 9, 16, 17, 18, 19, 20, 29, 32, 34, 45, 63]);
 const ADVANCE_COMPLAINTS = new Set([2, 3, 11]);
 const BOX_WORD = { mailer: "mailer boxes", shipping_carton: "shipping cartons", mono_carton: "mono cartons", rigid_box: "rigid boxes", die_cut_other: "die-cut boxes", food_box: "food boxes", paper_bag: "paper bags" };
 /** "Startup friendly" from published terms: a stated minimum of 500 or less plus design help (stated, or confirmed by buyers). */
@@ -99,7 +98,7 @@ for (const r of raw) {
   const c = r.contacts ?? {};
   const phones = (c.direct_phones ?? []).filter(p => !isDesk(p)).map(fmtPhone).filter(Boolean);
   const whatsapp = [...(c.whatsapp ?? []), ...(c.direct_phones ?? [])].filter(p => !isDesk(p)).map(mobile).filter(Boolean);
-  const label = m => ({ name: m.marker, n: m.count ?? (m.quotes ?? []).length });
+  const label = m => ({ name: m.marker, n: m.count ?? (m.quotes ?? []).length, quotes: (m.quotes ?? []).map(q => ({ d: q.date, t: q.text })) });
   makers.push({
     id: rank, name: r.firm, area: area[0], lat: area[1], lng: area[2], addr: text(c.address), summary: text(r.summary),
     specialisation: r.specialisation ?? [], trust: r.trust_markers ?? [], types, other,
@@ -122,11 +121,14 @@ for (const r of raw) {
     phones: [...new Set(phones)].slice(0, 3), whatsapp: [...new Set(whatsapp)].slice(0, 1),
     website: text(r.website), maps: text(r.google?.maps_link),
     /* Ranking v1 inputs (build_platform_site.py): own photos, a named contact (any source; only a yes/no ships), plain-only printing. */
-    ownPhotos: (r.photos ?? []).filter(p => p.own_work === "likely").length,
+    ownPhotos: (r.photos ?? []).filter(p => p.own_work === "likely").length + (r.maps_photos ?? []).filter(p => p.kind === "product" || p.kind === "machine").length,
     hasContact: Boolean(text(dm.name)), plainOnly: JSON.stringify(r.printing?.methods ?? []) === '["none"]',
-    photos: (r.photos ?? []).filter(p => p.own_work !== "stock" && p.url).map(p => ({ url: p.url, shows: p.shows })).slice(0, 8),
+    photos: [
+      ...(r.photos ?? []).filter(p => p.own_work !== "stock" && p.url).map(p => ({ url: p.url, shows: p.shows, by: "site" })),
+      ...(r.maps_photos ?? []).filter(p => p.url).map(p => ({ url: p.url, shows: p.shows, by: "maps", author: p.author })),
+    ].slice(0, 8),
     seen: r.photo_capability_seen ?? [],
-    startupTerms: startupTerms(r, rank),
+    rating: num(r.google?.rating) ?? 0, reviews: num(r.google?.reviews) ?? 0, solicited: SOLICITED_IDS.has(rank), startupTerms: startupTerms(r, rank),
     chips: (r.review_markers ?? []).map(label), warns: (r.review_warnings ?? []).map(label),
     praise: text(r.reviews?.praise), complaints: text(r.reviews?.complaints),
     prices: (r.price_log ?? []).filter(p => num(p.price_per_box)).map(p => ({ item: p.spec, t: TYPE[p.box_type] ?? null, qty: num(p.qty), price: +p.price_per_box, date: p.date })),

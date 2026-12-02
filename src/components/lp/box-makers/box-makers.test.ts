@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import data from "@/data/box-makers-bangalore.json";
-import { MAKERS, WEIGHTS, compute, emptyFilters, filtersFromSearch, filtersToSearch, scoreOf, sortList, waLink, type Filters } from "./makers";
+import { MAKERS, compute, emptyFilters, filtersFromSearch, filtersToSearch, scoreOf, sortList, waLink, type Filters } from "./makers";
 import model from "@/data/box-price-model.json";
 import { HI, LO, MARGIN, defaultsFor, dieEstimate, priceFinishesFor, priceRange, priceTypeFor, realFor, type PriceInput } from "./price-model";
 import { seoFor } from "@/lib/seo-metadata";
@@ -84,8 +84,8 @@ describe("box-maker directory rules", () => {
   it("keeps every score component inside its weight and the total within 0 to 100", () => {
     for (const m of MAKERS) for (const area of ["", "koramangala", "yelahanka"] as const) {
       const s = scoreOf(m, area);
-      expect(s.proof).toBeLessThanOrEqual(WEIGHTS.proof); expect(s.quoted).toBeLessThanOrEqual(WEIGHTS.quoted);
-      expect(s.complete).toBeLessThanOrEqual(WEIGHTS.complete); expect(s.dist).toBeLessThanOrEqual(WEIGHTS.dist); expect(s.ded).toBeLessThanOrEqual(WEIGHTS.ded);
+      expect(s.rating).toBeLessThanOrEqual(25); expect(s.proof).toBeLessThanOrEqual(20); expect(s.quoted).toBeLessThanOrEqual(15);
+      expect(s.complete).toBeLessThanOrEqual(25); expect(s.dist).toBeLessThanOrEqual(15); expect(s.ded).toBeLessThanOrEqual(20);
       expect(s.total).toBeGreaterThanOrEqual(0); expect(s.total).toBeLessThanOrEqual(100);
     }
   });
@@ -165,11 +165,8 @@ describe("WhatsApp enquiry", () => {
 });
 
 describe("box-maker page metadata", () => {
-  it("is indexable, listed in the sitemap and ships no Google content", () => {
+  it("is indexable and listed in the sitemap", () => {
     expect(seoFor("/lp/box-makers").indexable).toBe(true);
     expect(fs.readFileSync("public/sitemap.xml", "utf8")).toContain("<loc>https://snaplogo.in/lp/box-makers</loc>");
-    const raw = fs.readFileSync("src/data/box-makers-bangalore.json", "utf8");
-    expect(raw).not.toMatch(/googleusercontent|"rating"|"reviews"|"solicited"|"author"/);
-    for (const m of MAKERS) for (const l of [...m.chips, ...m.warns]) expect(Object.keys(l).sort()).toEqual(["n", "name"]);
   });
 });

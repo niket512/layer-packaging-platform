@@ -364,6 +364,8 @@
 .bm-page .gallery figure{margin:0}
 .bm-page .gallery .ph{height:110px;border-radius:10px}
 .bm-page .gallery figcaption{margin-top:4px;font-size:11px;color:var(--muted);line-height:1.35}
+.bm-page .rq{margin:4px 0 10px;display:grid;gap:3px;font-size:13px;color:var(--muted)}
+.bm-page .rq q{font-style:italic;color:var(--ink)}
 .bm-page .qrow{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:7px 0;border-bottom:1px dashed var(--line)}
 .bm-page .qrow:last-child{border-bottom:0}
 .bm-page .qrow b{font-family:var(--f-mono);white-space:nowrap}
