@@ -19,8 +19,6 @@ export const BoxIcon = ({ dashed }: { dashed?: boolean }) => (
 );
 export const PinIcon = () => <I><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></I>;
 export const ShareIcon = () => <I><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" /><polyline points="16 6 12 2 8 6" /><line x1="12" x2="12" y1="2" y2="15" /></I>;
-export const MoonIcon = () => <I><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></I>;
-export const SunIcon = () => <I><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" /></I>;
 export const CloseIcon = () => <I><path d="M18 6 6 18M6 6l12 12" /></I>;
 export const InfoIcon = () => <I><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></I>;
 export const CheckIcon = () => <I><polyline points="20 6 9 17 4 12" /></I>;
