@@ -67,7 +67,7 @@ export type Maker = {
   photos: Photo[]; seen: string[]; rating: number; reviews: number; solicited: boolean;
   chips: ReviewLabel[]; warns: ReviewLabel[]; praise: string | null; complaints: string | null;
   chipNames: string[]; warnNames: string[]; prices: { item: string; t: BoxTypeId | null; qty: number | null; price: number; date: string }[];
-  quoted: boolean; smallOrders: string | null; largeRuns: string | null; statedMoqMin: number; startup: "dark" | "outline" | null;
+  quoted: boolean; smallOrders: string | null; largeRuns: string | null; statedMoqMin: number; startup: "dark" | "outline" | null; startupTerms: string | null;
 };
 
 const isType = (t: string): t is BoxTypeId => t in TNAME;
@@ -92,7 +92,9 @@ function toMaker(r: RawMaker): Maker {
   const lead: Lead | null = r.lead
     ? { lo: r.lead.min, hi: r.lead.max ?? r.lead.min, stated: true, src: sourceLabel(r.lead.src), ...(r.lead.text ? { text: r.lead.text } : {}) }
     : r.leadEst ? { lo: r.leadEst.min, hi: r.leadEst.max, stated: false, basis: r.leadEst.basis } : null;
-  const startup = chipNames.includes("Startup friendly") ? "dark" : statedMoqMin <= 500 && r.design && !warnNames.includes("Advance not honoured") ? "outline" : null;
+  /* Dark: a startup said so in a review. Outlined: their published terms suit startups (set by the build script, never with an advance complaint). */
+  const startupTerms = (r as { startupTerms?: string | null }).startupTerms ?? null;
+  const startup = chipNames.includes("Startup friendly") ? "dark" : startupTerms ? "outline" : null;
   return {
     id: r.id, name: r.name, area: r.area, lat: r.lat, lng: r.lng, addr: r.addr, about: r.summary,
     summary: r.specialisation.length ? r.specialisation.join(" · ") + "." : `Makes ${types.map(t => TPLURAL[t]).join(", ")}.`,
@@ -107,7 +109,7 @@ function toMaker(r: RawMaker): Maker {
     contact: r.contact, phones: r.phones, whatsapp: r.whatsapp[0] ?? null, website: r.website, maps: r.maps,
     photos: r.photos as Photo[], seen: r.seen, rating: r.rating, reviews: r.reviews, solicited: r.solicited,
     chips, warns, praise: r.praise, complaints: r.complaints, chipNames, warnNames, prices: r.prices.map(p => ({ ...p, t: p.t && isType(p.t) ? p.t : null })),
-    quoted: r.quoted, smallOrders: r.smallOrders, largeRuns: r.largeRuns, statedMoqMin, startup,
+    quoted: r.quoted, smallOrders: r.smallOrders, largeRuns: r.largeRuns, statedMoqMin, startup, startupTerms,
   };
 }
 
@@ -211,7 +213,7 @@ export function compute(F: Filters, makers: Maker[] = MAKERS) {
   return { shown, hidden, fit };
 }
 
-export type SortKey = "best" | "near" | "rating" | "moq";
+export type SortKey = "best" | "near" | "rating" | "moq" | "lead";
 export function sortList(list: Result[], sort: SortKey) {
   const g: Record<Group, number> = { confirmed: 0, likely1: 1, likely2: 2, all: 0 };
   const by: Record<SortKey, (a: Result, b: Result) => number> = {
@@ -219,6 +221,7 @@ export function sortList(list: Result[], sort: SortKey) {
     near: (a, b) => (a.sc.d ?? 999) - (b.sc.d ?? 999),
     rating: (a, b) => b.m.rating - a.m.rating || b.m.reviews - a.m.reviews,
     moq: (a, b) => (a.mo?.v ?? Infinity) - (b.mo?.v ?? Infinity),
+    lead: (a, b) => (a.m.lead?.lo ?? a.m.lead?.hi ?? Infinity) - (b.m.lead?.lo ?? b.m.lead?.hi ?? Infinity) || Number(Boolean(b.m.lead?.stated)) - Number(Boolean(a.m.lead?.stated)),
   };
   return list.slice().sort((a, b) => (sort === "best" ? g[a.group] - g[b.group] : 0) || by[sort](a, b) || a.m.id - b.m.id);
 }
