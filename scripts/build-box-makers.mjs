@@ -17,6 +17,8 @@ const out = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../sr
 const PINS = JSON.parse(fs.readFileSync(path.resolve(path.dirname(new URL(import.meta.url).pathname), "box-maker-pins.json"), "utf8")).pins;
 /* Where the Maps pin is an office but the address names the factory elsewhere, use the factory. */
 const FACTORY = { 3: ["Bommasandra", 12.8167, 77.6783] };
+/* WhatsApp numbers Snaplogo has confirmed with the maker, used when the export has none. */
+const WHATSAPP = { 32: "+91 78929 44100" };
 /* Fallback locality centres (by rank100) for makers without a pin. */
 const AREAS = {
   1: ["Hosur (Zuzuvadi)", 12.775, 77.787], 2: ["Hosur (Belagondapalli)", 12.735, 77.86], 3: ["Bommasandra", 12.8167, 77.6783],
@@ -97,7 +99,7 @@ for (const r of raw) {
   const dm = r.decision_maker ?? {};
   const c = r.contacts ?? {};
   const phones = (c.direct_phones ?? []).filter(p => !isDesk(p)).map(fmtPhone).filter(Boolean);
-  const whatsapp = [...(c.whatsapp ?? []), ...(c.direct_phones ?? [])].filter(p => !isDesk(p)).map(mobile).filter(Boolean);
+  const whatsapp = [...(c.whatsapp ?? []), ...(c.direct_phones ?? []), ...(WHATSAPP[rank] ? [WHATSAPP[rank]] : [])].filter(p => !isDesk(p)).map(mobile).filter(Boolean);
   const label = m => ({ name: m.marker, n: m.count ?? (m.quotes ?? []).length, quotes: (m.quotes ?? []).map(q => ({ d: q.date, t: q.text })) });
   makers.push({
     id: rank, name: r.firm, area: area[0], lat: area[1], lng: area[2], addr: text(c.address), summary: text(r.summary),
