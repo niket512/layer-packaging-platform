@@ -32,6 +32,8 @@ const MARGIN_RATE = P.margin;
 export const MARGIN = 1 + MARGIN_RATE;
 export const LO = Math.exp(model.band[0]!), HI = Math.exp(model.band[1]!);
 export const KRAFT_NOTE = model.kraftNote;
+/** Leave-one-seller-out test from the last refit (scripts/fit-box-price-model.ts). */
+export const FIT = model.fit;
 
 const DIMS: Record<BoxTypeId, [number, number, number]> = { mailer: [7, 4, 3.5], shipping: [12, 10, 8], mono: [3, 2, 6], food: [10, 10, 2], rigid: [8, 6, 2.5], die_cut: [10, 8, 4] };
 export const defaultsFor = (box: BoxTypeId) => { const d = DIMS[box]; return { box, L: d[0], W: d[1], H: d[2] }; };
@@ -62,7 +64,9 @@ function blankM2(t: BoxTypeId, L: number, W: number, H: number) {
   }
 }
 const corrGsm = (ply: number) => Math.floor((ply + 1) / 2) * P.liner_gsm + Math.floor(ply / 2) * (P.medium_gsm * P.takeup + P.starch_gsm);
-type Spec = { t: BoxTypeId; L: number; W: number; H: number; qty: number; ply: number; gsm: number; print: PrintOpt; fin: Set<PriceFinish> };
+/** A box in factory terms: outside size in mm; whiteTop is a white duplex outer liner on corrugated board. */
+export type CostSpec = { t: BoxTypeId; L: number; W: number; H: number; qty: number; ply: number; gsm: number; print: PrintOpt; fin: Set<PriceFinish>; whiteTop?: boolean };
+type Spec = CostSpec;
 type Route = "offset" | "digital";
 
 function components(sp: Spec, route: Route) {
@@ -71,7 +75,7 @@ function components(sp: Spec, route: Route) {
   if (fam === "corr" || fam === "corr_diecut") {
     const ply = sp.ply || 3;
     let mat = (A * corrGsm(ply)) / 1000 * P.kraft_kg;
-    if (sp.print === "full") mat += (A * (P.white_top_gsm * P.duplex_kg - P.liner_gsm * P.kraft_kg)) / 1000; // white top liner for full colour
+    if (sp.print === "full" || sp.whiteTop) mat += (A * (P.white_top_gsm * P.duplex_kg - P.liner_gsm * P.kraft_kg)) / 1000; // white top liner for full colour
     run += mat * (1 + P.waste) + ((P.conv_run as Record<string, number>)[String(ply)] ?? 2);
     if (fam === "corr_diecut") { fixed += P.setup_diecut; run += P.diecut_run; } else fixed += P.setup_rsc;
     if (printed && route === "digital") { fixed += P.digital_setup; run += A * P.digital_m2; }
@@ -98,9 +102,9 @@ function components(sp: Spec, route: Route) {
   if (sp.fin.has("spotuv")) { fixed += P.spotuv_fixed; run += A * P.spotuv_m2; }
   return { run, fixed, A };
 }
-const famKey = (sp: Spec) => { const f = familyOf(sp.t); return f === "corr" || f === "corr_diecut" ? `${f}_${sp.print !== "none" ? "print" : "plain"}` : f; };
+export const famKey = (sp: Spec) => { const f = familyOf(sp.t); return f === "corr" || f === "corr_diecut" ? `${f}_${sp.print !== "none" ? "print" : "plain"}` : f; };
 const CONF: Record<string, [Confidence, string]> = {
-  corr_diecut_plain: ["medium", "8 Bengaluru factory quotes for mailers"], corr_diecut_print: ["medium", "printed mailer quotes and print-platform prices"],
+  corr_diecut_plain: ["medium", "4 factory quotes for plain mailers from Bengaluru and Hosur"], corr_diecut_print: ["medium", "2 printed mailer quotes from Bengaluru"],
   carton: ["medium", "3 quotes for printed mono cartons (2 from Bengaluru, 1 from Rajkot)"], rigid: ["low", "5 public rigid-box prices from Indian makers"],
   corr_plain: ["low", "the cost model (paper weight × kraft rate), no custom quotes yet"], corr_print: ["low", "the cost model, no custom quotes yet"],
 };
@@ -110,12 +114,18 @@ const toSpec = (p: PriceInput, qty = p.qty): Spec => {
   return { t: p.box, L, W, H: p.H * 25.4, qty: Math.max(50, qty), ply: p.ply, gsm: p.gsm, print: p.print, fin: new Set(p.box === "rigid" ? p.fin : p.fin.filter(f => f !== "magnetic")) };
 };
 
-/** Best estimate per box (mid), its range, the cheaper print route and the confidence behind it. */
-export function priceRange(p: PriceInput, qty = p.qty) {
-  const sp = toSpec(p, qty), q = sp.qty;
+/** Factory cost per box before margin and calibration, on the cheaper print route for the run. */
+export function rawCost(sp: CostSpec) {
+  const q = Math.max(50, sp.qty);
   const routes: Route[] = ["offset", ...(sp.print !== "none" && familyOf(sp.t) !== "rigid" ? (["digital"] as const) : [])];
   let best: (ReturnType<typeof components> & { tot: number; route: Route }) | null = null;
   for (const r of routes) { const c = components(sp, r); const tot = c.run + c.fixed / q; if (!best || tot < best.tot) best = { ...c, tot, route: r }; }
+  return best!;
+}
+
+/** Best estimate per box (mid), its range, the cheaper print route and the confidence behind it. */
+export function priceRange(p: PriceInput, qty = p.qty) {
+  const sp = toSpec(p, qty), best = rawCost(sp);
   const k = (model.k as Record<string, number>)[famKey(sp)] ?? 1;
   const mid = best!.tot * MARGIN * k;
   const fam = familyOf(sp.t);

@@ -1,5 +1,5 @@
 import { forwardRef, useState, type Dispatch, type SetStateAction } from "react";
-import { HI, KRAFT_NOTE, LO, PRICE_FINISHES, PRICE_TYPES, defaultsFor, dieEstimate, familyOf, priceRange, realFor, sellerLabel, stockShopRange, type BoxTypeId, type PriceFinish, type PriceInput, type PrintOpt } from "./price-model";
+import { FIT, HI, KRAFT_NOTE, LO, PRICE_FINISHES, PRICE_TYPES, defaultsFor, dieEstimate, familyOf, priceRange, realFor, sellerLabel, stockShopRange, type BoxTypeId, type PriceFinish, type PriceInput, type PrintOpt } from "./price-model";
 import { fmt, inr, inrT, monthYear } from "./bits";
 
 /** rev changes only when the box is replaced from outside the form, so typed values are never rewritten mid-edit. */
@@ -99,7 +99,7 @@ function PriceResults({ P }: { P: PriceInput }) {
         <div key={i} className="comp"><span>{x.size}{x.spec ? ` · ${x.spec}` : ""}{x.qty ? ` · ${fmt(x.qty)} pcs` : ""}<br /><span className="note">{sellerLabel(x)}{x.date ? ` · ${monthYear(x.date)}` : ""}</span></span><b className="num">{inr(x.price)}</b></div>
       )) : <p className="note">No real prices for this box type yet.</p>}
       <p className="verdict">A quote inside this range is fair. Well above it, ask what's included. Well below it, check the board, ply and print before you pay an advance.</p>
-      <p className="note" style={{ marginTop: 8 }}>Based on {r.basis}, input costs and the cost structure box makers use: board, converting, printing and finishes, plus a 15% margin. {KRAFT_NOTE}</p>
+      <p className="note" style={{ marginTop: 8 }}>Based on {r.basis}, input costs and the cost structure box makers use: board, converting, printing and finishes, plus a 15% margin. {KRAFT_NOTE} Tested on {FIT.heldOut.n} factory prices left out of the fit: {FIT.heldOut.inside} fell inside the range, with a median error of {Math.round(FIT.heldOut.medianError * 100)}%.</p>
     </div>
   );
 }

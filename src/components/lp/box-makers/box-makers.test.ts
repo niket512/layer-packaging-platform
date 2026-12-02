@@ -125,10 +125,15 @@ describe("fair price model", () => {
   it("keeps Snaplogo quotes anonymous and leaves out marketplace snippets", () => {
     for (const c of model.comparables) {
       expect(c.kind).not.toBe("marketplace_snippet");
-      if (c.kind === "snaplogo_quote") expect(c.seller).toBe("Bengaluru manufacturer, quote to a Snaplogo brand");
+      if (c.kind === "snaplogo_quote") expect(c.seller).toMatch(/^[A-Z][a-z]+ manufacturer, quote to a Snaplogo brand$/);
     }
     expect(realFor(mailer).length).toBeGreaterThan(0);
     for (const c of realFor(mailer)) expect(c.t).toBe("mailer");
+  });
+
+  it("records the held-out test from the last refit", () => {
+    expect(model.fit.heldOut.n).toBeGreaterThan(0);
+    expect(model.fit.heldOut.inside).toBeLessThanOrEqual(model.fit.heldOut.n);
   });
 
   it("records evidence for its main input rates", () => {
