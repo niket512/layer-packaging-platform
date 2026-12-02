@@ -10,9 +10,9 @@ import {
   ShareIcon, SlidersIcon, Tags, TermsChip, WaIcon, WarnChip, fmt, leadValue, moqValue, ratingValue,
 } from "./bits";
 import { MakerProfile } from "./MakerProfile";
-import { PriceCheck, priceInputFrom, type PriceState } from "./PriceCheck";
+import { PriceSummary } from "./PriceSummary";
 import { HowWeRank } from "./HowWeRank";
-import { defaultsFor, priceFinishesFor, priceTypeFor } from "./price-model";
+import { defaultsFor, priceFinishesFor, priceTypeFor, type PriceInput } from "./price-model";
 
 type Dialog = { kind: "maker"; id: number } | { kind: "rank" } | { kind: "share"; link: string } | { kind: "wa"; id: number } | null;
 
@@ -27,8 +27,6 @@ function dialogFromHash(hash: string): Dialog {
 export function BoxMakersPage() {
   const [F, setF] = useState<Filters>(emptyFilters);
   const [sort, setSort] = useState<SortKey>("best");
-  const [price, setPrice] = useState<PriceState>(() => ({ P: priceInputFrom("mailer", 1000), key: "" }));
-  const [priceOpen, setPriceOpen] = useState(true);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [toast, setToast] = useState("");
   const [quoteHref, setQuoteHref] = useState("/lp/a");
@@ -39,10 +37,8 @@ export function BoxMakersPage() {
   useEffect(() => {
     setF(filtersFromSearch(location.search));
     setQuoteHref(`/lp/a${lpQuery()}`);
-    if (window.matchMedia("(max-width: 980px)").matches) setPriceOpen(false);
     const sync = () => {
       setDialog(prev => (prev?.kind === "share" || prev?.kind === "wa" ? prev : dialogFromHash(location.hash)));
-      if (location.hash === "#price") { setPriceOpen(true); requestAnimationFrame(() => document.getElementById("price")?.scrollIntoView({ block: "start" })); }
     };
     const open = Math.floor(+(new URLSearchParams(location.search).get("open") ?? ""));
     if (!location.hash && MAKERS.some(m => m.id === open)) history.replaceState(null, "", `#maker-${open}`);
@@ -65,28 +61,15 @@ export function BoxMakersPage() {
   const setArea = (area: AreaId | "") => { set({ area }); if (!area && sort === "near") setSort("best"); };
   const share = () => setDialog({ kind: "share", link: location.origin + location.pathname + filtersToSearch(F) });
 
-  /* The benchmark follows the search wherever the search says something about the box, without overwriting edits made there. */
-  useEffect(() => {
-    setPrice(prev => {
-      const key = JSON.stringify([F.box, F.qty, F.print, F.fin, F.ply]);
-      if (key === prev.key) return prev;
-      let P = prev.P;
-      const pbox = priceTypeFor(F.box);
-      if (pbox && pbox !== P.box) P = { ...P, ...defaultsFor(pbox) };
-      if (+F.qty >= 50) P = { ...P, qty: +F.qty };
-      if (F.print) P = { ...P, print: ({ flexo: "logo", offset: "full", digital: "full", screen: "logo", uv: "full" } as const)[F.print] };
-      const fin = priceFinishesFor(F.fin);
-      if (fin.length) P = { ...P, fin };
-      if (F.ply) P = { ...P, ply: +F.ply };
-      return { P, key, rev: (prev.rev ?? 0) + 1 };
-    });
-  }, [F]);
+  /* The price guide's box comes straight from the search: its box type (or a mailer), quantity (or 1,000), print, finishes and ply. */
+  const P = useMemo<PriceInput>(() => ({
+    ...defaultsFor(priceTypeFor(F.box) ?? "mailer"), qty: +F.qty >= 50 ? +F.qty : 1000, ply: F.ply ? +F.ply : 3, gsm: 300,
+    print: F.print ? ({ flexo: "logo", offset: "full", digital: "full", screen: "logo", uv: "full" } as const)[F.print] : "none",
+    fin: priceFinishesFor(F.fin),
+  }), [F]);
 
   const dialogMaker = dialog?.kind === "maker" ? MAKERS.find(m => m.id === dialog.id) ?? null : null;
   const waMaker = dialog?.kind === "wa" ? MAKERS.find(m => m.id === dialog.id) ?? null : null;
-  /* Only a size the buyer typed goes into an enquiry; the benchmark's default size is not theirs. */
-  const def = defaultsFor(price.P.box);
-  const sizeEdited = [def.L - price.P.L, def.W - price.P.W, def.H - price.P.H].some(d => Math.abs(d) > 0.01);
   return (
     <div className="bm-page">
       <header className="top">
@@ -110,7 +93,7 @@ export function BoxMakersPage() {
             <div>
               <h1>Box manufacturers in Bengaluru</h1>
               <p className="lead sm-short">{MAKERS.length} factories you can WhatsApp or call directly for a quote. Free, no commission.</p>
-              <p className="lead lg-long">{MAKERS.length} factories you can WhatsApp or call directly for a quote. Filter by box type and quantity, compare minimum orders and reviews, and use the price guide to check if a quote is fair. Free for brands, no commission.</p>
+              <p className="lead lg-long">{MAKERS.length} factories you can WhatsApp or call directly for a quote. Filter by box type and quantity, compare minimum orders and reviews and see what your box should cost. Free for brands, no commission.</p>
             </div>
           </div>
         </div>
@@ -121,20 +104,17 @@ export function BoxMakersPage() {
         <PhoneFilters F={F} set={set} setBox={setBox} />
         <div className="layout">
           <section ref={resultsRef} className="results" aria-label="Manufacturers" style={{ scrollMarginTop: 72 }}>
-            <ResultsList F={F} sort={sort} setSort={setSort} set={set} setArea={setArea} quoteHref={quoteHref} onOpen={openMaker} onWhatsApp={id => setDialog({ kind: "wa", id })} />
+            <ResultsList F={F} P={P} sort={sort} setSort={setSort} set={set} setArea={setArea} quoteHref={quoteHref} onOpen={openMaker} onWhatsApp={id => setDialog({ kind: "wa", id })} />
           </section>
-          <aside className="bench-col" aria-label="Price guide">
-            <PriceCheck open={priceOpen} onToggle={setPriceOpen} state={price} setState={setPrice} onPickQty={q => set({ qty: String(q) })} />
-          </aside>
         </div>
       </div>
       <footer className="bm-footer"><div className="wrap">Snaplogo box makers, Bengaluru. Profiles come from each maker's website, Google listing, buyer reviews and our calls, checked December 2026. Google ratings, reviews and photos are a December 2026 snapshot; photos belong to the makers or the Google Maps contributors credited on them. Estimates are ours and always marked.</div></footer>
 
       <Modal open={Boolean(dialogMaker)} onClose={closeDialog} labelledBy="bm-maker-title" variant="drawer">
-        {dialogMaker && <MakerProfile m={dialogMaker} F={F} P={price.P} onClose={closeDialog} onWhatsApp={() => { const id = dialogMaker.id; closeDialog(); setDialog({ kind: "wa", id }); }} />}
+        {dialogMaker && <MakerProfile m={dialogMaker} F={F} P={P} onClose={closeDialog} onWhatsApp={() => { const id = dialogMaker.id; closeDialog(); setDialog({ kind: "wa", id }); }} />}
       </Modal>
       <Modal open={Boolean(waMaker)} onClose={() => setDialog(null)} labelledBy="bm-wa-title">
-        {waMaker && <WhatsAppSheet m={waMaker} F={F} sizeIn={sizeEdited ? [price.P.L, price.P.W, price.P.H] : undefined} onClose={() => setDialog(null)} toast={showToast} />}
+        {waMaker && <WhatsAppSheet m={waMaker} F={F} onClose={() => setDialog(null)} toast={showToast} />}
       </Modal>
       <Modal open={dialog?.kind === "rank"} onClose={closeDialog} labelledBy="bm-rank-title" variant="wide"><HowWeRank onClose={closeDialog} /></Modal>
       <Modal open={dialog?.kind === "share"} onClose={() => setDialog(null)} labelledBy="bm-share-title">
@@ -360,8 +340,8 @@ function MakerCard({ r, F, onOpen, onWhatsApp }: { r: Result; F: Filters; onOpen
   );
 }
 
-function ResultsList({ F, sort, setSort, set, setArea, quoteHref, onOpen, onWhatsApp }: {
-  F: Filters; sort: SortKey; setSort: (s: SortKey) => void; set: (p: Partial<Filters>) => void; setArea: (a: AreaId | "") => void; quoteHref: string; onOpen: (id: number) => void; onWhatsApp: (id: number) => void;
+function ResultsList({ F, P, sort, setSort, set, setArea, quoteHref, onOpen, onWhatsApp }: {
+  F: Filters; P: PriceInput; sort: SortKey; setSort: (s: SortKey) => void; set: (p: Partial<Filters>) => void; setArea: (a: AreaId | "") => void; quoteHref: string; onOpen: (id: number) => void; onWhatsApp: (id: number) => void;
 }) {
   const [showHidden, setShowHidden] = useState(false);
   const R = useMemo(() => compute(F), [F]);
@@ -374,7 +354,7 @@ function ResultsList({ F, sort, setSort, set, setArea, quoteHref, onOpen, onWhat
     <>
       <div className="rtool">
         <div>
-          <div className="cnt"><h2>{list.length} manufacturer{list.length === 1 ? "" : "s"}</h2><a className="pclink" href="#price">What should it cost? ↓</a>{R.fit && <span>· <span className="c">{conf.length} confirmed fit</span>, {likely.length} likely</span>}</div>
+          <div className="cnt"><h2>{list.length} manufacturer{list.length === 1 ? "" : "s"}</h2>{R.fit && <span>· <span className="c">{conf.length} confirmed fit</span>, {likely.length} likely</span>}</div>
           <p className="legend"><span className="e">~500 est.</span> marks a Snaplogo estimate where the maker hasn't published a figure.</p>
         </div>
         <div className="rctl">
@@ -392,6 +372,7 @@ function ResultsList({ F, sort, setSort, set, setArea, quoteHref, onOpen, onWhat
           </div>
         </div>
       </div>
+      <PriceSummary F={F} P={P} />
       <div className="rchips">
         <ActiveChips F={F} set={set} />
         {R.hidden.length > 0 && <button type="button" className="hidtog" aria-expanded={showHidden} aria-controls="bm-hidden" onClick={() => setShowHidden(o => !o)}><ChevronIcon />{R.hidden.length} {R.hidden.length === 1 ? "manufacturer is" : "manufacturers are"} hidden by your filters</button>}
@@ -447,8 +428,8 @@ export function enquiryText(m: Maker, F: Filters, sizeIn?: [number, number, numb
   return lines.join("\n");
 }
 
-function WhatsAppSheet({ m, F, sizeIn, onClose, toast }: { m: Maker; F: Filters; sizeIn: [number, number, number] | undefined; onClose: () => void; toast: (t: string) => void }) {
-  const [text, setText] = useState(() => enquiryText(m, F, sizeIn));
+function WhatsAppSheet({ m, F, onClose, toast }: { m: Maker; F: Filters; onClose: () => void; toast: (t: string) => void }) {
+  const [text, setText] = useState(() => enquiryText(m, F));
   const href = m.whatsapp ? `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent(text)}` : null;
   return (
     <>
