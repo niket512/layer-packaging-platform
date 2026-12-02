@@ -6,14 +6,14 @@ export function HowWeRank({ onClose }: { onClose: () => void }) {
         <p>No manufacturer pays to appear or to rank higher. The order comes from your filters and from what we can check about each firm.</p>
         <ol className="rank-list">
           <li><b>Can they make it?</b> A manufacturer is hidden only when something they have stated rules it out: they don't list your box type, or their stated minimum order is above your quantity. If they list no corrugated boxes, choosing a ply hides them too. Printing, finishes or ply they don't list never hide them; the card says what to ask.</li>
-          <li><b>Confirmed fits come first.</b> A confirmed fit meets every filter on information they have published or told us. A likely fit hasn't stated something you filtered on, such as its minimum order. Likely fits whose estimates say they qualify come before the rest.</li>
+          <li><b>Confirmed fits come first.</b> A confirmed fit meets every filter on information they have published or told us. A likely fit hasn't stated something you filtered on, such as its minimum order. Among likely fits, those whose estimates cover more of your filters come first; on quantity, an estimate within your quantity comes before evidence of taking small orders, then no signal, then an estimate above it or signs they prefer large runs.</li>
           <li><b>Then a match score out of 100:</b>
             <ul>
-              <li><b>Google rating (25):</b> adjusted for the number of reviews, so 5.0 from 3 reviews doesn't beat 4.6 from 40. Where reviews look solicited (bursts of near-identical reviews, templates, SEO phrasing), only 10 count and the rating points drop by 30%. The stars shown don't change.</li>
-              <li><b>Proof of work (20):</b> photos of their own work, machines they run, a named contact on their site, brands they've made for, years in business, and strengths buyers confirm in reviews.</li>
-              <li><b>Snaplogo record (15):</b> they have already quoted brands through us.</li>
-              <li><b>Complete profile (25):</b> minimum order, lead time, payment terms and printing are stated. An estimate earns a few points.</li>
-              <li><b>Distance (15):</b> nearer plants score higher once you choose where to deliver. With no area chosen, everyone gets the same points.</li>
+              <li><b>Google rating (25):</b> pulled towards the Bengaluru average by the weight of 10 reviews, so 5.0 from 3 reviews doesn't beat 4.6 from 40, and scaled from 3.8 to 4.8 stars. Where reviews look solicited (bursts of near-identical reviews, templates, SEO phrasing), only 10 count and the rating points drop by 30%. The stars shown don't change.</li>
+              <li><b>Proof of work (20):</b> photos of their own work, machines they run, a named contact, brands they've made for, a stated founding year, and strengths buyers confirm in reviews.</li>
+              <li><b>Snaplogo record (15):</b> they have quoted prices to brands through us.</li>
+              <li><b>Complete profile (25):</b> a stated minimum order (an estimate, or evidence they take small orders, earns less), lead time in days, payment terms and printing.</li>
+              <li><b>Distance (15):</b> straight-line distance from where you deliver to their Google Maps pin; full points next door, none beyond 40 km. With no area chosen, everyone gets the same points.</li>
               <li><b>Review warnings (up to −20):</b> each warning costs 6 points; “Advance not honoured” costs 10.</li>
             </ul>
           </li>

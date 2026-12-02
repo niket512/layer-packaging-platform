@@ -45,10 +45,10 @@
   "digital_setup": 1200
  },
  "k": {
-  "corr_diecut_plain": 1.3256035573392797,
-  "corr_diecut_print": 0.9684003807457232,
+  "corr_diecut_plain": 1.3258071977451036,
+  "corr_diecut_print": 0.9683299839803327,
   "carton": 0.8680346659957835,
-  "rigid": 2.3253199938114313,
+  "rigid": 2.3267064148237258,
   "corr_plain": 1,
   "corr_print": 1
  },
@@ -1633,7 +1633,7 @@
   "heldOut": {
    "n": 14,
    "inside": 10,
-   "medianError": 0.216
+   "medianError": 0.236
   }
  }
 }

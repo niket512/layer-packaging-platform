@@ -264,7 +264,7 @@ function FilterBar({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<F
           </div>
         </div>
       </div>
-      <p className="fnote">A stated minimum above your quantity hides a maker; an <span className="est" style={{ cursor: "default" }}>estimate</span> never does. Delivery area sets the road distance and the nearest-first sort.</p>
+      <p className="fnote">A stated minimum above your quantity hides a maker; an <span className="est" style={{ cursor: "default" }}>estimate</span> never does. Delivery area sets the distance and the nearest-first sort.</p>
     </section>
   );
 }
