@@ -27,7 +27,7 @@ export const PriceCheck = forwardRef<HTMLDetailsElement, Props>(function PriceCh
     <details ref={ref} className="pc" id="price" open={open} onToggle={e => onToggle(e.currentTarget.open)}>
       <summary>
         <div>
-          <h2>Check a fair price</h2>
+          <h2>Estimate your price</h2>
           <p><span className="live">{inr(r.lo)} – {inr(r.hi)} per box</span> for {fmt(P.qty)} {boxName}, {round(P.L)} × {round(P.W)} × {round(P.H)} in. What a Bengaluru factory should charge, before GST.</p>
         </div>
         <span className="tog"><span className="opened">Hide</span><span className="closed">Open</span></span>
