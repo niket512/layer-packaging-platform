@@ -160,6 +160,7 @@ describe("WhatsApp enquiry", () => {
     const plain = enquiryText(m, withF({ box: "mailer", qty: "2000", area: "hsr" }));
     expect(plain).toContain("Mailer box"); expect(plain).toContain("2,000 pcs"); expect(plain).toContain("HSR Layout");
     expect(plain).toContain("I'll share it");
+    expect(plain).toContain("I found you on https://snaplogo.in/lp/box-makers");
     expect(enquiryText(m, withF({ box: "mailer" }), [9, 4, 3.5])).toContain("9 × 4 × 3.5 in");
   });
 });
