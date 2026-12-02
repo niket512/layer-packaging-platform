@@ -9,126 +9,137 @@ export const priceInputFrom = (box: BoxTypeId, qty: number, print: PrintOpt = "n
 type Unit = "in" | "cm";
 const PER_IN: Record<Unit, number> = { in: 1, cm: 2.54 };
 const round = (v: number) => Math.round(v * 10) / 10;
-const plus = (v: number) => (v >= 0.05 ? `+${inr(v)}` : "no extra");
+const half = (v: number) => Math.max(1, Math.round(v * 2) / 2);
+const plus = (v: number) => (v >= 0.05 ? `+${inr(v)}` : "");
+const QTYS = [250, 500, 1000, 2000, 5000];
+const kLabel = (q: number) => (q >= 1000 ? `${q / 1000}k` : String(q));
+/* Small, medium and large versions of each box type's typical size (inches). */
+const SIZES = [["Small", 0.7], ["Medium", 1], ["Large", 1.4]] as const;
+const sizeOf = (box: BoxTypeId, f: number) => { const d = defaultsFor(box); return { L: half(d.L * f), W: half(d.W * f), H: half(d.H * f) }; };
+const sameSize = (a: { L: number; W: number; H: number }, b: { L: number; W: number; H: number }) => Math.abs(a.L - b.L) + Math.abs(a.W - b.W) + Math.abs(a.H - b.H) < 0.05;
+const splitName = (n: string) => { const m = /^(.*?)\s*\((.*)\)$/.exec(n); return m ? [m[1]!, m[2]!] : [n, ""]; };
 
-/** A row of tap buttons for one choice; each can show what it adds per box. */
-function Seg<T extends string | number>({ label, value, options, onPick }: { label: string; value: T; options: { v: T; name: string; add?: string }[]; onPick: (v: T) => void }) {
-  return (
-    <div className="pc-field">
-      <span className="pc-lab">{label}</span>
-      <div className="seg" role="group" aria-label={label}>
-        {options.map(o => (
-          <button key={String(o.v)} type="button" aria-pressed={value === o.v} onClick={() => onPick(o.v)}>
-            {o.name}{o.add && <small>{o.add}</small>}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-const Field = ({ label, htmlFor, children, hint }: { label: string; htmlFor?: string; children: ReactNode; hint?: ReactNode }) => (
-  <div className="pc-field">{htmlFor ? <label className="pc-lab" htmlFor={htmlFor}>{label}</label> : <span className="pc-lab">{label}</span>}{children}{hint && <span className="pc-hint">{hint}</span>}</div>
+const Step = ({ n, title, children, aside }: { n: number; title: string; children: ReactNode; aside?: ReactNode }) => (
+  <div className="pc-step"><div className="pc-step-h"><span className="pc-n">{n}</span><span>{title}</span>{aside}</div>{children}</div>
 );
 
 type Props = { open: boolean; onToggle: (open: boolean) => void; state: PriceState; setState: Dispatch<SetStateAction<PriceState>>; onPickQty: (q: number) => void };
 /**
- * Fair-price check, in three parts: the answer (price per box, order total, what a quote above or below means),
- * "Your box" inputs as plain fields and tap buttons that show what each option adds, and a fold with volume breaks,
- * real prices and the method. On phones the inputs open from one clear button.
+ * Fair-price check. The price sits on top; below it, four quick picks with presets (box, size, quantity, printing)
+ * and optional extras, then a box to check a quote you already have. Detail lives in one fold.
+ * On phones it folds to the price and one button that opens the picks.
  */
 export const PriceCheck = forwardRef<HTMLDivElement, Props>(function PriceCheck({ open, onToggle, state, setState, onPickQty }, ref) {
   const P = state.P, qty = Math.max(50, P.qty);
   const [unit, setUnit] = useState<Unit>("in");
-  const [qtyText, setQtyText] = useState(String(qty));
-  useEffect(() => setQtyText(String(qty)), [qty]);
+  const [qtyText, setQtyText] = useState("");
+  const [custom, setCustom] = useState(false);
+  const [quote, setQuote] = useState("");
+  useEffect(() => setQtyText(QTYS.includes(qty) ? "" : String(qty)), [qty]);
   const replace = (next: PriceInput) => setState(s => ({ ...s, P: next, rev: (s.rev ?? 0) + 1 }));
   const patch = (p: Partial<PriceInput>) => setState(s => ({ ...s, P: { ...s.P, ...p } }));
   const dim = (v: string) => Math.max(0.2, (parseFloat(v) || 0) / PER_IN[unit]);
-  const setQty = (v: string) => { setQtyText(v); const q = Math.round(+v); if (q >= 50) onPickQty(q); };
-  const step = (dir: 1 | -1) => { const q = Math.max(50, qty + dir * (qty >= 1000 ? 500 : 100)); setQty(String(q)); };
+  const typeQty = (v: string) => { setQtyText(v); const q = Math.round(+v); if (q >= 50) onPickQty(q); };
 
   const fam = familyOf(P.box), corr = fam === "corr" || fam === "corr_diecut";
   const r = priceRange(P, qty), { lo, hi } = r;
   const mid = (p: Partial<PriceInput>, q = qty) => priceRange({ ...P, ...p }, q).best;
-  /* What an option adds per box on its own, against the plain or lightest choice. */
   const addPrint = (print: PrintOpt) => (print === "none" ? 0 : optionDelta({ ...P, print: "none" }, { print }, qty));
   const addPly = (ply: number) => (ply === 3 ? 0 : optionDelta({ ...P, ply: 3 }, { ply }, qty));
   const addFin = (f: PriceFinish) => Math.abs(optionDelta(P, { fin: P.fin.includes(f) ? P.fin.filter(x => x !== f) : [...P.fin, f] }, qty));
   const toggleFin = (f: PriceFinish) => patch({ fin: P.fin.includes(f) ? P.fin.filter(x => x !== f) : [...P.fin, f] });
   const finishes = PRICE_FINISHES.filter(f => !f.rigidOnly || P.box === "rigid");
+  const sizePick = SIZES.find(([, f]) => sameSize(P, sizeOf(P.box, f)))?.[0] ?? null;
+  const showCustom = custom || !sizePick;
+  const extras = P.fin.length + (corr && P.ply !== 3 ? 1 : 0) + (fam === "carton" && P.gsm !== 300 ? 1 : 0);
 
-  const qs = [...new Set([500, 1000, 2000, 5000, qty])].filter(q => q >= 100).sort((a, b) => a - b);
+  const q = parseFloat(quote.replace(/[^\d.]/g, ""));
+  const verdict = !(q > 0) ? null : q < lo ? "lo" : q > hi ? "hi" : "ok";
+  const qs = [...new Set([500, 1000, 2000, 5000, qty])].filter(x => x >= 100).sort((a, b) => a - b);
   const die = dieEstimate(P);
   const shop = stockShopRange(P);
   const real = realFor(P, qty);
-  const confText = { high: "High confidence", medium: "Medium confidence", low: "Rough guide" }[r.conf as "high" | "medium" | "low"] ?? "Rough guide";
+  const plural = PRICE_TYPES.find(t => t.id === P.box)?.plural ?? "boxes";
   return (
     <div ref={ref} id="price" className={`bench pc${open ? "" : " folded"}`} style={{ scrollMarginTop: 72 }}>
       <section className="bench-head">
-        <div className="pc-title"><RupeeIcon /><span>What should your box cost?</span></div>
-        <p className="pc-sub">Fair factory price for <b>{fmt(qty)} {PRICE_TYPES.find(t => t.id === P.box)?.plural ?? "boxes"}</b>, {round(P.L)} × {round(P.W)} × {round(P.H)} in</p>
+        <div className="pc-title"><RupeeIcon /><span>Fair price for your box</span></div>
         <div className="pc-price" aria-live="polite"><span className="num">{inr(lo)} – {inr(hi)}</span><span className="per">per box</span></div>
-        <div className="pc-total">{inrT(lo * qty)} – {inrT(hi * qty)} for the order · before 5% GST and delivery <span className={`conf ${r.conf}`} title={`Based on ${r.basis}.`}>{confText}</span></div>
-        <ul className="pc-guide" aria-label="How to read a quote">
-          <li className="lo"><b>Below {inr(lo)}</b><span>Check the board, ply and print before you pay an advance.</span></li>
-          <li className="ok"><b>{inr(lo)} – {inr(hi)}</b><span>A fair price.</span></li>
-          <li className="hi"><b>Above {inr(hi)}</b><span>Ask what's included: die, lamination, delivery.</span></li>
-        </ul>
-        {die > 0 && <p className="pc-die">Plus a one-time cutting die of about <b>{inrT(die * 0.7)} – {inrT(die * 1.4)}</b>, charged on the first order only.</p>}
-        <button type="button" className="btn bench-more" aria-expanded={open} aria-controls="bm-pc-box" onClick={() => onToggle(!open)}>{open ? "Hide box details" : "Enter your box details"}</button>
+        <p className="pc-total"><b>{inrT(lo * qty)} – {inrT(hi * qty)}</b> for {fmt(qty)} {plural} · {round(P.L)} × {round(P.W)} × {round(P.H)} in · before GST and delivery</p>
+        {die > 0 && <p className="pc-die">Plus a one-time cutting die, about <b>{inrT(die * 0.7)} – {inrT(die * 1.4)}</b>, on the first order only.</p>}
+        <button type="button" className="btn bench-more" aria-expanded={open} aria-controls="bm-pc-box" onClick={() => onToggle(!open)}>{open ? "Done" : "Change box, size or quantity"}</button>
       </section>
 
       <section className="pc-form" id="bm-pc-box" key={`${state.rev ?? 0}-${unit}`}>
-        <div className="pc-h">Your box <span>Change anything and the price updates</span></div>
-        <Field label="Box type" htmlFor="bm-p-box">
-          <select id="bm-p-box" className="sel" value={P.box} onChange={e => replace({ ...P, ...defaultsFor(e.target.value as BoxTypeId) })}>{PRICE_TYPES.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}</select>
-        </Field>
-        <div className="pc-field">
-          <span className="pc-lab" id="bm-p-size">Outside size</span>
-          <div className="pc-dims" role="group" aria-labelledby="bm-p-size">
-            {([["L", "Length"], ["W", "Width"], ["H", "Height"]] as const).map(([k, name], i) => (
-              <label key={k} className="pc-dim">
-                {i > 0 && <span className="x" aria-hidden="true">×</span>}
-                <input type="number" inputMode="decimal" step="0.1" min="0.1" defaultValue={round(P[k] * PER_IN[unit])} aria-label={`${name} in ${unit}`} onChange={e => patch({ [k]: dim(e.target.value) })} />
-                <small>{name}</small>
-              </label>
+        <Step n={1} title="Box">
+          <div className="pc-tiles">{PRICE_TYPES.map(t => { const [name, hint] = splitName(t.name); return (
+            <button key={t.id} type="button" aria-pressed={P.box === t.id} onClick={() => { setCustom(false); replace({ ...P, ...defaultsFor(t.id) }); }}><b>{name}</b>{hint && <small>{hint}</small>}</button>
+          ); })}</div>
+        </Step>
+        <Step n={2} title="Size" aside={<span className="pc-aside">outside, L × W × H</span>}>
+          <div className="pc-opts">
+            {SIZES.map(([name, f]) => { const s = sizeOf(P.box, f); return (
+              <button key={name} type="button" aria-pressed={!showCustom && sizePick === name} onClick={() => { setCustom(false); replace({ ...P, ...s }); }}><b>{name}</b><small>{s.L}×{s.W}×{s.H} in</small></button>
+            ); })}
+            <button type="button" aria-pressed={showCustom} onClick={() => setCustom(true)}><b>Custom</b><small>type your size</small></button>
+          </div>
+          {showCustom && (
+            <div className="pc-dims" role="group" aria-label="Your size">
+              {([["L", "Length"], ["W", "Width"], ["H", "Height"]] as const).map(([k, name], i) => (
+                <label key={k} className="pc-dim">
+                  {i > 0 && <span className="x" aria-hidden="true">×</span>}
+                  <input type="number" inputMode="decimal" step="0.1" min="0.1" defaultValue={round(P[k] * PER_IN[unit])} aria-label={`${name} in ${unit}`} onChange={e => patch({ [k]: dim(e.target.value) })} />
+                  <small>{name}</small>
+                </label>
+              ))}
+              <div className="seg unit" role="group" aria-label="Unit">{(["in", "cm"] as const).map(u => <button key={u} type="button" aria-pressed={unit === u} onClick={() => setUnit(u)}>{u}</button>)}</div>
+            </div>
+          )}
+        </Step>
+        <Step n={3} title="Quantity">
+          <div className="pc-opts q">
+            {QTYS.map(x => <button key={x} type="button" aria-pressed={qty === x} onClick={() => onPickQty(x)}><b>{kLabel(x)}</b></button>)}
+            <label className="pc-other"><input type="number" inputMode="numeric" min={50} step={50} placeholder="Other" value={qtyText} onChange={e => typeQty(e.target.value)} aria-label="Other quantity" /></label>
+          </div>
+          <p className="pc-hint">Also hides makers whose stated minimum is higher.</p>
+        </Step>
+        <Step n={4} title="Printing">
+          <div className="pc-opts">
+            {([["none", "Plain", "no print"], ["logo", "Logo", "1–2 colours"], ["full", "Full colour", "photo, design"]] as const).map(([v, name, sub]) => (
+              <button key={v} type="button" aria-pressed={P.print === v} onClick={() => patch({ print: v })}><b>{name}</b><small>{sub}</small>{plus(addPrint(v)) && <small className="add">{plus(addPrint(v))}</small>}</button>
             ))}
-            <div className="seg unit" role="group" aria-label="Unit">{(["in", "cm"] as const).map(u => <button key={u} type="button" aria-pressed={unit === u} onClick={() => setUnit(u)}>{u}</button>)}</div>
           </div>
-        </div>
-        <Field label="How many boxes" htmlFor="bm-p-qty" hint="Also hides makers whose stated minimum is higher.">
-          <div className="pc-qty">
-            <button type="button" aria-label="Fewer boxes" onClick={() => step(-1)}>−</button>
-            <input id="bm-p-qty" type="number" inputMode="numeric" min={50} step={50} value={qtyText} onChange={e => setQty(e.target.value)} />
-            <span>pcs</span>
-            <button type="button" aria-label="More boxes" onClick={() => step(1)}>+</button>
+        </Step>
+        <details className="pc-extras" open={extras > 0}>
+          <summary>Extras: stronger board, finishes <span>{extras ? `${extras} added` : "optional"}</span></summary>
+          <div className="pc-extras-body">
+            {corr && <div className="pc-opts">{[3, 5, 7].map(v => <button key={v} type="button" aria-pressed={P.ply === v} onClick={() => patch({ ply: v })}><b>{v} ply</b><small>{v === 3 ? "standard" : plus(addPly(v))}</small></button>)}</div>}
+            {fam === "carton" && <div className="pc-opts">{[250, 300, 350, 400].map(v => <button key={v} type="button" aria-pressed={P.gsm === v} onClick={() => patch({ gsm: v })}><b>{v}</b><small>GSM</small></button>)}</div>}
+            <div className="pc-chips">{finishes.map(f => (
+              <button key={f.id} type="button" className="chip" aria-pressed={P.fin.includes(f.id)} onClick={() => toggleFin(f.id)}>{P.fin.includes(f.id) ? "✓ " : "+ "}{f.name}<small>{plus(addFin(f.id))}</small></button>
+            ))}</div>
           </div>
-        </Field>
-        {corr && <Seg label="Board strength" value={P.ply} onPick={v => patch({ ply: v })} options={[3, 5, 7].map(v => ({ v, name: `${v} ply`, add: plus(addPly(v)) }))} />}
-        {fam === "carton" && <Seg label="Board weight" value={P.gsm} onPick={v => patch({ gsm: v })} options={[250, 300, 350, 400].map(v => ({ v, name: `${v} GSM` }))} />}
-        <Seg label="Printing" value={P.print} onPick={v => patch({ print: v })} options={[
-          { v: "none" as PrintOpt, name: "Plain", add: "no print" },
-          { v: "logo" as PrintOpt, name: "Logo, 1–2 colours", add: plus(addPrint("logo")) },
-          { v: "full" as PrintOpt, name: "Full colour", add: plus(addPrint("full")) },
-        ]} />
-        <div className="pc-field">
-          <span className="pc-lab">Finishes <em>tap to add</em></span>
-          <div className="pc-chips">{finishes.map(f => (
-            <button key={f.id} type="button" className="chip" aria-pressed={P.fin.includes(f.id)} onClick={() => toggleFin(f.id)}>{f.name}<small>{plus(addFin(f.id))}</small></button>
-          ))}</div>
-        </div>
-        <p className="note">Box type, quantity, printing and finishes also follow your search above.</p>
+        </details>
+      </section>
+
+      <section className="pc-check">
+        <label className="pc-step-h" htmlFor="bm-p-quote"><span className="pc-n q">₹</span><span>Got a quote? Check it</span></label>
+        <div className="pc-quote"><span>₹</span><input id="bm-p-quote" type="text" inputMode="decimal" placeholder="price per box" value={quote} onChange={e => setQuote(e.target.value)} /><span>/ box</span></div>
+        {verdict === "ok" && <p className="pc-verdict ok"><b>Fair.</b> {inr(q)} is inside the {inr(lo)} – {inr(hi)} range.</p>}
+        {verdict === "lo" && <p className="pc-verdict lo"><b>Low.</b> Check the board, ply and print match your box before you pay an advance.</p>}
+        {verdict === "hi" && <p className="pc-verdict hi"><b>High.</b> Ask what's included (die, lamination, delivery) and get a second quote.</p>}
+        {!verdict && <p className="pc-hint">Type the per-box price from a quote to see if it's fair for this box.</p>}
       </section>
 
       <details className="pc-more">
-        <summary>Volume discounts, real prices and how we work this out</summary>
+        <summary>Prices at other quantities, real quotes, how we work it out</summary>
         <div className="pc-more-body">
           <div className="sec-h"><span className="kicker">Price at other quantities</span><span className="note">Tap a row to use it</span></div>
           <div className="tiers">
             <div className="tr th" aria-hidden="true"><span>Qty</span><span>Per box</span><span>Order total</span></div>
-            {qs.map(q => { const b = mid({}, q); return (
-              <button key={q} type="button" className={`tr${q === qty ? " me" : ""}`} onClick={() => onPickQty(q)} aria-pressed={q === qty} aria-label={`Use ${fmt(q)} boxes`}>
-                <span className="mono">{fmt(q)}</span><span className="mono">{inr(b * LO)} – {inr(b * HI)}</span><span className="mono">{inrT(b * LO * q)} – {inrT(b * HI * q)}</span>
+            {qs.map(x => { const b = mid({}, x); return (
+              <button key={x} type="button" className={`tr${x === qty ? " me" : ""}`} onClick={() => onPickQty(x)} aria-pressed={x === qty} aria-label={`Use ${fmt(x)} boxes`}>
+                <span className="mono">{fmt(x)}</span><span className="mono">{inr(b * LO)} – {inr(b * HI)}</span><span className="mono">{inrT(b * LO * x)} – {inrT(b * HI * x)}</span>
               </button>); })}
           </div>
           {shop && <p className="bench-note">Online box shops sell stock sizes like this at roughly <span className="mono">{inr(shop.lo)} – {inr(shop.hi)}</span> per box delivered, but only in fixed sizes.</p>}
@@ -136,7 +147,7 @@ export const PriceCheck = forwardRef<HTMLDivElement, Props>(function PriceCheck(
           {real.length ? <div style={{ marginTop: 6 }}>{real.map((x, i) => (
             <div key={i} className="comp"><span>{x.size}{x.spec ? ` · ${x.spec}` : ""}{x.qty ? ` · ${fmt(x.qty)} pcs` : ""}<span className="s">{sellerLabel(x)}{x.date ? ` · ${monthYear(x.date)}` : ""}</span></span><b>{inr(x.price)}</b></div>
           ))}</div> : <p className="note" style={{ marginTop: 4 }}>No real prices for this box type yet.</p>}
-          <p className="note" style={{ marginTop: 12 }}>Built the way box makers price a job: board, cutting and pasting, printing ({r.method}) and finishes, plus a 15% margin, checked against {r.basis}. {KRAFT_NOTE} Tested on {FIT.heldOut.n} factory prices left out of the fit: {FIT.heldOut.inside} fell inside the range, median error {Math.round(FIT.heldOut.medianError * 100)}%.</p>
+          <p className="note" style={{ marginTop: 12 }}>Built the way box makers price a job: board, cutting and pasting, printing ({r.method}) and finishes, plus a 15% margin, checked against {r.basis} ({r.conf} confidence). {KRAFT_NOTE} Tested on {FIT.heldOut.n} factory prices left out of the fit: {FIT.heldOut.inside} fell inside the range, median error {Math.round(FIT.heldOut.medianError * 100)}%.</p>
         </div>
       </details>
     </div>
