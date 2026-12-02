@@ -1,42 +1,45 @@
 import { useState, type ReactNode } from "react";
-import type { Figure, Lead, Maker, Photo } from "./makers";
+import { type Figure, type Lead, type Maker, type Photo, type ReviewLabel } from "./makers";
 
 export const fmt = (n: number) => Number(n).toLocaleString("en-IN");
-export const inr = (n: number) => "₹" + (n >= 100 ? Math.round(n).toLocaleString("en-IN") : n.toFixed(1));
+export const inr = (n: number) => "₹" + (n >= 100 ? Math.round(n).toLocaleString("en-IN") : n.toFixed(n >= 10 ? 1 : 2));
 export const inrT = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
-
-/** Our estimate: dotted underline, "est.", and the basis on hover, focus or tap. Never used for stated figures. */
-export function Est({ children, tip }: { children: ReactNode; tip: string }) {
-  return <button type="button" className="est">{children} <i>est.</i><span className="tip" role="tooltip">{tip}</span></button>;
-}
-const NotStated = () => <span className="unit">Not stated</span>;
+export const monthYear = (d: string) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? d : t.toLocaleDateString("en-IN", { month: "short", year: "numeric" }); };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-export type FactValue = { v: ReactNode; s: string };
-export function moqFact(mo: Figure | null, pre = ""): FactValue {
-  if (!mo) return { v: <NotStated />, s: "Ask them" };
-  if (mo.stated) return { v: <><b className="num">{pre}{fmt(mo.v)}</b> <span className="unit">pcs</span></>, s: mo.src ?? "Stated" };
+/** Our estimate: dotted underline and "est.", with the basis on hover, focus or tap. Never used for stated figures. */
+export function Est({ children, tip }: { children: ReactNode; tip: string }) {
+  return <button type="button" className="est">{children}<sup>est.</sup><span className="tip" role="tooltip">{tip} Confirm with them.</span></button>;
+}
+export const NotStated = ({ title = "Not published. Ask when you call." }: { title?: string }) => <span className="na" title={title}>Not stated</span>;
+
+export function moqValue(mo: Figure | null, pre = ""): ReactNode {
+  if (!mo) return <NotStated />;
+  if (mo.stated) return <span className="num">{pre}{fmt(mo.v)} pcs</span>;
   const range = mo.lo !== mo.hi ? `Likely ${fmt(mo.lo)} to ${fmt(mo.hi)} pieces. ` : "";
-  return { v: <Est tip={`${range}Based on ${mo.basis ?? "what is typical for a plant like theirs"}.`}><span className="num">{pre}~{fmt(mo.v)}</span> <span className="unit">pcs</span></Est>, s: "Our estimate" };
+  return <Est tip={`Snaplogo estimate. ${range}Based on ${mo.basis ?? "what is typical for a plant like theirs"}.`}><span className="num">{pre}~{fmt(mo.v)}</span></Est>;
 }
 const days = (l: Lead) => (l.lo != null && l.hi != null && l.lo !== l.hi ? `${l.lo}–${l.hi}` : String(l.lo ?? l.hi));
-export function leadFact(l: Lead | null): FactValue {
-  if (!l) return { v: <NotStated />, s: "Ask them" };
+export function leadValue(l: Lead | null, full = false): ReactNode {
+  if (!l) return <NotStated />;
   if (l.stated) {
-    if (l.lo == null && l.hi == null) return { v: <span className="unit">{l.text}</span>, s: l.src ?? "Stated" };
-    return { v: <><b className="num">{days(l)}</b> <span className="unit">days</span></>, s: l.src ?? "Stated" };
+    if (l.lo == null && l.hi == null) return full && l.text ? l.text : <NotStated title={l.text ?? "Not published"} />;
+    return <span className="num">{days(l)} days</span>;
   }
-  return { v: <Est tip={`Likely ${days(l)} working days. ${cap(l.basis ?? "typical for their box types")}.`}><span className="num">~{days(l)}</span> <span className="unit">days</span></Est>, s: "Our estimate" };
+  return <Est tip={`Snaplogo estimate: likely ${days(l)} working days. ${cap(l.basis ?? "typical for their box types")}.`}><span className="num">~{days(l)} days</span></Est>;
 }
-export const ratingFact = (m: Maker): FactValue => ({ v: <><b className="num">{m.rating.toFixed(1)}</b> <span className="unit">★ ({m.reviews})</span></>, s: "Google Maps" });
-export function Fact({ k, f }: { k: string; f: FactValue }) {
-  return <div className="fact"><div className="k">{k}</div><div className="v">{f.v}</div><div className="s">{f.s}</div></div>;
+export function ratingValue(m: Maker): ReactNode {
+  if (!m.rating) return <NotStated title="No Google reviews yet" />;
+  return <span title={`${fmt(m.reviews)} Google reviews${m.reviews < 10 ? " (few)" : ""}`}><span className="star">★</span> {m.rating.toFixed(1)} <span className="na">({fmt(m.reviews)})</span></span>;
+}
+export function Fact({ k, children, s }: { k: string; children: ReactNode; s?: string | undefined }) {
+  return <div className="fact"><span className="k">{k}</span><span className="v">{children}</span>{s && <span className="s">{s}</span>}</div>;
 }
 
-const PALETTES = [["#C9A26B", "#A98250", "#DDBB88"], ["#EDEBE6", "#CFCCC4", "#FAF9F6"], ["#232838", "#161A26", "#34405A"], ["#D9506F", "#B53C58", "#EE7B93"], ["#2F6FBD", "#21548F", "#4C8AD6"], ["#3F926C", "#2E7152", "#5AAD87"]];
-/** Drawn box shown when a photo is missing or fails to load. */
+const PALETTES = [["#C9A26B", "#A98250", "#DDBB88"], ["#EDEBE6", "#CFCCC4", "#FAF9F6"], ["#5B4636", "#3F3026", "#77604D"], ["#C98B4F", "#9A5B2A", "#DDA874"]];
+/** Drawn box shown when a photo fails to load. */
 export function BoxArt({ seed }: { seed: number }) {
-  const P = PALETTES[seed % 6]!;
+  const P = PALETTES[seed % PALETTES.length]!;
   const w = 26 + ((seed * 5) % 11), d = 20 + ((seed * 3) % 11), h = 16 + ((seed * 7) % 15), cy = 16 + h;
   const iso = (x: number, y: number, z: number) => (60 + (x - y) * 0.866 - ((w - d) * 0.866) / 2).toFixed(1) + "," + (cy + (x + y) * 0.5 - z).toFixed(1);
   return (
@@ -44,38 +47,50 @@ export function BoxArt({ seed }: { seed: number }) {
       <polygon points={[iso(0, d, 0), iso(w, d, 0), iso(w, d, h), iso(0, d, h)].join(" ")} fill={P[0]} />
       <polygon points={[iso(w, 0, 0), iso(w, d, 0), iso(w, d, h), iso(w, 0, h)].join(" ")} fill={P[1]} />
       <polygon points={[iso(0, 0, h), iso(w, 0, h), iso(w, d, h), iso(0, d, h)].join(" ")} fill={P[2]} />
-      <polyline points={[iso(w / 2, 0, h), iso(w / 2, d, h)].join(" ")} fill="none" stroke={P[1]} strokeWidth=".8" strokeDasharray="2 2" />
     </svg>
   );
 }
-/** A maker's photo, hot-loaded from their website or Google Maps, credited on the image. */
-export function Ph({ p, seed, credit }: { p: Photo; seed: number; credit?: boolean }) {
+export const BoxIcon = () => <svg viewBox="0 0 64 64" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="M10 22h44v32H10z" /><path d="M10 22l8-10h28l8 10" /><path d="M26 22v10h12V22" /></svg>;
+export const WaIcon = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2c-1.5 0-3-.4-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.3-.4.8-1.3.1-.2 0-.3 0-.5l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 2.9 2.9 0 0 0-.9 2.2 5 5 0 0 0 1.1 2.7 11.5 11.5 0 0 0 4.4 3.9c1.6.7 2.3.8 3.1.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z" /></svg>;
+export const PhoneIcon = () => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z" /></svg>;
+const Bubble = () => <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 2h12a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H6l-3.5 3V12H2a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" /></svg>;
+const Warn = () => <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 1l7.5 13h-15L8 1zm-.8 5v4h1.6V6H7.2zm0 5.2v1.6h1.6v-1.6H7.2z" /></svg>;
+
+/** A photo hot-loaded from the maker's site or Google Maps; a drawn box if it fails. */
+export function Ph({ p, seed }: { p: Photo; seed: number }) {
   const [failed, setFailed] = useState(false);
+  return <div className="ph">{failed ? <BoxArt seed={seed} /> : <img src={p.url} alt={p.shows} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}</div>;
+}
+export function Photos({ m }: { m: Maker }) {
+  if (!m.photos.length) return <div className="nophoto"><BoxIcon /><span>No photos published yet</span></div>;
+  const ps = m.photos.slice(0, 3);
+  const authors = [...new Set(ps.filter(p => p.by === "maps").map(p => p.author).filter(Boolean))].slice(0, 2);
   return (
-    <div className="ph">
-      {failed ? <BoxArt seed={seed} /> : <img src={p.url} alt={p.shows} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailed(true)} />}
-      {credit !== false && p.by === "maps" && <span className="cr">Google Maps{p.author ? ` · ${p.author}` : ""}</span>}
+    <div className="photowrap">
+      <div className={`photos n${ps.length}`}>{ps.map((p, i) => <Ph key={p.url} p={p} seed={m.id * 3 + i} />)}</div>
+      {ps.some(p => p.by === "maps") && <div className="credit">Photos: {authors.join(", ") || "contributors"} on Google Maps</div>}
     </div>
   );
 }
-export function Photos({ m }: { m: Maker }) {
-  if (!m.photos.length) return <div className="photos"><div className="ph empty">No photos of their work yet</div></div>;
-  return <div className="photos">{m.photos.slice(0, 3).map((p, i) => <Ph key={p.url} p={p} seed={m.id * 3 + i} />)}</div>;
+
+const quoteTip = (l: ReviewLabel, verb: string) => `${verb} ${l.quotes.length} Google review${l.quotes.length === 1 ? "" : "s"}: ` + l.quotes.map(q => `“${q.t}” (${q.d.slice(0, 7)})`).join("  ");
+export function ReviewChip({ l }: { l: ReviewLabel }) {
+  return <button type="button" className={`rmarker${l.name === "Startup friendly" ? " star" : ""}`}><Bubble />{l.name}<span className="tip" role="tooltip">{quoteTip(l, "Said in")}</span></button>;
+}
+export function WarnChip({ l }: { l: ReviewLabel }) {
+  return <button type="button" className="rmarker warn"><Warn />{l.name}<span className="tip" role="tooltip">{quoteTip(l, "Reported in")}</span></button>;
+}
+/** Outlined chip when only their stated terms (not reviews) suit startups. */
+export function TermsChip({ m }: { m: Maker }) {
+  if (m.startup !== "outline") return null;
+  return <button type="button" className="rmarker terms">Startup friendly<span className="tip" role="tooltip">Based on their stated terms, not reviews: a minimum of 500 or less, plus help with box design.</span></button>;
 }
 
-export function StartupTag({ m }: { m: Maker }) {
-  if (m.startup === "dark") return <span className="tag startup-dark" title="A startup said so in a review">Startup friendly</span>;
-  if (m.startup === "outline") return <span className="tag startup-outline" title="Their stated terms suit startups">Startup friendly</span>;
-  return null;
-}
-/** Short capability tags from the maker's own profile (claims are marked "(claimed)" at source). */
-export const profileChips = (m: Maker) => m.trust.slice(0, 4);
-
-export function Get3({ href }: { href: string }) {
+export function Cta({ href }: { href: string }) {
   return (
-    <div className="get3">
-      <div><h3>Not sure who to pick? Get 3 comparable quotes.</h3><p>Send one brief to Snaplogo. You get 3 quotes you can compare side by side, usually within 6 hours. Free for brands.</p></div>
-      <a className="btn btn-accent" href={href}>Get 3 quotes</a>
+    <div className="cta">
+      <div><h3>Want quotes without the calls?</h3><p>Send us your box spec and we'll get comparable quotes from 3 of these manufacturers, usually within 6 hours. Free for brands.</p></div>
+      <a href={href}>Get 3 quotes</a>
     </div>
   );
 }
