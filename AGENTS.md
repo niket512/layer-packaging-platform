@@ -43,4 +43,5 @@
 - LP search cities are allowlisted to cities with listed makers (Bangalore, Mumbai); no box signal selects no chip and saves "Not sure".
 - LP drafts keep only box and quantity in localStorage with a 7-day expiry, never the phone; the consent line under every LP button is the LP_CONSENT string stored with the lead.
 - LP confirmation imports its header from the lightweight LpHeader module, never LpLandingPage, so request forms, maker listings and catalogue images do not enter its interactive bundle.
+- `/lp/box-makers` is the Bengaluru box-maker directory (find, profile, fair price, how we rank) with scoped `.bm-page` styles; it stays noindex on sample makers until real records and live Google ratings/photos replace them. Only stated figures hide a maker; estimates show dotted with "est."; the fair price range is 0.75x–1.30x a cost model with a 15% margin; "Get 3 quotes" goes to the existing `/lp/a` enquiry flow.
 - LP form interaction prepares the save client and preloads confirmation without writing data; navigate client-side only after the existing save sequence and receipt, avoiding a second app load without weakening save gates.
