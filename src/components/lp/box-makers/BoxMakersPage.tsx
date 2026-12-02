@@ -26,13 +26,6 @@ function dialogFromHash(hash: string): Dialog {
   return null;
 }
 
-const PRESETS: [string, Partial<Filters>][] = [
-  ["Mailers · 1,000 pcs · Koramangala", { box: "mailer", qty: "1000", area: "koramangala" }],
-  ["Mono cartons · 5,000 pcs · Offset", { box: "mono", qty: "5000", print: "offset" }],
-  ["Rigid boxes · 500 pcs · Foil", { box: "rigid", qty: "500", fin: ["foil"] }],
-  ["Shipping cartons · 1,000 pcs · 5 ply", { box: "shipping", qty: "1000", ply: "5" }],
-];
-
 export function BoxMakersPage() {
   const [F, setF] = useState<Filters>(emptyFilters);
   const [sort, setSort] = useState<SortKey>("best");
@@ -138,24 +131,18 @@ export function BoxMakersPage() {
             </div>
             <div className="tpills sm-only"><span className="tpill k">{MAKERS.length} manufacturers checked</span><span className="tpill">Direct contacts</span><span className="tpill">No paid placements</span></div>
           </div>
-          <div className="presets">
-            <span className="kicker" style={{ marginRight: 4 }}>Try</span>
-            {PRESETS.map(([label, e]) => (
-              <button key={label} className="preset" type="button" onClick={() => { setF({ ...emptyFilters(), ...e, fin: e.fin?.slice() ?? [] }); resultsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }); }}>{label}</button>
-            ))}
-          </div>
         </div>
       </section>
 
       <div className="wrap">
-        <FilterBar F={F} set={set} setBox={setBox} setArea={setArea} />
-        <PhoneFilters F={F} set={set} setBox={setBox} setArea={setArea} />
+        <FilterBar F={F} set={set} setBox={setBox} />
+        <PhoneFilters F={F} set={set} setBox={setBox} />
         <div className="layout">
           <aside className="bench-col" aria-label="Fair-price benchmark">
             <PriceCheck open={priceOpen} onToggle={setPriceOpen} state={price} setState={setPrice} onPickQty={q => set({ qty: String(q) })} />
           </aside>
           <section ref={resultsRef} className="results" aria-label="Manufacturers" style={{ scrollMarginTop: 72 }}>
-            <ResultsList F={F} sort={sort} setSort={setSort} set={set} quoteHref={quoteHref} onOpen={openMaker} onWhatsApp={id => setDialog({ kind: "wa", id })} />
+            <ResultsList F={F} sort={sort} setSort={setSort} set={set} setArea={setArea} quoteHref={quoteHref} onOpen={openMaker} onWhatsApp={id => setDialog({ kind: "wa", id })} />
           </section>
         </div>
       </div>
@@ -193,15 +180,15 @@ function Modal({ open, onClose, labelledBy, variant, children }: { open: boolean
   );
 }
 
-type Sheet = "box" | "qty" | "print" | "ply" | "area" | "more" | null;
-const SHEET_TITLE: Record<Exclude<Sheet, null>, string> = { box: "Box type", qty: "Order quantity", print: "Printing", ply: "Board strength", area: "Deliver to", more: "More filters" };
+type Sheet = "box" | "qty" | "print" | "ply" | "more" | null;
+const SHEET_TITLE: Record<Exclude<Sheet, null>, string> = { box: "Box type", qty: "Order quantity", print: "Printing", ply: "Board strength", more: "More filters" };
 
 /** Phones: one sticky row of filter chips that scrolls sideways; each opens a bottom sheet of preset choices. */
-function PhoneFilters({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<Filters>) => void; setBox: (b: BoxTypeId | "") => void; setArea: (a: AreaId | "") => void }) {
+function PhoneFilters({ F, set, setBox }: { F: Filters; set: (p: Partial<Filters>) => void; setBox: (b: BoxTypeId | "") => void }) {
   const [sheet, setSheet] = useState<Sheet>(null);
   const corr = !F.box || CORR.has(F.box);
   const extra = F.fin.length + Object.values(F.tg).filter(Boolean).length;
-  const active = Boolean(F.box || +F.qty || F.print || (corr && F.ply) || F.area || extra);
+  const active = Boolean(F.box || +F.qty || F.print || (corr && F.ply) || extra);
   const close = () => setSheet(null);
   const pick = (fn: () => void) => () => { fn(); close(); };
   const Chip = ({ k, value, label }: { k: Exclude<Sheet, null>; value: string; label: string }) => (
@@ -217,9 +204,8 @@ function PhoneFilters({ F, set, setBox, setArea }: { F: Filters; set: (p: Partia
         <Chip k="qty" value={qtyLabel(F.qty)} label="Quantity" />
         <Chip k="print" value={F.print ? PRINT[F.print] : ""} label="Printing" />
         {corr && <Chip k="ply" value={F.ply ? `${F.ply} ply` : ""} label="Ply" />}
-        <Chip k="area" value={F.area ? DELIVERY[F.area][0] : ""} label="Deliver to" />
         <button type="button" className={`fchip${extra ? " on" : ""}`} aria-haspopup="dialog" onClick={() => setSheet("more")}><SlidersIcon />More{extra > 0 && <span className="badge">{extra}</span>}</button>
-        {active && <button type="button" className="fchip clear" onClick={() => set(emptyFilters())}>Clear</button>}
+        {active && <button type="button" className="fchip clear" onClick={() => set({ ...emptyFilters(), area: F.area })}>Clear</button>}
       </div>
       <Modal open={sheet !== null} onClose={close} labelledBy="bm-sheet-title" variant="sheet">
         {sheet && <>
@@ -246,11 +232,6 @@ function PhoneFilters({ F, set, setBox, setArea }: { F: Filters; set: (p: Partia
               <Opt on={!F.ply} onPick={() => set({ ply: "" })}>Any ply</Opt>
               {(["3", "5", "7"] as const).map(p => <Opt key={p} on={F.ply === p} onPick={() => set({ ply: p })}>{p} ply corrugated</Opt>)}
             </>}
-            {sheet === "area" && <>
-              <Opt on={!F.area} onPick={() => setArea("")}>Anywhere in Bengaluru</Opt>
-              {(Object.keys(DELIVERY) as AreaId[]).map(k => <Opt key={k} on={F.area === k} onPick={() => setArea(k)}>{DELIVERY[k][0]}</Opt>)}
-              <p className="note">Sets the distance on each card and the nearest-first sort.</p>
-            </>}
             {sheet === "more" && <>
               <span className="kicker">Finishes</span>
               <div className="chips">{(Object.keys(FIN) as FinishId[]).map(f => <button key={f} type="button" className="chip" aria-pressed={F.fin.includes(f)} onClick={() => set({ fin: F.fin.includes(f) ? F.fin.filter(x => x !== f) : [...F.fin, f] })}>{FIN[f]}</button>)}</div>
@@ -267,8 +248,8 @@ function PhoneFilters({ F, set, setBox, setArea }: { F: Filters; set: (p: Partia
   );
 }
 
-/** Filters across the top: box type pills, then quantity, printing, board and delivery area, with finishes and "only show" in a popover. */
-function FilterBar({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<Filters>) => void; setBox: (b: BoxTypeId | "") => void; setArea: (a: AreaId | "") => void }) {
+/** Filters across the top: box type pills, then quantity, printing and board, with finishes and "only show" in a popover. */
+function FilterBar({ F, set, setBox }: { F: Filters; set: (p: Partial<Filters>) => void; setBox: (b: BoxTypeId | "") => void }) {
   const [more, setMore] = useState(false);
   const moreRef = useRef<HTMLDivElement>(null);
   const corr = !F.box || CORR.has(F.box);
@@ -285,7 +266,7 @@ function FilterBar({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<F
   }, [more]);
   return (
     <section className="fbar" aria-label="Describe your box">
-      <div className="fhead"><span className="kicker">Box type</span><button className="linkbtn" type="button" onClick={() => set(emptyFilters())}>Clear all filters</button></div>
+      <div className="fhead"><span className="kicker">Box type</span><button className="linkbtn" type="button" onClick={() => set({ ...emptyFilters(), area: F.area })}>Clear all filters</button></div>
       <div className="pills">
         <button type="button" className="pill" aria-pressed={!F.box} onClick={() => setBox("")}>Any<small>{MAKERS.length}</small></button>
         {TYPES.map(t => <button key={t.id} type="button" className="pill" aria-pressed={F.box === t.id} onClick={() => setBox(t.id)}>{t.name}<small>{TYPECOUNT[t.id]}</small></button>)}
@@ -317,13 +298,6 @@ function FilterBar({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<F
           </select>
         </div>
         <div className="area-more">
-          <div>
-            <div className="flab"><label className="kicker" htmlFor="bm-area">Deliver to</label></div>
-            <select id="bm-area" className="sel" value={F.area} onChange={e => setArea(e.target.value as AreaId | "")}>
-              <option value="">Anywhere in Bengaluru</option>
-              {(Object.keys(DELIVERY) as AreaId[]).map(k => <option key={k} value={k}>{DELIVERY[k][0]}</option>)}
-            </select>
-          </div>
           <div className="morewrap" ref={moreRef}>
             <button type="button" className="btn morebtn" aria-expanded={more} aria-controls="bm-more" onClick={() => setMore(o => !o)}><SlidersIcon />More{extra > 0 && <span className="badge">{extra}</span>}</button>
             {more && (
@@ -340,7 +314,7 @@ function FilterBar({ F, set, setBox, setArea }: { F: Filters; set: (p: Partial<F
           </div>
         </div>
       </div>
-      <p className="fnote">A stated minimum above your quantity hides a maker; an <span className="est" style={{ cursor: "default" }}>estimate</span> never does. Delivery area sets the distance and the nearest-first sort.</p>
+      <p className="fnote">A stated minimum above your quantity hides a maker; an <span className="est" style={{ cursor: "default" }}>estimate</span> never does.</p>
     </section>
   );
 }
@@ -361,7 +335,6 @@ function ActiveChips({ F, set }: { F: Filters; set: (p: Partial<Filters>) => voi
   if (F.print) chips.push(["print", `${PRINT[F.print]} print`, () => set({ print: "" })]);
   for (const f of F.fin) chips.push([`fin:${f}`, FIN[f], () => set({ fin: F.fin.filter(x => x !== f) })]);
   if (F.ply) chips.push(["ply", `${F.ply} ply`, () => set({ ply: "" })]);
-  if (F.area) chips.push(["area", `To ${areaName(F.area)}`, () => set({ area: "" })]);
   for (const k of Object.keys(F.tg) as (keyof Toggles)[]) if (F.tg[k]) chips.push([`tg:${k}`, TOGGLE_LABELS[k], () => set({ tg: { ...F.tg, [k]: false } })]);
   return <div className="achips">{chips.map(([k, label, clear]) => <button key={k} className="achip" type="button" onClick={clear} aria-label={`Remove filter: ${label}`}>{label}<span className="x" aria-hidden="true">×</span></button>)}</div>;
 }
@@ -405,8 +378,8 @@ function MakerCard({ r, F, onOpen, onWhatsApp }: { r: Result; F: Filters; onOpen
   );
 }
 
-function ResultsList({ F, sort, setSort, set, quoteHref, onOpen, onWhatsApp }: {
-  F: Filters; sort: SortKey; setSort: (s: SortKey) => void; set: (p: Partial<Filters>) => void; quoteHref: string; onOpen: (id: number) => void; onWhatsApp: (id: number) => void;
+function ResultsList({ F, sort, setSort, set, setArea, quoteHref, onOpen, onWhatsApp }: {
+  F: Filters; sort: SortKey; setSort: (s: SortKey) => void; set: (p: Partial<Filters>) => void; setArea: (a: AreaId | "") => void; quoteHref: string; onOpen: (id: number) => void; onWhatsApp: (id: number) => void;
 }) {
   const [showHidden, setShowHidden] = useState(false);
   const R = useMemo(() => compute(F), [F]);
@@ -414,7 +387,7 @@ function ResultsList({ F, sort, setSort, set, quoteHref, onOpen, onWhatsApp }: {
   const conf = list.filter(x => x.group === "confirmed"), likely = list.filter(x => x.group === "likely1" || x.group === "likely2");
   const grid = (arr: Result[]) => <div className="grid">{arr.map(r => <MakerCard key={r.m.id} r={r} F={F} onOpen={onOpen} onWhatsApp={onWhatsApp} />)}</div>;
   const grouped = R.fit && sort === "best";
-  const sortOpts: [SortKey, string][] = [["best", "Best match"], ["near", "Nearest to delivery area"], ["rating", "Google rating"], ["moq", "Lowest minimum order"], ["lead", "Fastest lead time"]];
+  const sortOpts: [SortKey, string][] = [["best", "Best match"], ["near", "Nearest first"], ["rating", "Google rating"], ["moq", "Lowest minimum order"], ["lead", "Fastest lead time"]];
   return (
     <>
       <div className="rtool">
@@ -422,10 +395,19 @@ function ResultsList({ F, sort, setSort, set, quoteHref, onOpen, onWhatsApp }: {
           <div className="cnt"><h2>{list.length} manufacturer{list.length === 1 ? "" : "s"}</h2>{R.fit && <span>· <span className="c">{conf.length} confirmed fit</span>, {likely.length} likely</span>}</div>
           <p className="legend"><span className="e">~500 est.</span> marks a Snaplogo estimate where the maker hasn't published a figure.</p>
         </div>
-        <div className="sortw"><label htmlFor="bm-sort">Sort by</label>
-          <select id="bm-sort" className="sel" value={sort} onChange={e => setSort(e.target.value as SortKey)}>
-            {sortOpts.map(([k, l]) => <option key={k} value={k} disabled={k === "near" && !F.area}>{l}{k === "near" && !F.area ? " (choose an area)" : ""}</option>)}
-          </select>
+        <div className="rctl">
+          <div className="sortw"><label htmlFor="bm-sort">Sort by</label>
+            <select id="bm-sort" className="sel" value={sort} onChange={e => setSort(e.target.value as SortKey)}>
+              {sortOpts.map(([k, l]) => <option key={k} value={k} disabled={k === "near" && !F.area}>{l}{k === "near" && !F.area ? " (pick your area)" : ""}</option>)}
+            </select>
+          </div>
+          {/* Not a filter: it only sets the distance on each card, its share of the match score and the nearest-first sort. */}
+          <div className="sortw"><label htmlFor="bm-area">Distance from</label>
+            <select id="bm-area" className="sel" value={F.area} onChange={e => setArea(e.target.value as AreaId | "")}>
+              <option value="">Your area</option>
+              {(Object.keys(DELIVERY) as AreaId[]).map(k => <option key={k} value={k}>{DELIVERY[k][0]}</option>)}
+            </select>
+          </div>
         </div>
       </div>
       <div className="rchips">
