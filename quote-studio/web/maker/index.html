@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory workspace · Snaplogo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/base.css">
+<link rel="stylesheet" href="/maker/maker.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/"><i>▣</i> snaplogo <small>/ factory workspace</small></a>
+  <span class="grow"></span>
+  <label class="factory-pick"><span class="muted small">Factory</span> <select id="makerSel" aria-label="Choose your factory"></select></label>
+  <button class="btn line sm" id="newMaker" type="button">+ New factory</button>
+</header>
+<div class="layout">
+  <nav class="side" aria-label="Sections">
+    <button data-view="factory"><span>Factory &amp; capability</span> <span class="badge warn" id="draftFactory"></span></button>
+    <button data-view="quote"><span>Quotation</span> <span class="badge warn" id="draftQuote"></span></button>
+    <button data-view="test"><span>Test and calibrate</span></button>
+    <div class="side-note">Your rates stay with Snaplogo. Brands see only the final price and terms, and only after you approve.</div>
+    <button data-view="inbox" class="side-inbox"><span>Quote requests</span> <span class="badge" id="inboxCount"></span></button>
+  </nav>
+  <main id="view" class="main"></main>
+</div>
+<script type="module" src="/maker/maker.js"></script>
+</body>
+</html>

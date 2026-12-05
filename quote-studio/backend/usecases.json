@@ -1,0 +1,7220 @@
+{
+ "version": 1,
+ "about": "Common Indian D2C products for the product-first funnel. Dimensions are the product in its own pack (mm, L x W x H as it sits in the box); weight_g is the packed product, per item. 'est' sources are Snaplogo estimates of typical sizes: confirm with the brand.",
+ "usecases": [
+  {
+   "id": "candle_jar",
+   "label": "Candles in glass jars",
+   "category": "candles",
+   "aliases": [
+    "candle jar",
+    "jar candle",
+    "glass jar candle",
+    "candle in glass jar",
+    "scented candle",
+    "soy candle",
+    "container candle",
+    "candle",
+    "candles",
+    "tumbler candle"
+   ],
+   "shape": "round",
+   "fragility": "high",
+   "usage": "gift",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Jar size",
+     "default": "200ml",
+     "options": [
+      {
+       "id": "100ml",
+       "label": "100 ml",
+       "product_dims_mm": [
+        60,
+        60,
+        70
+       ],
+       "weight_g": 230
+      },
+      {
+       "id": "200ml",
+       "label": "200 ml",
+       "product_dims_mm": [
+        75,
+        75,
+        85
+       ],
+       "weight_g": 430
+      },
+      {
+       "id": "300ml",
+       "label": "300 ml",
+       "product_dims_mm": [
+        85,
+        85,
+        100
+       ],
+       "weight_g": 600
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4,
+      6
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Holds jars snug"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0476",
+     "why": "Shelf-catching shape"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "CandleScience jar specs: 114 ml tumbler 54 x 68 mm, 338 ml tumbler 78 x 89 mm, 398 ml 76 x 103 mm; https://candlescience.com/containers/straight-sided-tumbler-jar-libbey",
+   "noun": "jar",
+   "weight_ask": false
+  },
+  {
+   "id": "candle_pillar",
+   "label": "Pillar candles",
+   "category": "candles",
+   "aliases": [
+    "pillar candle",
+    "pillar candles",
+    "church candle",
+    "block candle",
+    "unscented pillar"
+   ],
+   "shape": "round",
+   "fragility": "medium",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Candle size",
+     "default": "3x4",
+     "options": [
+      {
+       "id": "3x3",
+       "label": "3 x 3 in",
+       "product_dims_mm": [
+        76,
+        76,
+        76
+       ],
+       "weight_g": 320
+      },
+      {
+       "id": "3x4",
+       "label": "3 x 4 in",
+       "product_dims_mm": [
+        76,
+        76,
+        102
+       ],
+       "weight_g": 430
+      },
+      {
+       "id": "3x6",
+       "label": "3 x 6 in",
+       "product_dims_mm": [
+        76,
+        76,
+        152
+       ],
+       "weight_g": 640
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Stands upright, snug"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "TUCK",
+     "why": "Shelf-ready"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Common pillar sizes 3 x 3 / 3 x 4 / 3 x 6 in; weight from wax volume at 0.9 g/cm3",
+   "noun": "candle",
+   "weight_ask": false
+  },
+  {
+   "id": "candle_tin",
+   "label": "Candles in tins",
+   "category": "candles",
+   "aliases": [
+    "candle tin",
+    "tin candle",
+    "travel candle",
+    "tin candles",
+    "metal tin candle",
+    "scented candle tin",
+    "scented tin candle",
+    "candles in tins"
+   ],
+   "shape": "round",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Tin size",
+     "default": "4oz",
+     "options": [
+      {
+       "id": "4oz",
+       "label": "4 oz (small)",
+       "product_dims_mm": [
+        66,
+        66,
+        46
+       ],
+       "weight_g": 160
+      },
+      {
+       "id": "8oz",
+       "label": "8 oz (large)",
+       "product_dims_mm": [
+        80,
+        80,
+        58
+       ],
+       "weight_g": 290
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4,
+      6
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Snug for tins"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Standard candle tins: 4 oz about 66 x 46 mm, 8 oz about 80 x 58 mm; https://candlescience.com/containers/",
+   "noun": "tin",
+   "weight_ask": false
+  },
+  {
+   "id": "reed_diffuser",
+   "label": "Reed diffusers",
+   "category": "candles",
+   "aliases": [
+    "reed diffuser",
+    "diffuser",
+    "aroma diffuser",
+    "room fragrance",
+    "diffuser bottle",
+    "diffuser sticks"
+   ],
+   "shape": "tall",
+   "fragility": "high",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "100ml",
+     "options": [
+      {
+       "id": "100ml",
+       "label": "100 ml with reeds",
+       "product_dims_mm": [
+        70,
+        60,
+        260
+       ],
+       "weight_g": 350
+      },
+      {
+       "id": "200ml",
+       "label": "200 ml with reeds",
+       "product_dims_mm": [
+        80,
+        70,
+        260
+       ],
+       "weight_g": 560
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0443",
+     "why": "Lifts straight up"
+    },
+    {
+     "code": "TUCK",
+     "why": "Tall gift pack"
+    },
+    {
+     "code": "0886",
+     "why": "Quick-pack courier box"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Typical 100 / 200 ml diffuser bottles with 25 cm reeds packed alongside; Snaplogo estimate, confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "serum_dropper",
+   "label": "Serums in dropper bottles",
+   "category": "skincare",
+   "aliases": [
+    "serum",
+    "face serum",
+    "dropper bottle",
+    "serum bottle",
+    "facial oil",
+    "dropper",
+    "hair serum",
+    "beard oil",
+    "essential oil"
+   ],
+   "shape": "tall",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "30ml",
+     "options": [
+      {
+       "id": "15ml",
+       "label": "15 ml",
+       "product_dims_mm": [
+        28,
+        28,
+        85
+       ],
+       "weight_g": 60
+      },
+      {
+       "id": "30ml",
+       "label": "30 ml",
+       "product_dims_mm": [
+        35,
+        35,
+        105
+       ],
+       "weight_g": 100
+      },
+      {
+       "id": "50ml",
+       "label": "50 ml",
+       "product_dims_mm": [
+        40,
+        40,
+        120
+       ],
+       "weight_g": 150
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ],
+     "ask": false
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0215",
+     "why": "Classic serum carton"
+    },
+    {
+     "code": "0471",
+     "why": "Ships safe alone"
+    },
+    {
+     "code": "TUCK",
+     "why": "Lightest shelf pack"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "30 ml dropper bottles: Kimble glass 35 x 113 mm, DIN18 glass 33 x 79 mm, Qorpak 31 x 79 mm; https://www.dwk.com/na/kimble-clear-dropper-bottle-30-ml-15035-30",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "cream_jar",
+   "label": "Creams in jars",
+   "category": "skincare",
+   "aliases": [
+    "cream jar",
+    "face cream",
+    "moisturiser",
+    "moisturizer",
+    "night cream",
+    "body butter",
+    "balm",
+    "cream",
+    "lip balm jar"
+   ],
+   "shape": "round",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Jar size",
+     "default": "50g",
+     "options": [
+      {
+       "id": "30g",
+       "label": "30 g",
+       "product_dims_mm": [
+        50,
+        50,
+        40
+       ],
+       "weight_g": 110
+      },
+      {
+       "id": "50g",
+       "label": "50 g",
+       "product_dims_mm": [
+        60,
+        60,
+        45
+       ],
+       "weight_g": 170
+      },
+      {
+       "id": "100g",
+       "label": "100 g",
+       "product_dims_mm": [
+        75,
+        75,
+        55
+       ],
+       "weight_g": 280
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Ships jar safe"
+    },
+    {
+     "code": "TUCK",
+     "why": "Shelf-ready"
+    },
+    {
+     "code": "0476",
+     "why": "Eye-catching shape"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Common cosmetic jar sizes: 50 g jar about 55-60 x 45 mm; Snaplogo estimate, confirm with the brand",
+   "noun": "jar",
+   "weight_ask": false
+  },
+  {
+   "id": "cream_tube",
+   "label": "Creams and face wash in tubes",
+   "category": "skincare",
+   "aliases": [
+    "tube",
+    "face wash",
+    "cream tube",
+    "sunscreen",
+    "toothpaste",
+    "gel tube",
+    "hand cream",
+    "lotion tube",
+    "facewash"
+   ],
+   "shape": "tall",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Tube size",
+     "default": "100ml",
+     "options": [
+      {
+       "id": "50ml",
+       "label": "50 ml",
+       "product_dims_mm": [
+        40,
+        30,
+        135
+       ],
+       "weight_g": 70
+      },
+      {
+       "id": "100ml",
+       "label": "100 ml",
+       "product_dims_mm": [
+        45,
+        35,
+        165
+       ],
+       "weight_g": 125
+      },
+      {
+       "id": "150ml",
+       "label": "150 ml",
+       "product_dims_mm": [
+        50,
+        40,
+        180
+       ],
+       "weight_g": 180
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0215",
+     "why": "Classic tube carton"
+    },
+    {
+     "code": "TUCK",
+     "why": "Lightest shelf pack"
+    },
+    {
+     "code": "0886",
+     "why": "Quick-pack courier box"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 2000,
+   "source": "Laminated tube sizes: 100 ml about 40-45 mm wide x 160-170 mm long; Snaplogo estimate, confirm with the brand",
+   "noun": "tube",
+   "weight_ask": false
+  },
+  {
+   "id": "lotion_bottle",
+   "label": "Lotions and shampoo bottles",
+   "category": "skincare",
+   "aliases": [
+    "lotion",
+    "body lotion",
+    "shampoo",
+    "conditioner",
+    "body wash",
+    "pump bottle",
+    "shower gel",
+    "toner",
+    "hand wash"
+   ],
+   "shape": "tall",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "200ml",
+     "options": [
+      {
+       "id": "100ml",
+       "label": "100 ml",
+       "product_dims_mm": [
+        45,
+        35,
+        140
+       ],
+       "weight_g": 120
+      },
+      {
+       "id": "200ml",
+       "label": "200 ml",
+       "product_dims_mm": [
+        55,
+        40,
+        180
+       ],
+       "weight_g": 230
+      },
+      {
+       "id": "400ml",
+       "label": "400 ml",
+       "product_dims_mm": [
+        70,
+        50,
+        220
+       ],
+       "weight_g": 450
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0886",
+     "why": "Quick-pack courier box"
+    },
+    {
+     "code": "0215",
+     "why": "Shelf-ready carton"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "skincare_kit",
+   "label": "Skincare gift sets",
+   "category": "skincare",
+   "aliases": [
+    "skincare kit",
+    "skincare set",
+    "beauty kit",
+    "gift set",
+    "regime kit",
+    "combo kit",
+    "skincare combo",
+    "trial kit",
+    "sample kit",
+    "minis"
+   ],
+   "shape": "set",
+   "fragility": "high",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Kit size",
+     "default": "regular",
+     "options": [
+      {
+       "id": "mini",
+       "label": "3 minis",
+       "product_dims_mm": [
+        150,
+        100,
+        60
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "regular",
+       "label": "3 full-size",
+       "product_dims_mm": [
+        200,
+        150,
+        70
+       ],
+       "weight_g": 550
+      },
+      {
+       "id": "large",
+       "label": "4 to 5 products",
+       "product_dims_mm": [
+        260,
+        190,
+        80
+       ],
+       "weight_g": 900
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Kit footprints from 2-3 bottles or jars side by side; Snaplogo estimate, confirm with the brand",
+   "noun": "kit",
+   "weight_ask": true
+  },
+  {
+   "id": "perfume",
+   "label": "Perfume bottles",
+   "category": "skincare",
+   "aliases": [
+    "perfume",
+    "fragrance",
+    "eau de parfum",
+    "edp",
+    "cologne",
+    "body mist",
+    "deodorant",
+    "scent",
+    "perfume bottle"
+   ],
+   "shape": "tall",
+   "fragility": "high",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "50ml",
+     "options": [
+      {
+       "id": "30ml",
+       "label": "30 ml",
+       "product_dims_mm": [
+        45,
+        35,
+        95
+       ],
+       "weight_g": 150
+      },
+      {
+       "id": "50ml",
+       "label": "50 ml",
+       "product_dims_mm": [
+        55,
+        40,
+        110
+       ],
+       "weight_g": 230
+      },
+      {
+       "id": "100ml",
+       "label": "100 ml",
+       "product_dims_mm": [
+        65,
+        45,
+        140
+       ],
+       "weight_g": 380
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0215",
+     "why": "Classic perfume carton"
+    },
+    {
+     "code": "0443",
+     "why": "Lifts straight up"
+    },
+    {
+     "code": "0471",
+     "why": "Ships safe alone"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "100 ml perfume bottle about 55 x 135 mm with cap; 100 ml box 160-170 x 110-120 x 60-65 mm, 50 ml box 120-130 x 80-90 x 40-45 mm; https://www.daxinglassbottle.com/news/how-big-is-a-100ml-perfume-bottle",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "attar",
+   "label": "Attar and roll-ons",
+   "category": "skincare",
+   "aliases": [
+    "attar",
+    "ittar",
+    "roll on",
+    "roll-on",
+    "perfume oil",
+    "itr"
+   ],
+   "shape": "tall",
+   "fragility": "high",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "6ml",
+     "options": [
+      {
+       "id": "6ml",
+       "label": "6 ml",
+       "product_dims_mm": [
+        25,
+        25,
+        70
+       ],
+       "weight_g": 40
+      },
+      {
+       "id": "12ml",
+       "label": "12 ml",
+       "product_dims_mm": [
+        30,
+        30,
+        85
+       ],
+       "weight_g": 60
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      3,
+      6
+     ],
+     "ask": false
+    }
+   ],
+   "layouts": {
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0730",
+     "why": "Eye-catching shape"
+    },
+    {
+     "code": "TUCK",
+     "why": "Classic for gifts"
+    },
+    {
+     "code": "0215",
+     "why": "Sturdy shelf carton"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Attar bottles 3-12 ml, about 25-30 mm wide x 70-85 mm tall; Snaplogo estimate, confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "lipstick",
+   "label": "Lipsticks",
+   "category": "skincare",
+   "aliases": [
+    "lipstick",
+    "lip stick",
+    "lip balm",
+    "lip gloss",
+    "liquid lipstick",
+    "kajal",
+    "eyeliner",
+    "mascara"
+   ],
+   "shape": "tall",
+   "fragility": "low",
+   "usage": "retail",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "lipstick",
+     "options": [
+      {
+       "id": "lipstick",
+       "label": "Lipstick",
+       "product_dims_mm": [
+        25,
+        25,
+        85
+       ],
+       "weight_g": 35
+      },
+      {
+       "id": "gloss",
+       "label": "Gloss or liquid lip",
+       "product_dims_mm": [
+        22,
+        22,
+        100
+       ],
+       "weight_g": 30
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      3,
+      6
+     ]
+    }
+   ],
+   "layouts": {
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "TUCK",
+     "why": "Classic for lipstick"
+    },
+    {
+     "code": "0215",
+     "why": "Sturdy shelf carton"
+    },
+    {
+     "code": "0240",
+     "why": "For peg hooks"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 2000,
+   "source": "Lipstick bullet cases about 22-25 mm x 80-90 mm; Snaplogo estimate, confirm with the brand",
+   "noun": "lipstick",
+   "weight_ask": false
+  },
+  {
+   "id": "cosmetics_kit",
+   "label": "Makeup kits and palettes",
+   "category": "skincare",
+   "aliases": [
+    "makeup kit",
+    "make up kit",
+    "eyeshadow palette",
+    "palette",
+    "makeup",
+    "cosmetics",
+    "cosmetic kit",
+    "nail polish",
+    "brush set",
+    "makeup brushes"
+   ],
+   "shape": "flat",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "palette",
+     "options": [
+      {
+       "id": "palette",
+       "label": "Small palette",
+       "product_dims_mm": [
+        120,
+        90,
+        15
+       ],
+       "weight_g": 120
+      },
+      {
+       "id": "big_palette",
+       "label": "Large palette",
+       "product_dims_mm": [
+        200,
+        140,
+        20
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "kit",
+       "label": "Kit of 5-6 items",
+       "product_dims_mm": [
+        220,
+        160,
+        60
+       ],
+       "weight_g": 600
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": true
+  },
+  {
+   "id": "hair_oil",
+   "label": "Hair oil bottles",
+   "category": "skincare",
+   "aliases": [
+    "hair oil",
+    "oil bottle",
+    "ayurvedic oil",
+    "onion oil",
+    "coconut oil",
+    "bhringraj",
+    "massage oil",
+    "body oil"
+   ],
+   "shape": "tall",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "200ml",
+     "options": [
+      {
+       "id": "100ml",
+       "label": "100 ml",
+       "product_dims_mm": [
+        45,
+        45,
+        140
+       ],
+       "weight_g": 140
+      },
+      {
+       "id": "200ml",
+       "label": "200 ml",
+       "product_dims_mm": [
+        55,
+        55,
+        170
+       ],
+       "weight_g": 260
+      },
+      {
+       "id": "300ml",
+       "label": "300 ml",
+       "product_dims_mm": [
+        62,
+        62,
+        195
+       ],
+       "weight_g": 380
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0886",
+     "why": "Quick-pack courier box"
+    },
+    {
+     "code": "0215",
+     "why": "Shelf-ready carton"
+    },
+    {
+     "code": "0715",
+     "why": "Stops clinking"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "PET hair-oil bottles 100-300 ml; Snaplogo estimate, confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "soap_bar",
+   "label": "Handmade soap bars",
+   "category": "skincare",
+   "aliases": [
+    "soap",
+    "soap bar",
+    "handmade soap",
+    "bath bar",
+    "organic soap",
+    "shampoo bar",
+    "soaps"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bar size",
+     "default": "100g",
+     "options": [
+      {
+       "id": "75g",
+       "label": "75 g",
+       "product_dims_mm": [
+        70,
+        50,
+        25
+       ],
+       "weight_g": 85
+      },
+      {
+       "id": "100g",
+       "label": "100 g",
+       "product_dims_mm": [
+        85,
+        60,
+        30
+       ],
+       "weight_g": 110
+      },
+      {
+       "id": "125g",
+       "label": "125 g",
+       "product_dims_mm": [
+        90,
+        65,
+        35
+       ],
+       "weight_g": 135
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      3,
+      4,
+      6
+     ]
+    }
+   ],
+   "layouts": {
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "bar",
+   "weight_ask": false
+  },
+  {
+   "id": "supplement_bottle",
+   "label": "Supplement bottles (capsules, gummies)",
+   "category": "food",
+   "aliases": [
+    "supplement",
+    "supplements",
+    "capsules",
+    "tablets",
+    "gummies",
+    "vitamins",
+    "multivitamin",
+    "nutraceutical",
+    "pills",
+    "ayurvedic capsules",
+    "effervescent"
+   ],
+   "shape": "tall",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "60caps",
+     "options": [
+      {
+       "id": "60caps",
+       "label": "60 capsules",
+       "product_dims_mm": [
+        55,
+        55,
+        95
+       ],
+       "weight_g": 90
+      },
+      {
+       "id": "90caps",
+       "label": "90 capsules",
+       "product_dims_mm": [
+        62,
+        62,
+        110
+       ],
+       "weight_g": 130
+      },
+      {
+       "id": "gummies",
+       "label": "Gummies jar",
+       "product_dims_mm": [
+        75,
+        75,
+        110
+       ],
+       "weight_g": 200
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0886",
+     "why": "Quick-pack courier box"
+    },
+    {
+     "code": "0215",
+     "why": "Shelf-ready carton"
+    },
+    {
+     "code": "0471",
+     "why": "Holds it snug"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "HDPE supplement bottles 120-250 cc; Snaplogo estimate, confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "protein_tub",
+   "label": "Protein powder tubs",
+   "category": "food",
+   "aliases": [
+    "protein",
+    "whey",
+    "whey protein",
+    "protein tub",
+    "protein powder",
+    "mass gainer",
+    "creatine",
+    "tub",
+    "plant protein"
+   ],
+   "shape": "round",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Tub size",
+     "default": "1kg",
+     "options": [
+      {
+       "id": "500g",
+       "label": "500 g",
+       "product_dims_mm": [
+        110,
+        110,
+        170
+       ],
+       "weight_g": 600
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg",
+       "product_dims_mm": [
+        140,
+        140,
+        210
+       ],
+       "weight_g": 1150
+      },
+      {
+       "id": "2kg",
+       "label": "2 kg",
+       "product_dims_mm": [
+        200,
+        200,
+        280
+       ],
+       "weight_g": 2350
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Snug for tubs"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0212",
+     "why": "Easy to open"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Optimum Nutrition 2.27 kg whey tub 20.5 x 20.5 x 28.4 cm; https://www.ypc.co.uk/product/optimum-nutrition-gold-standard-whey-2-27-kg-2-27-kg/",
+   "noun": "tub",
+   "weight_ask": false
+  },
+  {
+   "id": "powder_pouch",
+   "label": "Powders in pouches (protein, superfoods)",
+   "category": "food",
+   "aliases": [
+    "protein pouch",
+    "powder pouch",
+    "superfood",
+    "health mix",
+    "millet mix",
+    "stand up pouch",
+    "zip pouch",
+    "ragi",
+    "sattu",
+    "moringa powder"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pouch size",
+     "default": "500g",
+     "options": [
+      {
+       "id": "250g",
+       "label": "250 g",
+       "product_dims_mm": [
+        200,
+        140,
+        50
+       ],
+       "weight_g": 270
+      },
+      {
+       "id": "500g",
+       "label": "500 g",
+       "product_dims_mm": [
+        250,
+        170,
+        60
+       ],
+       "weight_g": 530
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg",
+       "product_dims_mm": [
+        320,
+        220,
+        80
+       ],
+       "weight_g": 1050
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "3": [
+     1,
+     1,
+     3
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Stand-up pouch sizes laid flat; Snaplogo estimate, confirm with the brand",
+   "noun": "pouch",
+   "weight_ask": false
+  },
+  {
+   "id": "tshirt",
+   "label": "T-shirts",
+   "category": "apparel",
+   "aliases": [
+    "t-shirt",
+    "tshirt",
+    "tee",
+    "tees",
+    "t shirt",
+    "polo",
+    "polo tshirt",
+    "graphic tee",
+    "oversized tee",
+    "top",
+    "tops"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Shirt size",
+     "default": "regular",
+     "options": [
+      {
+       "id": "regular",
+       "label": "S to M",
+       "product_dims_mm": [
+        280,
+        220,
+        25
+       ],
+       "weight_g": 200
+      },
+      {
+       "id": "large",
+       "label": "L to XL",
+       "product_dims_mm": [
+        300,
+        240,
+        30
+       ],
+       "weight_g": 250
+      },
+      {
+       "id": "heavy",
+       "label": "Oversized or heavy",
+       "product_dims_mm": [
+        320,
+        250,
+        40
+       ],
+       "weight_g": 350
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "3": [
+     1,
+     1,
+     3
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0401",
+     "why": "Flat fit, cheapest"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Folded adult tee about 8 x 10 x 1 in (20 x 25 x 2.5 cm); single-tee mailer 10 x 8 x 2 in; https://packwire.com/blog/mailer-box-sizes",
+   "noun": "shirt",
+   "weight_ask": false
+  },
+  {
+   "id": "shirt",
+   "label": "Shirts",
+   "category": "apparel",
+   "aliases": [
+    "shirt",
+    "shirts",
+    "formal shirt",
+    "linen shirt",
+    "casual shirt",
+    "dress shirt",
+    "men's shirt"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Fold",
+     "default": "regular",
+     "options": [
+      {
+       "id": "regular",
+       "label": "Folded, pinned",
+       "product_dims_mm": [
+        300,
+        230,
+        40
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "premium",
+       "label": "Premium fold, collar stay",
+       "product_dims_mm": [
+        330,
+        250,
+        50
+       ],
+       "weight_g": 380
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Retail shirt box 11 x 8.5 x 1.5 in; IndiaMART shirt boxes 12 x 8.5 x 2 in; https://m.indiamart.com/impcat/shirt-packaging-boxes.html",
+   "noun": "shirt",
+   "weight_ask": false
+  },
+  {
+   "id": "saree",
+   "label": "Sarees",
+   "category": "apparel",
+   "aliases": [
+    "saree",
+    "sari",
+    "sarees",
+    "silk saree",
+    "banarasi",
+    "kanjeevaram",
+    "pattu",
+    "cotton saree",
+    "lehenga",
+    "dupatta"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "gift",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Saree type",
+     "default": "silk",
+     "options": [
+      {
+       "id": "cotton",
+       "label": "Cotton",
+       "product_dims_mm": [
+        300,
+        215,
+        30
+       ],
+       "weight_g": 450
+      },
+      {
+       "id": "silk",
+       "label": "Silk",
+       "product_dims_mm": [
+        320,
+        230,
+        40
+       ],
+       "weight_g": 700
+      },
+      {
+       "id": "heavy",
+       "label": "Heavy or bridal",
+       "product_dims_mm": [
+        330,
+        240,
+        60
+       ],
+       "weight_g": 1100
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Indian shirt and saree boxes 12 x 8.5 x 2 in, pattu saree box 13 x 8 x 1.5 in; https://m.indiamart.com/impcat/shirt-packaging-boxes.html",
+   "noun": "saree",
+   "weight_ask": false
+  },
+  {
+   "id": "kurta",
+   "label": "Kurtas and ethnic sets",
+   "category": "apparel",
+   "aliases": [
+    "kurta",
+    "kurti",
+    "kurta set",
+    "ethnic wear",
+    "salwar",
+    "suit set",
+    "anarkali",
+    "co-ord set",
+    "nightwear",
+    "pyjama"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "kurta",
+     "options": [
+      {
+       "id": "kurta",
+       "label": "Kurta",
+       "product_dims_mm": [
+        320,
+        240,
+        35
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "set",
+       "label": "Kurta set (3 pieces)",
+       "product_dims_mm": [
+        330,
+        250,
+        60
+       ],
+       "weight_g": 650
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Indian shirt and saree boxes 12 x 8.5 x 2 in, pattu saree box 13 x 8 x 1.5 in; https://m.indiamart.com/impcat/shirt-packaging-boxes.html",
+   "noun": "kurta",
+   "weight_ask": false
+  },
+  {
+   "id": "jeans",
+   "label": "Jeans and trousers",
+   "category": "apparel",
+   "aliases": [
+    "jeans",
+    "denim",
+    "trousers",
+    "pants",
+    "chinos",
+    "joggers",
+    "shorts",
+    "track pants",
+    "leggings",
+    "bottoms"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "jeans",
+     "options": [
+      {
+       "id": "light",
+       "label": "Trousers or joggers",
+       "product_dims_mm": [
+        300,
+        230,
+        40
+       ],
+       "weight_g": 400
+      },
+      {
+       "id": "jeans",
+       "label": "Jeans",
+       "product_dims_mm": [
+        320,
+        250,
+        50
+       ],
+       "weight_g": 650
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0429",
+     "why": "Sealed tight"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Folded denim about 32 x 25 x 5 cm; Snaplogo estimate, confirm with the brand",
+   "noun": "pair",
+   "weight_ask": false
+  },
+  {
+   "id": "winterwear",
+   "label": "Hoodies and jackets",
+   "category": "apparel",
+   "aliases": [
+    "hoodie",
+    "sweatshirt",
+    "jacket",
+    "sweater",
+    "winter wear",
+    "puffer",
+    "blazer",
+    "cardigan",
+    "shacket"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "hoodie",
+     "options": [
+      {
+       "id": "hoodie",
+       "label": "Hoodie or sweatshirt",
+       "product_dims_mm": [
+        330,
+        260,
+        60
+       ],
+       "weight_g": 600
+      },
+      {
+       "id": "jacket",
+       "label": "Jacket",
+       "product_dims_mm": [
+        350,
+        280,
+        80
+       ],
+       "weight_g": 900
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "piece",
+   "weight_ask": false
+  },
+  {
+   "id": "innerwear",
+   "label": "Innerwear and loungewear",
+   "category": "apparel",
+   "aliases": [
+    "innerwear",
+    "underwear",
+    "briefs",
+    "boxers",
+    "bra",
+    "lingerie",
+    "loungewear",
+    "trunks",
+    "vest",
+    "shapewear"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "pack3",
+     "options": [
+      {
+       "id": "single",
+       "label": "One piece",
+       "product_dims_mm": [
+        200,
+        150,
+        30
+       ],
+       "weight_g": 80
+      },
+      {
+       "id": "pack3",
+       "label": "Pack of 3",
+       "product_dims_mm": [
+        220,
+        170,
+        50
+       ],
+       "weight_g": 220
+      },
+      {
+       "id": "lounge",
+       "label": "Loungewear set",
+       "product_dims_mm": [
+        280,
+        220,
+        50
+       ],
+       "weight_g": 400
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": false
+  },
+  {
+   "id": "socks",
+   "label": "Socks",
+   "category": "apparel",
+   "aliases": [
+    "socks",
+    "sock",
+    "ankle socks",
+    "stockings",
+    "socks pack",
+    "crew socks"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "pair",
+     "options": [
+      {
+       "id": "pair",
+       "label": "One pair, folded",
+       "product_dims_mm": [
+        200,
+        90,
+        20
+       ],
+       "weight_g": 50
+      },
+      {
+       "id": "long",
+       "label": "Long socks, folded",
+       "product_dims_mm": [
+        240,
+        100,
+        25
+       ],
+       "weight_g": 70
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      3,
+      5
+     ]
+    }
+   ],
+   "layouts": {
+    "3": [
+     1,
+     1,
+     3
+    ],
+    "5": [
+     1,
+     1,
+     5
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pair",
+   "weight_ask": false
+  },
+  {
+   "id": "shoes",
+   "label": "Shoes and sneakers",
+   "category": "apparel",
+   "aliases": [
+    "shoes",
+    "shoe",
+    "sneakers",
+    "footwear",
+    "loafers",
+    "boots",
+    "heels",
+    "running shoes",
+    "formal shoes",
+    "juttis",
+    "mojari",
+    "kolhapuri"
+   ],
+   "shape": "cube",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Shoe type",
+     "default": "mens",
+     "options": [
+      {
+       "id": "kids",
+       "label": "Kids",
+       "product_dims_mm": [
+        220,
+        140,
+        80
+       ],
+       "weight_g": 450
+      },
+      {
+       "id": "womens",
+       "label": "Women's or flats",
+       "product_dims_mm": [
+        290,
+        170,
+        95
+       ],
+       "weight_g": 650
+      },
+      {
+       "id": "mens",
+       "label": "Men's sneakers",
+       "product_dims_mm": [
+        320,
+        200,
+        115
+       ],
+       "weight_g": 1000
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0306",
+     "why": "Fits the pair"
+    },
+    {
+     "code": "0471",
+     "why": "Ships without tape"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Men's shoe boxes (US 8-12) 33-36 x 18-22 x 10-13 cm; https://www.dnpackaging.com/packaging/shoe-box-dimensions",
+   "noun": "pair",
+   "weight_ask": false
+  },
+  {
+   "id": "sandals",
+   "label": "Sandals and slippers",
+   "category": "apparel",
+   "aliases": [
+    "sandals",
+    "slippers",
+    "chappals",
+    "flip flops",
+    "slides",
+    "flats"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "womens",
+     "options": [
+      {
+       "id": "womens",
+       "label": "Women's pair",
+       "product_dims_mm": [
+        270,
+        110,
+        70
+       ],
+       "weight_g": 400
+      },
+      {
+       "id": "mens",
+       "label": "Men's pair",
+       "product_dims_mm": [
+        290,
+        120,
+        80
+       ],
+       "weight_g": 550
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0306",
+     "why": "Fits the pair"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Pair packed sole to sole; Snaplogo estimate, confirm with the brand",
+   "noun": "pair",
+   "weight_ask": false
+  },
+  {
+   "id": "handbag",
+   "label": "Handbags and totes",
+   "category": "jewellery",
+   "aliases": [
+    "handbag",
+    "bag",
+    "bags",
+    "tote",
+    "tote bag",
+    "sling bag",
+    "clutch",
+    "purse",
+    "crossbody",
+    "laptop bag",
+    "backpack"
+   ],
+   "shape": "cube",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bag type",
+     "default": "handbag",
+     "options": [
+      {
+       "id": "clutch",
+       "label": "Clutch or sling",
+       "product_dims_mm": [
+        260,
+        40,
+        150
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "handbag",
+       "label": "Handbag",
+       "product_dims_mm": [
+        300,
+        120,
+        220
+       ],
+       "weight_g": 600
+      },
+      {
+       "id": "tote",
+       "label": "Tote or backpack",
+       "product_dims_mm": [
+        380,
+        120,
+        330
+       ],
+       "weight_g": 800
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "bag",
+   "weight_ask": false
+  },
+  {
+   "id": "wallet",
+   "label": "Wallets and card holders",
+   "category": "jewellery",
+   "aliases": [
+    "wallet",
+    "wallets",
+    "card holder",
+    "cardholder",
+    "money clip",
+    "passport cover",
+    "leather wallet",
+    "clutch wallet"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "gift",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Wallet type",
+     "default": "bifold",
+     "options": [
+      {
+       "id": "card",
+       "label": "Card holder",
+       "product_dims_mm": [
+        105,
+        75,
+        10
+       ],
+       "weight_g": 50
+      },
+      {
+       "id": "bifold",
+       "label": "Bifold",
+       "product_dims_mm": [
+        115,
+        95,
+        20
+       ],
+       "weight_g": 110
+      },
+      {
+       "id": "long",
+       "label": "Long wallet",
+       "product_dims_mm": [
+        195,
+        100,
+        25
+       ],
+       "weight_g": 180
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "wallet",
+   "weight_ask": false
+  },
+  {
+   "id": "belt",
+   "label": "Belts",
+   "category": "jewellery",
+   "aliases": [
+    "belt",
+    "belts",
+    "leather belt",
+    "belt and wallet",
+    "belt combo"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "gift",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "belt",
+     "options": [
+      {
+       "id": "belt",
+       "label": "Belt, coiled",
+       "product_dims_mm": [
+        115,
+        115,
+        40
+       ],
+       "weight_g": 180
+      },
+      {
+       "id": "combo",
+       "label": "Belt and wallet",
+       "product_dims_mm": [
+        210,
+        140,
+        40
+       ],
+       "weight_g": 320
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": false
+  },
+  {
+   "id": "sunglasses",
+   "label": "Sunglasses and eyewear",
+   "category": "jewellery",
+   "aliases": [
+    "sunglasses",
+    "glasses",
+    "eyewear",
+    "spectacles",
+    "frames",
+    "shades",
+    "blue light glasses"
+   ],
+   "shape": "flat",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Comes in",
+     "default": "hard",
+     "options": [
+      {
+       "id": "hard",
+       "label": "In a hard case",
+       "product_dims_mm": [
+        165,
+        65,
+        55
+       ],
+       "weight_g": 150
+      },
+      {
+       "id": "soft",
+       "label": "In a soft pouch",
+       "product_dims_mm": [
+        160,
+        60,
+        40
+       ],
+       "weight_g": 80
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pair",
+   "weight_ask": false
+  },
+  {
+   "id": "watch",
+   "label": "Watches",
+   "category": "jewellery",
+   "aliases": [
+    "watch",
+    "watches",
+    "wrist watch",
+    "analog watch",
+    "watch box"
+   ],
+   "shape": "cube",
+   "fragility": "medium",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Comes in",
+     "default": "pillow",
+     "options": [
+      {
+       "id": "pillow",
+       "label": "On a pillow",
+       "product_dims_mm": [
+        90,
+        80,
+        70
+       ],
+       "weight_g": 180
+      },
+      {
+       "id": "giftbox",
+       "label": "In its own box",
+       "product_dims_mm": [
+        130,
+        110,
+        90
+       ],
+       "weight_g": 400
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0471",
+     "why": "Ships safe alone"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "watch",
+   "weight_ask": false
+  },
+  {
+   "id": "jewellery",
+   "label": "Jewellery",
+   "category": "jewellery",
+   "aliases": [
+    "jewellery",
+    "jewelry",
+    "earrings",
+    "necklace",
+    "ring",
+    "bracelet",
+    "pendant",
+    "anklet",
+    "bangles",
+    "silver jewellery",
+    "demi fine",
+    "chain"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "gift",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "earrings",
+     "options": [
+      {
+       "id": "earrings",
+       "label": "Earrings or ring",
+       "product_dims_mm": [
+        70,
+        70,
+        30
+       ],
+       "weight_g": 40
+      },
+      {
+       "id": "bracelet",
+       "label": "Bracelet or bangles",
+       "product_dims_mm": [
+        90,
+        90,
+        35
+       ],
+       "weight_g": 80
+      },
+      {
+       "id": "necklace",
+       "label": "Necklace set",
+       "product_dims_mm": [
+        180,
+        130,
+        35
+       ],
+       "weight_g": 200
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "piece",
+   "weight_ask": false
+  },
+  {
+   "id": "tea_pouch",
+   "label": "Tea in pouches",
+   "category": "food",
+   "aliases": [
+    "tea",
+    "chai",
+    "green tea",
+    "tea pouch",
+    "loose leaf tea",
+    "herbal tea",
+    "masala chai",
+    "tea bags",
+    "kahwa",
+    "assam tea"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "250g",
+     "options": [
+      {
+       "id": "100g",
+       "label": "100 g",
+       "product_dims_mm": [
+        180,
+        120,
+        40
+       ],
+       "weight_g": 120
+      },
+      {
+       "id": "250g",
+       "label": "250 g",
+       "product_dims_mm": [
+        230,
+        150,
+        50
+       ],
+       "weight_g": 280
+      },
+      {
+       "id": "500g",
+       "label": "500 g",
+       "product_dims_mm": [
+        280,
+        190,
+        60
+       ],
+       "weight_g": 540
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "3": [
+     1,
+     1,
+     3
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Stand-up tea pouches laid flat; Snaplogo estimate, confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "tea_tin",
+   "label": "Tea in tins and caddies",
+   "category": "food",
+   "aliases": [
+    "tea tin",
+    "tea caddy",
+    "tea can",
+    "tin",
+    "tea gift",
+    "tea jar",
+    "matcha tin"
+   ],
+   "shape": "round",
+   "fragility": "low",
+   "usage": "gift",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Tin size",
+     "default": "100g",
+     "options": [
+      {
+       "id": "50g",
+       "label": "50 g",
+       "product_dims_mm": [
+        65,
+        65,
+        90
+       ],
+       "weight_g": 110
+      },
+      {
+       "id": "100g",
+       "label": "100 g",
+       "product_dims_mm": [
+        80,
+        80,
+        120
+       ],
+       "weight_g": 200
+      },
+      {
+       "id": "250g",
+       "label": "250 g",
+       "product_dims_mm": [
+        95,
+        95,
+        150
+       ],
+       "weight_g": 400
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ],
+     "ask": false
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Snug for tins"
+    },
+    {
+     "code": "0222",
+     "why": "Carry as a gift"
+    },
+    {
+     "code": "TUCK",
+     "why": "Classic for shelves"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "tin",
+   "weight_ask": false
+  },
+  {
+   "id": "coffee_pouch",
+   "label": "Coffee beans or ground (pouches)",
+   "category": "food",
+   "aliases": [
+    "coffee",
+    "coffee beans",
+    "ground coffee",
+    "filter coffee",
+    "coffee pouch",
+    "roasted coffee",
+    "coffee bag",
+    "drip bags",
+    "cold brew bags"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "250g",
+     "options": [
+      {
+       "id": "250g",
+       "label": "250 g",
+       "product_dims_mm": [
+        200,
+        130,
+        60
+       ],
+       "weight_g": 270
+      },
+      {
+       "id": "500g",
+       "label": "500 g",
+       "product_dims_mm": [
+        250,
+        150,
+        80
+       ],
+       "weight_g": 530
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg",
+       "product_dims_mm": [
+        300,
+        180,
+        100
+       ],
+       "weight_g": 1050
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "4": [
+     2,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Flat-bottom valve pouch 250 g about 12-13 x 8 x 20 cm, laid flat; Snaplogo estimate, confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "coffee_can",
+   "label": "Coffee in cans and tins",
+   "category": "food",
+   "aliases": [
+    "coffee can",
+    "coffee tin",
+    "coffee cans",
+    "instant coffee",
+    "coffee powder tin"
+   ],
+   "shape": "round",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "can250",
+     "options": [
+      {
+       "id": "tin100",
+       "label": "100 g tin",
+       "product_dims_mm": [
+        75,
+        75,
+        110
+       ],
+       "weight_g": 190
+      },
+      {
+       "id": "can250",
+       "label": "250 g can",
+       "product_dims_mm": [
+        100,
+        100,
+        130
+       ],
+       "weight_g": 360
+      },
+      {
+       "id": "can500",
+       "label": "500 g can",
+       "product_dims_mm": [
+        110,
+        110,
+        170
+       ],
+       "weight_g": 650
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Snug for cans"
+    },
+    {
+     "code": "0715",
+     "why": "Keeps cans apart"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "can",
+   "weight_ask": false
+  },
+  {
+   "id": "chocolates",
+   "label": "Chocolates",
+   "category": "food",
+   "aliases": [
+    "chocolate",
+    "chocolates",
+    "chocolate bar",
+    "truffles",
+    "bonbons",
+    "pralines",
+    "craft chocolate",
+    "chocolate box"
+   ],
+   "shape": "flat",
+   "fragility": "medium",
+   "usage": "gift",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "box9",
+     "options": [
+      {
+       "id": "bar",
+       "label": "100 g bar",
+       "product_dims_mm": [
+        160,
+        80,
+        12
+       ],
+       "weight_g": 110
+      },
+      {
+       "id": "box9",
+       "label": "Box of 9",
+       "product_dims_mm": [
+        130,
+        130,
+        35
+       ],
+       "weight_g": 150
+      },
+      {
+       "id": "box16",
+       "label": "Box of 16",
+       "product_dims_mm": [
+        180,
+        180,
+        35
+       ],
+       "weight_g": 280
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "4": [
+     1,
+     1,
+     4
+    ]
+   },
+   "designs": [
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0503",
+     "why": "Band over a box"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "cookies",
+   "label": "Cookies and baked goods",
+   "category": "food",
+   "aliases": [
+    "cookies",
+    "biscuits",
+    "brownies",
+    "bakery",
+    "baked goods",
+    "cookie box",
+    "rusk",
+    "granola",
+    "cookie"
+   ],
+   "shape": "flat",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "250g",
+     "options": [
+      {
+       "id": "250g",
+       "label": "250 g pack",
+       "product_dims_mm": [
+        180,
+        120,
+        50
+       ],
+       "weight_g": 270
+      },
+      {
+       "id": "500g",
+       "label": "500 g pack",
+       "product_dims_mm": [
+        240,
+        170,
+        60
+       ],
+       "weight_g": 540
+      },
+      {
+       "id": "brownies",
+       "label": "Brownies, 6",
+       "product_dims_mm": [
+        200,
+        140,
+        50
+       ],
+       "weight_g": 420
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0747",
+     "why": "Instant fold"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "cake",
+   "label": "Cakes",
+   "category": "food",
+   "aliases": [
+    "cake",
+    "cakes",
+    "birthday cake",
+    "cheesecake",
+    "dessert",
+    "tea cake",
+    "cake box",
+    "pastry"
+   ],
+   "shape": "round",
+   "fragility": "medium",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Cake size",
+     "default": "1kg",
+     "options": [
+      {
+       "id": "500g",
+       "label": "Half kg",
+       "product_dims_mm": [
+        160,
+        160,
+        80
+       ],
+       "weight_g": 550
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg",
+       "product_dims_mm": [
+        210,
+        210,
+        90
+       ],
+       "weight_g": 1100
+      },
+      {
+       "id": "2kg",
+       "label": "2 kg",
+       "product_dims_mm": [
+        260,
+        260,
+        100
+       ],
+       "weight_g": 2150
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0462",
+     "why": "Classic cake box"
+    },
+    {
+     "code": "0747",
+     "why": "Instant fold"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Round cakes: half kg about 6 in, 1 kg about 8 in, 2 kg about 10 in across; Snaplogo estimate, confirm with the brand",
+   "noun": "cake",
+   "weight_ask": false
+  },
+  {
+   "id": "mithai",
+   "label": "Sweets and mithai",
+   "category": "food",
+   "aliases": [
+    "mithai",
+    "sweets",
+    "indian sweets",
+    "kaju katli",
+    "laddoo",
+    "ladoo",
+    "barfi",
+    "soan papdi",
+    "sweet box",
+    "dry fruit sweets"
+   ],
+   "shape": "flat",
+   "fragility": "medium",
+   "usage": "gift",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Box size",
+     "default": "500g",
+     "options": [
+      {
+       "id": "250g",
+       "label": "250 g",
+       "product_dims_mm": [
+        150,
+        120,
+        40
+       ],
+       "weight_g": 270
+      },
+      {
+       "id": "500g",
+       "label": "500 g",
+       "product_dims_mm": [
+        200,
+        150,
+        45
+       ],
+       "weight_g": 530
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg",
+       "product_dims_mm": [
+        250,
+        200,
+        55
+       ],
+       "weight_g": 1050
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Indian sweet-box sizes for 250 g / 500 g / 1 kg; Snaplogo estimate, confirm with the brand",
+   "noun": "box",
+   "weight_ask": false
+  },
+  {
+   "id": "dry_fruits",
+   "label": "Dry fruits and nuts",
+   "category": "food",
+   "aliases": [
+    "dry fruits",
+    "dryfruits",
+    "nuts",
+    "almonds",
+    "cashews",
+    "kaju",
+    "badam",
+    "trail mix",
+    "makhana",
+    "dates",
+    "raisins",
+    "seeds"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "500g",
+     "options": [
+      {
+       "id": "250g",
+       "label": "250 g pouch",
+       "product_dims_mm": [
+        200,
+        140,
+        50
+       ],
+       "weight_g": 270
+      },
+      {
+       "id": "500g",
+       "label": "500 g pouch",
+       "product_dims_mm": [
+        240,
+        170,
+        60
+       ],
+       "weight_g": 530
+      },
+      {
+       "id": "jar",
+       "label": "500 g jar",
+       "product_dims_mm": [
+        100,
+        100,
+        140
+       ],
+       "weight_g": 560
+      }
+     ]
+    },
+    {
+     "key": "use",
+     "label": "Who opens it",
+     "default": "everyday",
+     "options": [
+      {
+       "id": "everyday",
+       "label": "Your customer",
+       "sets": {
+        "usage": "courier",
+        "print_look": "logo"
+       }
+      },
+      {
+       "id": "gift",
+       "label": "A gift",
+       "sets": {
+        "usage": "gift",
+        "print_look": "full"
+       }
+      }
+     ],
+     "ask": false
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "spices",
+   "label": "Spices and masalas",
+   "category": "food",
+   "aliases": [
+    "spices",
+    "masala",
+    "masalas",
+    "spice",
+    "garam masala",
+    "spice box",
+    "spice jar",
+    "seasoning",
+    "herbs",
+    "chutney powder"
+   ],
+   "shape": "set",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "jar100",
+     "options": [
+      {
+       "id": "jar100",
+       "label": "100 g jar",
+       "product_dims_mm": [
+        55,
+        55,
+        100
+       ],
+       "weight_g": 130
+      },
+      {
+       "id": "pouch200",
+       "label": "200 g pouch",
+       "product_dims_mm": [
+        170,
+        110,
+        35
+       ],
+       "weight_g": 210
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 4,
+     "options": [
+      1,
+      3,
+      4,
+      6
+     ]
+    }
+   ],
+   "layouts": {
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "pickles",
+   "label": "Pickles in glass jars",
+   "category": "food",
+   "aliases": [
+    "pickle",
+    "pickles",
+    "achar",
+    "achaar",
+    "aachar",
+    "mango pickle",
+    "homemade pickle",
+    "chutney"
+   ],
+   "shape": "round",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Jar size",
+     "default": "400g",
+     "options": [
+      {
+       "id": "200g",
+       "label": "200 g",
+       "product_dims_mm": [
+        70,
+        70,
+        90
+       ],
+       "weight_g": 380
+      },
+      {
+       "id": "400g",
+       "label": "400 g",
+       "product_dims_mm": [
+        80,
+        80,
+        120
+       ],
+       "weight_g": 680
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg",
+       "product_dims_mm": [
+        100,
+        100,
+        160
+       ],
+       "weight_g": 1500
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Holds jars snug"
+    },
+    {
+     "code": "0715",
+     "why": "Keeps jars apart"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Glass food jars 200-1000 g (e.g. 300 ml round jar about 70 x 100 mm); Snaplogo estimate, confirm with the brand",
+   "noun": "jar",
+   "weight_ask": false
+  },
+  {
+   "id": "honey",
+   "label": "Honey in glass jars",
+   "category": "food",
+   "aliases": [
+    "honey",
+    "raw honey",
+    "honey jar",
+    "organic honey",
+    "wild honey",
+    "forest honey"
+   ],
+   "shape": "round",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Jar size",
+     "default": "500g",
+     "options": [
+      {
+       "id": "250g",
+       "label": "250 g",
+       "product_dims_mm": [
+        65,
+        65,
+        95
+       ],
+       "weight_g": 420
+      },
+      {
+       "id": "500g",
+       "label": "500 g",
+       "product_dims_mm": [
+        75,
+        75,
+        125
+       ],
+       "weight_g": 780
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg",
+       "product_dims_mm": [
+        95,
+        95,
+        150
+       ],
+       "weight_g": 1500
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Holds jars snug"
+    },
+    {
+     "code": "0715",
+     "why": "Keeps jars apart"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "jar",
+   "weight_ask": false
+  },
+  {
+   "id": "ghee",
+   "label": "Ghee in jars",
+   "category": "food",
+   "aliases": [
+    "ghee",
+    "a2 ghee",
+    "desi ghee",
+    "cow ghee",
+    "bilona ghee",
+    "ghee jar",
+    "butter"
+   ],
+   "shape": "round",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Jar size",
+     "default": "500ml",
+     "options": [
+      {
+       "id": "250ml",
+       "label": "250 ml",
+       "product_dims_mm": [
+        70,
+        70,
+        100
+       ],
+       "weight_g": 420
+      },
+      {
+       "id": "500ml",
+       "label": "500 ml",
+       "product_dims_mm": [
+        85,
+        85,
+        125
+       ],
+       "weight_g": 800
+      },
+      {
+       "id": "1l",
+       "label": "1 litre",
+       "product_dims_mm": [
+        100,
+        100,
+        170
+       ],
+       "weight_g": 1500
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Holds jars snug"
+    },
+    {
+     "code": "0715",
+     "why": "Keeps jars apart"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "jar",
+   "weight_ask": false
+  },
+  {
+   "id": "sauces",
+   "label": "Sauces, jams and spreads",
+   "category": "food",
+   "aliases": [
+    "sauce",
+    "sauces",
+    "jam",
+    "jams",
+    "spread",
+    "peanut butter",
+    "hot sauce",
+    "ketchup",
+    "dip",
+    "syrup",
+    "vinegar",
+    "salad dressing"
+   ],
+   "shape": "tall",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle or jar",
+     "default": "bottle250",
+     "options": [
+      {
+       "id": "jar200",
+       "label": "200 g jar",
+       "product_dims_mm": [
+        70,
+        70,
+        90
+       ],
+       "weight_g": 380
+      },
+      {
+       "id": "bottle250",
+       "label": "250 ml bottle",
+       "product_dims_mm": [
+        60,
+        60,
+        180
+       ],
+       "weight_g": 480
+      },
+      {
+       "id": "bottle500",
+       "label": "500 ml bottle",
+       "product_dims_mm": [
+        70,
+        70,
+        220
+       ],
+       "weight_g": 850
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3,
+      4,
+      6
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "3": [
+     3,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0715",
+     "why": "Stops clinking"
+    },
+    {
+     "code": "0886",
+     "why": "Quick-pack courier box"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "cooking_oil",
+   "label": "Cold-pressed oils",
+   "category": "food",
+   "aliases": [
+    "cold pressed oil",
+    "cooking oil",
+    "mustard oil",
+    "groundnut oil",
+    "sesame oil",
+    "olive oil",
+    "wood pressed oil",
+    "oil can"
+   ],
+   "shape": "tall",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "1l",
+     "options": [
+      {
+       "id": "500ml",
+       "label": "500 ml bottle",
+       "product_dims_mm": [
+        70,
+        70,
+        230
+       ],
+       "weight_g": 520
+      },
+      {
+       "id": "1l",
+       "label": "1 litre bottle",
+       "product_dims_mm": [
+        85,
+        85,
+        280
+       ],
+       "weight_g": 1000
+      },
+      {
+       "id": "5l",
+       "label": "5 litre can",
+       "product_dims_mm": [
+        190,
+        120,
+        290
+       ],
+       "weight_g": 4700
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0715",
+     "why": "Stops clinking"
+    },
+    {
+     "code": "0886",
+     "why": "Quick-pack courier box"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "beverages",
+   "label": "Juices and drinks in glass bottles",
+   "category": "food",
+   "aliases": [
+    "juice",
+    "kombucha",
+    "cold brew",
+    "beverage",
+    "drinks",
+    "glass bottle",
+    "soda",
+    "smoothie",
+    "sharbat",
+    "bottled drinks"
+   ],
+   "shape": "tall",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Bottle size",
+     "default": "250ml",
+     "options": [
+      {
+       "id": "250ml",
+       "label": "250 ml",
+       "product_dims_mm": [
+        60,
+        60,
+        190
+       ],
+       "weight_g": 450
+      },
+      {
+       "id": "330ml",
+       "label": "330 ml",
+       "product_dims_mm": [
+        65,
+        65,
+        210
+       ],
+       "weight_g": 560
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 6,
+     "options": [
+      1,
+      4,
+      6,
+      12
+     ]
+    }
+   ],
+   "layouts": {
+    "4": [
+     2,
+     2,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ],
+    "12": [
+     4,
+     3,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0715",
+     "why": "Stops clinking"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "partition",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Standard 250 / 330 ml glass beverage bottles; Snaplogo estimate, confirm with the brand",
+   "noun": "bottle",
+   "weight_ask": false
+  },
+  {
+   "id": "snacks",
+   "label": "Snacks and namkeen",
+   "category": "food",
+   "aliases": [
+    "snacks",
+    "namkeen",
+    "chips",
+    "bhujia",
+    "healthy snacks",
+    "nachos",
+    "khakhra",
+    "makhana snacks",
+    "puffs",
+    "mixture"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pouch size",
+     "default": "150g",
+     "options": [
+      {
+       "id": "150g",
+       "label": "150 g",
+       "product_dims_mm": [
+        220,
+        150,
+        50
+       ],
+       "weight_g": 170
+      },
+      {
+       "id": "400g",
+       "label": "400 g",
+       "product_dims_mm": [
+        280,
+        190,
+        70
+       ],
+       "weight_g": 430
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pouch",
+   "weight_ask": false
+  },
+  {
+   "id": "earbuds",
+   "label": "Earbuds and headphones",
+   "category": "electronics",
+   "aliases": [
+    "earbuds",
+    "tws",
+    "earphones",
+    "headphones",
+    "neckband",
+    "headset",
+    "airpods",
+    "wireless earbuds"
+   ],
+   "shape": "cube",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "tws",
+     "options": [
+      {
+       "id": "tws",
+       "label": "Earbuds in retail box",
+       "product_dims_mm": [
+        110,
+        90,
+        45
+       ],
+       "weight_g": 150
+      },
+      {
+       "id": "neckband",
+       "label": "Neckband",
+       "product_dims_mm": [
+        150,
+        110,
+        40
+       ],
+       "weight_g": 120
+      },
+      {
+       "id": "overear",
+       "label": "Over-ear headphones",
+       "product_dims_mm": [
+        220,
+        190,
+        90
+       ],
+       "weight_g": 450
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0471",
+     "why": "Ships without tape"
+    },
+    {
+     "code": "0713",
+     "why": "Classic retail carton"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": false
+  },
+  {
+   "id": "phone_case",
+   "label": "Phone cases and screen guards",
+   "category": "electronics",
+   "aliases": [
+    "phone case",
+    "mobile cover",
+    "phone cover",
+    "back cover",
+    "case",
+    "screen guard",
+    "tempered glass",
+    "mobile case"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "case",
+     "options": [
+      {
+       "id": "case",
+       "label": "Phone case",
+       "product_dims_mm": [
+        170,
+        90,
+        20
+       ],
+       "weight_g": 50
+      },
+      {
+       "id": "combo",
+       "label": "Case and screen guard",
+       "product_dims_mm": [
+        180,
+        100,
+        25
+       ],
+       "weight_g": 80
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "3": [
+     1,
+     1,
+     3
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0401",
+     "why": "Flat fit, cheapest"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "case",
+   "weight_ask": false
+  },
+  {
+   "id": "charger",
+   "label": "Chargers, cables and power banks",
+   "category": "electronics",
+   "aliases": [
+    "charger",
+    "cable",
+    "charging cable",
+    "power bank",
+    "adapter",
+    "usb cable",
+    "type c cable",
+    "wall charger"
+   ],
+   "shape": "cube",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "charger",
+     "options": [
+      {
+       "id": "cable",
+       "label": "Cable",
+       "product_dims_mm": [
+        120,
+        90,
+        25
+       ],
+       "weight_g": 70
+      },
+      {
+       "id": "charger",
+       "label": "Charger and cable",
+       "product_dims_mm": [
+        130,
+        90,
+        40
+       ],
+       "weight_g": 150
+      },
+      {
+       "id": "powerbank",
+       "label": "Power bank",
+       "product_dims_mm": [
+        150,
+        80,
+        30
+       ],
+       "weight_g": 300
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0713",
+     "why": "Classic retail carton"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": false
+  },
+  {
+   "id": "smartwatch",
+   "label": "Smartwatches and fitness bands",
+   "category": "electronics",
+   "aliases": [
+    "smartwatch",
+    "smart watch",
+    "fitness band",
+    "fitness tracker",
+    "smart band",
+    "smart ring"
+   ],
+   "shape": "cube",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "watch",
+     "options": [
+      {
+       "id": "band",
+       "label": "Fitness band",
+       "product_dims_mm": [
+        120,
+        60,
+        40
+       ],
+       "weight_g": 120
+      },
+      {
+       "id": "watch",
+       "label": "Smartwatch",
+       "product_dims_mm": [
+        110,
+        100,
+        70
+       ],
+       "weight_g": 250
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Ships safe alone"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": false
+  },
+  {
+   "id": "gadgets",
+   "label": "Small gadgets and appliances",
+   "category": "electronics",
+   "aliases": [
+    "gadget",
+    "gadgets",
+    "speaker",
+    "bluetooth speaker",
+    "trimmer",
+    "lamp",
+    "smart plug",
+    "electronics",
+    "mixer",
+    "hair dryer",
+    "small appliance",
+    "massager",
+    "camera"
+   ],
+   "shape": "cube",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Size",
+     "default": "medium",
+     "options": [
+      {
+       "id": "small",
+       "label": "Fits in a hand",
+       "product_dims_mm": [
+        120,
+        120,
+        80
+       ],
+       "weight_g": 400
+      },
+      {
+       "id": "medium",
+       "label": "Shoebox-sized",
+       "product_dims_mm": [
+        200,
+        150,
+        120
+       ],
+       "weight_g": 900
+      },
+      {
+       "id": "large",
+       "label": "Larger",
+       "product_dims_mm": [
+        300,
+        220,
+        150
+       ],
+       "weight_g": 2000
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Ships safe alone"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": true
+  },
+  {
+   "id": "mugs",
+   "label": "Mugs and ceramic cups",
+   "category": "candles",
+   "aliases": [
+    "mug",
+    "mugs",
+    "coffee mug",
+    "ceramic mug",
+    "cup",
+    "cups",
+    "printed mug",
+    "ceramics",
+    "tea cups",
+    "cup and saucer"
+   ],
+   "shape": "round",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Mug size",
+     "default": "300ml",
+     "options": [
+      {
+       "id": "300ml",
+       "label": "Standard (300 ml)",
+       "product_dims_mm": [
+        120,
+        85,
+        95
+       ],
+       "weight_g": 380
+      },
+      {
+       "id": "450ml",
+       "label": "Large (450 ml)",
+       "product_dims_mm": [
+        130,
+        95,
+        115
+       ],
+       "weight_g": 480
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Holds mugs snug"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "11 oz sublimation mug about 82 x 95 mm, 120 mm with handle; Snaplogo estimate, confirm with the brand",
+   "noun": "mug",
+   "weight_ask": false
+  },
+  {
+   "id": "glassware",
+   "label": "Drinking glasses and glassware",
+   "category": "candles",
+   "aliases": [
+    "glasses",
+    "glassware",
+    "drinking glass",
+    "tumbler",
+    "wine glass",
+    "whisky glass",
+    "glass set",
+    "shot glass",
+    "jar set"
+   ],
+   "shape": "tall",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Glass type",
+     "default": "tumbler",
+     "options": [
+      {
+       "id": "tumbler",
+       "label": "Tumbler",
+       "product_dims_mm": [
+        80,
+        80,
+        110
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "stem",
+       "label": "Wine glass",
+       "product_dims_mm": [
+        85,
+        85,
+        220
+       ],
+       "weight_g": 250
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 2,
+     "options": [
+      2,
+      4,
+      6
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ],
+    "6": [
+     3,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0715",
+     "why": "Keeps glasses apart"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0222",
+     "why": "Carry as a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "partition",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "glass",
+   "weight_ask": false
+  },
+  {
+   "id": "home_decor",
+   "label": "Home decor (vases, showpieces)",
+   "category": "candles",
+   "aliases": [
+    "home decor",
+    "decor",
+    "vase",
+    "showpiece",
+    "figurine",
+    "idol",
+    "brass decor",
+    "table decor",
+    "lamp decor",
+    "planter vase"
+   ],
+   "shape": "cube",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "high",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Size",
+     "default": "medium",
+     "options": [
+      {
+       "id": "small",
+       "label": "Small, under 15 cm",
+       "product_dims_mm": [
+        120,
+        120,
+        150
+       ],
+       "weight_g": 500
+      },
+      {
+       "id": "medium",
+       "label": "Medium, about 25 cm",
+       "product_dims_mm": [
+        180,
+        180,
+        250
+       ],
+       "weight_g": 1200
+      },
+      {
+       "id": "large",
+       "label": "Large, about 35 cm",
+       "product_dims_mm": [
+        250,
+        250,
+        350
+       ],
+       "weight_g": 2500
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Ships safe alone"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "piece",
+   "weight_ask": true
+  },
+  {
+   "id": "wall_art",
+   "label": "Wall art and photo frames",
+   "category": "candles",
+   "aliases": [
+    "wall art",
+    "photo frame",
+    "frame",
+    "painting",
+    "canvas",
+    "poster",
+    "print",
+    "wall decor",
+    "art print"
+   ],
+   "shape": "flat",
+   "fragility": "high",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Frame size",
+     "default": "a4",
+     "options": [
+      {
+       "id": "a4",
+       "label": "A4 frame",
+       "product_dims_mm": [
+        320,
+        240,
+        30
+       ],
+       "weight_g": 700
+      },
+      {
+       "id": "a3",
+       "label": "A3 frame",
+       "product_dims_mm": [
+        440,
+        320,
+        30
+       ],
+       "weight_g": 1300
+      },
+      {
+       "id": "canvas",
+       "label": "12 x 18 in canvas",
+       "product_dims_mm": [
+        470,
+        320,
+        40
+       ],
+       "weight_g": 900
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0401",
+     "why": "Flat fit, cheapest"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0404",
+     "why": "Fits any frame"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "diecut_tray",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "A4 210 x 297 mm and A3 297 x 420 mm plus frame border; Snaplogo estimate, confirm with the brand",
+   "noun": "frame",
+   "weight_ask": false
+  },
+  {
+   "id": "plants",
+   "label": "Plants and planters",
+   "category": "candles",
+   "aliases": [
+    "plant",
+    "plants",
+    "planter",
+    "pot",
+    "pots",
+    "indoor plant",
+    "succulent",
+    "bonsai",
+    "ceramic pot",
+    "money plant"
+   ],
+   "shape": "tall",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pot size",
+     "default": "4in",
+     "options": [
+      {
+       "id": "4in",
+       "label": "4 in pot with plant",
+       "product_dims_mm": [
+        110,
+        110,
+        250
+       ],
+       "weight_g": 800
+      },
+      {
+       "id": "6in",
+       "label": "6 in pot with plant",
+       "product_dims_mm": [
+        160,
+        160,
+        350
+       ],
+       "weight_g": 1800
+      },
+      {
+       "id": "planter",
+       "label": "Empty planter",
+       "product_dims_mm": [
+        150,
+        150,
+        150
+       ],
+       "weight_g": 1200
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0201",
+     "why": "Upright, strong shipper"
+    },
+    {
+     "code": "0222",
+     "why": "Carry as a gift"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Nursery pots 4 in / 6 in with plant height; Snaplogo estimate, confirm with the brand",
+   "features": [
+    "vents"
+   ],
+   "noun": "pot",
+   "weight_ask": false
+  },
+  {
+   "id": "kitchen_tools",
+   "label": "Kitchen tools and cutlery",
+   "category": "candles",
+   "aliases": [
+    "kitchen tools",
+    "cutlery",
+    "spatula",
+    "knife",
+    "spoons",
+    "kitchen utensils",
+    "chopping board",
+    "peeler",
+    "wooden spoons",
+    "kitchenware"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "set",
+     "options": [
+      {
+       "id": "knife",
+       "label": "Knife",
+       "product_dims_mm": [
+        330,
+        60,
+        25
+       ],
+       "weight_g": 200
+      },
+      {
+       "id": "set",
+       "label": "Utensil set",
+       "product_dims_mm": [
+        320,
+        100,
+        40
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "cutlery",
+       "label": "Cutlery set of 4",
+       "product_dims_mm": [
+        230,
+        120,
+        30
+       ],
+       "weight_g": 350
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0401",
+     "why": "Flat fit, cheapest"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": true
+  },
+  {
+   "id": "cookware",
+   "label": "Cookware (pans, kadai, cookers)",
+   "category": "candles",
+   "aliases": [
+    "cookware",
+    "pan",
+    "frying pan",
+    "kadai",
+    "kadhai",
+    "tawa",
+    "pressure cooker",
+    "cast iron",
+    "pot set",
+    "casserole"
+   ],
+   "shape": "cube",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Type",
+     "default": "pan",
+     "options": [
+      {
+       "id": "pan",
+       "label": "Pan with handle",
+       "product_dims_mm": [
+        450,
+        250,
+        60
+       ],
+       "weight_g": 1200
+      },
+      {
+       "id": "kadai",
+       "label": "Kadai, 2 L",
+       "product_dims_mm": [
+        300,
+        300,
+        120
+       ],
+       "weight_g": 1600
+      },
+      {
+       "id": "cooker",
+       "label": "Pressure cooker, 3 L",
+       "product_dims_mm": [
+        380,
+        230,
+        220
+       ],
+       "weight_g": 2600
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    },
+    {
+     "code": "0212",
+     "why": "Easy to open"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": false
+  },
+  {
+   "id": "home_textiles",
+   "label": "Bedsheets and towels",
+   "category": "candles",
+   "aliases": [
+    "bedsheet",
+    "bedsheets",
+    "bed sheet",
+    "towel",
+    "towels",
+    "cushion cover",
+    "table linen",
+    "quilt",
+    "dohar",
+    "bedding"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "double",
+     "options": [
+      {
+       "id": "single",
+       "label": "Single bedsheet",
+       "product_dims_mm": [
+        300,
+        240,
+        40
+       ],
+       "weight_g": 700
+      },
+      {
+       "id": "double",
+       "label": "Double bedsheet set",
+       "product_dims_mm": [
+        330,
+        260,
+        60
+       ],
+       "weight_g": 1200
+      },
+      {
+       "id": "towels",
+       "label": "Towel set",
+       "product_dims_mm": [
+        300,
+        220,
+        80
+       ],
+       "weight_g": 900
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": true
+  },
+  {
+   "id": "books",
+   "label": "Books",
+   "category": "books",
+   "aliases": [
+    "book",
+    "books",
+    "paperback",
+    "hardcover",
+    "novel",
+    "comic",
+    "children's book",
+    "workbook",
+    "textbook"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Book size",
+     "default": "a5",
+     "options": [
+      {
+       "id": "a5",
+       "label": "Paperback (A5)",
+       "product_dims_mm": [
+        216,
+        140,
+        25
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "large",
+       "label": "Large paperback",
+       "product_dims_mm": [
+        235,
+        155,
+        35
+       ],
+       "weight_g": 500
+      },
+      {
+       "id": "hardcover",
+       "label": "Hardcover",
+       "product_dims_mm": [
+        240,
+        160,
+        40
+       ],
+       "weight_g": 750
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "3": [
+     1,
+     1,
+     3
+    ]
+   },
+   "designs": [
+    {
+     "code": "0401",
+     "why": "Snug fit, cheapest"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0404",
+     "why": "Fits any thickness"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "A5 216 x 140 mm (demy) paperback; Snaplogo estimate, confirm with the brand",
+   "noun": "book",
+   "weight_ask": false
+  },
+  {
+   "id": "stationery",
+   "label": "Notebooks and stationery",
+   "category": "books",
+   "aliases": [
+    "notebook",
+    "journal",
+    "planner",
+    "diary",
+    "stationery",
+    "pens",
+    "stationery kit",
+    "sketchbook",
+    "art supplies"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "a5",
+     "options": [
+      {
+       "id": "a5",
+       "label": "A5 notebook",
+       "product_dims_mm": [
+        215,
+        150,
+        15
+       ],
+       "weight_g": 250
+      },
+      {
+       "id": "planner",
+       "label": "Planner",
+       "product_dims_mm": [
+        250,
+        190,
+        25
+       ],
+       "weight_g": 500
+      },
+      {
+       "id": "kit",
+       "label": "Stationery kit",
+       "product_dims_mm": [
+        250,
+        180,
+        50
+       ],
+       "weight_g": 450
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      3
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ],
+    "3": [
+     1,
+     1,
+     3
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "notebook",
+   "weight_ask": true
+  },
+  {
+   "id": "toys",
+   "label": "Toys and board games",
+   "category": "other",
+   "aliases": [
+    "toy",
+    "toys",
+    "board game",
+    "puzzle",
+    "soft toy",
+    "plush",
+    "wooden toys",
+    "educational toys",
+    "games",
+    "kids toys"
+   ],
+   "shape": "cube",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Size",
+     "default": "medium",
+     "options": [
+      {
+       "id": "small",
+       "label": "Small toy",
+       "product_dims_mm": [
+        150,
+        100,
+        80
+       ],
+       "weight_g": 250
+      },
+      {
+       "id": "medium",
+       "label": "Medium toy",
+       "product_dims_mm": [
+        250,
+        180,
+        120
+       ],
+       "weight_g": 700
+      },
+      {
+       "id": "boardgame",
+       "label": "Board game",
+       "product_dims_mm": [
+        270,
+        270,
+        60
+       ],
+       "weight_g": 1000
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0471",
+     "why": "Ships without tape"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "toy",
+   "weight_ask": true
+  },
+  {
+   "id": "baby",
+   "label": "Baby care and baby clothes",
+   "category": "other",
+   "aliases": [
+    "baby",
+    "baby products",
+    "baby clothes",
+    "newborn",
+    "baby kit",
+    "baby care",
+    "infant",
+    "baby gift",
+    "diaper",
+    "onesie"
+   ],
+   "shape": "set",
+   "fragility": "medium",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "clothes",
+     "options": [
+      {
+       "id": "clothes",
+       "label": "Baby clothes set",
+       "product_dims_mm": [
+        250,
+        200,
+        50
+       ],
+       "weight_g": 350
+      },
+      {
+       "id": "care",
+       "label": "Care set (bottles)",
+       "product_dims_mm": [
+        250,
+        180,
+        120
+       ],
+       "weight_g": 600
+      },
+      {
+       "id": "hamper",
+       "label": "Newborn gift kit",
+       "product_dims_mm": [
+        300,
+        220,
+        100
+       ],
+       "weight_g": 900
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0509",
+     "why": "Slide-out reveal"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": true
+  },
+  {
+   "id": "pet_food",
+   "label": "Pet food and treats",
+   "category": "other",
+   "aliases": [
+    "pet food",
+    "dog food",
+    "cat food",
+    "pet treats",
+    "dog treats",
+    "kibble",
+    "chews",
+    "pet"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "1kg",
+     "options": [
+      {
+       "id": "treats",
+       "label": "Treats pouch",
+       "product_dims_mm": [
+        180,
+        120,
+        40
+       ],
+       "weight_g": 120
+      },
+      {
+       "id": "1kg",
+       "label": "1 kg bag",
+       "product_dims_mm": [
+        300,
+        200,
+        80
+       ],
+       "weight_g": 1050
+      },
+      {
+       "id": "3kg",
+       "label": "3 kg bag",
+       "product_dims_mm": [
+        420,
+        280,
+        100
+       ],
+       "weight_g": 3100
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     1,
+     1,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "pet_accessories",
+   "label": "Pet toys and accessories",
+   "category": "other",
+   "aliases": [
+    "pet toys",
+    "dog toy",
+    "collar",
+    "leash",
+    "harness",
+    "pet bowl",
+    "pet accessories",
+    "cat toy",
+    "pet bed"
+   ],
+   "shape": "flat",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "What goes in",
+     "default": "collar",
+     "options": [
+      {
+       "id": "collar",
+       "label": "Collar or leash",
+       "product_dims_mm": [
+        200,
+        150,
+        40
+       ],
+       "weight_g": 200
+      },
+      {
+       "id": "toy",
+       "label": "Toy or bowl",
+       "product_dims_mm": [
+        200,
+        150,
+        100
+       ],
+       "weight_g": 250
+      },
+      {
+       "id": "bed",
+       "label": "Small pet bed",
+       "product_dims_mm": [
+        500,
+        400,
+        150
+       ],
+       "weight_g": 1500
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": true
+  },
+  {
+   "id": "gift_hamper",
+   "label": "Gift hampers",
+   "category": "other",
+   "aliases": [
+    "gift hamper",
+    "hamper",
+    "hampers",
+    "gift basket",
+    "corporate gift",
+    "diwali gift",
+    "festive hamper",
+    "wedding gift",
+    "return gift",
+    "gifting"
+   ],
+   "shape": "set",
+   "fragility": "medium",
+   "usage": "gift",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Hamper size",
+     "default": "medium",
+     "options": [
+      {
+       "id": "small",
+       "label": "Small (3-4 items)",
+       "product_dims_mm": [
+        250,
+        180,
+        80
+       ],
+       "weight_g": 800
+      },
+      {
+       "id": "medium",
+       "label": "Medium (5-6 items)",
+       "product_dims_mm": [
+        320,
+        240,
+        100
+       ],
+       "weight_g": 1500
+      },
+      {
+       "id": "large",
+       "label": "Large",
+       "product_dims_mm": [
+        400,
+        300,
+        120
+       ],
+       "weight_g": 3000
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0300",
+     "why": "Premium unboxing"
+    },
+    {
+     "code": "0217",
+     "why": "Hamper-ready"
+    },
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "insert",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "hamper",
+   "weight_ask": true
+  },
+  {
+   "id": "subscription_box",
+   "label": "Subscription boxes",
+   "category": "other",
+   "aliases": [
+    "subscription box",
+    "subscription",
+    "monthly box",
+    "kit box",
+    "pr kit",
+    "influencer kit",
+    "unboxing",
+    "welcome kit"
+   ],
+   "shape": "set",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Box size",
+     "default": "medium",
+     "options": [
+      {
+       "id": "small",
+       "label": "Small",
+       "product_dims_mm": [
+        200,
+        150,
+        60
+       ],
+       "weight_g": 600
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "product_dims_mm": [
+        280,
+        200,
+        90
+       ],
+       "weight_g": 1200
+      },
+      {
+       "id": "large",
+       "label": "Large",
+       "product_dims_mm": [
+        350,
+        250,
+        120
+       ],
+       "weight_g": 2500
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0885",
+     "why": "No tape needed"
+    },
+    {
+     "code": "0720",
+     "why": "Gift-ready, quick pack"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": "box",
+   "weight_ask": true
+  },
+  {
+   "id": "outer_shipper",
+   "label": "Outer box for several products",
+   "category": "other",
+   "aliases": [
+    "shipping box",
+    "outer box",
+    "courier box",
+    "carton",
+    "corrugated box",
+    "brown box",
+    "master carton",
+    "multiple products",
+    "ecommerce box"
+   ],
+   "shape": "cube",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Box size",
+     "default": "medium",
+     "options": [
+      {
+       "id": "small",
+       "label": "Small",
+       "product_dims_mm": [
+        200,
+        150,
+        100
+       ],
+       "weight_g": 1000
+      },
+      {
+       "id": "medium",
+       "label": "Medium",
+       "product_dims_mm": [
+        300,
+        250,
+        150
+       ],
+       "weight_g": 3000
+      },
+      {
+       "id": "large",
+       "label": "Large",
+       "product_dims_mm": [
+        400,
+        300,
+        250
+       ],
+       "weight_g": 8000
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    },
+    {
+     "code": "0887",
+     "why": "No tape needed"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "none",
+   "quantity": 1000,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": true
+  },
+  {
+   "id": "bulk_carton",
+   "label": "Bulk cartons for distributors",
+   "category": "other",
+   "aliases": [
+    "bulk",
+    "wholesale",
+    "distributor",
+    "warehouse",
+    "export carton",
+    "b2b",
+    "bulk carton",
+    "heavy carton"
+   ],
+   "shape": "cube",
+   "fragility": "low",
+   "usage": "bulk",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Load",
+     "default": "10kg",
+     "options": [
+      {
+       "id": "10kg",
+       "label": "About 10 kg",
+       "product_dims_mm": [
+        400,
+        300,
+        250
+       ],
+       "weight_g": 10000
+      },
+      {
+       "id": "20kg",
+       "label": "About 20 kg",
+       "product_dims_mm": [
+        500,
+        350,
+        300
+       ],
+       "weight_g": 20000
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0203",
+     "why": "Extra strong"
+    },
+    {
+     "code": "0320",
+     "why": "Heavy duty"
+    }
+   ],
+   "ply": 5,
+   "flute": "BC",
+   "strength": "heavy",
+   "insert": "none",
+   "print_look": "none",
+   "quantity": 500,
+   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "noun": null,
+   "weight_ask": false
+  },
+  {
+   "id": "yoga_mat",
+   "label": "Yoga mats and rolled goods",
+   "category": "other",
+   "aliases": [
+    "yoga mat",
+    "mat",
+    "exercise mat",
+    "rolled",
+    "poster tube",
+    "rug",
+    "runner",
+    "rolled rug"
+   ],
+   "shape": "tall",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Mat type",
+     "default": "mat",
+     "options": [
+      {
+       "id": "mat",
+       "label": "Yoga mat (6 mm)",
+       "product_dims_mm": [
+        130,
+        130,
+        610
+       ],
+       "weight_g": 1200
+      },
+      {
+       "id": "thick",
+       "label": "Thick mat (10 mm)",
+       "product_dims_mm": [
+        160,
+        160,
+        610
+       ],
+       "weight_g": 1800
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0621",
+     "why": "Fits long items"
+    },
+    {
+     "code": "0310",
+     "why": "No creases"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Standard 24 in wide yoga mat rolled to about 12-16 cm across; Snaplogo estimate, confirm with the brand",
+   "noun": "mat",
+   "weight_ask": false
+  },
+  {
+   "id": "fitness_weights",
+   "label": "Dumbbells and fitness gear",
+   "category": "other",
+   "aliases": [
+    "dumbbell",
+    "dumbbells",
+    "kettlebell",
+    "weights",
+    "gym equipment",
+    "fitness equipment",
+    "resistance bands",
+    "plates"
+   ],
+   "shape": "cube",
+   "fragility": "low",
+   "usage": "courier",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Load",
+     "default": "2kg",
+     "options": [
+      {
+       "id": "2kg",
+       "label": "2 kg pair",
+       "product_dims_mm": [
+        230,
+        100,
+        100
+       ],
+       "weight_g": 2100
+      },
+      {
+       "id": "5kg",
+       "label": "5 kg pair",
+       "product_dims_mm": [
+        300,
+        130,
+        130
+       ],
+       "weight_g": 5200
+      }
+     ]
+    }
+   ],
+   "layouts": {},
+   "designs": [
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0203",
+     "why": "Extra strong"
+    },
+    {
+     "code": "0711",
+     "why": "Quick to pack"
+    }
+   ],
+   "ply": 5,
+   "flute": "BC",
+   "strength": "medium",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 500,
+   "source": "Hex dumbbell pairs packed side by side; Snaplogo estimate, confirm with the brand",
+   "noun": "pair",
+   "weight_ask": false
+  },
+  {
+   "id": "incense_sticks",
+   "label": "Incense sticks and dhoop",
+   "category": "candles",
+   "aliases": [
+    "incense",
+    "incense stick",
+    "incense sticks",
+    "agarbatti",
+    "agarbathi",
+    "agarbattis",
+    "dhoop",
+    "dhoop sticks",
+    "dhoop cones",
+    "incense cones",
+    "sambrani",
+    "sambrani cups",
+    "pooja sticks"
+   ],
+   "shape": "tall",
+   "fragility": "low",
+   "usage": "retail",
+   "clearance": "low",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "Pack size",
+     "default": "sticks20",
+     "options": [
+      {
+       "id": "sticks20",
+       "label": "20 sticks",
+       "product_dims_mm": [
+        240,
+        45,
+        18
+       ],
+       "weight_g": 45
+      },
+      {
+       "id": "sticks100",
+       "label": "100 sticks",
+       "product_dims_mm": [
+        250,
+        70,
+        40
+       ],
+       "weight_g": 180
+      },
+      {
+       "id": "cones",
+       "label": "Dhoop cones (10-20)",
+       "product_dims_mm": [
+        95,
+        60,
+        40
+       ],
+       "weight_g": 60
+      },
+      {
+       "id": "sambrani",
+       "label": "Sambrani cups (12)",
+       "product_dims_mm": [
+        120,
+        80,
+        45
+       ],
+       "weight_g": 110
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      6,
+      12
+     ]
+    }
+   ],
+   "layouts": {
+    "6": [
+     1,
+     6,
+     1
+    ],
+    "12": [
+     1,
+     6,
+     2
+    ]
+   },
+   "designs": [
+    {
+     "code": "TUCK",
+     "why": "Classic for incense"
+    },
+    {
+     "code": "0215",
+     "why": "Sturdy shelf carton"
+    },
+    {
+     "code": "0427",
+     "why": "Holds a gift set"
+    }
+   ],
+   "ply": 3,
+   "flute": "E",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "full",
+   "quantity": 2000,
+   "source": "Standard agarbatti packs: sticks about 22-24 cm long, 20-stick packs about 24 x 4.5 x 1.8 cm; Snaplogo estimate, confirm with the brand",
+   "noun": "pack",
+   "weight_ask": false
+  },
+  {
+   "id": "other_product",
+   "label": "Your product",
+   "generic": true,
+   "category": "other",
+   "aliases": [],
+   "shape": "cube",
+   "fragility": "medium",
+   "usage": "courier",
+   "clearance": "medium",
+   "questions": [
+    {
+     "key": "variant",
+     "label": "How big is one?",
+     "default": "book",
+     "options": [
+      {
+       "id": "phone",
+       "label": "Phone-sized",
+       "product_dims_mm": [
+        160,
+        80,
+        40
+       ],
+       "weight_g": 300
+      },
+      {
+       "id": "book",
+       "label": "Book-sized",
+       "product_dims_mm": [
+        240,
+        170,
+        40
+       ],
+       "weight_g": 600
+      },
+      {
+       "id": "shoebox",
+       "label": "Shoebox-sized",
+       "product_dims_mm": [
+        320,
+        200,
+        120
+       ],
+       "weight_g": 1200
+      },
+      {
+       "id": "large",
+       "label": "Bigger than a shoebox",
+       "product_dims_mm": [
+        450,
+        320,
+        250
+       ],
+       "weight_g": 4000
+      }
+     ]
+    },
+    {
+     "key": "count",
+     "label": "Each box holds",
+     "default": 1,
+     "options": [
+      1,
+      2,
+      4
+     ]
+    }
+   ],
+   "layouts": {
+    "2": [
+     2,
+     1,
+     1
+    ],
+    "4": [
+     2,
+     2,
+     1
+    ]
+   },
+   "designs": [
+    {
+     "code": "0427",
+     "why": "Opens like a gift"
+    },
+    {
+     "code": "0201",
+     "why": "Cheapest strong shipper"
+    },
+    {
+     "code": "0471",
+     "why": "Ships without tape"
+    }
+   ],
+   "ply": 3,
+   "flute": "B",
+   "strength": "standard",
+   "insert": "none",
+   "print_look": "logo",
+   "quantity": 1000,
+   "source": "Generic size buckets for products we don't list; the brand confirms the size",
+   "noun": "item",
+   "weight_ask": true
+  }
+ ]
+}

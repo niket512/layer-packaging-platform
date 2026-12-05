@@ -1,0 +1,121 @@
+// "Your box": the product path (decided after a research + debate round). A brand that only knows what it ships
+// answers 1-3 tap questions about the product ("{Noun} size", "Each box holds", "Packed weight" where contents
+// vary, "Boxes to order"); we compute the box and show up to 3 boxes this factory makes, priced. A second debate
+// set the facts line: "Box inside 19×19×12.5 cm ✎ · Packed 1.7 kg ✎ · Fragile ✎ · Courier bills ~2 kg", each
+// tappable, so a brand that knows its box types it; the brand's own numbers are never overwritten.
+// Backend: GET/POST/DELETE /api/briefs/<id>/product (backend/level_product.py, data in backend/usecases.json).
+import { drawBox } from '../shared/boxart.js';
+
+const CAMERA = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/><path d="M19 3v4M17 5h4"/></svg>';
+const QTY = [250, 500, 1000, 2000, 5000];
+
+export async function renderProduct(host, ctx) {
+  const { el, inr, api } = ctx;
+  const id = ctx.brief.id;
+  let v;
+  try { v = await api(`/api/briefs/${id}/product`); } catch (e) { host.append(el('div', { class: 'error-box' }, e.message)); return; }
+
+  const post = async body => {
+    try {
+      const r = await api(`/api/briefs/${id}/product`, { method: 'POST', body });
+      (ctx.setBrief || ctx.refresh)(r.brief);
+    } catch (e) { ctx.toast(e.message); }
+  };
+  // typical: true -> "Typical" (our guess about the product or order), PHOTO -> "From your photo" (read from the
+  // brand's photo), or a string shown in its place ("≈ 430 g")
+  const PHOTO = 'From your photo';
+  const chip = (label, on, typical, onclick) => el('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick },
+    label, typical ? el('em', { class: 'typ' + (typical === true ? '' : typical === PHOTO ? ' photo' : ' sum') }, typical === true ? 'Typical' : typical) : null);
+  const row = (label, key, kids) => el('div', { class: 'prow', 'data-key': key }, el('span', { class: 'plabel' }, label), el('div', { class: 'popts' }, ...kids));
+
+  const rows = [];
+  if (v.close?.length > 1) {                       // two products read alike: the brand says which
+    rows.push(row('Closest to', 'usecase', v.close.map(c => chip(c.label, c.id === v.id, false, () => c.id !== v.id && post({ usecase: c.id }))) ));
+  }
+  const cm = mm => +(mm / 10).toFixed(1);
+  const dimsForm = (start, label, onSave) => {     // three cm boxes, prefilled: the brand's own size
+    const ins = (start || []).map((x, i) => el('input', { type: 'number', min: 1, step: 0.5, inputmode: 'decimal', value: cm(x),
+      'aria-label': ['Length', 'Width', 'Height'][i] + ' in cm', class: 'pnum' }));
+    const save = () => {
+      const mm = ins.map(i => Math.round(parseFloat(i.value) * 10));
+      if (mm.some(x => !(x >= 10 && x <= 2000))) { ctx.toast('Enter length, width and height in cm'); return; }
+      onSave(mm);
+    };
+    ins.forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
+    return el('span', { class: 'pform' }, el('span', { class: 'muted' }, label), ins[0], '×', ins[1], '×', ins[2], ' cm ',
+      el('button', { type: 'button', class: 'chip on', onclick: save }, 'Save'));
+  };
+  for (const q of v.questions) {
+    if (q.kind === 'dims') {                      // the box's inside size: prefilled, saved as soon as it changes
+      const ins = q.value.map((x, i) => el('input', { type: 'number', min: 1, step: 0.5, inputmode: 'decimal', value: cm(x),
+        'aria-label': ['Length', 'Width', 'Height'][i] + ' in cm', class: 'pnum' }));
+      const save = () => {
+        const mm = ins.map(i => Math.round(parseFloat(i.value) * 10));
+        if (mm.some(x => !(x >= 10 && x <= 2000))) return;
+        if (mm.every((x, i) => Math.abs(x - q.value[i]) < 1)) return;
+        post({ answers: { box_inner: mm } });
+      };
+      ins.forEach(i => { i.addEventListener('change', save); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
+      rows.push(row(q.label, 'size', [el('span', { class: 'pform' }, ins[0], '×', ins[1], '×', ins[2], ' cm'),
+        q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Use typical')
+          : ctx.recTag(q.reason)]));                 // our pick, with why: "fits 1 jar"
+      continue;
+    }
+    const clear = q.key === 'variant' || q.key === 'count' ? { box_inner: null, my_dims: null } : q.key === 'weight' ? { packed_g: null } : {};
+    const kids = q.options.map(o => {
+      const typ = q.photo && o.id === q.value ? PHOTO                  // the size printed in their photo
+        : o.id === q.typical && (q.key === 'weight' && q.typical_text ? q.typical_text : true);   // weight: the sum
+      const c = chip(o.label, o.id === q.value, typ, () => o.id !== q.value && post({ answers: { ...clear, [q.key]: q.key === 'count' ? +o.id : o.id } }));
+      if (o.sub) c.append(el('small', { class: 'psub' }, o.sub));
+      return c;
+    });
+    if (q.key === 'variant' && v.generic) {        // a product we don't list: their own size for one item
+      const mine = q.value === 'my';
+      const slot = el('span', {});
+      const my = chip(mine && v.my_dims ? `My size ${v.my_dims.map(cm).join('×')} cm` : 'My size', mine, mine && q.photo ? PHOTO : false,
+        () => slot.replaceChildren(dimsForm(v.my_dims || [160, 80, 40], 'One item:', mm => post({ answers: { my_dims: mm, box_inner: null } }))));
+      kids.push(my, slot);
+    }
+    rows.push(row(q.label, { count: 'items_per_box', weight: 'weight_band' }[q.key] || 'product_dims', kids));
+  }
+  const qv = v.quantity || {};
+  rows.push(row('Boxes to order', 'quantity', [...new Set([...QTY, qv.value].filter(Boolean))].sort((a, b) => a - b)
+    .map(n => chip(n.toLocaleString('en-IN'), n === qv.value, n === qv.typical && !qv.own, () => n !== qv.value && ctx.set({ quantity: n }, `${n} boxes`)))));
+
+  // the facts we worked out, each one tappable: the brand who knows its box types it here
+  const f = v.facts || {};
+  const factsLine = el('div', { class: 'pfacts', 'data-key': 'size' });
+  const kg = g => `${+(g / 1000).toFixed(g < 1000 ? 2 : 1)} kg`;
+  const fact = (text, own, onclick, title) => el('button', { type: 'button', class: 'pfact' + (own ? ' own' : ''), onclick, title },
+    text, el('span', { class: 'pen', 'aria-hidden': 'true' }, '✎'));
+  const billsMore = f.courier_kg > Math.ceil((f.packed_g || 0) / 500) / 2;     // only when it isn't the weight again
+  const drawFacts = () => factsLine.replaceChildren(...[
+    billsMore ? el('span', { class: 'pcourier muted' }, `Courier bills ~${f.courier_kg} kg`) : null].filter(Boolean));
+  if (f.inner) drawFacts();
+
+  const picked = ctx.brief.usecase?.picked;
+  const cards = v.cards.map((c, i) => el('button', { type: 'button', class: 'dcard pcard' + (c.current ? ' on' : ''),
+    'aria-label': `Choose ${c.name}, ${inr(c.price, 2)} a box`, onclick: () => !c.current && post({ design: c.code }),
+    onmouseenter: () => { try { ctx.preview({ design: c.code }); } catch { /* preview is optional */ } },
+    onmouseleave: () => { try { ctx.endPreview(); } catch { /* */ } } },
+    el('div', { class: 'art' }, drawBox(c.art, (v.facts?.inner) || c.art_dims, { title: c.name })),
+    c.current && picked ? el('em', { class: 'tag' }, 'Your pick') : null,
+    el('b', {}, c.name),
+    c.current && !picked ? ctx.recTag(c.photo ? 'like your photo' : null) : null,   // else the why line below is the reason
+    el('span', { class: 'why' }, c.why),
+    el('span', { class: 'pprice' }, el('b', {}, inr(c.price, 2)), ' a box')));
+
+
+  host.append(...[
+    el('div', { class: 'lhead' }, el('h2', {}, `Your box for ${v.label.charAt(0).toLowerCase() + v.label.slice(1)}`,
+      v.photo?.product ? el('em', { class: 'typ photo' }, PHOTO) : null),             // the product came from their photo
+      v.summary ? el('p', { class: 'psum' }, v.summary) : null,          // the whole recommendation in one line
+      v.estimated ? el('p', { class: 'muted' }, el('em', { class: 'typ' }, 'Estimated'), ' change to yours') : null),
+    el('div', { class: 'pcard-q' }, ...rows),
+    cards.length ? el('div', { class: 'dgrid pgrid', 'data-key': 'design' }, ...cards,
+      el('button', { type: 'button', class: 'dcard pcard pupload', onclick: () => ctx.pickPhoto?.(),
+        'aria-label': 'Upload a photo of your product or a box you like' },
+        el('span', { class: 'pupicon', html: CAMERA }), el('b', {}, 'Your photo'), el('span', { class: 'why' }, 'Product or a box you like')))
+      : el('div', { class: 'empty' }, `${ctx.brief.maker?.name || 'This factory'} can't make this. Pick a box type instead.`),
+    factsLine].filter(Boolean));
+}

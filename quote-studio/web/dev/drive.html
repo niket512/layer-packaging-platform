@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Drive</title>
+<style>body{margin:0;background:#ddd}iframe{border:0;background:#fff;display:block}</style></head>
+<body><iframe id="f"></iframe><script>
+// #<json>: {url, w, h, steps:[{wait}|{click:selector, nth}|{hover:selector}|{photo:url, input?:selector}]}
+const cfg = JSON.parse(decodeURIComponent(location.hash.slice(1)));
+const f = document.getElementById('f'); f.style.width = (cfg.w || 1360) + 'px'; f.style.height = (cfg.h || 900) + 'px';
+f.src = cfg.url;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+f.onload = async () => {
+  const d = f.contentDocument;
+  for (const s of cfg.steps || []) {
+    if (s.wait) await sleep(s.wait);
+    if (s.click) { const n = d.querySelectorAll(s.click)[s.nth || 0]; if (n) n.click(); else console.log('missing', s.click); }
+    if (s.fill) { const n = d.querySelectorAll(s.fill)[s.nth || 0]; if (n) { n.value = s.value; n.dispatchEvent(new Event('input', { bubbles: true })); } }
+    if (s.scroll) { const n = d.querySelector(s.scroll); n.scrollTop = s.to; }
+    if (s.measure) { const n = d.querySelector(s.measure); const o = document.getElementById('out') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'out' })); o.textContent += (s.tag || '') + ':' + n.scrollTop + '/' + (n.scrollHeight - n.clientHeight) + ' '; }
+    if (s.count) { const n = d.querySelectorAll(s.count).length; const o = document.getElementById('out') || document.body.appendChild(Object.assign(document.createElement('pre'), { id: 'out' })); o.textContent += (s.tag || '') + ':' + n + ' '; }
+    if (s.clickText) { const n = [...d.querySelectorAll(s.clickText[0])].find(x => x.textContent.includes(s.clickText[1])); if (n) n.click(); }
+    if (s.css) d.head.append(Object.assign(d.createElement('style'), { textContent: s.css }));
+    if (s.photo) {                                     // attach an image to a file input (the chat's camera)
+      const blob = await (await fetch(s.photo)).blob();
+      const inp = d.querySelector(s.input || '.ak input[type=file]');
+      const dt = new DataTransfer(); dt.items.add(new File([blob], 'photo.png', { type: blob.type || 'image/png' }));
+      inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    if (s.hover) { const n = d.querySelectorAll(s.hover)[s.nth || 0]; n && n.dispatchEvent(new MouseEvent('mouseenter')); }
+  }
+};
+</script></body></html>

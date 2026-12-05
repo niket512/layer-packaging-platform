@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Box Studio · Snaplogo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/base.css">
+<link rel="stylesheet" href="/brand/brand.css">
+<link rel="stylesheet" href="/brand/board.css">
+<link rel="stylesheet" href="/brand/look.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/"><i>▣</i> snaplogo <small>Box studio</small></a>
+  <label class="factory" title="Demo: the studio serves one factory at a time, as it would on that factory's own site">
+    <span>Factory</span><select id="factory" aria-label="Factory"></select>
+  </label>
+  <span class="grow"></span>
+  <button class="btn line sm" id="newBrief" type="button">New box</button>
+</header>
+
+<main class="studio">
+  <section class="flowpane" aria-label="Design your box">
+    <nav class="stepper" id="stepper" aria-label="Steps"></nav>
+    <div class="level" id="level" tabindex="-1"></div>
+    <div class="askdock" id="askdock"></div>
+  </section>
+
+  <section class="workpane" aria-label="Your box">
+    <div class="wphead"><b>Your box</b><button type="button" class="iconbtn closesheet" id="closeStudio" aria-label="Close">✕</button></div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="preview" class="on">3D preview</button>
+      <button role="tab" data-tab="dieline">Dieline</button>
+      <button role="tab" data-tab="spec">Spec</button>
+      <button role="tab" data-tab="quotes">Quotes <span id="quoteCount" class="badge"></span></button>
+    </div>
+    <div class="tabpanels">
+      <div class="tabpanel" id="tab-preview">
+        <div class="stage"><div id="preview3d" class="stage3d"></div><div id="previewArt" class="stage3d artstage hidden"></div>
+          <div class="seg sm stagetoggle hidden" id="artToggle"><button type="button" data-v="closed" class="on">Closed</button><button type="button" data-v="open">Open</button></div>
+          <div class="stage-hint">Drag to turn</div></div>
+        <div class="stage-cap" id="stageCap"></div>
+        <div class="swatches" id="swatches"></div>
+      </div>
+      <div class="tabpanel hidden" id="tab-dieline">
+        <div class="dlwrap" id="dieline"></div>
+        <div class="legend"><span><i></i>Cut</span><span><i class="crease"></i>Crease (fold)</span><span><i class="perf"></i>Perforation</span></div>
+        <div id="dlStats" class="dlstats"></div>
+        <p class="muted small" id="dlNote">Closest standard dieline. Factory draws the exact die.</p>
+      </div>
+      <div class="tabpanel hidden" id="tab-spec"><div id="spec"></div></div>
+      <div class="tabpanel hidden" id="tab-quotes"><div id="quotes"></div></div>
+    </div>
+    <div class="estimate" id="estimate"></div>
+  </section>
+</main>
+
+<div class="mbar" id="mbar"></div>
+<div class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-label="Design details"></div>
+<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
+<script type="module" src="/brand/brand.js"></script>
+</body>
+</html>

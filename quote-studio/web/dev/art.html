@@ -1,0 +1,19 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Box art test</title>
+<style>body{font:12px system-ui;background:#F5F5F1;margin:12px}.g{display:grid;grid-template-columns:repeat(6,150px);gap:10px}.c{background:#fff;border-radius:10px;padding:6px;text-align:center}.c svg{width:138px;height:110px}</style></head>
+<body><div class="g" id="g"></div>
+<script type="module">
+import { drawBox } from '/shared/boxart.js';
+const T = [
+ ['RSC open',{r:'slotted'},[3,2,2]],['RSC closed',{r:'slotted',closed:true},[3,2,2]],['HSC',{r:'slotted',flaps:'none'},[3,2,2]],
+ ['FOL open',{r:'slotted',flaps:'full'},[3,2,2]],['RSC handles',{r:'slotted',handle:true,closed:true},[3,2,2]],['Centre ends',{r:'slotted',flaps:'centre'},[3,2,2]],
+ ['Mailer 0427',{r:'mailer'},[3,2.2,0.9]],['Mailer closed',{r:'mailer',closed:true},[3,2.2,0.9]],['Mailer lock',{r:'mailer',lid:'lock',frontLock:true},[3,2.2,0.9]],
+ ['Mailer window',{r:'mailer',window:true,closed:true},[3,2.2,0.9]],['Tuck carton',{r:'carton'},[1,1,2.6]],['Crash lock closed',{r:'carton',bottom:'crash',closed:true},[1,1,2.6]],
+ ['Carton hanger',{r:'carton',hanger:true,closed:true},[1.4,0.6,2]],['Carton window',{r:'carton',window:true,closed:true},[1.2,1,2.2]],['Lid & base',{r:'telescope'},[3,2.2,1]],
+ ['Lid & base closed',{r:'telescope',closed:true},[3,2.2,1]],['Tray',{r:'tray'},[3,2,0.7]],['Display tray',{r:'tray',display:true},[3,2,1.1]],
+ ['Sleeve',{r:'sleeve'},[3,2,0.8]],['Drawer',{r:'sleeve',drawer:true,pull:true},[3,2,0.8]],['Folder',{r:'folder'},[3,2.2,0.6]],
+ ['Bliss',{r:'bliss'},[3,2,1.6]],['Wrap',{r:'wrap'},[3,2.2,0.4]],['Shipper tear',{r:'shipper',tear:true},[3,2,1.6]],
+ ['Partition',{r:'insert',cells:[3,2]},[3,2,1]],['Pad',{r:'insert',kind:'pad',holes:[[0.25,0.5],[0.5,0.5],[0.75,0.5]]},[3,2,1]],['Holder',{r:'insert',kind:'holder'},[3,2,1]],
+ ['White mailer',{r:'mailer'},[3,2.2,0.9],'white'],['Tray lid',{r:'tray',lid:true},[3,2,0.7]],['Tray rim',{r:'tray',rim:true},[3,2,0.7]],
+];
+for (const [n,a,d,c] of T){const e=document.createElement('div');e.className='c';e.append(drawBox(a,d,{colour:c||'kraft'}),document.createTextNode(n));g.append(e);}
+</script></body></html>

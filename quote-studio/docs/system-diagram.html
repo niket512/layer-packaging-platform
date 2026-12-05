@@ -1,0 +1,253 @@
+<title>Quote Studio System Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,650&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column of numbered sections, each a diagram plus the rules it encodes. */
+:root {
+  --bg: #F6F5F1; --surface: #FFFFFF; --fg: #182033; --muted: #5C6579; --line: #DFE2E8;
+  --kraft: #A8743F; --kraft-soft: #F4EADC; --green: #17794F; --green-soft: #E5F2EB;
+  --display: "Bricolage Grotesque", "Inter", system-ui, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12151D; --surface: #1A1F2B; --fg: #E8EAF0; --muted: #9AA2B5; --line: #2C3343;
+  --kraft: #D9A56C; --kraft-soft: #2E2519; --green: #5CC596; --green-soft: #17271F; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12151D; --surface: #1A1F2B; --fg: #E8EAF0; --muted: #9AA2B5; --line: #2C3343;
+  --kraft: #D9A56C; --kraft-soft: #2E2519; --green: #5CC596; --green-soft: #17271F; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--body); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2 { font-family: var(--display); letter-spacing: -.02em; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(30px, 5vw, 44px); font-weight: 650; line-height: 1.05; }
+h2 { font-size: 22px; font-weight: 650; }
+.lede { color: var(--muted); max-width: 66ch; margin: 12px 0 0; font-size: 16px; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--kraft); }
+section { margin-top: 44px; display: grid; gap: 14px; }
+.head { display: flex; gap: 12px; align-items: baseline; }
+.head .n { font: 500 13px var(--mono); color: var(--kraft); }
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; overflow-x: auto; }
+.diagram pre.mermaid { margin: 0; background: none; min-width: 640px; text-align: center; }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 22px; margin: 0; padding: 0; list-style: none; }
+.rules li { min-width: 0; padding-left: 14px; border-left: 2px solid var(--line); color: var(--fg); font-size: 14px; }
+.rules b { font-weight: 600; }
+code { font: 13px var(--mono); background: var(--kraft-soft); padding: 1px 5px; border-radius: 4px; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; }
+.files code { background: var(--surface); border: 1px solid var(--line); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 500 12px var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+td:first-child { font-family: var(--mono); font-size: 13px; color: var(--kraft); white-space: nowrap; }
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 6px 8px; }
+.note { background: var(--green-soft); color: var(--fg); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+.note b { color: var(--green); }
+footer { margin-top: 48px; color: var(--muted); font-size: 13px; }
+</style>
+
+<div class="wrap">
+  <div class="eyebrow">Snaplogo · Quote Studio · v1</div>
+  <h1>How a brand's chat becomes a factory's quote</h1>
+  <p class="lede">One local server, two front ends and a shared database. The brand describes a box, the backend draws it as a dieline and prices it with each factory's own rate card, and the factory approves before the brand sees a confirmed price.</p>
+
+  <section>
+    <div class="head"><span class="n">01</span><h2>Architecture</h2></div>
+    <div class="diagram"><pre class="mermaid">
+flowchart LR
+  subgraph Browser["Browser"]
+    B["Brand studio /brand/<br/>chat · 3D · dieline · spec · quotes"]
+    M["Factory workspace /maker/<br/>rate card · inbox · test and calibrate"]
+    C["Console /console/<br/>all records, AI status"]
+    LS[("localStorage<br/>factory rate-card draft")]
+  end
+  subgraph Server["backend/server.py · Python stdlib · localhost:8787"]
+    API["HTTP router<br/>JSON API + static files"]
+    SPEC["spec.py<br/>fields · suggestions · questions · text parser"]
+    CHAT["chat.py<br/>one chat turn"]
+    LLM["llm.py<br/>OpenAI over urllib"]
+    DIE["dieline.py<br/>cut and crease lines · sheet layouts"]
+    PR["pricing.py<br/>rate card → itemised quote"]
+    DB["db.py"]
+  end
+  OAI["OpenAI API<br/>only when a key is in .env"]
+  SQL[("SQLite data/quote_studio.db<br/>makers · briefs · messages · quotes")]
+  UP[("data/uploads<br/>photos, logos")]
+  B -- "chat, edits, Get quotes" --> API
+  M -- "publish rates, approve" --> API
+  C -- "read" --> API
+  M <--> LS
+  API --> CHAT --> SPEC
+  CHAT -. "free text + images" .-> LLM -. HTTPS .-> OAI
+  API --> PR --> DIE
+  API --> DB --> SQL
+  API --> UP
+    </pre></div>
+    <ul class="rules">
+      <li><b>One backend for both sides.</b> The brief a brand writes is the same record the factory reviews.</li>
+      <li><b>No installs.</b> Python standard library and plain JavaScript modules; the 3D box and dieline are drawn as SVG.</li>
+      <li><b>localStorage holds only the factory's unpublished rate card.</b> The brand studio starts a blank brief on every page load.</li>
+      <li><b>The AI is used as little as possible.</b> Only for images, questions and messages the rules can't read. Prices, dielines and the logo's brand colour never use it.</li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="head"><span class="n">02</span><h2>One chat turn</h2></div>
+    <div class="diagram"><pre class="mermaid">
+flowchart TD
+  IN["Brand sends something"] --> K{"What kind?"}
+  K -- "tapped a chip or form" --> ACT["apply_action<br/>slot → field, exact value"]
+  K -- "'yes' or 'not sure'" --> YES["Accept the suggestion on screen,<br/>or skip an optional question"]
+  YES --> SET
+  K -- "typed text and/or images" --> RULES["Rule parser<br/>sizes, qty, '2 per box', glass, matte,<br/>5 ply, city, pincode, 'in 10 days'"]
+  RULES --> UNIT{"Size with no unit<br/>and all numbers ≤ 30?"}
+  UNIT -- "yes" --> UQ["Ask: cm, inches or mm?"]
+  UQ --> OUT
+  UNIT -- "no" --> GATE{"AI needed?<br/>image attached, a question,<br/>or rules found nothing"}
+  GATE -- "no (most turns)" --> SET
+  GATE -- "yes" --> KEY{"OpenAI key set?"}
+  KEY -- "no" --> IMG{"Images attached?"}
+  IMG -- "yes" --> ASK["Ask: logo, product<br/>or a box you like?"]
+  KEY -- "yes" --> AI["LLM gets: system rules, field schema,<br/>current brief, next question, last 12 messages, images<br/>returns JSON: reply, updates, image kinds, brand colour"]
+  AI --> VAL["Validate every update<br/>enums, ranges, mm; drop invalid"]
+  ACT --> SET["Write fields with source:<br/>user · chat · rules · image · preset"]
+  IMG -- "no" --> SET
+  VAL --> SET
+  SET --> SUG["Suggestions fill unset fields<br/>padding by fragility · style by use ·<br/>ply by weight · print route by look and qty"]
+  SUG --> NEXT["Next step<br/>start → essentials → price → after"]
+  NEXT --> OPT["Widget for that step<br/>start picker · essentials card · assumptions list ·<br/>priced choices · chips"]
+  OPT --> REPLY["Reply = acknowledgement + next question<br/>AI text if on, else template"]
+  SUG --> EST["Instant estimate<br/>price with every active factory's card"]
+  REPLY --> OUT["Brand sees reply, options,<br/>updated 3D, dieline, spec, price"]
+  EST --> OUT
+  ASK --> OUT
+    </pre></div>
+    <div class="tbl"><table>
+      <tr><th>Step</th><th>What the brand sees</th><th>Skipped when</th></tr>
+      <tr><td>Start</td><td>Two ways in: what I'm packing (8 presets) or the box type (9 styles); or type it</td><td>Any message already gave a product, style or size</td></tr>
+      <tr><td>Essentials</td><td>One card: size (product or inside, typical sizes), how many, look; weight only if nothing implies it</td><td>Size, quantity and look all came from the brand</td></tr>
+      <tr><td>Unit check</td><td>cm, inches or mm?</td><td>A unit was typed, or a number is over 30</td></tr>
+      <tr><td>Price</td><td>All-in price and every choice, marked "Yours" or "Assumed"; tap one to change it, each option shows its price</td><td>Never</td></tr>
+      <tr><td>After</td><td>Optional: when needed, printed sample, logo</td><td>"That's all"</td></tr>
+    </table></div>
+  </section>
+
+  <section>
+    <div class="head"><span class="n">03</span><h2>Pricing pipeline, per factory</h2></div>
+    <div class="diagram"><pre class="mermaid">
+flowchart TD
+  S["Brief spec<br/>style, inside L×W×H, ply, flute, print, finish, insert, qty, pincode"] --> N["Normalise<br/>flute must fit ply · colours by print route"]
+  N --> CAP{"Factory capable?<br/>style, ply, flute, print method,<br/>colours, sheet size"}
+  CAP -- "no" --> SKIP["No quote for this factory"]
+  CAP -- "yes" --> DL["Dieline from inside size + board caliper<br/>E 1.5 · B 3 · C 4 · BC 7 · 7-ply 10 mm"]
+  DL --> GEO["Blank W×H · cut rule m · crease rule m · net board m²"]
+  GEO --> LAY["Sheet layouts that fit<br/>corrugator sheet, offset press or standard sheets"]
+  LAY --> PICK["Pick the layout with the lowest landed price<br/>more ups = less board, bigger die and plates"]
+  N --> BRD["Board build: grade sets GSM and BF per layer<br/>reels: paper ₹/kg by BF + corrugation · or bought sheets ₹/m²<br/>litho-lam: printed top sheet replaces outer liner"]
+  BRD --> PICK
+  PICK --> OPS["Production routing on sheets = qty ÷ ups × (1 + wastage)"]
+  OPS --> O1["Material · corrugation ₹/kg"]
+  OPS --> O2["Printing: flexo plates by area · offset plates per colour ·<br/>make-ready · run per 1,000 · digital ₹/m²"]
+  OPS --> O3["Litho-lam pasting · lamination · varnish · spot UV · foil"]
+  OPS --> O4["Cutting: cheapest route the factory offers<br/>slotter · flat die · rotary die · digital cutting<br/>die = base + inches of cut, crease, perforation rule × ₹/inch"]
+  OPS --> O5["Joints: glue, stitch, tape or lock bottom<br/>stripping cut-outs · window patching · packing · inserts"]
+  O1 & O2 & O3 & O4 & O5 --> LINES["Per-box lines: box · printing · finish · insert"]
+  LINES --> ECON["× (1 + margin) × calibration factor<br/>top up to minimum job value"]
+  ECON --> TOOL["Die, plates, blocks as one-time lines<br/>or spread into the box price"]
+  TOOL --> DEL["Freight by pincode zone ₹/kg · GST 5%"]
+  DEL --> Q["Quote at every price break<br/>lead time = base + new die + machine hours"]
+    </pre></div>
+    <ul class="rules">
+      <li><b>Factories give rates, not prices.</b> Per kg, per m², per colour and per 1,000 sheets carry over to any box size.</li>
+      <li><b>Operations, not machines.</b> A factory switches on the cutting and joining it does; a style is quotable only when its operations are on, and each quote uses the cheapest route at its quantity.</li>
+      <li><b>Reorders.</b> A reorder of the same design skips the die and plates and goes to the factory to confirm it still holds them.</li>
+      <li><b>Weight method.</b> A factory that prices by kg gets box weight × its selling ₹/kg for the box line; print and finishes are added on top.</li>
+      <li><b>Calibration.</b> The factory's real price for one box ÷ the model's price gives a factor applied to its per-box lines.</li>
+      <li><b>Checked against a real quote.</b> The demo litho factory reproduces an itemised quote within 1% at 1,000, 5,000 and 10,000 boxes.</li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="head"><span class="n">04</span><h2>Brief and quote lifecycle</h2></div>
+    <div class="diagram"><pre class="mermaid">
+stateDiagram-v2
+  [*] --> Draft: page load starts a blank brief
+  Draft --> Draft: chat turns and spec edits
+  Draft --> Submitted: Get quotes (style, size, qty, look set)
+  Submitted --> Submitted: edits, then Send updated brief
+  state "Quote per capable factory" as QF {
+    [*] --> Estimate: priced from rate card
+    [*] --> NeedsReview: below MOQ, extras, rule hit
+    [*] --> Confirmed: auto-send on and no rule hit
+    Estimate --> Confirmed: factory approves
+    NeedsReview --> Confirmed: factory approves
+    Estimate --> Adjusted: factory edits lines or lead time
+    NeedsReview --> Adjusted
+    Estimate --> Declined: factory declines with reason
+    NeedsReview --> Declined
+    Estimate --> Superseded: brand resubmits
+    NeedsReview --> Superseded: brand resubmits
+  }
+  Submitted --> QF
+    </pre></div>
+    <ul class="rules">
+      <li><b>Yellow on the brand side</b> means priced from the rate card and waiting for the factory; <b>green</b> means confirmed or adjusted by it.</li>
+      <li><b>Answered or superseded quotes are locked.</b> A late approval gets "already answered or replaced", so an old price can't reappear.</li>
+      <li><b>The factory reviews what was priced.</b> Each quote stores a snapshot of the brief, its dieline and routing at submit time.</li>
+      <li><b>The brand page polls every 6 seconds</b> while any quote is waiting, and shows a note when a factory answers.</li>
+    </ul>
+  </section>
+
+  <section>
+    <div class="head"><span class="n">05</span><h2>Data model</h2></div>
+    <div class="diagram"><pre class="mermaid">
+erDiagram
+  MAKERS ||--o{ QUOTES : prices
+  BRIEFS ||--o{ QUOTES : receives
+  BRIEFS ||--o{ MESSAGES : has
+  MAKERS {
+    text id "MK-..."
+    json data "profile, capability, materials, making, printing, finishing, commercial, calibration"
+    int active
+  }
+  BRIEFS {
+    text id "BR-..."
+    text status "draft or submitted"
+    json data "fields with source, assets, brand colour, pending slot, submitted spec"
+  }
+  MESSAGES {
+    int id
+    text brief_id
+    text role "user or assistant"
+    json data "text, images, options, findings"
+  }
+  QUOTES {
+    text id "QT-..."
+    text brief_id
+    text maker_id
+    text status "estimate, needs_review, confirmed, adjusted, declined, superseded"
+    json data "geometry, layout, board, breaks, routing, terms, brief snapshot, final"
+  }
+    </pre></div>
+    <div class="note"><b>Where to change things.</b> Questions and suggestions: <code>backend/spec.py</code>. Box shapes: <code>backend/dieline.py</code>. Pricing steps: <code>backend/pricing.py</code>. Rate-card form labels and demo factories: <code>backend/catalog.py</code>. AI instructions: <code>backend/chat.py</code>.</div>
+  </section>
+
+  <section>
+    <div class="head"><span class="n">06</span><h2>API</h2></div>
+    <div class="tbl"><table>
+      <tr><th>Route</th><th>Used by</th><th>Does</th></tr>
+      <tr><td>POST /api/briefs</td><td>Brand</td><td>New blank brief with the greeting and first options</td></tr>
+      <tr><td>POST /api/briefs/{id}/chat</td><td>Brand</td><td>One chat turn: text, images (≤ 6 MB, checked file type) or a chip answer</td></tr>
+      <tr><td>PATCH /api/briefs/{id}</td><td>Brand</td><td>Edit fields from the Spec tab; invalid values are refused with a message</td></tr>
+      <tr><td>POST /api/briefs/{id}/submit</td><td>Brand</td><td>Price for every capable factory; a broken rate card is skipped, not fatal</td></tr>
+      <tr><td>GET, PUT /api/makers/{id}</td><td>Factory</td><td>Read or publish a rate card; every rate must be a number</td></tr>
+      <tr><td>GET /api/makers/{id}/quotes</td><td>Factory</td><td>Inbox with the brief snapshot, dieline and routing</td></tr>
+      <tr><td>POST /api/quotes/{id}/action</td><td>Factory</td><td>Approve, adjust or decline; refused once answered or superseded</td></tr>
+      <tr><td>POST /api/price</td><td>Both</td><td>Price any spec with a stored or unpublished rate card</td></tr>
+      <tr><td>POST /api/makers/{id}/calibrate</td><td>Factory</td><td>Model vs the factory's real price → factor</td></tr>
+      <tr><td>GET /api/console, /api/health</td><td>Console</td><td>Records, counts and whether the AI is on</td></tr>
+    </table></div>
+  </section>
+
+  <footer>Source: quote-studio/ in the Snaplogo workspace. Diagrams reflect the code as of 5 Dec 2026.</footer>
+</div>

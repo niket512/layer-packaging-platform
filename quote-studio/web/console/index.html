@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Console · Snaplogo Quote Studio</title>
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  main { max-width: 1200px; margin: 0 auto; padding: 22px 20px 50px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 14px 0 20px; }
+  .stat { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 12px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 24px; letter-spacing: -.02em; }
+  .stat span { font-size: 12.5px; color: var(--ink-500); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ink-100); vertical-align: top; }
+  th { font-size: 12px; color: var(--ink-500); background: #FAFAF8; }
+  tr.click { cursor: pointer; } tr.click:hover td { background: var(--kraft-50); }
+  h2 { font-size: 17px; margin: 22px 0 8px; }
+  pre { background: #0F1424; color: #DDE3F0; padding: 14px; border-radius: 12px; overflow: auto; max-height: 420px; font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .tag { font-weight: 650; } .ex { color: var(--ink-500); font-size: 12.5px; display: block; }
+  .kind { font-size: 11.5px; font-weight: 650; border-radius: 6px; padding: 1px 7px; margin-right: 4px; white-space: nowrap; }
+  .kind.not_offered { background: var(--ask-bg); color: var(--ask); } .kind.not_in_catalogue { background: #EFEAFB; color: #6B4FBB; }
+  .kind.found_but_missed { background: var(--ink-100); color: var(--ink-700); }
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
+  .blink { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; margin-right: 6px; font-size: 12.5px; }
+  td select { height: 30px; width: auto; font-size: 12.5px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/"><i>▣</i> snaplogo <small>Quote Studio console</small></a>
+  <span class="grow"></span>
+  <button class="btn line sm" id="refresh" type="button">Refresh</button>
+</header>
+<main>
+  <div class="row"><span id="llm" class="pill off">…</span><span class="muted small">Database: quote-studio/data/quote_studio.db · uploads in data/uploads</span></div>
+  <div class="cards" id="cards"></div>
+  <h2>Asked for, not shown</h2>
+  <p class="muted small" style="margin:0 0 8px">What brands typed in “Describe it” that we couldn’t show (grouped by tag). “Found but missed” means the option was on screen: fix its label or picture.</p>
+  <div class="filters" id="askFilters"></div><div id="asks"></div>
+  <h2>Factories</h2><div id="makers"></div>
+  <h2>Briefs</h2><div id="briefs"></div>
+  <h2>Quotes</h2><div id="quotes"></div>
+  <h2>Record</h2><pre id="json">Click a row to see its full record.</pre>
+</main>
+<script type="module">
+import '/shared/admin.js';
+import { api } from '/shared/api.js';
+import { el, inr, num, ago } from '/shared/util.js';
+const $ = id => document.getElementById(id);
+const table = (cols, rows, onClick) => el('table', {},
+  el('thead', {}, el('tr', {}, cols.map(c => el('th', {}, c[0])))),
+  el('tbody', {}, rows.length ? rows.map(r => el('tr', { class: 'click', onclick: () => onClick(r) }, cols.map(c => el('td', {}, c[1](r)))))
+    : el('tr', {}, el('td', { colspan: cols.length, class: 'muted' }, 'None yet'))));
+const show = async (kind, id) => {
+  const data = kind === 'maker' ? await api.maker(id) : kind === 'brief' ? await api.brief(id) : null;
+  $('json').textContent = JSON.stringify(data, null, 2);
+};
+async function load() {
+  const c = await api.console();
+  const h = c.health;
+  $('llm').className = 'pill ' + (h.llm ? 'ok' : 'off');
+  $('llm').textContent = h.llm ? `LLM on · ${h.model}` : 'LLM off · rules only (add OPENAI_API_KEY to .env)';
+  const st = s => c.quotes.filter(q => q.status === s).length;
+  $('cards').replaceChildren(...[[h.makers, 'Factories'], [h.briefs, 'Briefs'], [h.quotes, 'Quotes'],
+    [st('confirmed') + st('adjusted'), 'Confirmed'], [st('estimate') + st('needs_review'), 'Waiting for a factory'],
+    [`${h.ai_turns} of ${h.assistant_turns}`, 'Chat replies that used AI']]
+    .map(([v, t]) => el('div', { class: 'stat' }, el('b', {}, v), el('span', {}, t))));
+  $('makers').replaceChildren(table([['ID', r => r.id], ['Name', r => r.name], ['City', r => r.city || ''], ['Styles', r => (r.styles || []).join(', ')],
+    ['Updated', r => ago(r.updated)]], c.makers, r => show('maker', r.id)));
+  $('briefs').replaceChildren(table([['ID', r => r.id], ['Status', r => r.status], ['Product', r => r.fields.product_name || r.fields.category || ''],
+    ['Style', r => r.fields.style || ''], ['Qty', r => num(r.fields.quantity)], ['Updated', r => ago(r.updated)]], c.briefs, r => show('brief', r.id)));
+  $('quotes').replaceChildren(table([['ID', r => r.id], ['Brief', r => r.brief_id], ['Factory', r => r.maker], ['Status', r => r.status],
+    ['Per box', r => inr(r.per_box, 2)], ['Qty', r => num(r.qty)], ['Updated', r => ago(r.updated)]], c.quotes, r => show('brief', r.brief_id)));
+}
+const KIND = { not_offered: 'Factory doesn\'t make it', not_in_catalogue: 'Not in our catalogue', found_but_missed: 'Found but missed' };
+let askKind = '';
+async function loadAsks() {
+  let d;
+  try { d = await fetch('/api/asks').then(r => r.json()); } catch { return; }
+  const kinds = ['', 'not_offered', 'not_in_catalogue', 'found_but_missed'];
+  $('askFilters').replaceChildren(...kinds.map(k => el('button', { type: 'button', class: 'chip' + (askKind === k ? ' on' : ''),
+    onclick: () => { askKind = k; loadAsks(); } }, k ? KIND[k] : 'All')));
+  const groups = d.groups.filter(g => !askKind || g.kinds.includes(askKind));
+  const byTag = Object.fromEntries(d.groups.map(g => [g.tag, g]));
+  const patch = async (g, status) => {
+    for (const id of g.ids) await fetch(`/api/asks/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) });
+    loadAsks();
+  };
+  const status = g => {
+    const all = d.asks.filter(a => g.ids.includes(a.id)).map(a => a.status);
+    return all.every(x => x === all[0]) ? all[0] : 'mixed';
+  };
+  $('asks').replaceChildren(table([
+    ['Asked for', g => el('div', {}, el('span', { class: 'tag' }, g.tag), g.examples.map(x => el('span', { class: 'ex' }, `“${x}”`)))],
+    ['Times', g => num(g.count)],
+    ['Kind', g => g.kinds.map(k => el('span', { class: 'kind ' + k }, KIND[k] || k))],
+    ['Step', g => g.levels.join(', ')],
+    ['Factories', g => g.makers.join(', ')],
+    ['Briefs', g => g.briefs.slice(0, 4).map(b => el('a', { class: 'blink', href: `/brand/?brief=${b}`, target: '_blank', onclick: e => e.stopPropagation() }, b))],
+    ['Last', g => ago(g.last)],
+    ['Status', g => el('select', { onclick: e => e.stopPropagation(), onchange: e => patch(g, e.target.value) },
+      ['mixed', 'new', 'reviewed', 'added', 'declined'].filter(x => x !== 'mixed' || status(g) === 'mixed')
+        .map(x => el('option', { value: x, selected: x === status(g) }, x)))],
+  ], groups, g => { $('json').textContent = JSON.stringify(d.asks.filter(a => g.ids.includes(a.id)), null, 2); }));
+  void byTag;
+}
+$('refresh').onclick = () => { load(); loadAsks(); };
+load();
+loadAsks();
+</script>
+</body>
+</html>

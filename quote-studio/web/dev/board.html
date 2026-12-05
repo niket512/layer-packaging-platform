@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>L3 board harness</title>
+<link rel="stylesheet" href="/shared/base.css">
+<link rel="stylesheet" href="/brand/board.css">
+<style>
+  /* Dev harness only: stands in for the brand shell (left = level, right = 3D + price) */
+  .hx { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 0; min-height: 100dvh; }
+  .hx-left { padding: 22px 22px 90px; border-right: 1px solid var(--ink-100); }
+  .hx-right { position: sticky; top: 0; height: 100dvh; padding: 18px; background: var(--sheet); display: grid; grid-template-rows: 1fr auto; gap: 12px; }
+  .hx-stage { position: relative; background: radial-gradient(ellipse at 50% 40%, #fff 0%, var(--kraft-50) 70%); border-radius: 16px; border: 1px solid var(--ink-100); }
+  .hx-stage > div { position: absolute; inset: 8px; }
+  .hx-price { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: var(--ink); color: #fff; border-radius: 14px; padding: 12px 16px; }
+  .hx-price b { font-size: 20px; } .hx-price .live { font-size: 11px; background: #fff3; padding: 2px 8px; border-radius: 99px; }
+  @media (max-width: 860px) {
+    .hx { grid-template-columns: 1fr; } .hx-right { display: none; } .hx-left { padding: 16px 16px 90px; }
+    .hx-price.mob { display: flex; position: fixed; left: 10px; right: 10px; bottom: 10px; }
+  }
+  .hx-price.mob { display: none; }
+  @media (max-width: 860px) { .hx-price.mob { display: flex; } }
+</style></head>
+<body>
+<div class="hx">
+  <main class="hx-left" id="host"></main>
+  <aside class="hx-right"><div class="hx-stage"><div id="v3d"></div></div><div class="hx-price" id="price"></div></aside>
+</div>
+<div class="hx-price mob" id="priceM"></div>
+<script type="module">
+import { el, svg, inr } from '/shared/util.js';
+import { createBoxViewer } from '/shared/box3d.js';
+import { renderBoard } from '/brand/board.js';
+
+const q = new URLSearchParams(location.search);
+async function api(path, { method = 'GET', body } = {}) {
+  const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((d && d.error) || `Request failed (${r.status})`);
+  return d;
+}
+const viewer = createBoxViewer(document.getElementById('v3d'), { labels: true, toScale: true });
+let brief, live = null;
+
+function paint(b, est, tag) {
+  const g = b.geometry || {}, eff = b.effective || {};
+  viewer.set({ style: eff.style || 'mailer', dims: g.outer_mm || [300, 220, 90], labelDims: g.inner_mm, look: eff.print_look || 'none',
+    colour: eff.board_colour === 'white' ? 'white' : 'kraft', caliper: g.caliper_mm, flute: eff.flute });
+  const e = est || b.estimate || {};
+  for (const id of ['price', 'priceM']) document.getElementById(id).replaceChildren(
+    el('span', {}, el('b', { class: 'num' }, e.landed_min != null ? inr(e.landed_min, 2) : '–'), ' /box · ', (e.qty || 0).toLocaleString('en-IN')),
+    tag ? el('span', { class: 'live' }, tag) : el('span', { class: 'small' }, `${eff.ply}-ply ${eff.flute} · ${eff.strength}`));
+}
+const ctx = {
+  get brief() { return brief; }, api, el, svg, inr, viewer,
+  async set(updates, label) {
+    const r = await api(`/api/briefs/${brief.id}/config`, { method: 'POST', body: { set: updates, lite: true } });
+    brief = r.brief; toast(label + ' saved'); render(); return brief;
+  },
+  async clear(fields) { const r = await api(`/api/briefs/${brief.id}/config`, { method: 'POST', body: { set: {}, clear: fields, lite: true } }); brief = r.brief; render(); },
+  async preview(updates) {
+    const mine = live = JSON.stringify(updates);
+    const r = await api(`/api/briefs/${brief.id}/preview`, { method: 'POST', body: { set: updates } });
+    if (live === mine) paint({ ...brief, effective: r.effective, geometry: r.geometry }, r.estimate, 'Preview');
+  },
+  endPreview() { live = null; paint(brief); },
+  toast, go: (l) => toast('go ' + l),
+};
+function toast(m) { const t = el('div', { class: 'toast' }, m); document.body.append(t); setTimeout(() => t.remove(), 1600); }
+function render() { paint(brief); renderBoard(document.getElementById('host'), ctx); }
+
+(async () => {
+  let id = q.get('brief');
+  if (!id) {
+    id = (await api('/api/briefs', { method: 'POST', body: { maker: q.get('maker') || 'MK-NANDI' } })).id;
+    const set = { style: 'mailer', inner_dims: [250, 180, 80], quantity: 1000, print_look: 'logo', ...JSON.parse(q.get('set') || '{}') };
+    await api(`/api/briefs/${id}/config`, { method: 'POST', body: { set, lite: true } });
+  }
+  if (q.get('open')) sessionStorage.setItem('bd-more', '1');
+  brief = await api(`/api/briefs/${id}`);
+  render();
+})().catch(e => document.getElementById('host').append(el('div', { class: 'error-box' }, e.message)));
+</script>
+</body></html>

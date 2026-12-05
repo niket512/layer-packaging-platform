@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snaplogo Quote Studio</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  main { max-width: 1040px; margin: 0 auto; padding: 48px 20px; }
+  h1 { font-size: clamp(32px, 5vw, 50px); letter-spacing: -.03em; max-width: 760px; }
+  .sub { font-size: 17px; color: var(--ink-500); max-width: 640px; margin: 14px 0 34px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+  a.card { display: block; text-decoration: none; background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 18px; padding: 18px; transition: border-color .15s; }
+  a.card:hover { border-color: var(--ink); }
+  .card .viz { height: 170px; background: var(--kraft-50); border-radius: 12px; margin-bottom: 14px; }
+  .card h2 { font-size: 20px; }
+  .card p { color: var(--ink-500); margin: 6px 0 0; font-size: 14.5px; }
+  .flow { margin-top: 36px; font-size: 14px; color: var(--ink-500); line-height: 1.7; }
+  .flow b { color: var(--ink); }
+</style>
+</head>
+<body>
+<header class="top"><a class="logo" href="/"><i>▣</i> snaplogo <small>Quote Studio</small></a><span class="grow"></span><span id="llm" class="pill off"></span></header>
+<main>
+  <h1>Brands design a box in a chat. Factories quote it in one tap.</h1>
+  <p class="sub">The brand's answers become a dieline, a sheet layout and a production route. Each factory's own rate card prices it instantly, and the factory confirms before the brand sees a firm price.</p>
+  <div class="grid">
+    <a class="card" href="/brand/"><div class="viz" id="v1"></div><h2>Brand · Box studio</h2><p>Chat to describe the box, attach a product photo or logo, see it in 3D and as a dieline, get instant prices.</p></a>
+    <a class="card" href="/maker/"><div class="viz" id="v2"></div><h2>Factory · Workspace</h2><p>Set your rates once (saved in your browser as you type), then approve auto-drafted quotes from your inbox.</p></a>
+    <a class="card" href="/console/"><div class="viz" id="v3"></div><h2>Backend · Console</h2><p>Every factory, brief and quote in the shared database, plus the health of the AI connection.</p></a>
+  </div>
+  <p class="flow"><b>The flow:</b> brand chat → brief (spec engine + AI) → dieline and sheet layout → each capable factory's rate card → draft quotes → factory approves or adjusts → brand sees confirmed prices.</p>
+</main>
+<script type="module">
+import { createBoxViewer } from '/shared/box3d.js';
+import { renderDieline } from '/shared/dieline.js';
+import { api } from '/shared/api.js';
+createBoxViewer(document.getElementById('v1')).set({ style: 'mailer', dims: [318, 229, 55], colour: 'white', look: 'logo' });
+createBoxViewer(document.getElementById('v2')).set({ style: 'rsc', dims: [306, 206, 156], colour: 'kraft' });
+api.price({ spec: { style: 'mailer', inner_dims: [250, 180, 80] } }).then(q => renderDieline(document.getElementById('v3'), q.geometry)).catch(() => {});
+api.health().then(h => { const p = document.getElementById('llm'); p.className = 'pill ' + (h.llm ? 'ok' : 'off'); p.textContent = h.llm ? `AI on · ${h.model}` : 'AI off · rules'; });
+</script>
+</body>
+</html>

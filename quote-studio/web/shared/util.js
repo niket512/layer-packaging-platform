@@ -1,0 +1,92 @@
+// Small DOM and formatting helpers shared by the brand studio, factory workspace and console.
+
+export function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k === 'html') n.innerHTML = v;
+    else if (k.startsWith('on') && typeof v === 'function') n.addEventListener(k.slice(2), v);
+    else if (k === 'style' && typeof v === 'object') Object.assign(n.style, v);
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of kids.flat(Infinity)) {
+    if (c === null || c === undefined || c === false) continue;
+    n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return n;
+}
+
+const SVGNS = 'http://www.w3.org/2000/svg';
+export function svg(tag, attrs = {}, ...kids) {
+  const n = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'href') n.setAttributeNS('http://www.w3.org/1999/xlink', 'href', v);
+    n.setAttribute(k, v);
+  }
+  for (const c of kids.flat(Infinity)) if (c) n.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return n;
+}
+
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// escape, then **bold** and line breaks
+export const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\n/g, '<br>');
+
+export function inr(n, dp) {
+  if (n === null || n === undefined || isNaN(n)) return '–';
+  const d = dp ?? (Math.abs(n) < 100 ? 2 : 0);
+  return '₹' + Number(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+export const num = n => (n === null || n === undefined) ? '–' : Number(n).toLocaleString('en-IN');
+
+export function ago(ts) {
+  const s = Math.max(0, Date.now() / 1000 - ts);
+  if (s < 60) return 'just now';
+  if (s < 3600) return Math.floor(s / 60) + ' min ago';
+  if (s < 86400) return Math.floor(s / 3600) + ' h ago';
+  return Math.floor(s / 86400) + ' d ago';
+}
+
+export function debounce(fn, ms = 300) {
+  let t;
+  return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); };
+}
+
+export const dims = (d, unit = 'mm') => d ? d.map(x => Math.round(x)).join(' × ') + ' ' + unit : '–';
+
+export function store(key, value) {
+  try {
+    if (value === undefined) return JSON.parse(localStorage.getItem(key) || 'null');
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch { return null; }
+}
+
+// Resize an image file in the browser: max 1600 px, JPEG 0.85 (PNG kept for logos with transparency)
+export function readImage(file, max = 1600) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) return reject(new Error('Use a PNG, JPG or WebP image'));
+    if (file.size > 15 * 1024 * 1024) return reject(new Error('Image is larger than 15 MB'));
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('Could not read the image'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Could not open the image'));
+      img.onload = () => {
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        if (file.type === 'image/png' && k === 1 && file.size < 2.5e6) return resolve({ data_url: fr.result, name: file.name });
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        const g = c.getContext('2d');
+        const png = file.type === 'image/png';
+        if (!png) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+        g.drawImage(img, 0, 0, c.width, c.height);
+        resolve({ data_url: png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85), name: file.name });
+      };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}

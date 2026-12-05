@@ -1,0 +1,339 @@
+"""Why we recommend a value, in at most 3 words: the one source for every screen (step tags, Review pills,
+Spec rows, the product-path summary and the sidebar's "Our picks" line). Pure rules over the brief's values;
+imports spec, designs and usecases, never server.
+
+Grammar (copy review, 2026-12-05):
+- two tag forms only: "★ Recommended · <reason>" for our picks, "Typical" for our guess about the brand's
+  product or order;
+- what was read from the brand's photo (vision.py, source "photo") is tagged "From your photo"; a box look taken
+  from a photo is our pick with the reason "like your photo";
+- a reason is at most 3 words and 22 characters (a number with its unit is one word); one that would break
+  either limit is dropped (the bare tag shows), never cut short;
+- a reason never repeats the option's own text: facts stay in the option, the reason says why;
+- no reason for a value the brand set, and none for tautologies (print method, colours, finish...).
+"""
+import math
+import re
+
+import designs
+import pricing
+import spec
+import usecases
+
+MAX_WORDS, MAX_CHARS = 3, 22
+
+BAND_SHORT = {"lt0.5": "under 500 g", "0.5-2": "500 g–2 kg", "2-7": "2–7 kg", "7-15": "7–15 kg",
+              "gt15": "over 15 kg"}
+USE_FOR = {"courier": "for courier", "gift": "for gifting", "retail": "for the shelf", "bulk": "for bulk"}
+CAT_SHORT = {"skincare": "skincare", "food": "food", "candles": "candles", "apparel": "clothing",
+             "electronics": "gadgets", "jewellery": "jewellery", "books": "books"}
+SHAPE_FOR = {"flat": "for flat items", "cube": "for boxy items", "tall": "for tall bottles",
+             "round": "for round jars", "set": "for sets"}
+OWN = ("user", "chat", "rules", "image")
+PHOTO = "photo"                       # set from the brand's photo (vision.py): ours, but read from what they showed
+PHOTO_LOOK = {"design", "family", "style", "print_look", "finish", "board_colour"}
+SUGGESTED = ("suggested", "preset")
+# values whose reason would only restate the value: a bare tag
+TAUTOLOGY = {"print_method", "print_colours", "coverage", "print_sides", "finish", "insert", "quantity_breaks",
+             "design_status", "family", "style", "stacking", "features", "extras"}
+# our guess about the brand's product or order: tagged "Typical", not "Recommended"
+TYPICAL_KEYS = {"usage", "shape", "weight_band", "fragility", "product_dims", "items_per_box", "quantity",
+                "category", "product_name"}
+FILTER_KEYS = ("usage", "shape", "weight_band", "fragility")
+_NUM_UNIT = re.compile(r"[+]?\d[\d.,]*\s*(?:g|kg|mm|cm|ml)?(?:\s*[–-]\s*\d[\d.,]*\s*(?:g|kg|mm|cm|ml))?(?![\w])")
+
+
+def words(text):
+    """Word count with a number and its unit (or a band like '500 g–2 kg') counted as one word."""
+    return len(_NUM_UNIT.sub("N", text or "").split())
+
+
+def fit(text):
+    """The reason if it keeps to 3 words and 22 characters, else None (the bare tag shows)."""
+    if not text:
+        return None
+    return text if words(text) <= MAX_WORDS and len(text) <= MAX_CHARS else None
+
+
+def _source(fields, k):
+    return ((fields or {}).get(k) or {}).get("source")
+
+
+def product_short(eff):
+    """'candles': the product name if it is at most 2 words and 18 characters, else the category's short name."""
+    name = str(eff.get("product_name") or "").strip()
+    if name and len(name.split()) <= 2 and len(name) <= 18:
+        return name.lower()
+    return CAT_SHORT.get(eff.get("category") or "")
+
+
+def fragile_word(eff):
+    name = str(eff.get("product_name") or "").lower()
+    if re.search(r"glass|jar|bottle", name):
+        return "glass"
+    if re.search(r"ceramic|mug|plate|potter", name):
+        return "ceramic"
+    return "fragile items"
+
+
+def _stack_high(eff):
+    st = eff.get("stacking") or "none"
+    return f"stacks {pricing.STACK_NEED.get(st, 3)} high" if st in ("medium", "heavy") else None
+
+
+def _litholam(eff):
+    return eff.get("print_method") == "offset"
+
+
+def _band(eff):
+    return BAND_SHORT.get(eff.get("weight_band") or "")
+
+
+# ---------------------------------------------------------------- templates
+
+def typical_for(eff):
+    """T1: 'typical for candles' (the L2 filter values we filled in from the product)."""
+    for short in (product_short(eff), CAT_SHORT.get(eff.get("category") or "")):
+        r = fit(f"typical for {short}") if short else None
+        if r:
+            return r
+    return None
+
+
+def size_reason(eff, usecase=None):
+    """T3 (box path, size worked out from the product) / T10 (product path): the size we worked out."""
+    if usecase and usecase.get("id"):
+        e = usecases.get(usecase["id"])
+        if e:
+            n = usecases.count(e, usecase.get("answers"))
+            lab = usecases.count_label(e, n)
+            return fit("fits " + ("1 item" if lab == "Just one" else lab[:1].lower() + lab[1:]))
+    if eff.get("product_dims"):
+        return fit(f"+{spec.CLEARANCE[eff.get('fragility') or 'medium']} mm a side")
+    return None
+
+
+def ply_reason(eff, ply=None):
+    """T4."""
+    ply = ply or eff.get("ply") or 3
+    s = _stack_high(eff)
+    if s:
+        return fit(s)
+    if ply >= 5 and eff.get("fragility") == "high" and eff.get("usage") == "bulk":
+        return fit("for stacked glass")
+    if _band(eff):
+        return fit(f"for {_band(eff)}")
+    return fit("for light products" if ply <= 3 else "for heavy loads" if ply == 5 else "for the heaviest")
+
+
+def strength_reason(eff, grade=None):
+    """T5."""
+    grade = grade or eff.get("strength") or "standard"
+    if grade == "standard":
+        return fit("lightest safe grade")
+    if (eff.get("stacking") or "none") == "heavy":
+        return fit("for stacking")
+    if _band(eff):
+        return fit(f"for {_band(eff)}")
+    return None
+
+
+def colour_reason(eff, colour=None, kraft_cheaper=True):
+    """T6. Hidden under a printed top sheet (litho-lam), so no reason there."""
+    colour = colour or eff.get("board_colour") or "kraft"
+    look = eff.get("print_look") or "none"
+    if _litholam(eff):
+        return None
+    if colour == "white" and look == "full":
+        return fit("for full colour")
+    if colour == "kraft" and look == "logo":
+        return fit("lowest cost" if kraft_cheaper else "natural look")
+    if colour == "kraft" and look == "none":
+        return fit("for a plain box")
+    return None
+
+
+def flute_reason(eff, flute=None, ply=None, inner=None):
+    """T7: only inputs the flute's own text ('thin, prints crisp', 'more cushioning') doesn't carry."""
+    flute = flute or eff.get("flute")
+    ply = ply or eff.get("ply") or 3
+    inner = inner or eff.get("inner_dims") or []
+    if ply >= 5 or not flute:
+        return None
+    if eff.get("fragility") == "high" and flute in ("B", "C", "A"):
+        return fit(f"for {fragile_word(eff)}")
+    if inner and max(inner) > 400 and flute in ("B", "C"):
+        return fit("for a big box")
+    if _litholam(eff) and flute in ("E", "F"):
+        return fit("laminates flat")
+    return None
+
+
+def look_reason(eff, look=None, relaxed=False):
+    """T8: the print look (L4 tile, Review 'Print' row, summary)."""
+    look = look or eff.get("print_look") or "none"
+    usage = eff.get("usage")
+    if look == "none":
+        return fit("for warehouse" if usage == "bulk" else "lowest cost")
+    if look == "logo":
+        return fit("fits this size" if relaxed else "cheapest branding")
+    if look == "full":
+        return fit({"gift": "for gifting", "retail": "for the shelf", "courier": "for unboxing"}.get(usage))
+    return None
+
+
+def board_reason(eff, fields=None):
+    """T9: the board as one choice (Review 'Board' row, summary). None when the brand set the board."""
+    if any(_source(fields, k) in OWN for k in ("ply", "flute", "strength")):
+        return None
+    s = _stack_high(eff)
+    if s:
+        return fit(s)
+    if eff.get("fragility") == "high" and eff.get("flute") in ("B", "C", "A"):
+        return fit(f"for {fragile_word(eff)}")
+    if _band(eff):
+        return fit(f"for {_band(eff)}")
+    return None
+
+
+def design_reason(d, eff, cheapest=False):
+    """T2: why the top-ranked design is our pick, from the brand's own inputs first."""
+    if not d:
+        return None
+    if cheapest:
+        return fit("best fit, cheapest")
+    shape, usage = eff.get("shape"), eff.get("usage")
+    if shape and (d.get("shape") or {}).get(shape) == 3:
+        return fit(SHAPE_FOR.get(shape))
+    if usage and (d.get("use") or {}).get(usage) == 3:
+        return fit(USE_FOR.get(usage))
+    kg = designs.WEIGHT_KG.get(eff.get("weight_band") or "")
+    lo, hi = d.get("weight_kg") or [0, 50]
+    if kg is not None and lo <= kg <= hi:
+        return fit(f"for {_band(eff)}")
+    if product_short(eff):
+        r = fit(f"for {product_short(eff)}")
+        if r:
+            return r
+    if d.get("d2c") == 3:
+        return fit("D2C classic")
+    return None
+
+
+def field_reason(k, value, eff, fields=None, usecase=None):
+    """The reason shown next to a value we filled in (step tag, Review pill, Spec row); None for a bare tag."""
+    eff = {**(eff or {}), k: value}
+    if _source(fields, k) == PHOTO and k in PHOTO_LOOK:
+        return fit("like your photo")
+    if _source(fields, k) in OWN or k in TAUTOLOGY:
+        return None
+    if k in FILTER_KEYS:
+        return typical_for(eff)
+    if k == "inner_dims":
+        return size_reason(eff, usecase) if size_tag(eff, fields, usecase) == "rec" else None
+    if k == "design":
+        if usecase and usecase.get("id"):           # the product path's card line is the reason
+            e = usecases.get(usecase["id"])
+            return fit(usecases.why(e, value)) if e else None
+        return design_reason(designs.get(value), eff)
+    if k == "ply":
+        return ply_reason(eff, value)
+    if k == "strength":
+        return strength_reason(eff, value)
+    if k == "board_colour":
+        return colour_reason(eff, value)
+    if k == "flute":
+        return flute_reason(eff, value)
+    if k == "print_look":
+        return look_reason(eff, value, relaxed=bool((usecase or {}).get("print_note")))
+    return None
+
+
+def size_tag(eff, fields=None, usecase=None):
+    """'rec' when we worked the inside size out from the product, 'typical' for a typical size."""
+    if usecase and usecase.get("id"):
+        return "rec"
+    if _source(fields, "inner_dims") == "suggested" and eff.get("product_dims"):
+        return "rec"
+    return "typical"
+
+
+def field_tag(k, eff, fields=None, usecase=None):
+    """'rec' (★ Recommended) | 'typical' (Typical) | 'photo' (From your photo) | None (the brand's own value)."""
+    if _source(fields, k) in OWN:
+        return None
+    if _source(fields, k) == PHOTO and k in TYPICAL_KEYS:
+        return "photo"                              # "From your photo"
+    if k == "inner_dims":
+        return size_tag(eff, fields, usecase)
+    return "typical" if k in TYPICAL_KEYS else "rec"
+
+
+# ---------------------------------------------------------------- product-path summary, sidebar picks
+
+LOOK_WORDS = {"none": "no print", "full": "full colour"}
+
+
+def summary(eff, card_name, relaxed=False, fields=None):
+    """S: 'Cube mailer, 3-ply for glass, full colour for gifting.' (at most 20 words; the look reason goes
+    first, then the board reason; the relaxed clause is never dropped)."""
+    box = re.sub(r"\s*\(FEFCO[^)]*\)", "", card_name or "").strip()
+    box = box[:1].upper() + box[1:] if box else "Your box"
+    look = eff.get("print_look") or "none"
+    if relaxed and look in ("logo", "none"):
+        look_txt, look_r = ("logo print (full colour won't fit)" if look == "logo"
+                            else "no print (won't fit at this size)"), None
+    else:
+        look_txt = LOOK_WORDS.get(look) or f"{int(eff.get('print_colours') or 1)}-colour logo"
+        look_r = look_reason(eff, look)
+    board_r = board_reason(eff, fields)
+    ply = f"{eff.get('ply') or 3}-ply"
+
+    def build(br, lr):
+        parts = [box, ply + (f" {br}" if br else "")]
+        lk = look_txt + ((" " if lr.startswith("for") else ", ") + lr if lr else "")
+        return ", ".join(parts + [lk]) + "."
+
+    for br, lr in ((board_r, look_r), (board_r, None), (None, None)):
+        s = build(br, lr)
+        if len(s.split()) <= 20:
+            return s
+    return s
+
+
+def pick_text(part, eff, fields=None):
+    """The 'Our picks' line items: what the price still rests on."""
+    if part == "design":
+        d = designs.get(eff.get("design"))
+        return re.sub(r"\s*\(FEFCO[^)]*\)", "", d["name"]).lower() if d else None
+    if part == "size":
+        own = _source(fields, "product_dims") in OWN
+        if _source(fields, "product_dims") == PHOTO and eff.get("product_dims"):
+            return "size from photo"                 # printed on the product in their photo
+        return "your size + room" if own and eff.get("product_dims") else "typical size"
+    if part == "print":
+        return {"none": "no print", "logo": "logo print", "full": "full colour"}.get(eff.get("print_look") or "none")
+    if part == "board":
+        return f"{eff.get('ply') or 3}-ply {eff.get('flute') or ''}".strip()
+    return None
+
+
+def picks(swings, eff, fields=None, usecase=None, limit=3):
+    """[{part, text, go}] for the parts still recommended, largest price swing first; never quantity."""
+    prod = bool(usecase and usecase.get("id"))
+    go = {"design": ["P", "design"] if prod else ["L2", None], "size": ["P", "size"] if prod else ["L3", "size"],
+          "print": ["L4", "look"], "board": ["P", "board"] if prod else ["L3", "ply"]}
+    out = []
+    for part, _x in sorted(((p, x) for p, x in (swings or {}).items() if p != "quantity"),
+                           key=lambda t: -t[1]):
+        t = pick_text(part, eff, fields)
+        if t:
+            out.append({"part": part, "text": t, "go": go.get(part)})
+        if len(out) >= limit:
+            break
+    return out
+
+
+def kg_text(g):
+    """'≈ 430 g' / '≈ 1.7 kg'."""
+    return f"≈ {round(g):g} g" if g < 1000 else f"≈ {math.floor(g / 100 + 0.5) / 10:g} kg"

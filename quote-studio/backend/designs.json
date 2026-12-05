@@ -1,0 +1,3398 @@
+{
+ "source": "FEFCO Code 12th ed. (codes cited; drawings our own)",
+ "designs": [
+  {
+   "code": "0427",
+   "name": "Mailer box",
+   "family": "mailer",
+   "summary": "The classic e-commerce mailer: double side walls, lid tucks in front with ears.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 1,
+    "set": 3
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "mailer, front tuck with ears, rolled double side walls with locking tabs, dust flaps on the lid",
+   "d2c": 3,
+   "page": 53,
+   "art_recipe": {
+    "r": "mailer"
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.9
+   ],
+   "approx": false
+  },
+  {
+   "code": "0471",
+   "name": "Cube mailer",
+   "family": "mailer",
+   "summary": "Deep cube mailer; end walls hinge off the back and lock into the base.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.3,
+    6
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 3,
+    "tall": 2,
+    "round": 2,
+    "set": 1
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "deep mailer, height close to width, hinged lid with large rounded dust flaps and front tuck",
+   "d2c": 3,
+   "page": 69,
+   "art_recipe": {
+    "r": "mailer",
+    "lidEars": false
+   },
+   "art_dims": [
+    2,
+    2,
+    1.7
+   ],
+   "approx": false
+  },
+  {
+   "code": "0885",
+   "name": "Peel-and-seal mailer",
+   "family": "mailer",
+   "summary": "Mailer with a self-seal strip and tear-open zip; no tape, easy returns.",
+   "closure": "glued",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.08,
+    "rule": 1.15
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "mailer box with an extra adhesive flap on the lid front and a tear-strip zip (two parallel perforations) just behind it",
+   "d2c": 3,
+   "page": 121,
+   "art_recipe": {
+    "r": "mailer",
+    "closed": true
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.9
+   ],
+   "approx": false
+  },
+  {
+   "code": "0886",
+   "name": "Auto-bottom e-com box",
+   "family": "mailer",
+   "summary": "Pops open on a crash-lock base; lid self-seals and tears open.",
+   "closure": "glued",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 1,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.2,
+    8
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 2,
+    "round": 0,
+    "set": 2
+   },
+   "base": "crash_lock",
+   "adj": {
+    "area": 1.05,
+    "rule": 1.15
+   },
+   "cut": "die",
+   "joint": "lock_bottom",
+   "pieces": 1,
+   "machine": "M",
+   "art": "carton with crash-lock bottom, one full lid flap with adhesive strip and tear zip, dust flaps on the ends",
+   "d2c": 3,
+   "page": 121,
+   "art_recipe": {
+    "r": "shipper",
+    "tear": true,
+    "tape": false
+   },
+   "art_dims": [
+    2.4,
+    1.8,
+    1.4
+   ],
+   "approx": false
+  },
+  {
+   "code": "0720",
+   "name": "Auto-bottom hinged-lid box",
+   "family": "mailer",
+   "summary": "Crash-lock base with an attached lid that tucks in at the front; gift-ready.",
+   "closure": "tuck",
+   "opening": "lid",
+   "use": {
+    "courier": 2,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.2,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 3,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "crash_lock",
+   "adj": {
+    "area": 1.15,
+    "rule": 1.2
+   },
+   "cut": "die",
+   "joint": "lock_bottom",
+   "pieces": 1,
+   "machine": "M",
+   "art": "Box with lid hinged at the back, tuck flap into front, side dust flaps inside; crash-lock base",
+   "d2c": 2,
+   "page": 95,
+   "art_recipe": {
+    "r": "mailer"
+   },
+   "art_dims": [
+    3,
+    2.2,
+    1.3
+   ],
+   "approx": false
+  },
+  {
+   "code": "0747",
+   "name": "Pre-glued pizza-style box",
+   "family": "mailer",
+   "summary": "Flat tray with glued corners and hinged lid; folds up instantly, tuck front.",
+   "closure": "tuck",
+   "opening": "lid",
+   "use": {
+    "courier": 2,
+    "retail": 2,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.1,
+    3
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 1,
+    "tall": 0,
+    "round": 2,
+    "set": 2
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 0.8,
+    "rule": 0.85
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: shallow tray with diagonal glued corner gussets, single walls, hinged lid with front tuck (no roll-over side walls)",
+   "d2c": 2,
+   "page": 99,
+   "art_recipe": {
+    "r": "mailer",
+    "ears": false,
+    "lidEars": false
+   },
+   "art_dims": [
+    3,
+    3,
+    0.5
+   ],
+   "approx": true
+  },
+  {
+   "code": "0401",
+   "name": "Book wrap folder",
+   "family": "mailer",
+   "summary": "Flat book-style folder; half-width top flaps, end walls with return flaps.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 0,
+    "gift": 1,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    2
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 0,
+    "tall": 0,
+    "round": 0,
+    "set": 1
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 0.9,
+    "rule": 0.75
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "cross-shaped flat folder: shallow end walls on the short sides only, lid flap plus half-width front flap folding over the top",
+   "d2c": 2,
+   "page": 45,
+   "art_recipe": {
+    "r": "folder"
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0409",
+   "name": "Slotted hinged-lid box",
+   "family": "mailer",
+   "summary": "Budget hinged-lid box cut on a slotter; lid folds over with a front lip.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 1,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.3,
+    8
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 2
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 0.9,
+    "rule": 0.95
+   },
+   "cut": "slotter",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "plain rectangular slotted blank, square corners, no curves; lid hinged at back with a shallow front lip; end walls from the long flaps",
+   "d2c": 2,
+   "page": 47,
+   "art_recipe": {
+    "r": "mailer",
+    "lid": "plain",
+    "ears": false
+   },
+   "art_dims": [
+    3,
+    2.2,
+    1.2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0418",
+   "name": "Lock-tab mailer",
+   "family": "mailer",
+   "summary": "Mailer whose lid has a rolled front lip that tab-locks into lid slots.",
+   "closure": "lock_tab",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.2,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 2
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.05,
+    "rule": 1.1
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "mailer like 0427 but the front tuck carries tabs that lock into slots; rounded lid hinge corners; double side walls",
+   "d2c": 2,
+   "page": 50,
+   "art_recipe": {
+    "r": "mailer",
+    "lid": "lock",
+    "frontLock": true
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.9
+   ],
+   "approx": false
+  },
+  {
+   "code": "0421",
+   "name": "Tuck-lid tray mailer",
+   "family": "mailer",
+   "summary": "Tray mailer with front and back ears; plain lid without dust flaps.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 2,
+    "retail": 2,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    3
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 1,
+    "tall": 0,
+    "round": 0,
+    "set": 2
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 0.9,
+    "rule": 0.9
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "shallow tray, double end walls locked by tabs in the base, plain lid with rounded tuck, no lid dust flaps, no ears",
+   "d2c": 2,
+   "page": 51,
+   "art_recipe": {
+    "r": "mailer",
+    "lidEars": false
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.7
+   ],
+   "approx": false
+  },
+  {
+   "code": "0426",
+   "name": "Double-front mailer",
+   "family": "mailer",
+   "summary": "Mailer whose lid tuck slides behind a rolled double front wall; snug, no ears.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.2,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 2
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.1,
+    "rule": 1.05
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "mailer with the front wall rolled double (tabs into base), large rounded dust flaps on the lid, tuck slides between the front wall layers",
+   "d2c": 2,
+   "page": 53,
+   "art_recipe": {
+    "r": "mailer",
+    "frontLock": true
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.9
+   ],
+   "approx": false
+  },
+  {
+   "code": "0427.1",
+   "name": "Large mailer, 2-piece",
+   "family": "mailer",
+   "summary": "Mailer made from two blanks for big sizes; same tuck-front lid and double walls.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    2,
+    15
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.05,
+    "rule": 1.15
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 2,
+   "machine": "M",
+   "art": "same look as the mailer box, with a visible seam where the separate lid piece (back wall, lid, tuck, dust flaps) meets the base piece",
+   "d2c": 2,
+   "page": 53,
+   "art_recipe": {
+    "r": "mailer"
+   },
+   "art_dims": [
+    3.4,
+    2.4,
+    1.4
+   ],
+   "approx": false
+  },
+  {
+   "code": "0429",
+   "name": "Dust-flap mailer",
+   "family": "mailer",
+   "summary": "Mailer with a plain tuck lid (no ears) and eared front wall.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    4
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 2
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.05
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "mailer with rounded dust flaps on both lid sides tucking inside the walls, plain front tuck, no ears on the front wall",
+   "d2c": 2,
+   "page": 54,
+   "art_recipe": {
+    "r": "mailer",
+    "ears": false
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.9
+   ],
+   "approx": false
+  },
+  {
+   "code": "0443",
+   "name": "Upright lid box",
+   "family": "mailer",
+   "summary": "Tall slim box that stands upright; hinged top lid tucks in.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 1,
+    "retail": 2,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.2,
+    3
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 0,
+    "tall": 3,
+    "round": 0,
+    "set": 1
+   },
+   "base": "tuck_end",
+   "adj": {
+    "area": 1.05,
+    "rule": 1.05
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "tall thin upright box, wide face to the front, hinged lid on the narrow top with tuck and dust flaps, no glue seam",
+   "d2c": 2,
+   "page": 60,
+   "art_recipe": {
+    "r": "carton"
+   },
+   "art_dims": [
+    2,
+    0.7,
+    2.4
+   ],
+   "approx": false
+  },
+  {
+   "code": "0462",
+   "name": "Pizza box",
+   "family": "mailer",
+   "summary": "Flat pizza-style box; lid with its own front and end walls, locked corners.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 2,
+    "retail": 2,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.2,
+    3
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 0,
+    "tall": 0,
+    "round": 3,
+    "set": 2
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 0.95,
+    "rule": 1.05
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "very flat square box, chamfered corners (octagon from above), lid hinged at back with front tuck and side flaps",
+   "d2c": 2,
+   "page": 67,
+   "art_recipe": {
+    "r": "mailer",
+    "ears": false,
+    "lidEars": false,
+    "lid": "plain"
+   },
+   "art_dims": [
+    3,
+    3,
+    0.45
+   ],
+   "approx": false
+  },
+  {
+   "code": "0476",
+   "name": "Octagon gift box",
+   "family": "mailer",
+   "summary": "Eight-sided box with hinged lid; gifting, sweets, candles.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 1,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    2
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 2,
+    "tall": 0,
+    "round": 3,
+    "set": 1
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 1.25,
+    "rule": 1.4
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: octagonal footprint, walls joined by folded corner locks, octagonal hinged lid with a tuck tab",
+   "d2c": 2,
+   "page": 71,
+   "art_recipe": {
+    "r": "prism",
+    "sides": 8
+   },
+   "art_dims": [
+    2.4,
+    2.4,
+    0.9
+   ],
+   "approx": true
+  },
+  {
+   "code": "0404",
+   "name": "Adjustable book wrap",
+   "family": "mailer",
+   "summary": "Two crossed wraps hug flat items of any thickness; fold around, tape shut.",
+   "closure": "wrap",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 0,
+    "gift": 0,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.1,
+    3
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 0,
+    "tall": 0,
+    "round": 0,
+    "set": 2
+   },
+   "base": "mailer",
+   "adj": {
+    "area": 0.72,
+    "rule": 0.6
+   },
+   "cut": "slotter",
+   "joint": "none",
+   "pieces": 2,
+   "machine": "M",
+   "art": "two separate plain strips crossed at right angles, each wrapping the product; no fixed walls, creases set by product thickness",
+   "d2c": 1,
+   "page": 46,
+   "art_recipe": {
+    "r": "wrap"
+   },
+   "art_dims": [
+    3,
+    2.2,
+    0.4
+   ],
+   "approx": false
+  },
+  {
+   "code": "TUCK",
+   "name": "Tuck-end carton",
+   "family": "product",
+   "summary": "Upright carton, tuck flaps close the top and bottom; ships flat.",
+   "closure": "tuck",
+   "opening": "end",
+   "use": {
+    "courier": 1,
+    "retail": 3,
+    "gift": 2,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.05,
+    1.5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 2,
+    "tall": 3,
+    "round": 2,
+    "set": 1
+   },
+   "base": "tuck_end",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "Upright carton, tuck lid open with dust flaps",
+   "d2c": 3,
+   "page": null,
+   "art_recipe": {
+    "r": "carton"
+   },
+   "art_dims": [
+    1,
+    1,
+    2.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0215",
+   "name": "Snap-bottom tuck box",
+   "family": "product",
+   "summary": "Tuck lid on top, snap-lock bottom; quick to pack, no tape, retail-ready.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 2,
+    "retail": 3,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.05,
+    3
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 2,
+    "tall": 3,
+    "round": 1,
+    "set": 1
+   },
+   "base": "tuck_end",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.15
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "Upright carton, hinged tuck lid with dust flaps on top, interlocking snap-lock flaps at the bottom",
+   "d2c": 3,
+   "page": 22,
+   "art_recipe": {
+    "r": "carton"
+   },
+   "art_dims": [
+    1,
+    1,
+    2.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0713",
+   "name": "Auto-bottom tuck box",
+   "family": "product",
+   "summary": "Crash-lock bottom plus a hinged tuck lid; opens flat-to-box in one move.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 2,
+    "retail": 3,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.1,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 2,
+    "round": 0,
+    "set": 2
+   },
+   "base": "crash_lock",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "die",
+   "joint": "lock_bottom",
+   "pieces": 1,
+   "machine": "M",
+   "art": "Upright corrugated carton, hinged tuck lid with dust flaps on top, pre-glued crash-lock bottom",
+   "d2c": 3,
+   "page": 93,
+   "art_recipe": {
+    "r": "carton",
+    "bottom": "crash",
+    "closed": true
+   },
+   "art_dims": [
+    1,
+    1,
+    2.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0217",
+   "name": "Handle carry box",
+   "family": "product",
+   "summary": "Gable-top carry box with a cut-out handle; snap-lock base.",
+   "closure": "lock_tab",
+   "opening": "top",
+   "use": {
+    "courier": 1,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.3,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 1,
+    "round": 1,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.1,
+    "rule": 1.4
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: low wide box, two long top panels rise to a handle with hand hole, triangular end flaps tuck in like a roof",
+   "d2c": 2,
+   "page": 23,
+   "art_recipe": {
+    "r": "carton",
+    "hanger": true,
+    "closed": true
+   },
+   "art_dims": [
+    2,
+    1.2,
+    1.4
+   ],
+   "approx": true
+  },
+  {
+   "code": "0222",
+   "name": "Tall handle carry box",
+   "family": "product",
+   "summary": "Tall carton with a built-in handle top, for bottles or tall gifts.",
+   "closure": "lock_tab",
+   "opening": "top",
+   "use": {
+    "courier": 1,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.5,
+    6
+   ],
+   "size": [
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 1,
+    "tall": 3,
+    "round": 2,
+    "set": 2
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.15,
+    "rule": 1.5
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: tall upright box, handle panel with hand hole raised above the top, snap-lock base",
+   "d2c": 2,
+   "page": 25,
+   "art_recipe": {
+    "r": "carton",
+    "hanger": true,
+    "closed": true
+   },
+   "art_dims": [
+    1.2,
+    1,
+    2.2
+   ],
+   "approx": true
+  },
+  {
+   "code": "0240",
+   "name": "Hang-tab retail box",
+   "family": "product",
+   "summary": "Upright tuck box with a peg-hook header for hanging on store racks.",
+   "closure": "tuck",
+   "opening": "top",
+   "use": {
+    "courier": 1,
+    "retail": 3,
+    "gift": 1,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.02,
+    1
+   ],
+   "size": [
+    "s"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 1,
+    "tall": 3,
+    "round": 1,
+    "set": 0
+   },
+   "base": "tuck_end",
+   "adj": {
+    "area": 1.13,
+    "rule": 1.25
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "Tall carton, tuck lid on top with a raised back header panel carrying a euro hang slot; snap-lock bottom",
+   "d2c": 2,
+   "page": 29,
+   "art_recipe": {
+    "r": "carton",
+    "hanger": true,
+    "closed": true
+   },
+   "art_dims": [
+    1.4,
+    0.6,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0730",
+   "name": "Hexagon gift box",
+   "family": "product",
+   "summary": "Six-sided carton with crash-lock bottom and folding hexagon top flaps.",
+   "closure": "lock_tab",
+   "opening": "top",
+   "use": {
+    "courier": 0,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.05,
+    2
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 1,
+    "tall": 2,
+    "round": 3,
+    "set": 1
+   },
+   "base": "crash_lock",
+   "adj": {
+    "area": 1.1,
+    "rule": 1.4
+   },
+   "cut": "die",
+   "joint": "lock_bottom",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: hexagonal prism, hexagon top flap with small locking tabs folding shut",
+   "d2c": 2,
+   "page": 98,
+   "art_recipe": {
+    "r": "prism",
+    "sides": 6,
+    "closed": true
+   },
+   "art_dims": [
+    1.2,
+    1.2,
+    1.4
+   ],
+   "approx": true
+  },
+  {
+   "code": "0717",
+   "name": "Bottle carrier",
+   "family": "product",
+   "summary": "Open carrier with handle and built-in cells for 4-6 bottles.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    1,
+    6
+   ],
+   "size": [
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 0,
+    "tall": 3,
+    "round": 2,
+    "set": 3
+   },
+   "base": "crash_lock",
+   "adj": {
+    "area": 1.7,
+    "rule": 2.2
+   },
+   "cut": "die",
+   "joint": "lock_bottom",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: open-top basket, tall centre handle panel with hand hole, diagonal dividers forming bottle cells",
+   "d2c": 1,
+   "page": 94,
+   "art_recipe": {
+    "r": "insert",
+    "cells": [
+     3,
+     2
+    ]
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": true
+  },
+  {
+   "code": "0201",
+   "name": "Standard shipping box",
+   "family": "shipping",
+   "summary": "The everyday carton: four flaps top and bottom meet in the middle, taped shut.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 0,
+    "gift": 1,
+    "bulk": 3
+   },
+   "weight_kg": [
+    0.2,
+    25
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 2,
+    "round": 1,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "RSC body, top flaps open, all four flaps same depth, long outer flaps meet in the middle",
+   "d2c": 3,
+   "page": 18,
+   "art_recipe": {
+    "r": "slotted"
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0711",
+   "name": "Auto-bottom shipping box",
+   "family": "shipping",
+   "summary": "Pops open with a pre-glued crash-lock bottom; taped flaps on top. Fast packing.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 1,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.2,
+    10
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 2,
+    "round": 0,
+    "set": 2
+   },
+   "base": "crash_lock",
+   "adj": {
+    "area": 0.97,
+    "rule": 0.95
+   },
+   "cut": "die",
+   "joint": "lock_bottom",
+   "pieces": 1,
+   "machine": "M",
+   "art": "RSC top flaps open; bottom is a pre-glued crash-lock seen folding into place",
+   "d2c": 3,
+   "page": 92,
+   "art_recipe": {
+    "r": "slotted"
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0887",
+   "name": "Self-seal shipper",
+   "family": "shipping",
+   "summary": "Shipping carton with self-adhesive strips top and bottom and a tear strip.",
+   "closure": "glued",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 0,
+    "gift": 0,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.5,
+    15
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 2,
+    "round": 0,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.15,
+    "rule": 1.15
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "tall carton, one long flap covers the full top (and bottom) with adhesive strip, short dust flaps, tear-strip line near the top",
+   "d2c": 3,
+   "page": 122,
+   "art_recipe": {
+    "r": "shipper",
+    "tear": true,
+    "tape": false
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0202",
+   "name": "Overlap-flap shipping box",
+   "family": "shipping",
+   "summary": "Standard box whose outer flaps overlap slightly for a stronger seam.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 0,
+    "gift": 0,
+    "bulk": 3
+   },
+   "weight_kg": [
+    2,
+    30
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.07,
+    "rule": 1.03
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "RSC body, outer flaps overlap by a strip in the middle (no gap, no meeting line)",
+   "d2c": 2,
+   "page": 18,
+   "art_recipe": {
+    "r": "slotted",
+    "flaps": "overlap"
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0203",
+   "name": "Full-overlap heavy box",
+   "family": "shipping",
+   "summary": "Outer flaps run the full width for a double-layer top and bottom; heavy loads.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 0,
+    "gift": 0,
+    "bulk": 3
+   },
+   "weight_kg": [
+    5,
+    40
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "fol",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "RSC body but outer flaps as wide as the box, fully covering each other",
+   "d2c": 2,
+   "page": 19,
+   "art_recipe": {
+    "r": "slotted",
+    "flaps": "full"
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0212",
+   "name": "Flip-lid shipping box",
+   "family": "shipping",
+   "summary": "Hinged tuck lid on top, taped flaps underneath; opens like a lid.",
+   "closure": "tuck",
+   "opening": "lid",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.2,
+    8
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 3,
+    "tall": 1,
+    "round": 1,
+    "set": 2
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.02,
+    "rule": 1.05
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "RSC body; top is one long flap hinged at the back with a tuck strip into the front, small dust flaps on ends; RSC flaps below",
+   "d2c": 2,
+   "page": 22,
+   "art_recipe": {
+    "r": "mailer",
+    "ears": false,
+    "lidEars": false
+   },
+   "art_dims": [
+    3,
+    2,
+    1.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0210",
+   "name": "Tuck-lid box both ends",
+   "family": "shipping",
+   "summary": "Hinged tuck lids top and bottom: tape-free and re-closable.",
+   "closure": "tuck",
+   "opening": "lid",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.1,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 3,
+    "tall": 1,
+    "round": 0,
+    "set": 2
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.06,
+    "rule": 1.05
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "Slotted body, a full hinged lid with rounded tuck strip at BOTH top and bottom, dust flaps on ends",
+   "d2c": 2,
+   "page": 21,
+   "art_recipe": {
+    "r": "mailer"
+   },
+   "art_dims": [
+    3,
+    2,
+    1.5
+   ],
+   "approx": false
+  },
+  {
+   "code": "0216",
+   "name": "Snap-bottom shipping box",
+   "family": "shipping",
+   "summary": "Taped flaps on top, a 1-2-3 snap-lock bottom that folds in without tape.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 1,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.2,
+    8
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 2,
+    "round": 0,
+    "set": 2
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.03,
+    "rule": 1.2
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "RSC top flaps; bottom shows four interlocking shaped flaps (snap-lock), no tape",
+   "d2c": 2,
+   "page": 23,
+   "art_recipe": {
+    "r": "slotted",
+    "flapAngle": -10
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0715",
+   "name": "Bottle shipper with dividers",
+   "family": "shipping",
+   "summary": "Auto-bottom box with built-in cross dividers that pop up with the box.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 3,
+    "retail": 1,
+    "gift": 1,
+    "bulk": 2
+   },
+   "weight_kg": [
+    1,
+    12
+   ],
+   "size": [
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 1,
+    "tall": 3,
+    "round": 2,
+    "set": 3
+   },
+   "base": "crash_lock",
+   "adj": {
+    "area": 1.6,
+    "rule": 2.0
+   },
+   "cut": "die",
+   "joint": "lock_bottom",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: RSC-top carton, crash-lock bottom, built-in partitions forming cells for upright bottles",
+   "d2c": 2,
+   "page": 94,
+   "art_recipe": {
+    "r": "insert",
+    "cells": [
+     3,
+     2
+    ]
+   },
+   "art_dims": [
+    3,
+    2,
+    1.8
+   ],
+   "approx": true
+  },
+  {
+   "code": "0200",
+   "name": "Open-top carton",
+   "family": "shipping",
+   "summary": "No top flaps: an open bin, closed by a separate lid or stacked.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 1,
+    "gift": 0,
+    "bulk": 3
+   },
+   "weight_kg": [
+    0.2,
+    20
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 1,
+    "round": 1,
+    "set": 3
+   },
+   "base": "hsc",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "Slotted body with bottom flaps only, top edge plain and open",
+   "d2c": 1,
+   "page": 18,
+   "art_recipe": {
+    "r": "slotted",
+    "flaps": "none"
+   },
+   "art_dims": [
+    3,
+    2,
+    2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0610",
+   "name": "Bliss box with lid",
+   "family": "shipping",
+   "summary": "Wrap-around body with glued end panels and a hinged top lid; very strong corners.",
+   "closure": "tape_flaps",
+   "opening": "lid",
+   "use": {
+    "courier": 1,
+    "retail": 0,
+    "gift": 0,
+    "bulk": 3
+   },
+   "weight_kg": [
+    3,
+    25
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 3,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 0.95,
+    "rule": 1.0
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 3,
+   "machine": "M/A",
+   "art": "APPROX: body wrapped base-side-lid-side, two separate end panels glued in with flaps, lid hinged on one long edge",
+   "d2c": 1,
+   "page": 84,
+   "art_recipe": {
+    "r": "bliss"
+   },
+   "art_dims": [
+    3,
+    2,
+    1.6
+   ],
+   "approx": true
+  },
+  {
+   "code": "0621",
+   "name": "Long two-piece box",
+   "family": "shipping",
+   "summary": "Long box from two identical pieces; for rods, frames and long items.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 2,
+    "retail": 0,
+    "gift": 0,
+    "bulk": 2
+   },
+   "weight_kg": [
+    1,
+    15
+   ],
+   "size": [
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 0,
+    "tall": 3,
+    "round": 1,
+    "set": 1
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.05,
+    "rule": 1.1
+   },
+   "cut": "slotter",
+   "joint": "tape_or_stitch",
+   "pieces": 2,
+   "machine": "M",
+   "art": "APPROX: long narrow box assembled from two L-shaped long sides plus separate end pieces, top flaps meet",
+   "d2c": 1,
+   "page": 85,
+   "art_recipe": {
+    "r": "slotted",
+    "flaps": "centre"
+   },
+   "art_dims": [
+    4,
+    1.3,
+    1.3
+   ],
+   "approx": true
+  },
+  {
+   "code": "0300",
+   "name": "Lid-and-base box",
+   "family": "lidbase",
+   "summary": "Two trays: a base and a deeper-fitting lid that lifts straight off.",
+   "closure": "separate_lid",
+   "opening": "lid",
+   "use": {
+    "courier": 1,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.1,
+    10
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 1,
+    "set": 3
+   },
+   "base": "telescope",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "slotter",
+   "joint": "tape_or_stitch",
+   "pieces": 2,
+   "machine": "M/A",
+   "art": "Shallow base tray plus lid tray of near-full depth lifted above it; corner flaps folded round the ends",
+   "d2c": 3,
+   "page": 32,
+   "art_recipe": {
+    "r": "telescope",
+    "lidDepth": 1.0
+   },
+   "art_dims": [
+    3,
+    2.2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0306",
+   "name": "Shoe-box lid & base",
+   "family": "lidbase",
+   "summary": "Deep base with a shallow slip-on lid, like a shoe box.",
+   "closure": "separate_lid",
+   "opening": "lid",
+   "use": {
+    "courier": 2,
+    "retail": 2,
+    "gift": 2,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.2,
+    5
+   ],
+   "size": [
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 3,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "telescope",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "slotter",
+   "joint": "tape_or_stitch",
+   "pieces": 2,
+   "machine": "M/A",
+   "art": "Deep base tray with a SHALLOW lid (rim only a few cm) half lifted off",
+   "d2c": 3,
+   "page": 33,
+   "art_recipe": {
+    "r": "telescope",
+    "lidDepth": 0.28
+   },
+   "art_dims": [
+    3,
+    1.8,
+    1.1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0307",
+   "name": "Lock-corner lid & base",
+   "family": "lidbase",
+   "summary": "Lid and base with die-cut corner tabs that lock without glue or tape.",
+   "closure": "separate_lid",
+   "opening": "lid",
+   "use": {
+    "courier": 1,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    4
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 1,
+    "set": 2
+   },
+   "base": "telescope",
+   "adj": {
+    "area": 1.1,
+    "rule": 1.4
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 2,
+   "machine": "M",
+   "art": "Lid and base trays; visible hooked tabs at each corner locking the walls",
+   "d2c": 2,
+   "page": 34,
+   "art_recipe": {
+    "r": "telescope",
+    "lidDepth": 1.0
+   },
+   "art_dims": [
+    3,
+    2.2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0330",
+   "name": "Double-wall lid & base",
+   "family": "lidbase",
+   "summary": "Sturdy lid and base with folded double walls locked into the floor; premium feel.",
+   "closure": "separate_lid",
+   "opening": "lid",
+   "use": {
+    "courier": 1,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.2,
+    6
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "telescope",
+   "adj": {
+    "area": 1.35,
+    "rule": 1.5
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 2,
+   "machine": "M/A",
+   "art": "Lid and base trays with thick rolled-over double walls and small lock slots along the base edge",
+   "d2c": 2,
+   "page": 38,
+   "art_recipe": {
+    "r": "telescope",
+    "lidDepth": 1.0
+   },
+   "art_dims": [
+    3,
+    2.2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0312",
+   "name": "Box with cap lid",
+   "family": "lidbase",
+   "summary": "Taped-bottom open box with a separate shallow cap lid on top.",
+   "closure": "separate_lid",
+   "opening": "lid",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.5,
+    15
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 2,
+    "round": 0,
+    "set": 3
+   },
+   "base": "telescope",
+   "adj": {
+    "area": 0.88,
+    "rule": 0.9
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 2,
+   "machine": "M/A",
+   "art": "Tall slotted body with bottom flaps, open top, plus a shallow tray cap lifted above it",
+   "d2c": 2,
+   "page": 35,
+   "art_recipe": {
+    "r": "telescope",
+    "lidDepth": 0.22
+   },
+   "art_dims": [
+    2,
+    1.6,
+    2.2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0320",
+   "name": "Two-part telescope box",
+   "family": "lidbase",
+   "summary": "Two slotted halves slide over each other; height adjusts to the contents.",
+   "closure": "separate_lid",
+   "opening": "lid",
+   "use": {
+    "courier": 2,
+    "retail": 0,
+    "gift": 1,
+    "bulk": 3
+   },
+   "weight_kg": [
+    1,
+    30
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 2,
+    "tall": 3,
+    "round": 0,
+    "set": 3
+   },
+   "base": "telescope",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 2,
+   "machine": "M/A",
+   "art": "Two open-ended slotted boxes, one inverted and sliding over the other, flaps visible at both ends",
+   "d2c": 2,
+   "page": 36,
+   "art_recipe": {
+    "r": "telescope",
+    "lidDepth": 1.0
+   },
+   "art_dims": [
+    2.6,
+    2,
+    1.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0310",
+   "name": "Tube with two caps",
+   "family": "lidbase",
+   "summary": "Four-wall tube closed by a cap at each end; for tall or long items.",
+   "closure": "separate_lid",
+   "opening": "end",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 1,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.5,
+    10
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 1,
+    "tall": 3,
+    "round": 2,
+    "set": 1
+   },
+   "base": "telescope",
+   "adj": {
+    "area": 0.86,
+    "rule": 0.9
+   },
+   "cut": "slotter",
+   "joint": "tape_or_stitch",
+   "pieces": 3,
+   "machine": "M/A",
+   "art": "Plain rectangular tube body with an identical shallow tray cap on top AND bottom",
+   "d2c": 1,
+   "page": 35,
+   "art_recipe": {
+    "r": "telescope",
+    "lidDepth": 0.25
+   },
+   "art_dims": [
+    1.4,
+    1.4,
+    2.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0503",
+   "name": "Slide-on sleeve",
+   "family": "sleeve",
+   "summary": "Open-ended band that slides over a box or tray to show branding.",
+   "closure": "slide",
+   "opening": "end",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.05,
+    3
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 1,
+    "round": 0,
+    "set": 2
+   },
+   "base": "sleeve",
+   "adj": {
+    "area": 1.0,
+    "rule": 1.0
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "Four-sided band open at both short ends, slid part-way over an inner box (generator's sleeve with depth = box length)",
+   "d2c": 3,
+   "page": 76,
+   "art_recipe": {
+    "r": "sleeve"
+   },
+   "art_dims": [
+    3,
+    2,
+    0.8
+   ],
+   "approx": false
+  },
+  {
+   "code": "0509",
+   "name": "Drawer box",
+   "family": "sleeve",
+   "summary": "Outer sleeve with a tray that slides out like a drawer; unboxing favourite.",
+   "closure": "slide",
+   "opening": "drawer",
+   "use": {
+    "courier": 1,
+    "retail": 3,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.05,
+    3
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "sleeve",
+   "adj": {
+    "area": 2.0,
+    "rule": 2.4
+   },
+   "cut": "slotter",
+   "joint": "glue",
+   "pieces": 2,
+   "machine": "M",
+   "art": "APPROX: outer sleeve with inner open tray pulled half out from one end (sleeve + tray priced as sleeve x2)",
+   "d2c": 3,
+   "page": 78,
+   "art_recipe": {
+    "r": "sleeve",
+    "drawer": true,
+    "pull": true
+   },
+   "art_dims": [
+    3,
+    2,
+    0.8
+   ],
+   "approx": false
+  },
+  {
+   "code": "0422",
+   "name": "Locking tray",
+   "family": "tray",
+   "summary": "Open tray, rolled double walls and lock tabs; folds by hand, no glue.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 2,
+    "gift": 2,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.1,
+    5
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 1,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 1.4,
+    "rule": 1.35
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "open tray, end walls rolled double over the corner flaps, lock tabs into base slots",
+   "d2c": 2,
+   "page": 51,
+   "art_recipe": {
+    "r": "tray",
+    "rim": true
+   },
+   "art_dims": [
+    3,
+    2,
+    0.8
+   ],
+   "approx": false
+  },
+  {
+   "code": "0430",
+   "name": "Double-wall tray",
+   "family": "tray",
+   "summary": "Open tray with all four walls rolled double; stiff rim for hampers and lids.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 2,
+    "gift": 3,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.2,
+    6
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 1,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 1.8,
+    "rule": 1.6
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "open tray, all four walls double thickness (rolled over), clean flat rim, corner flaps hidden inside",
+   "d2c": 2,
+   "page": 54,
+   "art_recipe": {
+    "r": "tray",
+    "rim": true
+   },
+   "art_dims": [
+    3,
+    2,
+    0.9
+   ],
+   "approx": false
+  },
+  {
+   "code": "0448",
+   "name": "Folded-corner tray",
+   "family": "tray",
+   "summary": "Tray from one sheet; corner gussets fold flat and glue as it is set up.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 2,
+    "gift": 2,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.1,
+    4
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 1,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 0.95,
+    "rule": 1.0
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "open tray from a plain rectangle, triangular corner gussets folded flat against the end walls, diagonal crease at each corner",
+   "d2c": 2,
+   "page": 61,
+   "art_recipe": {
+    "r": "tray"
+   },
+   "art_dims": [
+    3,
+    2,
+    0.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0485",
+   "name": "Shipper-to-display box",
+   "family": "tray",
+   "summary": "Shipper whose lid side flaps tear off so the lid stands up as a display header.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 1,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 3
+   },
+   "weight_kg": [
+    1,
+    10
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 2,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.15,
+    "rule": 1.4
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "closed box with a perforated tear line round the top and front; after tearing, open tray with a tall back header panel",
+   "d2c": 2,
+   "page": 73,
+   "art_recipe": {
+    "r": "tray",
+    "display": true
+   },
+   "art_dims": [
+    3,
+    2,
+    1.4
+   ],
+   "approx": false
+  },
+  {
+   "code": "0802",
+   "name": "Counter display tray",
+   "family": "tray",
+   "summary": "Open tray with low front and sloping sides; products face the shopper.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.1,
+    5
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 1.5,
+    "rule": 1.4
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "display tray: tall back wall, side walls sloping down to a low front lip, rolled front with lock tabs",
+   "d2c": 2,
+   "page": 106,
+   "art_recipe": {
+    "r": "tray",
+    "display": true
+   },
+   "art_dims": [
+    3,
+    2,
+    1.1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0808",
+   "name": "Header display tray",
+   "family": "tray",
+   "summary": "Shallow tray with a tall printed back panel for your brand header.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.1,
+    4
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 1,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 1.7,
+    "rule": 1.5
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "low open tray whose back wall rises into a tall header board with angled side wings",
+   "d2c": 2,
+   "page": 107,
+   "art_recipe": {
+    "r": "tray",
+    "display": true
+   },
+   "art_dims": [
+    3,
+    2,
+    1.8
+   ],
+   "approx": false
+  },
+  {
+   "code": "0818",
+   "name": "Fold-in display box",
+   "family": "tray",
+   "summary": "Display box with a fold-in top band and lock tabs; shelf-ready.",
+   "closure": "tape_flaps",
+   "opening": "top",
+   "use": {
+    "courier": 1,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 3
+   },
+   "weight_kg": [
+    1,
+    12
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 3,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.05,
+    "rule": 1.3
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "carton with a perforated tear band round the upper walls; after removal, an open tray with low walls",
+   "d2c": 2,
+   "page": 109,
+   "art_recipe": {
+    "r": "tray"
+   },
+   "art_dims": [
+    3,
+    2,
+    0.9
+   ],
+   "approx": false
+  },
+  {
+   "code": "0826",
+   "name": "Counter easel display",
+   "family": "tray",
+   "summary": "Small counter display: open tray with tall header and a fold-out easel.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.1,
+    2
+   ],
+   "size": [
+    "s"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 1,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 2.0,
+    "rule": 1.7
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: small open tray in front of a tall round-topped header board propped by an easel leg",
+   "d2c": 2,
+   "page": 110,
+   "art_recipe": {
+    "r": "tray",
+    "display": true
+   },
+   "art_dims": [
+    2,
+    1.5,
+    1.8
+   ],
+   "approx": true
+  },
+  {
+   "code": "0718",
+   "name": "Glued-corner tray",
+   "family": "tray",
+   "summary": "Open tray with pre-glued folded corners; ready to fill, no assembly.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 2,
+    "gift": 1,
+    "bulk": 3
+   },
+   "weight_kg": [
+    0.2,
+    8
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 1,
+    "tall": 0,
+    "round": 1,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 1.3,
+    "rule": 1.2
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "Low open tray with diagonal folded gussets at the corners and a doubled top rim",
+   "d2c": 1,
+   "page": 95,
+   "art_recipe": {
+    "r": "tray"
+   },
+   "art_dims": [
+    3,
+    2,
+    0.6
+   ],
+   "approx": false
+  },
+  {
+   "code": "0825",
+   "name": "Dispenser box",
+   "family": "tray",
+   "summary": "Upright box with a pull-out scoop at the base; take one, the next drops.",
+   "closure": "tuck",
+   "opening": "front",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.2,
+    4
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 1,
+    "cube": 1,
+    "tall": 3,
+    "round": 0,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 1.25,
+    "rule": 1.6
+   },
+   "cut": "die",
+   "joint": "glue",
+   "pieces": 1,
+   "machine": "M",
+   "art": "APPROX: tall carton whose lower front panel pulls out as a curved scoop tray for gravity dispensing",
+   "d2c": 1,
+   "page": 109,
+   "art_recipe": {
+    "r": "shipper",
+    "tear": true,
+    "tape": false
+   },
+   "art_dims": [
+    1.4,
+    1.2,
+    2.4
+   ],
+   "approx": true
+  },
+  {
+   "code": "0830",
+   "name": "Floor display stand",
+   "family": "tray",
+   "summary": "Floor display stand: body plus slot-in shelves (three by default).",
+   "closure": "open_top",
+   "opening": "front",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 1
+   },
+   "weight_kg": [
+    1,
+    25
+   ],
+   "size": [
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 2,
+    "round": 0,
+    "set": 3
+   },
+   "base": "rsc",
+   "adj": {
+    "area": 3.5,
+    "rule": 3.0
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 4,
+   "machine": "M",
+   "art": "APPROX: tall upright stand, open front, 3-4 shelves slotted between the side walls",
+   "d2c": 1,
+   "page": 110,
+   "art_recipe": {
+    "r": "tray",
+    "display": true
+   },
+   "art_dims": [
+    2,
+    1.4,
+    4
+   ],
+   "approx": true
+  },
+  {
+   "code": "0874",
+   "name": "Shelf tray",
+   "family": "tray",
+   "summary": "Open shelf tray with high sides and a low front lip.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 0,
+    "retail": 3,
+    "gift": 0,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.2,
+    6
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 1.3,
+    "rule": 1.4
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "open tray, low front lip, side walls with shaped tops rising toward a full-height back",
+   "d2c": 1,
+   "page": 120,
+   "art_recipe": {
+    "r": "tray",
+    "display": true
+   },
+   "art_dims": [
+    3,
+    2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0930",
+   "name": "Cross divider",
+   "family": "insert",
+   "summary": "Two slotted strips cross to make four cells; bottles, jars, candles.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.1,
+    6
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 1,
+    "tall": 3,
+    "round": 3,
+    "set": 3
+   },
+   "base": "sleeve",
+   "adj": {
+    "area": 0.5,
+    "rule": 0.6
+   },
+   "cut": "slotter",
+   "joint": "none",
+   "pieces": 2,
+   "machine": "M",
+   "art": "two boards slotted half-depth crossing as a plus, four cells; holds 4 bottles or jars",
+   "d2c": 3,
+   "page": 132,
+   "art_recipe": {
+    "r": "insert",
+    "cells": [
+     2,
+     2
+    ]
+   },
+   "art_dims": [
+    2,
+    2,
+    1.4
+   ],
+   "approx": false
+  },
+  {
+   "code": "0933",
+   "name": "Partition grid",
+   "family": "insert",
+   "summary": "Slot-together grid for 6-24 cells; keeps bottles, jars and glass apart.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 2,
+    "bulk": 3
+   },
+   "weight_kg": [
+    0.1,
+    12
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 1,
+    "tall": 3,
+    "round": 3,
+    "set": 3
+   },
+   "base": "sleeve",
+   "adj": {
+    "area": 1.2,
+    "rule": 1.3
+   },
+   "cut": "slotter",
+   "joint": "none",
+   "pieces": 2,
+   "machine": "M",
+   "art": "grid of interlocking slotted strips (e.g. 3x4 cells) in a ghosted box; holds bottles/jars; area scales with cell count",
+   "d2c": 3,
+   "page": 133,
+   "art_recipe": {
+    "r": "insert",
+    "cells": [
+     4,
+     3
+    ]
+   },
+   "art_dims": [
+    3,
+    2,
+    1.2
+   ],
+   "approx": false
+  },
+  {
+   "code": "0952",
+   "name": "Bridge holder",
+   "family": "insert",
+   "summary": "Raised platform with die-cut holes on two legs; holds bottles or tubes upright.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 3,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.05,
+    2
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 0,
+    "tall": 3,
+    "round": 3,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 0.55,
+    "rule": 0.6
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "flat platform with round holes, folded down legs at two ends only (bridge), ghosted box; holds bottle necks, tubes or jars",
+   "d2c": 3,
+   "page": 139,
+   "art_recipe": {
+    "r": "insert",
+    "kind": "pad",
+    "holes": [
+     [
+      0.25,
+      0.5
+     ],
+     [
+      0.5,
+      0.5
+     ],
+     [
+      0.75,
+      0.5
+     ]
+    ]
+   },
+   "art_dims": [
+    3,
+    2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0954",
+   "name": "Platform holder",
+   "family": "insert",
+   "summary": "Four-sided raised platform with cut holes that seat jars, bottles or devices.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 2,
+    "retail": 1,
+    "gift": 3,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.05,
+    3
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 0,
+    "cube": 1,
+    "tall": 3,
+    "round": 3,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 0.95,
+    "rule": 1.05
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "inverted-tray platform with holes, short legs on all four sides with diagonal corner creases, ghosted box; holds jars/bottles/devices",
+   "d2c": 3,
+   "page": 140,
+   "art_recipe": {
+    "r": "insert",
+    "kind": "holder"
+   },
+   "art_dims": [
+    3,
+    2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0901",
+   "name": "Layer pad",
+   "family": "insert",
+   "summary": "Flat board pad that separates layers or cushions top and bottom.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 2,
+    "retail": 0,
+    "gift": 1,
+    "bulk": 3
+   },
+   "weight_kg": [
+    0,
+    20
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 1,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 0.32,
+    "rule": 0.3
+   },
+   "cut": "slotter",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "single flat rectangle lying in a ghosted box; separates stacked layers (factor at H about 80 mm, a pad ignores height)",
+   "d2c": 2,
+   "page": 126,
+   "art_recipe": {
+    "r": "insert",
+    "kind": "pad"
+   },
+   "art_dims": [
+    3,
+    2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0912",
+   "name": "Inner tray",
+   "family": "insert",
+   "summary": "Glueless inner tray that sits in the outer box, lifting and framing the product.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 1,
+    "retail": 1,
+    "gift": 3,
+    "bulk": 1
+   },
+   "weight_kg": [
+    0.1,
+    5
+   ],
+   "size": [
+    "s",
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 3,
+    "cube": 2,
+    "tall": 0,
+    "round": 0,
+    "set": 3
+   },
+   "base": "tray",
+   "adj": {
+    "area": 0.95,
+    "rule": 0.9
+   },
+   "cut": "slotter",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M/A",
+   "art": "shallow open tray with end flaps folded in, drawn inside a ghosted outer box; lift-out tray for the product",
+   "d2c": 2,
+   "page": 130,
+   "art_recipe": {
+    "r": "tray"
+   },
+   "art_dims": [
+    3,
+    2,
+    0.5
+   ],
+   "approx": false
+  },
+  {
+   "code": "0955",
+   "name": "Riser platform",
+   "family": "insert",
+   "summary": "Inverted tray that lifts the product to the box rim for a premium reveal.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 1,
+    "retail": 1,
+    "gift": 3,
+    "bulk": 0
+   },
+   "weight_kg": [
+    0.05,
+    3
+   ],
+   "size": [
+    "s",
+    "m"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 0,
+    "round": 1,
+    "set": 1
+   },
+   "base": "tray",
+   "adj": {
+    "area": 0.95,
+    "rule": 0.95
+   },
+   "cut": "die",
+   "joint": "none",
+   "pieces": 1,
+   "machine": "M",
+   "art": "upside-down tray with splayed walls and no holes, product sitting on top, ghosted box",
+   "d2c": 2,
+   "page": 140,
+   "art_recipe": {
+    "r": "insert",
+    "kind": "holder"
+   },
+   "art_dims": [
+    3,
+    2,
+    1
+   ],
+   "approx": false
+  },
+  {
+   "code": "0942",
+   "name": "End cushion insert",
+   "family": "insert",
+   "summary": "Folded board cushions that hold the product clear of the box walls.",
+   "closure": "open_top",
+   "opening": "open",
+   "use": {
+    "courier": 3,
+    "retail": 0,
+    "gift": 1,
+    "bulk": 2
+   },
+   "weight_kg": [
+    0.3,
+    8
+   ],
+   "size": [
+    "m",
+    "l"
+   ],
+   "shape": {
+    "flat": 2,
+    "cube": 2,
+    "tall": 1,
+    "round": 0,
+    "set": 0
+   },
+   "base": "tray",
+   "adj": {
+    "area": 1.35,
+    "rule": 1.35
+   },
+   "cut": "slotter",
+   "joint": "tape_or_stitch",
+   "pieces": 1,
+   "machine": "M",
+   "art": "one creased sheet folded into a flat platform with triangular tubes at both ends; suspends electronics or appliances",
+   "d2c": 1,
+   "page": 136,
+   "art_recipe": {
+    "r": "insert",
+    "kind": "holder"
+   },
+   "art_dims": [
+    3,
+    2,
+    1
+   ],
+   "approx": false
+  }
+ ]
+}
