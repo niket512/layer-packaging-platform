@@ -22,6 +22,7 @@ export type Database = {
           id: string
           requirement: string
         }
+        ComputedFields: never
         Insert: {
           brand: string
           created_at?: string
@@ -49,6 +50,7 @@ export type Database = {
           status: string
           store_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           error?: string | null
@@ -99,6 +101,7 @@ export type Database = {
           updated_at: string
           upload_id: string | null
         }
+        ComputedFields: never
         Insert: {
           bbox?: Json | null
           capacity?: string | null
@@ -163,6 +166,7 @@ export type Database = {
           po_id: string
           status: string | null
         }
+        ComputedFields: never
         Insert: {
           author_id?: string | null
           created_at?: string
@@ -197,6 +201,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           company?: string | null
           created_at?: string
@@ -231,6 +236,7 @@ export type Database = {
           unit_price: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expected_ship_date?: string | null
@@ -304,6 +310,7 @@ export type Database = {
           unit_price: number
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -358,9 +365,10 @@ export type Database = {
           id: string
           images: string[]
           landing_version: string | null
-          manufacturers: Json
+          manufacturers: NonNullable<Json>
           requirement: string
         }
+        ComputedFields: never
         Insert: {
           attribution?: Json | null
           contact: string
@@ -369,7 +377,7 @@ export type Database = {
           id?: string
           images?: string[]
           landing_version?: string | null
-          manufacturers?: Json
+          manufacturers?: NonNullable<Json>
           requirement: string
         }
         Update: {
@@ -380,7 +388,7 @@ export type Database = {
           id?: string
           images?: string[]
           landing_version?: string | null
-          manufacturers?: Json
+          manufacturers?: NonNullable<Json>
           requirement?: string
         }
         Relationships: []
@@ -392,6 +400,7 @@ export type Database = {
           rfq_id: string
           supplier_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -437,6 +446,7 @@ export type Database = {
           unit: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           created_at?: string
@@ -477,6 +487,7 @@ export type Database = {
           item_id: string
           kind: string
         }
+        ComputedFields: never
         Insert: {
           brand: string
           created_at?: string
@@ -495,7 +506,7 @@ export type Database = {
       }
       sourcing_chats: {
         Row: {
-          brief: Json
+          brief: NonNullable<Json>
           contact: string | null
           created_at: string
           id: string
@@ -504,12 +515,13 @@ export type Database = {
           status: string
           submission_id: string | null
           title: string
-          transcript: Json
+          transcript: NonNullable<Json>
           updated_at: string
           write_token_hash: string
         }
+        ComputedFields: never
         Insert: {
-          brief?: Json
+          brief?: NonNullable<Json>
           contact?: string | null
           created_at?: string
           id: string
@@ -518,12 +530,12 @@ export type Database = {
           status?: string
           submission_id?: string | null
           title: string
-          transcript?: Json
+          transcript?: NonNullable<Json>
           updated_at?: string
           write_token_hash: string
         }
         Update: {
-          brief?: Json
+          brief?: NonNullable<Json>
           contact?: string | null
           created_at?: string
           id?: string
@@ -532,7 +544,7 @@ export type Database = {
           status?: string
           submission_id?: string | null
           title?: string
-          transcript?: Json
+          transcript?: NonNullable<Json>
           updated_at?: string
           write_token_hash?: string
         }
@@ -558,6 +570,7 @@ export type Database = {
           status: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           categories?: string | null
           created_at?: string
@@ -597,6 +610,7 @@ export type Database = {
           rating: number | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           category?: string | null
           contact_name?: string | null
@@ -633,6 +647,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role: Database["public"]["Enums"]["app_role"]
@@ -652,36 +667,37 @@ export type Database = {
           device: string
           id: string
           internal: boolean
-          journey: Json
+          journey: NonNullable<Json>
           landing_version: string | null
-          lp_events: Json
+          lp_events: NonNullable<Json>
           opened_designs: string[]
           perf: Json | null
           revision: number
-          scroll_depth: Json
+          scroll_depth: NonNullable<Json>
           selected_designs: string[]
           source: string
-          steps: Json
+          steps: NonNullable<Json>
           updated_at: string
           viewed_designs: string[]
           write_token: string
         }
+        ComputedFields: never
         Insert: {
           attribution?: Json | null
           created_at?: string
           device: string
           id: string
           internal?: boolean
-          journey?: Json
+          journey?: NonNullable<Json>
           landing_version?: string | null
-          lp_events?: Json
+          lp_events?: NonNullable<Json>
           opened_designs?: string[]
           perf?: Json | null
           revision?: number
-          scroll_depth?: Json
+          scroll_depth?: NonNullable<Json>
           selected_designs?: string[]
           source: string
-          steps?: Json
+          steps?: NonNullable<Json>
           updated_at?: string
           viewed_designs?: string[]
           write_token: string
@@ -692,16 +708,16 @@ export type Database = {
           device?: string
           id?: string
           internal?: boolean
-          journey?: Json
+          journey?: NonNullable<Json>
           landing_version?: string | null
-          lp_events?: Json
+          lp_events?: NonNullable<Json>
           opened_designs?: string[]
           perf?: Json | null
           revision?: number
-          scroll_depth?: Json
+          scroll_depth?: NonNullable<Json>
           selected_designs?: string[]
           source?: string
-          steps?: Json
+          steps?: NonNullable<Json>
           updated_at?: string
           viewed_designs?: string[]
           write_token?: string
@@ -722,10 +738,13 @@ export type Database = {
         Returns: boolean
       }
       invited_to_rfq: { Args: { _rfq_id: string }; Returns: boolean }
-      is_admin: { Args: never; Returns: boolean }
+      is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_supplier_contact: { Args: { _supplier_id: string }; Returns: boolean }
       owns_rfq: { Args: { _rfq_id: string }; Returns: boolean }
-      recent_request_activity: { Args: never; Returns: Json }
+      recent_request_activity: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
       save_lp_behaviour: {
         Args: {
           _id: string
