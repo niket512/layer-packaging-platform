@@ -33,3 +33,19 @@
    - Deploy, then a smoke test.
 5. Set the Railway URL as `VITE_STUDIO_ORIGIN`, or as the default in the `/lp` route.
 6. Phase 2: client tracker, contact form, picker hidden on `/b/`, postMessage.
+
+## Update 2026-12-06: upload and Railway
+- Pushed branch `quote-studio` to niket512/layer-packaging-platform (commit c964d12). Checked: no secrets, no database.
+- Railway service `quote-studio` created in "hospitable-harmony" (id 7292aa98-…).
+  - Variables set: HOST, DATA_DIR, ADMIN_KEY, OPENAI_API_KEY (secrets passed through stdin).
+  - Volume `quote-studio-volume` mounted at /data, but in US East (iad), not Singapore.
+- Blocked by Kasif's member role:
+  - `railway up` returns 403;
+  - deleting a volume is refused;
+  - setting the source, root directory or region through `environment edit` returns "No changes to apply".
+- Needs Aniket in the Railway dashboard, on the quote-studio service:
+  1. Settings → Source: connect niket512/layer-packaging-platform, branch `quote-studio`, Root Directory `quote-studio`. Builds then use the Dockerfile through railway.json.
+  2. Optional: region Singapore. Delete the empty `quote-studio-volume` first, then add it back at /data in Singapore.
+  3. Networking: Generate Domain, so we get a *.up.railway.app URL.
+  4. Or raise Kasif's role so the CLI can do all of this.
+- Admin key is on this Mac only: `~/.snaplogo_quote_studio_admin_key` (chmod 600).
