@@ -8,7 +8,7 @@ import { captureAttribution } from "@/lib/attribution";
  * The studio itself runs on its own host (quote-studio/ in this repo, deployed on Railway); this page frames it
  * and hands it the visit's first-touch attribution, so the studio's funnel data matches the website's.
  */
-const STUDIO_ORIGIN: string = (import.meta.env.VITE_STUDIO_ORIGIN as string | undefined) || "https://studio.snaplogo.in";
+const STUDIO_ORIGIN: string = (import.meta.env["VITE_STUDIO_ORIGIN"] as string | undefined) || "https://studio.snaplogo.in";
 
 const PASS: Record<string, string> = {           // site attribution key -> studio query param
   utm_source: "utm_source", utm_medium: "utm_medium", utm_campaign: "utm_campaign", utm_term: "utm_term",
