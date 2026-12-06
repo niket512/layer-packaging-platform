@@ -52,6 +52,7 @@ Kasif's Mac can't finish this. Meesho's Netskope proxy intercepts Railway traffi
 - `/maker/?key=<ADMIN_KEY>` opens the factory workspace. The key is saved in the browser and removed from the address.
 
 ## Step 3: Claude, front-end tracking and contact (Phase 2; must ship before sharing the link)
+**Done 2026-12-06** (see `STATUS.md` and README "Events"): the tracker, name and phone on Send, the locked link and the iframe fixes. Set `REQUIRE_CONTACT=1` once this version is live.
 The spec is the "Phase 2" section of `PLAN.md` and the event list in `r4_instrumentation.md`. The server side is done; see "Events" in the README for the `/api/events` contract and its allowlist.
 - **A small tracker module in `web/brand/`:**
   - an anonymous id in localStorage, adopting `window.QS_LINK.visitor` when present, and a 30-minute session id;

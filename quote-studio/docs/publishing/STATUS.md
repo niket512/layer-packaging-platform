@@ -49,3 +49,10 @@
   3. Networking: Generate Domain, so we get a *.up.railway.app URL.
   4. Or raise Kasif's role so the CLI can do all of this.
 - Admin key is on this Mac only: `~/.snaplogo_quote_studio_admin_key` (chmod 600).
+
+## Update 2026-12-06 (Aniket's Claude): Phase 2 built
+- `web/brand/track.js`: the funnel tracker (ids on every API call, batches, sendBeacon, internal flag, all the launch events). Wired into `brand.js`, `ask.js` and `look.js`.
+- Send asks for name and mobile on Review (desktop and the phone's sticky bar); the saved contact shows masked on later sends. `REQUIRE_CONTACT=1` can now be set on Railway.
+- `/b/<slug>`: factory picker hidden, the factory's name shown; the logo stays on the link and never navigates away inside the iframe; "New box" uses an in-page confirm. `quote_sent` is posted to the parent page.
+- Tests: `backend/tests/test_phase2.py` (event names vs the server allowlist, no text or contact in events, the phone rule matches the server's, masked contact, REQUIRE_CONTACT and resend, the locked page). 317 pass.
+- Checked locally with Playwright: the product path ("candles in glass jars") and the box path (phone) to Send, the form's errors, New box, the logo, and the studio inside an iframe on another origin (Send posts `qs:event`). The funnel endpoint shows those sessions only with `internal=1`.

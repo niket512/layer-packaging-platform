@@ -8,6 +8,7 @@
 //              "Looking at your photo…" while the AI looks (up to 15 s). Nothing blocks; Change opens the chips.
 // The answer clears as soon as the brand changes something through the tiles. "/" focuses the bar.
 // Backend: POST /api/briefs/<id>/ask (rules first, the AI only when unsure; it never prices), POST /api/asks/<id>/undo.
+import { track } from './track.js';
 import { readImage } from '../shared/util.js';
 
 const PLACEHOLDER = {
@@ -29,8 +30,8 @@ const boxes = new WeakMap();          // ctx -> the live bar, so ctx.focusAsk / 
 let lastAnswer = null;                // the latest answer, kept when the step changes (it may have caused the change)
 let ownSet = false;                   // true while the bar itself applies something (so it doesn't clear its answer)
 
-async function refresh(ctx, brief, why) {
-  if (typeof ctx.refresh === 'function') return ctx.refresh(brief, why);
+async function refresh(ctx, brief, why, how) {
+  if (typeof ctx.refresh === 'function') return ctx.refresh(brief, why, how);
   return ctx.set({}, null);
 }
 
@@ -74,7 +75,11 @@ export function askBox(host, ctx, level, focus) {
       el('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { state.images.splice(i, 1); drawThumbs(); } }, '×'))));
   file.addEventListener('change', async () => {
     for (const f of [...file.files].slice(0, 2 - state.images.length)) {
-      try { state.images.push(await readImage(f, 1280)); } catch (e) { ctx.toast(e.message); }
+      try {
+        const im = await readImage(f, 1280);
+        state.images.push(im);
+        track('photo_upload', { level: state.level, kb: Math.round((im.data_url?.length || 0) * 0.75 / 1024), auto_send: !!state.autoSend });
+      } catch (e) { ctx.toast(e.message); track('photo_upload', { level: state.level, ok: false, why: 'read_failed' }); }
     }
     file.value = '';
     drawThumbs();
@@ -89,8 +94,9 @@ export function askBox(host, ctx, level, focus) {
     try {
       const u = await ctx.api(`/api/asks/${r.ask_id}/undo`, { method: 'POST', body: {} });
       r.undone = true;
+      track('ask_undo', { ask_id: r.ask_id, photo: !!r.photo });
       ownSet = true;
-      await refresh(ctx, u.brief);
+      await refresh(ctx, u.brief, undefined, 'undo');
       ownSet = false;
       answer.replaceChildren(el('span', { class: 'ak-txt muted' }, 'Undone.'));
     } catch (e) { ownSet = false; ctx.toast(e.message); }
@@ -103,7 +109,7 @@ export function askBox(host, ctx, level, focus) {
     if (p.choices?.length) {
       kids.push(el('span', { class: 'ak-txt lead' }, p.line));
       for (const c of p.choices) kids.push(el('button', { type: 'button', class: 'ak-opt',
-        onclick: () => send({ photo: { ask: r.ask_id, pick: c.pick } }, 'One moment…') }, c.label));
+        onclick: () => { track('ask_suggestion_tap', { ask_id: r.ask_id, kind: 'photo_pick' }); send({ photo: { ask: r.ask_id, pick: c.pick } }, 'One moment…'); } }, c.label));
     } else if (applied) {
       kids.push(el('span', { class: 'ak-i ok', html: ICON.check }), el('span', { class: 'ak-txt' }, p.line));
       if (!r.undone) kids.push(undoBtn(r));
@@ -137,8 +143,9 @@ export function askBox(host, ctx, level, focus) {
           onmouseenter: () => safe(() => ctx.preview(sg.set)), onmouseleave: () => safe(() => ctx.endPreview()),
           onclick: async () => {
             ownSet = true;
+            track('ask_suggestion_tap', { ask_id: r.ask_id, kind: r.suggest_label === 'Ways to save' ? 'save' : 'closest', keys: Object.keys(sg.set || {}) });
             try {
-              await ctx.set(sg.set, sg.label);
+              await ctx.set(sg.set, sg.label, { source: 'chat' });
               show({ ...r, suggestions: [], applied: sg.set, labels: [sg.label.replace(/ · saves.*$/, '')], undone: true });
               (ctx.afterChat || ctx.flash)?.(Object.keys(sg.set));
             } finally { ownSet = false; }
@@ -156,7 +163,8 @@ export function askBox(host, ctx, level, focus) {
     if (applied && r.alternatives?.length) kids.push(el('button', { type: 'button', class: 'ak-undo', onclick: async () => {
       const alt = r.alternatives.shift();
       ownSet = true;
-      try { await ctx.set(alt.set, alt.label); r.labels = [alt.label]; show(r); (ctx.afterChat || ctx.flash)?.(Object.keys(alt.set)); }
+      track('ask_suggestion_tap', { ask_id: r.ask_id, kind: 'another' });
+      try { await ctx.set(alt.set, alt.label, { source: 'chat' }); r.labels = [alt.label]; show(r); (ctx.afterChat || ctx.flash)?.(Object.keys(alt.set)); }
       finally { ownSet = false; }
     } }, 'Another'));
     if (r.usecase && !r.undone) kids.push(el('button', { type: 'button', class: 'ak-undo', onclick: () => ctx.leaveProduct?.() }, 'Pick a box type instead'));
@@ -170,6 +178,7 @@ export function askBox(host, ctx, level, focus) {
     e.preventDefault();
     const text = input.value.trim();
     if (state.busy || (!text && !state.images.length)) return;
+    track('ask_sent', { level: state.level, chars: text.length, photos: state.images.length });   // never the text itself
     send({ text, images: state.images },
       state.images.length ? 'Looking at your photo…' : state.level === 'L1' ? 'Picking for you…' : 'One moment…');
   });
