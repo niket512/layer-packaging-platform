@@ -61,9 +61,9 @@ RATE_SECTIONS = [
     {"id": "carton_line", "view": "factory", "tab": "carton", "also": "rigid", "title": "Carton line and press",
      "intro": "Your offset press and the smallest carton order you take.",
      "fields": [
-         ("capability.press_max_mm", "Offset press max sheet", "mm×mm", "e.g. 711 × 1016 for a 28 × 40 in press",
+         ("capability.press_max_mm", "Offset press max sheet", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press",
           "capability.print_methods~offset"),
-         ("capability.press_min_mm", "Offset press min sheet", "mm×mm", "Smallest sheet the press takes, e.g. 381 × 508 (15 × 20 in)",
+         ("capability.press_min_mm", "Offset press min sheet", "mm×mm", "Smallest sheet the press takes, width × length in mm, e.g. 508 × 381 (20 × 15 in)",
           "capability.print_methods~offset"),
          ("carton.min_qty", "Carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", CARD),
      ]},
@@ -247,7 +247,7 @@ RATE_SECTIONS = [
     {"id": "rigid_setonce", "view": "quote", "tab": "rigid", "collapsed": True, "title": "Set once: rigid",
      "intro": "Your greyboard sheet, wastage, the wrap turn-in and lid clearance, and the rigid lead time.",
      "fields": [
-         ("rigid.board_sheet_mm", "Greyboard sheet", "mm×mm", "The sheet you buy, e.g. 762 × 1016 (30 × 40 in)", RIGID),
+         ("rigid.board_sheet_mm", "Greyboard sheet", "mm×mm", "The sheet you buy, width × length in mm, e.g. 1016 × 762 (40 × 30 in)", RIGID),
          ("rigid.board_waste_pct", "Board waste", "%", "Board lost beyond the sheet fit", RIGID),
          ("rigid.wrap_waste_pct", "Wrap wastage", "%", "Running loss on wrap sheets; set-up sheets come from Wastage", RIGID),
          ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
@@ -786,8 +786,8 @@ DEMO_MAKERS = [
         "commercial": {"margin_pct": 15},
     }),
 ]
-for _mid, _d in DEMO_MAKERS:                          # demo factories price with per-job wastage, like new ones
-    _d.setdefault("materials", {}).setdefault("wastage", {"mode": "dynamic"})
+for _mid, _d in DEMO_MAKERS:     # demo factories price on the one Board wastage % the workspace shows, like new ones
+    _d.setdefault("materials", {}).setdefault("wastage", {"mode": "flat"})
 
 RETIRED_DEMO_MAKERS = ["MK-LITHO", "MK-CORR", "MK-DIGI"]     # removed from the database on start, with their quotes
 DEMO_VERSION = 7          # bump to refresh the demo factories in an existing database

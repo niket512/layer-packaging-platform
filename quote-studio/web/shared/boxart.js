@@ -1,7 +1,7 @@
 // Our own box illustrations (no FEFCO artwork): every design is built from hinged panels in 3D
 // (walls, flaps, lids, tucks), projected orthographically and drawn painter's-style as SVG.
 // One recipe per construction family, with parameters, so ~80 catalogue designs share ~12 recipes.
-import { svg } from './util.js';
+import { svg, lenNum, lenUnit } from './util.js';
 
 // ------------------------------------------------------------------ vector maths
 const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -498,7 +498,7 @@ function dimensionMarks(art, L, W, H, view, ctr, annot, bbox0) {
   const pillow = art?.r === 'carton' && art?.pillow;            // a pillow lies flat: x = L, y = W (bulge), z = H
   const [eX, eY, eZ] = pillow ? [L, W, H] : [L, H, W];
   const [iL, iW, iH] = annot.inner;
-  const [tX, tY, tZ] = (pillow ? [iL, iW, iH] : [iL, iH, iW]).map(mm => `${+(mm / 25.4).toFixed(1)} in`);   // inches (founder, Dec)
+  const [tX, tY, tZ] = (pillow ? [iL, iW, iH] : [iL, iH, iW]).map(mm => `${lenNum(mm)} ${lenUnit()}`);   // inches for brands (founder, Dec); the factory's own unit
   const c = (x, y, z) => view([x, y, z]);
   const mean = (a, b) => (a[1] + b[1]) / 2;
   const lowest = (p, q) => (mean(...p) >= mean(...q) ? p : q);

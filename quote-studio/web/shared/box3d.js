@@ -1,6 +1,6 @@
 // Dependency-free 3D box viewer in SVG: orthographic projection, drag to rotate, shading,
 // style details (tape, lid edge, tuck line) and a logo mapped onto the lid with an affine transform.
-import { svg } from './util.js';
+import { svg, lenNum, lenUnit } from './util.js';
 
 const TINT = { kraft: '#C9A06C', white: '#F2F0EA', duplex: '#F2F0EA', card: '#F2F0EA' };
 const OPEN_TOP = new Set(['hsc', 'tray']);
@@ -124,7 +124,7 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
     const lowest = pairs => pairs.sort((a, b) => (mid(p[b[0]], p[b[1]])[1]) - (mid(p[a[0]], p[a[1]])[1]))[0];
     const lE = lowest([[0, 1], [3, 2]]), wE = lowest([[1, 2], [0, 3]]);
     const hi = [0, 1, 2, 3].sort((a, b) => p[a][0] - p[b][0])[0];          // left silhouette edge
-    const fs = 12 / px, cm = mm => `${+(mm / 25.4).toFixed(1)} in`;   // inches (founder, Dec)
+    const fs = 12 / px, cm = mm => `${lenNum(mm)} ${lenUnit()}`;   // inches for brands (founder, Dec); the factory's own unit
     const put = (a, b, text) => {
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) * px < text.length * 7 + 8) return;    // too short for its label
       const m = mid(a, b), dx = m[0] - centre[0], dy = m[1] - centre[1], d = Math.hypot(dx, dy) || 1;

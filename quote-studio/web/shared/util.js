@@ -114,3 +114,9 @@ export function unitFromText(t) {
   return null;
 }
 export const sizeText = (d, u = unitPref()) => d.map(x => +(x / UNIT_MM[u]).toFixed(u === 'mm' ? 0 : 1)).join(' × ') + ' ' + u;
+
+// The unit the drawings (3D, dieline, rigid parts) label sizes in: inches for brands (founder, Dec); the factory
+// workspace sets mm, or follows its Quote a job mm / in toggle (QA factory 13: one unit on one screen).
+export const DRAW = { unit: 'in' };
+export const lenNum = mm => (DRAW.unit === 'mm' ? String(Math.round(mm)) : String(+(mm / 25.4).toFixed(1)));
+export const lenUnit = () => (DRAW.unit === 'mm' ? 'mm' : 'in');

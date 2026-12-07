@@ -437,6 +437,7 @@ def quote_summary(row, for_brand=True):
            **({"shipper": d["shipper"]} if d.get("shipper") else {})}
     if not for_brand:
         out.update({"review": d.get("review"), "routing": d.get("routing"), "explain": d.get("explain"),
+                    "spec": d.get("spec"),             # what was priced: the factory's Brief panel lists exactly this
                     "board": d.get("board"), "layout": d.get("layout"), "brief_id": row["brief_id"],
                     "decline_reason": d.get("decline_reason")})
     return out
@@ -1343,6 +1344,12 @@ def test_options(rc):
         else:
             styles = sorted({d["base"] for d in t["designs"]} | ({"mailer", "rsc", "tuck_end"} if not codes else set()))
             t["boards"] = {st: pricing.board_options(rc, st) for st in styles}
+            for st, bo in t["boards"].items():         # Quote a job: every flute the factory ticked (QA, factory 2)
+                if mat != "corrugated":
+                    continue
+                allf = pricing.factory_flutes(rc, st)
+                bo["usual"] = {p: list(bo["flutes"].get(p) or []) for p in allf}
+                bo["flutes"], bo["plies"] = allf, sorted(allf)
             t["grades"], t["colours"], t["inserts"] = grades, colours, folded_inserts
             if mat == "corrugated":
                 t["prints"] = [m for m in prints if m != "offset"] or ["none"]
@@ -2101,7 +2108,7 @@ ACTION_ROUTES = [("PATCH", r"/api/briefs/([\w-]+)"),
                  ("DELETE", r"/api/briefs/([\w-]+)/product")]
 MAX_EVENTS_BODY = 256 * 1024
 
-STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/index.html",
+STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/index.html", "/favicon.ico": "favicon.svg",
           "/console/": "console/index.html", "/admin/": "admin/index.html"}
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
@@ -2353,7 +2360,7 @@ class Handler(BaseHTTPRequestHandler):
         target = (base / rel).resolve()
         if not target.is_relative_to(base.resolve()) or not target.is_file():
             return self._send(404, {"error": "Not found"})
-        ctype = mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        ctype = mimetypes.guess_type(str(target))[0] or ("image/svg+xml" if target.suffix == ".svg" else "application/octet-stream")
         if ctype.startswith("text/") or ctype in ("application/javascript",):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
@@ -2424,6 +2431,11 @@ def seed():
         row = db.maker_get(mid)
         if row is None or row["data"].get("_demo_version") != catalog.DEMO_VERSION:
             db.maker_put(mid, {**data, "_demo_version": catalog.DEMO_VERSION})
+        elif ((row["data"].get("materials") or {}).get("wastage") or {}).get("mode") != "flat":
+            # the workspace shows one Board wastage %: price on it (QA factory 6), keeping the factory's other edits
+            d = row["data"]
+            d.setdefault("materials", {}).setdefault("wastage", {})["mode"] = "flat"
+            db.maker_put(mid, d)
 
 
 def main():

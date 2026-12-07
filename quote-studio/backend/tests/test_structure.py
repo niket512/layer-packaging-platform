@@ -368,6 +368,7 @@ class OptionalFields(unittest.TestCase):
 
     def test_startup_metres(self):
         rc = copy.deepcopy(MAKERS["MK-VRISHABHA"])
+        rc["materials"]["wastage"] = {"mode": "dynamic"}     # start-up metres apply with per-job wastage only
         sp = {"style": "rsc", "inner_dims": [300, 200, 150], "quantity": 1000}
         base = pricing.quote(sp, rc)
         rc["materials"]["startup_m"] = 25

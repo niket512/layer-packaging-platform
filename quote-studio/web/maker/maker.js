@@ -3,7 +3,8 @@
 // the quote-request inbox and review.
 import '../shared/admin.js';               // admin key on every API call (ADMIN_KEY)
 import { api } from '../shared/api.js';
-import { el, inr, num, dims, store, debounce, ago, readImage } from '../shared/util.js';
+import { el, inr, num, dims, store, debounce, ago, readImage, DRAW } from '../shared/util.js';
+DRAW.unit = 'mm';                            // factories read sizes in mm; Quote a job follows its own mm / in toggle
 import { createBoxViewer } from '../shared/box3d.js';
 import { renderDieline, dielineStats, renderSheet, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill, routingTable } from '../shared/quote-view.js';
@@ -2408,12 +2409,46 @@ function inboxView() {
     const title = [f.product_name?.text || f.category?.text, f.style?.text].filter(Boolean).join(' · ') || q.brief_id;
     return el('button', { type: 'button', class: 'qitem' + (q.sample_request ? ' sample' : ''), onclick: () => { S.open = q.id; S.edits = null; render(); } },
       el('div', {}, el('div', { class: 't' }, q.sample_request ? el('span', { class: 'badge hot sampletag' }, 'Sample request') : null, title),
-        el('div', { class: 'm' }, `${num(q.qty)} boxes · inside ${dims(f.inner_dims?.value)} · ${f.print_method?.text || ''}` +
+        el('div', { class: 'm' }, `${num(q.qty)} boxes · inside ${dims(f.inner_dims?.value)} · ${q.spec ? printText(q.spec) : f.print_method?.text || ''}` +
           `${f.city?.value ? ' · ' + f.city.value : ''} · ${ago(q.created)}`),
         (q.review || []).length ? el('div', { class: 'm', style: { color: 'var(--ask)' } }, '⚠ ' + q.review.join(' · ')) : null),
       el('div', { class: 'p' }, el('b', {}, inr(q.per_box, 2)), el('div', { class: 'm' }, 'per box'), statusPill(q.status)));
   })));
   return wrap;
+}
+
+// the print as priced: "Offset, 4 colours" (a rigid wrap or card carton prints offset straight on the sheet)
+const printText = sp => (sp.print_method === 'none' ? 'No print'
+  : `${printLabels(sp.route === 'rigid' ? 'rigid' : sp.material, sp.backing)[sp.print_method] || sp.print_method}, ${sp.print_colours} colour${sp.print_colours > 1 ? 's' : ''}`);
+
+// The Brief panel: the brand's own details, then the box as priced. "our pick" marks what the brand didn't choose.
+const BRAND_OWN = new Set(['user', 'chat', 'rules', 'image', 'photo']);
+function briefRows(sp, f) {
+  const E = S.cat.enums, C = S.cat.choices || {}, F = S.cat.fields;
+  const pick = (...keys) => keys.length && keys.every(k => !f[k] || !BRAND_OWN.has(f[k].source));
+  const row = (label, text, ours) => text ? [el('dt', {}, label), el('dd', {}, text, ours
+    ? el('span', { class: 'badge suggested', style: { marginLeft: '6px' } }, 'our pick') : null)] : null;
+  const own = k => f[k] ? row(F[k], f[k].text, !BRAND_OWN.has(f[k].source)) : null;
+  if (!sp) return ['style', 'inner_dims', 'product_dims', 'material', 'print_method', 'finish', 'quantity', 'city', 'notes'].map(own);
+  const r = sp.route, d = (S.cat.designs || []).find(x => x.code === sp.design);
+  const pm = printText(sp);
+  const extras = (sp.extras || []).map(x => C.extras?.[x] || E.extras?.[x] || x).join(', ');
+  const made = r === 'rigid' ? 'Rigid' : r === 'card' ? 'Mono carton' : r === 'litholam' ? 'Carton on flute (litho-lam)' : 'Corrugated';
+  return [
+    own('product_name'), own('category'),
+    row('Box', d ? (/^\d/.test(d.code) ? `${d.code} · ${d.name}` : d.name) : E.style[sp.style] || sp.style, pick('design', 'style')),
+    own('inner_dims'), own('product_dims'), own('items_per_box'),
+    row('Made of', made, pick('material', 'backing', 'design')),     // a rigid design chosen = rigid chosen
+    ...(r === 'rigid' ? [row('Greyboard', `${sp.greyboard_mm} mm`, pick('greyboard_mm')), row('Wrap paper', E.wrap?.[sp.wrap] || sp.wrap, pick('wrap')),
+      sp.closure && sp.closure !== 'none' ? row('Closure', E.closure?.[sp.closure] || sp.closure, pick('closure')) : null]
+      : r === 'card' ? [row('Carton board', `${E.carton_board?.[sp.carton_board] || sp.carton_board} ${sp.carton_gsm} GSM`, pick('carton_board', 'carton_gsm'))]
+        : [row('Board', `${sp.ply}-ply ${sp.flute}-flute${r === 'litholam' ? '' : ', ' + (E.board_colour?.[sp.board_colour] || sp.board_colour)}`, pick('ply', 'flute', 'strength'))]),
+    row('Print', pm + (sp.print_method !== 'none' && sp.print_sides === 'both' ? ', both sides' : ''), pick('print_method', 'print_look', 'print_colours')),
+    sp.finish && sp.finish !== 'none' ? row('Finish', E.finish?.[sp.finish] || sp.finish, pick('finish')) : null,
+    extras ? row('Extras', extras, pick('extras')) : null,
+    sp.insert && sp.insert !== 'none' ? row('Insert', E.insert?.[sp.insert] || sp.insert, pick('insert')) : null,
+    ...['quantity', 'quantity_breaks', 'city', 'pincode', 'needed_in_days', 'outer_shipper', 'artwork', 'sample', 'notes'].map(own),
+  ].filter(Boolean);
 }
 
 function reviewView() {
@@ -2425,13 +2460,9 @@ function reviewView() {
     el('h1', { style: { marginTop: '8px' } }, `${f.product_name?.text || f.category?.text || 'Box'} · ${num(q.qty)} boxes`),
     el('p', { class: 'lead' }, `Request ${q.brief_id} · received ${ago(q.created)}`, ' ', statusPill(q.status)));
 
-  // left: spec card + visuals + routing
-  const card = f.material?.value === 'carton' && f.backing?.value !== 'flute';     // a mono carton on card: no ply or flute
-  const rows = ['style', 'inner_dims', 'product_dims', 'items_per_box', 'material', 'backing', 'carton_board', 'carton_gsm', 'ply', 'flute',
-    'board_colour', 'print_method', 'print_colours', 'print_sides', 'finish', 'insert', 'quantity', 'quantity_breaks', 'city', 'pincode',
-    'needed_in_days', 'outer_shipper', 'artwork', 'sample', 'notes']
-    .filter(k => f[k] && !(card && ['ply', 'flute', 'board_colour'].includes(k))).map(k => [el('dt', {}, S.cat.fields[k]), el('dd', {}, f[k].text, f[k].source === 'suggested'
-      ? el('span', { class: 'badge suggested', style: { marginLeft: '6px' } }, 'suggested') : null)]);
+  // left: spec card + visuals + routing. The box itself is listed from what was priced (q.spec), so every item in the
+  // price shows here, and only the fields of its route (no ply or flute on a rigid box) (QA factory 3, 4)
+  const rows = briefRows(q.spec, f);
   const v3 = el('div'), vd = el('div', { class: 'dl' });
   const left = el('div', {},
     el('div', { class: 'panel-card speccard' }, el('h2', { style: { fontSize: '17px', marginBottom: '10px' } }, 'Brief'),
@@ -2442,6 +2473,7 @@ function reviewView() {
     el('h3', { class: 'section-h' }, 'Production routing (from your rates)'), routingTable(q.routing || []),
     el('ul', { class: 'explain' }, (q.explain || []).map(x => el('li', {}, x))));
   setTimeout(() => {
+    DRAW.unit = 'mm';
     const viewer = createBoxViewer(v3);
     viewer.set({ style: eff.style, dims: b.geometry?.outer_mm || [300, 200, 100], logo: b.assets?.logo,
       colour: b.box_colour || (eff.board_colour === 'white' ? 'white' : 'kraft'), look: eff.print_look });
@@ -2608,7 +2640,7 @@ function testState() {
       t.carton_gsm = Number(keep(t.carton_gsm, gs, gs.includes(300) ? 300 : gs[0]));
       t.prints = to.prints_by_backing[t.backing] || ['offset'];
     } else t.prints = to.prints;
-    t._flutes = fl; t._plies = plies;
+    t._flutes = fl; t._plies = plies; t._usual = b.usual ? (b.usual[t.ply] || b.usual[String(t.ply)] || []) : null;
   }
   t.print_method = keep(t.print_method, t.prints, t.prints.find(p => p !== 'none') || 'none');
   t._maxCol = t.print_method === 'digital' ? 4 : Math.max(1, Math.min(6, o.max_colours || 4));
@@ -2619,9 +2651,36 @@ function testState() {
   return t;
 }
 
+// "2,000, 5k, 1.5k 10000": commas inside a number are thousands; k = thousand. A minus, a fraction or a number out of
+// range is reported (QA factory 10-12), never silently changed. The quantity itself is always kept in the table.
+function readBreaks(text) {
+  const bad = [], out = [];
+  for (const raw of String(text || '').replace(/(\d),(?=\d{2,3}\b)/g, '$1').split(/[\s,;\/]+/).filter(Boolean)) {
+    const m = raw.match(/^(\d+(?:\.\d+)?)\s*(k|K|l|L|lakh)?$/);
+    const n = m ? Math.round(Number(m[1]) * ({ k: 1e3, K: 1e3, l: 1e5, L: 1e5, lakh: 1e5 }[m[2]] || 1) * 1000) / 1000 : NaN;
+    if (!Number.isInteger(n) || n < 10 || n > 1e6) bad.push(raw); else out.push(n);
+  }
+  return { out, bad };
+}
 function parseBreaks(text, q) {
-  const v = String(text || '').split(/[^\d]+/).map(Number).filter(n => n >= 10 && n <= 1e6);
+  const v = readBreaks(text).out.filter(n => n !== q);      // the quantity itself is always in the table (QA factory 12)
   return v.length ? [...new Set([q, ...v])].sort((a, b) => a - b).slice(0, 5) : null;
+}
+const QTY_MAX = 1e6;
+// what stops a price, in words an owner can act on (QA factory 1, 9); null when the job can be priced
+function testProblem(t) {
+  const dims = [t.l, t.w, t.h].map(v => (v === '' || v == null ? NaN : Number(v)));
+  if (dims.some(v => !(v > 0))) return 'Enter the length, width and height';
+  if (dims.some(v => v < 20)) return 'Each side must be at least 20 mm';
+  if (dims.some(v => v > 1500)) return 'Each side can be up to 1,500 mm';
+  const q = t.quantity === '' || t.quantity == null ? NaN : Number(t.quantity);
+  if (!Number.isFinite(q)) return 'Enter the number of boxes';
+  if (!Number.isInteger(q)) return 'Boxes must be a whole number';
+  if (q < 10) return 'Boxes must be at least 10';
+  if (q > QTY_MAX) return `Boxes can be up to ${num(QTY_MAX)}`;
+  const bad = readBreaks(t.breaks).bad;
+  if (bad.length) return `Also price at: ${bad.map(x => `"${x}"`).join(', ')} isn't a whole number of boxes from 10 to ${num(QTY_MAX)}`;
+  return null;
 }
 
 // the brief sent to the server: every field a brand brief carries for this box type
@@ -2642,7 +2701,7 @@ function testFields() {
   if (type === 'corrugated') f.board_colour = t.board_colour;
   return f;
 }
-const sizeOk = t => [t.l, t.w, t.h].every(v => Number(v) > 0) && Number(t.quantity) >= 10;
+const sizeOk = t => !testProblem(t);
 
 // ---- fields (a lead read or a saved job) into the form. Returns the form keys it set (the amber ones) and notes.
 // Keys follow POST …/test (BUILD.md contract); inner_dims → size, quantity_breaks → breaks, material → type.
@@ -2953,7 +3012,8 @@ function testForm(t) {
     boardGroup = [
       el('div', { class: 'row2' },
         type === 'corrugated' ? fld('Ply', 'test.ply', sel('ply', t._plies.map(p => [p, `${p}-ply`]), { num: true, redraw: true }), 'ply') : null,
-        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
+        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, (x.length > 1 ? `${x} (double wall)` : `${x}-flute`)
+          + (t._usual && !t._usual.includes(x) ? ' · unusual for this box' : '')]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
       fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.label])), 'strength'),
       type === 'corrugated' && to.colours.length > 1 ? fld('Board colour', 'test.board_colour', sel('board_colour', labels(to.colours, E.board_colour)), 'board_colour') : null,
@@ -2966,8 +3026,8 @@ function testForm(t) {
     o.finishes.length > 1 ? fld('Finish', 'test.finish', sel('finish', labels(o.finishes, E.finish)), 'finish') : null,
   ];
   const orderGroup = [
-    el('div', { class: 'row2' }, fld('Quantity', 'test.quantity', inp('quantity', { min: 10, 'aria-label': 'Quantity' }), 'quantity'),
-      fld('Also price at', 'test.quantity_breaks', el('input', { type: 'text', inputmode: 'numeric', value: t.breaks, placeholder: 'e.g. 2000, 5000',
+    el('div', { class: 'row2' }, fld('Quantity', 'test.quantity', inp('quantity', { min: 10, max: QTY_MAX, step: 1, 'aria-label': 'Quantity' }), 'quantity'),
+      fld('Also price at', 'test.quantity_breaks', el('input', { type: 'text', inputmode: 'numeric', value: t.breaks, placeholder: 'e.g. 2000, 5k',
         'aria-label': 'Also price at these quantities', oninput: e => { t.breaks = e.target.value; changed('breaks'); } }), 'breaks')),
   ];
   const moreKeys = ['coverage', 'print_sides', 'extras', 'insert', 'items_per_box', 'features', 'design_status'];
@@ -3006,10 +3066,12 @@ function resultsPanel() {
 }
 
 let viewer3d = null;
+const drawUnit = () => { DRAW.unit = S.tests[S.testType]?.unit === 'in' ? 'in' : 'mm'; };
 function fill3d() {
   const host = $('qj3d');
   if (!host) return;
   const t = S.tests[S.testType];
+  drawUnit();
   if (!t || ![t.l, t.w, t.h].every(v => Number(v) > 0)) { viewer3d = null; host.replaceChildren(ph('3D appears when the size is in')); return; }
   const q = S.testResult, outer = q?.can_make && q.geometry?.outer_mm ? q.geometry.outer_mm : [t.l, t.w, t.h].map(Number);
   const d = t.design ? designByCode(t.design) : null;
@@ -3031,18 +3093,24 @@ function staleResult() {
   const bar = $('qjbar'); if (bar) bar.classList.add('qjstale');
 }
 
-const priceSoon = debounce(() => runTest(), 350);
+const priceSoon = debounce(() => runTest(), 250);
 async function runTest() {
   const t = S.tests[S.testType];
   if (!t || S.view !== 'test') return;
-  if (!sizeOk(t)) { S.testResult = null; fillResult(); return; }
+  const problem = testProblem(t);
+  if (problem) { ++Q.seq; S.testResult = null; fillResult(problem); return; }
   const seq = ++Q.seq;
   saveTests();
   let r;
-  try { r = await req('POST', `/api/makers/${S.id}/test`, { data: S.draft, fields: testFields() }); }
+  // the rate card goes along only when it has unpublished edits: the server prices the saved one in ~2 ms, so the
+  // wait an owner feels is the upload and the network (QA factory 17)
+  const body = { fields: testFields() };
+  if (JSON.stringify(S.draft) !== JSON.stringify(S.server?.data)) body.data = S.draft;
+  try { r = await req('POST', `/api/makers/${S.id}/test`, body); }
   catch (e) {
     if (seq !== Q.seq) return;
-    const p = $('qjprice'); if (p) { p.classList.remove('qjstale'); p.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Price'), el('div', { class: 'flag no' }, e.message))); }
+    S.testResult = null;
+    fillResult(e.message);
     return;
   }
   if (seq !== Q.seq) return;
@@ -3051,12 +3119,14 @@ async function runTest() {
 }
 
 const adj = x => Math.round(Number(x) * (1 + (Q.adjust || 0) / 100) * 100) / 100;
-function fillResult() {
+function fillResult(problem) {
   const q = S.testResult;
   ['qjdl', 'qjprice', 'qjsplit', 'qjtext'].forEach(id => $(id)?.classList.remove('qjstale'));
   if (!q) {
+    Q.text = '';                                   // nothing left to copy: a stale quote can't be sent (QA factory 1)
     $('qjdl')?.replaceChildren(ph('Dieline appears when the box and board are in'));
-    $('qjprice')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Price'), ph('Price appears when the size and quantity are in')));
+    $('qjprice')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Price'),
+      problem ? el('div', { class: 'flag no', role: 'alert' }, problem) : ph('Price appears when the size and quantity are in')));
     $('qjsplit')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Cost split'), ph('Cost split appears with the price', 'short')));
     $('qjtext')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Quote text'), ph('Quote text appears with the price', 'short')));
     $('qjmore')?.replaceChildren();
@@ -3084,6 +3154,7 @@ function fillResult() {
 function fillDieline(q) {
   const host = $('qjdl');
   if (!host) return;
+  drawUnit();
   const rigid = q.spec.route === 'rigid';
   const vd = el('div', { class: 'dl' }), sheet = el('div', { class: 'qjsheet' });
   host.replaceChildren(vd, rigid ? rigidParts(q.geometry?.rigid, 'wrap') : sheet);
@@ -3227,9 +3298,15 @@ function splitCard(q) {
     el('div', { class: 'qjk' }, 'Cost split', el('span', { class: 'muted' }, ` · a box at ${num(q.selected.qty)}`)),
     el('div', { class: 'qjbarviz', role: 'img', 'aria-label': groups.map(g => `${g.label} ${Math.round(g.per_box / tot * 100)}%`).join(', ') },
       groups.map(g => el('span', { style: { width: `${g.per_box / tot * 100}%`, background: SPLIT_TONE[g.key] || '#A9AFBC' } }))),
-    el('div', { class: 'qjlegend' }, groups.map(g => el('div', { class: 'qjlrow' },
-      el('i', { style: { background: SPLIT_TONE[g.key] || '#A9AFBC' } }), el('span', {}, g.label),
-      el('span', { class: 'num' }, inr(g.per_box, 2)), el('span', { class: 'muted num' }, `${Math.round(g.per_box / tot * 100)}%`)))));
+    el('div', { class: 'qjlegend' }, groups.map(g => {
+      // profit reads as the owner sets it: % on cost, not its share of the price (QA factory: "12%" showed as 11%)
+      const prof = g.key === 'margin' && tot > g.per_box;
+      return el('div', { class: 'qjlrow' },
+        el('i', { style: { background: SPLIT_TONE[g.key] || '#A9AFBC' } }), el('span', {}, prof ? 'Profit' : g.label),
+        el('span', { class: 'num' }, inr(g.per_box, 2)),
+        el('span', { class: 'muted num', title: prof ? 'Profit on cost' : 'Share of the price' },
+          prof ? `${Math.round(g.per_box / (tot - g.per_box) * 100)}% on cost` : `${Math.round(g.per_box / tot * 100)}%`));
+    })));
 }
 
 // ---- quote text (POST …/quote-text from agent J; a local draft until it answers) and outputs
@@ -3250,17 +3327,17 @@ async function fillText(q) {
   host.replaceChildren(card);
   const m = await jobsMod();
   if (!outs.isConnected) return;
-  // the text the sticky Copy uses: the server's (J's quote-text), else the local draft
-  req('POST', `/api/makers/${S.id}/quote-text`, { form, result: q, adjust_pct: Q.adjust || 0 })
-    .then(r => { if (seq === Q.seq && r?.text) { Q.text = r.text; if (pre?.isConnected) pre.textContent = r.text; } }).catch(() => {});
+  // the text the sticky Copy uses: the server's (J's quote-text, asked once, by jobs.js), else the local draft
+  const useText = text => { if (seq === Q.seq && text) { Q.text = text; if (pre?.isConnected) pre.textContent = text; } };
   let pre = null;
   if (m) {
     try {
       m.renderOutputs(outs, jobsCtx(), { form, result: q, adjustPct: Q.adjust || 0, leadText: Q.lead || '', jobId: Q.jobId, name: Q.jobName,
-        onSaved: job => { Q.jobId = job.id; Q.jobName = job.name; } });
+        onSaved: job => { Q.jobId = job.id; Q.jobName = job.name; }, onText: useText });
       return;
     } catch { /* fall through to the basic buttons */ }
   }
+  req('POST', `/api/makers/${S.id}/quote-text`, { form, result: q, adjust_pct: Q.adjust || 0 }).then(r => useText(r?.text)).catch(() => {});
   pre = el('pre', { class: 'qjquote' }, Q.text);
   outs.before(pre);
   outs.replaceChildren(
@@ -3269,6 +3346,7 @@ async function fillText(q) {
     el('button', { type: 'button', class: 'btn line sm', disabled: true, title: 'Coming soon' }, 'Save'));
 }
 async function copyQuote() {
+  if (!Q.text || !S.testResult?.can_make) { toast('Fix the inputs first: there is no price to send'); return; }
   try { await navigator.clipboard.writeText(Q.text); toast('Copied. Paste it in WhatsApp.'); }
   catch { toast('Copy did not work: select the text and copy it'); }
 }

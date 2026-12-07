@@ -433,6 +433,14 @@ function bind() {
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { closeDrawer(); closeSheet(); } });
   bindKeyboard();
+  // crossing the phone width (a turned tablet, a narrowed window): the open sections follow the new layout. On a phone
+  // only the step in hand is open; without this, steps opened at desktop width stayed open under it, and the stepper
+  // and the bottom bar named step 4 while Review was on screen (QA 23)
+  matchMedia('(max-width: 767px)').addEventListener('change', () => {
+    if (!S.brief || S.landing) return;
+    S.pendingScroll = { level: S.level };
+    render();
+  });
 }
 
 // ---------------------------------------------------------------- the phone keyboard (research/mobile fix 3)

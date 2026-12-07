@@ -1,5 +1,5 @@
 // Draws the backend's dieline geometry: cut lines solid, crease lines dashed, panel labels, overall size.
-import { svg, el, num } from './util.js';
+import { svg, el, num, lenNum, lenUnit } from './util.js';
 
 export function renderDieline(host, geo, opts = {}) {
   if (opts.brand) return renderBrandDieline(host, geo, opts);
@@ -25,17 +25,19 @@ export function renderDieline(host, geo, opts = {}) {
   // overall dimensions
   const dy = -pad * 0.8, dx = -pad * 0.8;
   s.append(svg('line', { x1: 0, y1: dy, x2: w, y2: dy, class: 'dim', 'vector-effect': 'non-scaling-stroke' }));
-  s.append(svg('text', { x: w / 2, y: dy - fs * 0.5, 'font-size': fs, class: 'dimtext', 'text-anchor': 'middle' }, `${Math.round(w)} mm`));
+  s.append(svg('text', { x: w / 2, y: dy - fs * 0.5, 'font-size': fs, class: 'dimtext', 'text-anchor': 'middle' }, `${lenNum(w)} ${lenUnit()}`));
   s.append(svg('line', { x1: dx, y1: 0, x2: dx, y2: h, class: 'dim', 'vector-effect': 'non-scaling-stroke' }));
   s.append(svg('text', { x: dx - fs * 0.5, y: h / 2, 'font-size': fs, class: 'dimtext', 'text-anchor': 'middle',
-    transform: `rotate(-90 ${dx - fs * 0.5} ${h / 2})` }, `${Math.round(h)} mm`));
+    transform: `rotate(-90 ${dx - fs * 0.5} ${h / 2})` }, `${lenNum(h)} ${lenUnit()}`));
   host.append(s);
 }
 
 export function dielineStats(geo, layout) {
   if (!geo) return el('div');
+  const rp = geo.rigid?.parts?.filter(p => p.wrap_mm);
   const rows = [
-    ['Blank', `${Math.round(geo.blank_mm[0])} × ${Math.round(geo.blank_mm[1])} mm`],
+    ...(rp?.length ? rp.map(p => [`${p.name} wrap`, `${p.wrap_mm.map(Math.round).join(' × ')} mm`])
+      : [['Blank', `${Math.round(geo.blank_mm[0])} × ${Math.round(geo.blank_mm[1])} mm`]]),
     ['Outside size', geo.outer_mm.map(Math.round).join(' × ') + ' mm'],
     ['Cut rule', `${geo.cut_m} m`],
     ['Crease rule', `${geo.crease_m} m`],
@@ -44,8 +46,14 @@ export function dielineStats(geo, layout) {
     ['Factory joints', geo.lock_bottom ? 'Side seam + lock bottom' : geo.joints ? `${geo.joints} glued, stitched or taped` : 'None'],
     ['Board in the box', `${geo.net_m2} m²`],
   ];
-  if (layout) rows.push(['Sheet', `${layout.ups} up on ${Math.round(layout.sheet_mm[0])} × ${Math.round(layout.sheet_mm[1])} mm` +
-    (layout.standard_sheet_in ? ` (${layout.standard_sheet_in.join(' × ')} in)` : '')]);
+  const onSheet = l => `${l.ups} up on ${Math.round(l.sheet_mm[0])} × ${Math.round(l.sheet_mm[1])} mm`;
+  if (layout?.parts?.length) {          // rigid: each part has its own board and wrap sheets (QA factory 5: one line mixed them)
+    for (const p of layout.parts) {
+      const nm = p.count > 1 ? `${p.name} ×${p.count}` : p.name;
+      if (p.board) rows.push([`${nm} board`, onSheet(p.board)]);
+      if (p.wrap) rows.push([`${nm} wrap`, onSheet(p.wrap)]);
+    }
+  } else if (layout) rows.push(['Sheet', onSheet(layout) + (layout.standard_sheet_in ? ` (${layout.standard_sheet_in.join(' × ')} in)` : '')]);
   return el('dl', { class: 'stats' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
 }
 
@@ -75,8 +83,8 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null, size
     return null;
   }
   const [w, h] = geo.blank_mm;
-  const inch = mm => `${+(mm / 25.4).toFixed(1)}`;           // inches for the brand (founder, Dec)
-  const flat = title || (sizes ? `Flat ${inch(w)} × ${inch(h)} in` : 'Add your size to see the measurements');      // title: a rigid tab names its sheet; the sizes go under
+  const inch = lenNum;                                       // inches for the brand (founder, Dec); mm in the factory
+  const flat = title || (sizes ? `Flat ${inch(w)} × ${inch(h)} ${lenUnit()}` : 'Add your size to see the measurements');      // title: a rigid tab names its sheet; the sizes go under
   const wrap = el('div', { class: 'bdl' });
   const s = svg('svg', { class: 'dieline', role: 'img', 'aria-label': `Dieline, ${flat.toLowerCase()}`, preserveAspectRatio: 'xMidYMid meet' });
   wrap.append(s);
@@ -134,7 +142,7 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null, size
         last = x;
       }
       const end = along ? w : h;
-      line(0, end, outer); tick(0, outer); tick(end, outer); txt(end / 2, outer, `${inch(end)} in`, fs);
+      line(0, end, outer); tick(0, outer); tick(end, outer); txt(end / 2, outer, `${inch(end)} ${lenUnit()}`, fs);
     };
     if (sizes && geo.panels?.length) { chain(edges(0, 2), true); chain(edges(1, 3), false); }
   };
@@ -153,8 +161,8 @@ const RIGID_ROLE = { base: 'Base', lid: 'Lid', cover: 'Cover', tray: 'Drawer', s
 export function rigidParts(rg, tab = 'wrap') {
   const parts = rg?.parts || [];
   if (!parts.length) return null;
-  const inch = mm => +(mm / 25.4).toFixed(1);       // inches, as the drawing above (QA 17: the sizes read in cm)
-  const size = (name, wh, n) => el('span', { class: 'bdl-pc' }, el('b', {}, name), ` ${inch(wh[0])} × ${inch(wh[1])} in${n > 1 ? ` ×${n}` : ''}`);
+  const inch = lenNum;                              // the drawing's unit, as above (QA 17: the sizes read in cm)
+  const size = (name, wh, n) => el('span', { class: 'bdl-pc' }, el('b', {}, name), ` ${inch(wh[0])} × ${inch(wh[1])} ${lenUnit()}${n > 1 ? ` ×${n}` : ''}`);
   const sizes = tab === 'board'
     ? parts.filter(p => p.board_pieces && p.board_mm).map(p => size(p.name, p.board_mm, p.count || 1))
     : parts.flatMap(p => [p.wrap_mm ? size(p.kind === 'cover_wrap' ? 'Cover' : p.name, p.wrap_mm, p.count || 1) : null,
@@ -167,7 +175,7 @@ export function rigidParts(rg, tab = 'wrap') {
   const line = [...[...n].map(([k, v]) => `${k} ${pl(v, 'piece')}`),
     wraps ? `wrap ${pl(wraps, 'sheet')}${liners ? ` + ${liners > 1 ? liners + ' liners' : 'liner'}` : ''}` : null,
     t.magnet_pairs ? pl(t.magnet_pairs, 'magnet pair') : null,
-    t.ribbon_mm ? `ribbon ${inch(t.ribbon_mm)} in` : null].filter(Boolean).join(' · ');
+    t.ribbon_mm ? `ribbon ${inch(t.ribbon_mm)} ${lenUnit()}` : null].filter(Boolean).join(' · ');
   return el('div', { class: 'bdl-parts small' }, el('div', { class: 'bdl-sizes' }, sizes), el('div', { class: 'muted' }, line));
 }
 

@@ -39,7 +39,7 @@ DEFAULT_RATE_CARD = {
         "board_colours": ["kraft", "white"],  # board colours offered (white = white-top liner)
         "max_sheet_mm": [2000, 1400],     # largest corrugated sheet
         "press_max_mm": [1016, 711],      # offset press, 28 x 40 in
-        "press_min_mm": [381, 508],       # 15 x 20 in
+        "press_min_mm": [508, 381],       # 20 x 15 in: width x length, as the max sheet (the gripper edge runs along the width)
         "min_qty": 500,
         "monthly_capacity": 100000,
         "uses": ["courier", "retail", "gift", "bulk"],            # brand use cases served (spec usage keys)
@@ -1427,6 +1427,33 @@ def board_options(rc, style):
             "colours": colours or ["kraft"]}
 
 
+def factory_flutes(rc, style):
+    """Every flute the factory runs, per ply, for its own Quote a job: the ones usual for this kind of box first, then
+    the rest it ticked (a C-flute mailer is unusual, but the factory can still quote one). {ply: [flute, ...]}"""
+    rc = full_rate_card(rc) if "operations" not in rc else rc
+    usual = {p: board_flutes(rc, style, p) for p in PLIES}
+    combos = flute_combos(rc)
+    out = {}
+    for p in PLIES:
+        if combos is not None:
+            more = [COMBO_SPEC[c][1] for c in combos if c in COMBO_SPEC and COMBO_SPEC[c][0] == p]
+        else:
+            more = _board_flutes_old(rc, "shipping", p)
+        fl = list(dict.fromkeys(usual[p] + [f for f in more if f in FLUTES_FOR_PLY.get(p, ())]))
+        if fl:
+            out[p] = fl
+    return out
+
+
+EXTRA_NAMES = {"spot_uv": "Spot UV", "raised_uv": "Raised UV", "foil": "Hot foil", "cold_foil": "Cold foil",
+               "emboss": "Emboss", "deboss": "Deboss", "metallic_ink": "Metallic ink", "metallic_paper": "Metallic paper",
+               "textured": "Textured effects"}
+
+
+def extra_name(x):
+    return EXTRA_NAMES.get(x) or str(x).replace("_", " ").capitalize()
+
+
 def nearest_flute(flute, choices):
     if not choices:
         return None
@@ -1601,7 +1628,7 @@ def check(s, rc, geo):
         review.append(f"Below your carton MOQ of {cmoq:,}")
     for x in s["extras"]:
         if x not in cap["extras"] or rules.get("extras", True):
-            review.append(f"{x.replace('_', ' ').title()} requested")
+            review.append(f"{extra_name(x)} requested")
     if s["insert"] in INSERT_BOUGHT:
         review.append(f"{INSERT_BOUGHT[s['insert']]} insert: priced as a board insert until the factory confirms")
     elif s["insert"] != "none" and (not cap["inserts"] or rules.get("insert")):
@@ -1946,9 +1973,9 @@ def check_rigid(s, rc, rg_err=None):
     rules = rc["commercial"]["review_rules"]
     for x in s["extras"]:
         if plain and x not in RIGID_EXTRAS_OK_PLAIN:
-            cannot.append(f"{x.replace('_', ' ').capitalize()} isn't done on {WRAP_LABEL[s['wrap']]}")
+            cannot.append(f"{extra_name(x)} isn't done on {WRAP_LABEL[s['wrap']]}")
         elif x not in cap["extras"] or rules.get("extras", True):
-            review.append(f"{x.replace('_', ' ').title()} requested")
+            review.append(f"{extra_name(x)} requested")
     cl = s["closure"]
     if cl in ("magnet", "ribbon") and cl not in rigid_closures(rc):
         cannot.append("Does not fit magnets" if cl == "magnet" else "Does not fit ribbons")
@@ -2117,6 +2144,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     box += bcut + asm
     add("hand_work", bcut + asm)
     routing[0]["setup_inr"] += round(_num(hand_r.get("board_cut_setup")))
+    routing[0]["run_inr"] += round(bcut - _num(hand_r.get("board_cut_setup")))      # cutting labour, beside the board
     if asm:
         op("Assemble", "fitting", q, 0, asm, f"× {factor:g}")
 
@@ -2147,6 +2175,8 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         op("Make inserts", "fitting", q, 0, insert - clos, {"eva": "EVA", "paperboard": "1.5 mm greyboard"}.get(kind, kind))
     box += q * mk["packing_per_box"]
     add("packing", q * mk["packing_per_box"])
+    if mk["packing_per_box"]:
+        op("Pack", "fitting", q, 0, q * mk["packing_per_box"])
     add("print", printing)
     add("finishing", finish)
 
@@ -2547,7 +2577,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         add("paper", material - starch)
         add("starch", starch)
         add("corrugation", corr)
-        op("Corrugate board", "corrugator", sheets, 0, corr, board["label"]
+        op("Paper and corrugation", "corrugator", sheets, 0, material + corr, board["label"]      # every rupee shows a line
            + (f" · start-up {_num(m.get('startup_m')):g} m" if startup else ""))
     if pm == "offset" and not carton:
         box += area * mk["pasting_per_m2"]
@@ -2642,7 +2672,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         else:
             box += jc
             add("joining", jc)
-            op("Folder-gluer" + (", crash-lock bottom" if lock else ""), "folder_gluer", q * pieces, fg.get("setup") or 0, jc)
+            op("Folder-gluer" + (", crash-lock bottom" if lock else ""), "folder_gluer", q * pieces, fg.get("setup") or 0,
+               jc - (fg.get("setup") or 0))           # Run without the set-up: the two columns add up to the cost
         joint_ops = []
     elif carton:
         joint_ops = []
@@ -2657,6 +2688,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if not by_weight:
         box += q * mk["packing_per_box"]
         add("packing", q * mk["packing_per_box"])
+        if mk["packing_per_box"]:
+            op("Pack", "fitting", q, 0, q * mk["packing_per_box"])
     add("print", printing)
     add("finishing", finish)
 
@@ -2667,7 +2700,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             feats += st
         else:                                       # the design's own die-cut waste, not a cut-out the brand asked
             box += st                               # for: part of the box, never "Cut-outs and window" (QA 12)
-            add("stripping", st)
+            add("cutting", st)                      # a cost-split key: an unknown one fell into the margin row
         op("Strip cut-outs", "strip", sheets, 0, st, f"{geo['cutouts']} a box")
     if geo["window_m2"]:
         w = q * (ops["window_patch"]["per_box"] + geo["window_m2"] * ops["window_patch"]["film_per_m2"])
