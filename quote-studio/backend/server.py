@@ -1617,22 +1617,15 @@ WA_SKIP = {"nothing", "none", "no finish", "no extras"}
 WA_SURE = {"inner_dims", "product_dims"}           # sizes only when the brand gave them (no guessed size goes out)
 
 
-def whatsapp_for(brief_id, sample=False):
-    """The brand's Send opens WhatsApp to the factory with every detail of the box: the spec, the quantity, the
-    price and the brand's number. A factory without a mobile number on file: WhatsApp opens with the same message
-    and the brand picks the chat ("direct": False)."""
-    row = db.brief_get(brief_id)
+def enquiry(row, sample=False):
+    """What the brand's Send tells the factory, in one place for the WhatsApp text and the spec page (/s/<token>):
+    the spec lines, the quantity and the studio price of the last quote, and the brand's name. None: no factory."""
     b = row["data"]
     mk = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
     if not mk:
         return None
-    num = wa_number(((mk.get("data") or {}).get("profile") or {}).get("phone"))
-    name = maker_meta(mk)["name"]
-    bv = brief_view(row, with_messages=False)
-    f = bv["fields"]
-    lines = [f"Hi {name}, {'a sample request' if sample else 'a box enquiry'} from Snaplogo Quote Studio.",
-             f"Ref: {row['id']}", ""]
-    seen = set()
+    f = brief_view(row, with_messages=False)["fields"]
+    rows, seen = [], set()
     for k, label in WA_ROWS:
         fd = f.get(k) or {}
         t = fd.get("text")
@@ -1641,29 +1634,64 @@ def whatsapp_for(brief_id, sample=False):
         if k in WA_SURE and fd.get("source") not in reasons.OWN + (reasons.PHOTO,):
             continue
         seen.add(label)
-        lines.append(f"{label}: {t}")
+        rows.append((label, t))
     qs = [q for q in db.quotes_for_brief(row["id"]) if q["status"] != "superseded" and q["maker_id"] == mk["id"]
           and bool(q["data"].get("sample_request")) == bool(sample)]
     qd = qs[-1]["data"] if qs else {}
     sel = qd.get("selected") or {}
+    qty, per = int(sel.get("qty") or 0) or None, sel.get("landed_per_box")
+    who = db.contacts_for_brief(row["id"])
+    sure = (f.get("inner_dims") or {}).get("source") in reasons.OWN + (reasons.PHOTO,)
+    return {"maker": mk, "name": maker_meta(mk)["name"], "rows": rows, "qty": qty, "per_box": per,
+            "order": round(per * qty) if per is not None and qty else None, "one_time": sel.get("one_time_total"),
+            "lead": (qd.get("terms") or {}).get("lead_days"), "terms": qd.get("terms") or {},
+            "from": who[-1]["name"] if who and who[-1].get("name") else None, "size_sure": sure,
+            "quoted_at": qs[-1].get("created") if qs else None}
+
+
+def site_url():
+    """This site's address for links that leave it (WhatsApp): PUBLIC_URL, else the request's own host."""
+    env = os.environ.get("PUBLIC_URL")
+    if env:
+        return env.rstrip("/")
+    c = track.ctx()
+    host = c.get("host")
+    return f"{'https' if c.get('https') else 'http'}://{host}" if host else ""
+
+
+def whatsapp_for(brief_id, sample=False):
+    """The brand's Send opens WhatsApp to the factory with every detail of the box (the spec, the quantity, the
+    price) and a link to the full specification page. A factory without a mobile number on file: WhatsApp opens
+    with the same message and the brand picks the chat ("direct": False)."""
+    import spec_share
+    row = db.brief_get(brief_id)
+    e = enquiry(row, sample)
+    if not e:
+        return None
+    num = wa_number(((e["maker"].get("data") or {}).get("profile") or {}).get("phone"))
+    lines = [f"Hi {e['name']}, {'a sample request' if sample else 'a box enquiry'} from Snaplogo Quote Studio.",
+             f"Ref: {row['id']}", ""]
+    lines += [f"{label}: {t}" for label, t in e["rows"]]
     lines.append("")
-    if sel.get("qty"):
-        lines.append(f"Quantity: {int(sel['qty']):,} boxes")
-    if sel.get("landed_per_box") is not None:
-        lines.append(f"Studio price: Rs {sel['landed_per_box']:,.2f} a box + GST")
-        if sel.get("qty"):
-            lines.append(f"Order: Rs {sel['landed_per_box'] * int(sel['qty']):,.0f} + GST")
-        if sel.get("one_time_total"):
-            lines.append(f"Die & plates (one time): Rs {sel['one_time_total']:,.0f}")
-    lead = (qd.get("terms") or {}).get("lead_days")
-    if lead:
-        lines.append(f"Ready in: {lead} days")
-    who = db.contacts_for_brief(row["id"])         # the brand sends from its own WhatsApp: the number shows already
-    if who and who[-1].get("name"):
-        lines += ["", f"From: {who[-1]['name']}"]
+    if e["qty"]:
+        lines.append(f"Quantity: {e['qty']:,} boxes")
+    if e["per_box"] is not None:
+        lines.append(f"Studio price: Rs {e['per_box']:,.2f} a box + GST")
+        if e["order"]:
+            lines.append(f"Order: Rs {e['order']:,.0f} + GST")
+        if e["one_time"]:
+            lines.append(f"Die & plates (one time): Rs {e['one_time']:,.0f}")
+    if e["lead"]:
+        lines.append(f"Ready in: {e['lead']} days")
+    if e["from"]:                                   # the brand sends from its own WhatsApp: the number shows already
+        lines += ["", f"From: {e['from']}"]
+    link = spec_share.link(row)
+    if link:
+        lines += ["", f"Full specification: {link}"]
     lines += ["", "Please confirm the price."]
-    text = "\n".join(lines)[:1800]
-    return {"url": f"https://wa.me/{num or ''}?text={quote(text)}", "name": name, "direct": bool(num), "text": text}
+    text = "\n".join(lines)[:1900]
+    return {"url": f"https://wa.me/{num or ''}?text={quote(text)}", "name": e["name"], "direct": bool(num),
+            "text": text, "spec_url": link}
 
 
 def admin_maker_row(r):
@@ -2122,7 +2150,8 @@ class Handler(BaseHTTPRequestHandler):
         scope = None if admin else maker_scope(self.headers)
         track.begin(self.headers, self.path, self.client_address[0] if self.client_address else None, admin)
         track.ctx().update(maker_scope=scope, maker_cookie=track._cookie(self.headers.get("Cookie"), maker_auth.COOKIE),
-                           https=(self.headers.get("X-Forwarded-Proto") or "").lower() == "https")
+                           https=(self.headers.get("X-Forwarded-Proto") or "").lower() == "https",
+                           host=self.headers.get("X-Forwarded-Host") or self.headers.get("Host"))
         try:
             return self._route(method, path, admin, scope)
         finally:
@@ -2257,6 +2286,12 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/f/([A-Za-z0-9-]{1,40})/?", path)
         if m:
             return self._maker_link(m.group(1).lower())
+        m = re.fullmatch(r"/s/([A-Za-z0-9_-]{20,64})/?", path)      # a brief's spec for the factory (spec_share.py)
+        if m:
+            import spec_share
+            code, page = spec_share.page(m.group(1))
+            return self._send(code, page, "text/html; charset=utf-8", {
+                **self._html_headers(False), "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"})
         m = re.fullmatch(r"/q/([A-Za-z0-9_-]{20,64})/?", path)      # a factory's shared quote (maker_jobs.py)
         if m:
             import maker_jobs

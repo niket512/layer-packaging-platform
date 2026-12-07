@@ -168,6 +168,42 @@ class FactoryLinks(HttpCase):
         _, rv = self.jreq("GET", f"/api/briefs/{bid}/review")      # Review keeps the link to open WhatsApp again
         self.assertEqual(rv["whatsapp"]["url"], url)
 
+    def test_whatsapp_links_the_full_specification(self):
+        _, b = self.jreq("POST", "/api/briefs", {"maker": "MK-KAVERI"})
+        bid = b["id"]
+        self.jreq("POST", f"/api/briefs/{bid}/config", {"set": {"style": "mailer", "inner_dims": [250, 180, 80],
+                                                               "quantity": 1000, "print_look": "logo"}, "lite": True})
+        _, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {"contact": {"phone": "9876543210"}})
+        wa = out["whatsapp"]
+        self.assertIn(f"Full specification: {self.base}/s/", wa["text"])
+        path = wa["spec_url"][len(self.base):]
+        code, _, page = self.req("GET", path)
+        page = page.decode()
+        self.assertEqual(code, 200)
+        for bit in (bid, "Mailer box", "Inside size", "250 × 180 × 80 mm", "Outside size", "1,000 boxes",
+                    "Studio price", "Kaveri Litho Cartons", 'class="dl"'):
+            self.assertIn(bit, page)
+        self.assertNotIn("9876543210", page)                  # never the brand's number
+        _, again = self.jreq("GET", f"/api/briefs/{bid}/review")  # the same page on every send
+        self.assertEqual(again["whatsapp"]["spec_url"], wa["spec_url"])
+        self.assertEqual(self.req("GET", "/s/" + "x" * 22)[0], 404)
+
+    def test_spec_page_leaves_out_a_guessed_size(self):
+        _, b = self.jreq("POST", "/api/briefs", {"maker": "MK-KAVERI"})
+        bid = b["id"]
+        self.jreq("POST", f"/api/briefs/{bid}/config", {"set": {"style": "mailer", "quantity": 1000,
+                                                               "print_look": "logo"}, "lite": True})
+        row = db.brief_get(bid)
+        row["data"]["fields"].setdefault("inner_dims", {"value": [250, 180, 80]})["source"] = "suggested"
+        row["data"]["fields"]["inner_dims"]["value"] = [250, 180, 80]
+        db.brief_put(bid, row["data"])
+        code, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {})
+        self.assertEqual(code, 200, out)
+        page = self.req("GET", out["whatsapp"]["spec_url"][len(self.base):])[2].decode()
+        self.assertNotIn("Inside size", page)
+        self.assertNotIn("Outside size", page)
+        self.assertNotIn('class="dl"', page)
+
     def test_no_phone_still_opens_whatsapp(self):
         row = db.maker_get("MK-KAVERI")
         row["data"].setdefault("profile", {})["phone"] = ""
