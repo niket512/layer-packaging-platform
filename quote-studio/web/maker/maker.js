@@ -2187,7 +2187,7 @@ function monthlyCard(R) {
       return list.length ? el('div', { class: 'mgroup' }, el('span', { class: 'scopetag ' + g }, SCOPE_TAG[g]),
         el('div', { class: 'formgrid' }, list.map(m => fieldInput(...m.f)))) : null;
     }).filter(Boolean),
-    el('div', { class: 'effect' }, el('h3', {}, 'Effect on your quotes'), el('div', { id: 'meffect' }, el('span', { class: 'muted small' }, 'Working out…'))),
+    // no "Effect on your quotes" box (founder, Dec)
     el('div', { class: 'mfoot', id: 'mfoot' }, monthlyFoot(R)));
   card.addEventListener('focusin', e => { if (e.target.matches('input')) livePreview(); });
   return card;
@@ -2292,13 +2292,6 @@ function handoff(R, g) {
     'Next: For every box type →') : null;
 }
 
-function madeLine() {
-  const types = madeTypes().filter(t => TAB_LABEL[t]).map(t => TAB_LABEL[t] + (t === 'carton' && backings().length
-    ? ` (${backings().map(b => (b === 'card' ? 'card' : 'on flute')).join(', ')})` : ''));
-  return el('p', { class: 'madeline' }, el('span', { class: 'muted' }, 'You make '), el('b', {}, types.join(' · ') || 'nothing yet'), ' · ',
-    el('button', { type: 'button', class: 'linkish', onclick: () => go('factory', 'make') }, 'Change'));
-}
-
 // Both views: three bands that never fold (Your factory · By box type · For every box type); in them, steps.
 function rateView(view) {
   const [title, lead] = VIEW_TEXT[view];
@@ -2336,8 +2329,8 @@ function rateView(view) {
     null,                          // no "Also in your … price" card (founder, Dec)
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
   left.append(el('section', { class: `band type ${tab || ''}`, 'aria-labelledby': 'bh-type' },
-    el('div', { class: 'bandhead' }, el('h2', { id: 'bh-type' }, 'By box type'),
-      view === 'quote' ? madeLine() : el('p', { class: 'muted small' }, 'Asked for each box type you make. Switch type with the tabs.')),
+    // no "By box type / You make …" heading (founder, Dec): the tabs say it
+    el('h2', { id: 'bh-type', class: 'sr-only' }, 'By box type'),
     tabBar(tabs), tabs.length ? panel : null));
   const common = el('section', { class: 'band common' + (dirtyIn('common', view) ? ' dirty' : ''), id: 'sec-common', 'aria-labelledby': 'bh-common' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-common' }, 'For every box type',

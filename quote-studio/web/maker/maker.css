@@ -369,7 +369,6 @@ body { height: auto; min-height: 100%; }      /* base.css height: 100% let the s
 .bandhead p { margin: 0; }
 .band .bandhead .dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); }
 .band.common.dirty .bandhead .dot { display: inline-block; }
-.madeline { font-size: 13.5px; color: var(--ink-700); }
 .makestrip { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: var(--radius); padding: 14px 16px 16px; min-width: 0; scroll-margin-top: 70px; }
 .makestrip > h3 { font-size: 15px; margin: 0 0 2px; }
 .makestrip > .intro { margin: 0 0 10px; }
@@ -1021,3 +1020,17 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .gsheet .gtable tr.off td { opacity: .5; }
 .gsheet .gedit summary { cursor: pointer; font-size: 13px; color: var(--ink-500, #667); padding: 4px 0; }
 @media (max-width: 600px) { .gsheet .gtable th:nth-child(2), .gsheet .gtable td:nth-child(2) { display: none; } }
+
+/* ---- calm colours (founder, Dec 2026): one neutral look for every band, tab and tag. Colour is kept only where it
+   means something: errors, unsaved-change dots, the selected nav item and buttons. */
+.band, .band.fac, .band.type.corrugated, .band.type.carton, .band.type.rigid, .band.common {
+  --bg: #F5F5F3; --bb: var(--ink-200); --pn: #FFFFFF; --tc: var(--ink-400); }
+.bandhead h2::before, .chips.typecards .chip::before { display: none; }
+.ftab.on::before { background: var(--ink); height: 3px; }
+.ftab.corrugated, .ftab.carton, .ftab.rigid { --tc: var(--ink); }
+.scopetag.corrugated, .scopetag.carton, .scopetag.common, .scopetag.rigid, .ttag.corrugated, .ttag.carton, .ttag.rigid {
+  color: var(--ink-500); background: var(--ink-100); }
+.badge.warn { background: var(--ink-100); color: var(--ink-700); }
+.calib, .wexample, .readiness, .effect { background: #F6F6F4; border-color: var(--ink-200); color: var(--ink-700); }
+.famcard.on, .opcard.on, .dcard.on { background: var(--sheet, #fff); }
+.stnext { color: var(--ink-700); background: var(--ink-100); }

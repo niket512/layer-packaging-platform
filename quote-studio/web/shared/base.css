@@ -142,3 +142,4 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--i
 .routing td.num, .routing th:not(:first-child) { text-align: right; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
