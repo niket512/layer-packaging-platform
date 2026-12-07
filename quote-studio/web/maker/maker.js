@@ -615,12 +615,28 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'colours') {
     input = el('select', { onchange: e => change(Number(e.target.value)) },
       [0, 1, 2, 3, 4, 5, 6].map(n => el('option', { value: n, selected: val === n }, n)));
-  } else if (unit === 'table:paper_bf') {
-    input = el('div', { class: 'bfgrid' }, Object.keys(val || {}).sort((x, y) => x - y).map(bf => el('label', { class: 'bfcell' },
-      el('span', {}, `${bf} BF`),
-      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', value: val[bf], 'aria-label': `${bf} BF kraft, rupees per kg`, class: cellBad(`${path}.${bf}`),
+  } else if (unit === 'table:paper_bf') {               // the factory's own BFs: add one, or remove one it doesn't buy
+    const bfs = Object.keys(val || {}).sort((x, y) => x - y);
+    const drop = bf => { const t = clone(get(S.draft, path) || {}); delete t[bf]; setp(S.draft, path, t); saveDraft(); livePreview(); render(); };
+    const msg = el('span', { class: 'bfmsg err small', role: 'status' });
+    const add = () => {
+      const n = Number(addIn.value);
+      if (!Number.isInteger(n) || n < 10 || n > 45) { msg.textContent = 'Enter a whole BF from 10 to 45'; addIn.focus(); return; }
+      if (bfs.includes(String(n))) { msg.textContent = `${n} BF is already in your list`; addIn.focus(); return; }
+      setp(S.draft, `${path}.${n}`, null); saveDraft(); S.focusBf = String(n); render();
+    };
+    const addIn = el('input', { type: 'number', min: 10, max: 45, step: 1, placeholder: 'BF', 'aria-label': 'BF to add',
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); add(); } }, oninput: () => { msg.textContent = ''; } });
+    input = el('div', { class: 'bfgrid' }, bfs.map(bf => el('div', { class: 'bfcell' },
+      el('span', { class: 'bfhead' }, `${bf} BF`, bfs.length > 1 ? el('button', { type: 'button', class: 'bfx', 'aria-label': `Remove ${bf} BF`,
+        title: `Remove ${bf} BF`, onclick: () => drop(bf) }, '×') : null),
+      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[bf] ?? '', placeholder: '₹/kg',
+        'aria-label': `${bf} BF kraft, rupees per kg`, class: cellBad(`${path}.${bf}`), ...(S.focusBf === bf ? { autofocus: true, 'data-focus': '1' } : {}),
         oninput: e => { setp(S.draft, `${path}.${bf}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
-      el('em', {}, '₹/kg')))));
+      el('em', {}, '₹/kg')))),
+      el('div', { class: 'bfcell bfadd' }, el('span', {}, 'Add a BF'),
+        el('div', { class: 'bfaddrow' }, addIn, el('button', { type: 'button', class: 'btn line sm', onclick: add }, '+ Add')), msg));
+    if (S.focusBf) { const f = S.focusBf; S.focusBf = null; setTimeout(() => document.querySelector(`[aria-label="${f} BF kraft, rupees per kg"]`)?.focus(), 0); }
   } else if (unit === 'table:gsm_extra') {          // extra ₹/kg for light kraft: two cells, 0 = none
     const ch = S.cat.choices.gsm_extra || { lt120: 'Below 120 GSM', lt140: '120–139 GSM' };
     input = el('div', { class: 'bfgrid' }, Object.entries(ch).map(([k, t]) => el('label', { class: 'bfcell' },

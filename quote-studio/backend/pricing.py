@@ -358,6 +358,18 @@ def validate_rate_card(rc):
                 if isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0:
                     bad.append(p)
     walk(DEFAULT_RATE_CARD, full, "")
+    bad = [p for p in bad if not p.startswith("materials.paper_bf.")]      # the factory's own list of BFs, below
+    pbf = full["materials"].get("paper_bf")
+    if not isinstance(pbf, dict) or not pbf:
+        bad.append("materials.paper_bf")
+    else:
+        for b, x in pbf.items():
+            if not (str(b).isdigit() and BF_RANGE[0] <= int(b) <= BF_RANGE[1]) or not _isnum(x) or x < 0:
+                bad.append(f"materials.paper_bf.{b}")
+    raw_bf = (rc or {}).get("materials", {}).get("paper_bf") if isinstance((rc or {}).get("materials"), dict) else None
+    if isinstance(raw_bf, dict):                       # a BF added in the form but left without a price
+        bad += [f"materials.paper_bf.{b}" for b, x in raw_bf.items()
+                if x is None and b not in DEFAULT_RATE_CARD["materials"]["paper_bf"]]
     cdie = (full.get("carton") or {}).get("die")
     cdie = cdie if isinstance(cdie, dict) else {}
     for p, x in (("geometry.blank_allowance_mm", full["geometry"].get("blank_allowance_mm")),
@@ -526,6 +538,10 @@ def full_rate_card(rc):
             if k_ not in old_fn:
                 full["finishing"][k_] = v_
     old_mk, old_mat = rc.get("making") or {}, rc.get("materials") or {}
+    if isinstance(old_mat.get("paper_bf"), dict) and old_mat["paper_bf"]:      # the factory's own BFs: added or removed
+        dflt = DEFAULT_RATE_CARD["materials"]["paper_bf"]
+        full["materials"]["paper_bf"] = {b: (dflt[b] if x is None and b in dflt else x)   # a cleared default keeps it
+                                         for b, x in old_mat["paper_bf"].items() if x is not None or b in dflt}
     if "operations" not in rc:
         styles = (rc.get("capability") or {}).get("styles") or full["capability"]["styles"]
         ops = full["operations"]
