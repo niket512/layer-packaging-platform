@@ -932,23 +932,17 @@ html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; 
 @keyframes needpick { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px rgba(198, 40, 40, .35); } }
 .needpick { animation: needpick 1.2s ease 2; border-radius: 12px; }
 
-/* ---- the first page (founder, 7 Dec): no step bar, no preview; describe the box or pick what it's made of ---- */
-body.landing .stepper, body.landing .askrec, body.landing .workpane, body.landing .mbar { display: none !important; }
+/* ---- the first page (founder, 7 Dec): no step bar; pick what it's made of or describe the box; the 3D, dieline,
+   spec and quotes stay beside it (on a phone, behind the bottom bar) ---- */
+body.landing .stepper, body.landing .askrec { display: none !important; }
 body.landing #newBrief { visibility: hidden; }
-body.landing .studio { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 56px); }
-body.landing .flowpane { border-right: 0; }
 .landing-pg { max-width: 600px; margin: 0 auto; padding: 48px 20px 40px; }
 .ld-title { font-size: 30px; line-height: 1.15; font-weight: 650; letter-spacing: -.01em; text-align: center; margin: 0 0 6px; }
 .ld-sub { text-align: center; color: var(--ink-500); margin: 0 0 22px; font-size: 15px; }
 body.landing .askdock { position: static; border: 0; background: transparent; box-shadow: none; padding: 0; }
-.ld-eg { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
-.ld-chip { font: inherit; font-size: 13px; color: var(--ink-700); background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
-.ld-chip:hover { border-color: var(--ink-400); color: var(--ink); }
 .ld-or { display: flex; align-items: center; gap: 12px; margin: 30px 0 14px; color: var(--ink-500); font-size: 13px; }
 .ld-or::before, .ld-or::after { content: ""; flex: 1; border-top: 1px solid var(--ink-200); }
-.ld-hint { text-align: center; color: var(--ink-500); font-size: 13px; margin: 14px 0 0; }
 @media (max-width: 767px) {
-  body.landing .studio { height: calc(100dvh - 48px); }
   .landing-pg { padding: 24px 14px 28px; }
   .ld-title { font-size: 24px; }
   .ld-sub { font-size: 14px; margin-bottom: 16px; }

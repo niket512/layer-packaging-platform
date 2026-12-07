@@ -915,8 +915,8 @@ async function describe(label) {
 }
 
 // ---------------------------------------------------------------- the first page (founder, 7 Dec)
-// A new box opens on one page with no step bar and no preview: describe the box (the chat, with a photo), or pick
-// what it's made of. A material tap opens the steps on step 2; a description the chat understood opens them on the
+// A new box opens on one page with no step bar (the 3D, dieline and price stay beside it): pick what it's made of, or (below) describe the box
+// (the chat, with a photo). A material tap opens the steps on step 2; a description the chat understood opens them on the
 // first step still waiting on the brand, under a "what we got from you" line (renderAskRec).
 const dockEl = () => (S.dock ||= $('askdock'));
 function applyLanding() {
@@ -926,20 +926,16 @@ function applyLanding() {
   const dock = dockEl();
   if (!on && dock.parentElement !== $('level').parentElement) $('level').after(dock);   // back to the foot of the steps
 }
-const LANDING_EXAMPLES = ['Shipping box for 2 kg of coffee', 'Rigid gift box for a watch', 'Printed carton for a 50 ml cream'];
 function landingView(fam) {
   const slot = el('div', { class: 'ld-ask' });
   slot.append(dockEl());
   const cards = fam ? madeOfView(fam).slice(1).filter(Boolean) : [];
   return el('div', { class: 'landing-pg' },
     el('h1', { class: 'ld-title' }, 'Let\'s make your box'),
-    el('p', { class: 'ld-sub' }, 'Describe it in your own words, or pick what it\'s made of'),
-    slot,
-    el('div', { class: 'ld-eg', 'aria-label': 'Examples' }, LANDING_EXAMPLES.map(t =>
-      el('button', { type: 'button', class: 'ld-chip', onclick: () => ctx.focusAsk(t, true) }, t))),
-    el('div', { class: 'ld-or' }, el('span', {}, 'or pick what it\'s made of')),
+    el('p', { class: 'ld-sub' }, 'Pick what it\'s made of, or describe it in your own words'),
     ...cards,
-    el('p', { class: 'ld-hint' }, 'Not sure? Describe it above and we\'ll suggest one.'));
+    el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
+    slot);
 }
 // after a description: the first step with something still to pick (our guesses don't count, as on Continue)
 function firstMissing() {
