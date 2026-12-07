@@ -3,7 +3,7 @@ message the brand's Send opens (server.whatsapp_for).
 
 The token is unguessable (128 bits), made on the first link and kept on the brief, so a re-send links the same page,
 and the page always shows the brief as it stands now. A whitelist: the box, its spec lines, the size only when the
-brand gave it, the brand's logo and pictures, the quantity and the studio price. Never the brand's phone number,
+brand gave it, the brand's logo and pictures, the quantity and the all-in studio price. Never die & plates, the brand's phone number,
 the factory's rates or the chat."""
 import html
 import re
@@ -83,7 +83,6 @@ def page(token):
     price = [("Quantity", f"{en['qty']:,} boxes" if en["qty"] else ""),
              ("Studio price", f"{_rs(en['per_box'], 2)} a box" if en["per_box"] is not None else ""),
              ("Order value", _rs(en["order"]) if en["order"] else ""),
-             ("Die & plates (one time)", _rs(en["one_time"]) if en["one_time"] else ""),
              ("GST", f"{en['terms']['gst_pct']:g}% extra" if en["terms"].get("gst_pct") is not None else ""),
              ("Ready in", f"{int(en['lead'])} days" if en["lead"] else "")]
     pl = "".join(f"<dt>{e(k)}</dt><dd>{e(x)}</dd>" for k, x in price if x)

@@ -246,7 +246,7 @@ function quantityBlock(ctx, q) {
 
   const range = el('input', { type: 'range', min: 0, max: curve.length - 1, step: 1, value: idx, class: 'lk-range', 'aria-label': 'Quantity' });
   const bubble = el('div', { class: 'lk-bubble' });
-  const sOrder = el('b', { class: 'num' }), sOne = el('b', { class: 'num' }), sDays = el('b', { class: 'num' }), sNote = el('div', { class: 'lk-qnote' });
+  const sOrder = el('b', { class: 'num' }), sDays = el('b', { class: 'num' }), sNote = el('div', { class: 'lk-qnote' });
   const exact = el('input', { type: 'number', min: q.min || 10, max: q.max || 1000000, step: 50, value: q.current, class: 'lk-exact', 'aria-label': 'Exact quantity', inputmode: 'numeric' });
   let timer = 0;
 
@@ -262,7 +262,6 @@ function quantityBlock(ctx, q) {
     bubble.style.left = `calc(${pct * 100}% + ${(0.5 - pct) * 22}px)`;
     bubble.replaceChildren(el('b', {}, c.qty.toLocaleString('en-IN')), ' boxes');
     sOrder.textContent = ctx.inr(c.landed_per_box * c.qty, 0);
-    sOne.textContent = ctx.inr(c.one_time_total, 0);
     sDays.textContent = `${c.days} days`;
     exact.value = c.qty;
     const now = curve.find(x => x.qty === q.current);
@@ -305,7 +304,6 @@ function quantityBlock(ctx, q) {
       el('div', { class: 'lk-ticks' }, curve.map(c => el('span', {}, fmtQty(c.qty))))),
     el('div', { class: 'lk-stats' },
       el('div', {}, el('span', {}, 'Order, all-in'), sOrder),
-      el('div', {}, el('span', {}, 'One-time die & plates'), sOne),
       el('div', {}, el('span', {}, 'Ready in about'), sDays)),
     sNote,
     el('label', { class: 'lk-exactrow' }, el('span', {}, 'Exact number'), exact, el('span', { class: 'muted small' }, 'boxes')));
@@ -394,7 +392,7 @@ export function renderLook(host, ctx) {
 // on a phone) with the design name and the inside size; the price with the note for the brand (always "<factory>
 // confirms the price in 6 hrs", plus the shipper, rigid, late-date or sample line when it applies); the quantity chips
 // (SPEC 3: none recommended; "From ₹x" and no Send until the brand picks one); a two-column table of the details that
-// matter, each value opening its step with "Back to review"; one small line of GST, die & plates, terms and freight
+// matter, each value opening its step with "Back to review"; one small line of GST, terms and freight
 // with Breakdown ›. A visually hidden list says every choice in words for screen readers.
 
 const lower1 = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
@@ -605,7 +603,7 @@ export function renderReview(host, ctx) {
     if (shipOn) tr('Shipper', `${shipOn.n} carton${shipOn.n > 1 ? 's' : ''} each · ${ctx.inr(shipOn.per_box, 2)} a carton`, () => shipSel?.focus());
     if (tbl.childElementCount) root.append(tbl);
 
-    // ---- 5. one small line: GST, die & plates, terms, freight, Breakdown ›
+    // ---- 5. one small line: GST, terms, freight, Breakdown › (never die & plates: founder, 7 Dec)
     if (ok) {
       const gst = t.gst_pct ?? e.gst_pct;
       const freight = t.freight != null ? t.freight : null;
@@ -617,7 +615,7 @@ export function renderReview(host, ctx) {
       pinIn.addEventListener('change', commitPin);
       const pinRow = el('label', { class: 'rv-inl', hidden: !pinOpen }, el('span', {}, 'Deliver to pincode'), pinIn);
       const pinBtn = txt => el('button', { type: 'button', class: 'rv-link', onclick: () => { pinOpen = !pinOpen; pinRow.hidden = !pinOpen; if (pinOpen) pinIn.focus(); } }, txt);
-      const bd = qd ? el('div', { class: 'rv-bd', hidden: !bdOpen }, quoteBreakdown(qd),
+      const bd = qd ? el('div', { class: 'rv-bd', hidden: !bdOpen }, quoteBreakdown(qd, { allIn: true }),
         el('p', { class: 'muted small' }, freight != null ? `Freight to ${pin}: ${ctx.inr(freight, 0)}, an estimate the factory confirms at dispatch.`
           : data.freight_offered ? 'Add your pincode for a freight estimate.' : 'Freight at actuals, confirmed by the factory at dispatch.')) : null;
       const bdBtn = qd ? el('button', { type: 'button', class: 'rv-link', 'aria-expanded': String(bdOpen) }, 'Breakdown ›') : null;
@@ -630,7 +628,7 @@ export function renderReview(host, ctx) {
       };
       bdBtn?.addEventListener('click', () => openBd(true));
       root._openBd = openBd;
-      const bits = [gst == null ? 'GST extra' : gst ? `+GST ${gst}%` : 'No GST', `incl. die & plates ${ctx.inr(e.one_time_min, 0)}`,
+      const bits = [gst == null ? 'GST extra' : gst ? `+GST ${gst}%` : 'No GST', 'all-in',
         adv ? `${adv[1]}% advance` : null, t.validity_days ? `valid ${t.validity_days} days` : null].filter(Boolean)
         .map(x => el('span', { class: 'num' }, x));
       bits.push(freight != null ? pinBtn(`freight to ${pin} ${ctx.inr(freight, 0)} est.`) : data.freight_offered ? pinBtn('freight by pincode ›') : el('span', {}, 'freight at actuals'));

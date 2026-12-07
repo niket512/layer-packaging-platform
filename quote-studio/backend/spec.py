@@ -331,7 +331,7 @@ def suggest(v, prints=None, routes=None):
     put("strength", grade, {"standard": "the lightest board is enough for this weight",
                             "medium": "a step up in paper for the weight", "heavy": "heavier papers for the weight and stacking",
                             "extra_heavy": "the heaviest papers, for heavy stacked loads"}[grade])
-    put("design_status", "new", "a new design needs a new die and plates")
+    put("design_status", "new", "a box made for the first time")
     eff.update({k: x[0] for k, x in s.items()})
     if eff.get("style"):
         inner = eff.get("inner_dims") or [0]
@@ -526,7 +526,7 @@ def _field_question(slot, brief):
     if slot == "stacking":
         return "Will the boxes be stacked in storage or transit? It decides how strong the board must be."
     if slot == "repeat":
-        return "Is this a new design, or a reorder of a box a factory already makes for you? Reorders skip the die and plate cost."
+        return "Is this a new design, or a reorder of a box a factory already makes for you?"
     if slot == "features":
         return ("Anything cut into the box? A window shows the product, handle holes help with heavy boxes, "
                 "a tear strip makes opening easy, vents let produce breathe.")
@@ -577,7 +577,7 @@ def _field_options(slot, brief):
                 "placeholder": "Other quantity"}
     if slot == "look":
         return chips("print_look", kind="cards", hints={"none": "Plain kraft or white, lowest cost",
-                                                        "logo": "Flexo print, low plate cost",
+                                                        "logo": "Flexo print, low cost",
                                                         "full": "Photos, solid colours, litho-lam or digital"})
     if slot == "finish":
         return chips("finish")
@@ -912,7 +912,7 @@ def options(slot, brief):
                 "quantity": {"value": eff.get("quantity") or 1000, "items": [250, 500, 1000, 2000, 5000]},
                 "look": {"value": eff.get("print_look") or "logo",
                          "items": [{"value": k, "label": lab, "hint": {"none": "Plain kraft or white",
-                                                                       "logo": "Flexo, low plate cost",
+                                                                       "logo": "Flexo, low cost",
                                                                        "full": "Photos and solid colours"}[k]}
                                    for k, lab in ENUMS["print_look"].items()]},
                 "purpose": {"value": None, "items": [{"value": k, "label": lab} for k, lab in ENUMS["usage"].items()]}
@@ -943,7 +943,7 @@ def options(slot, brief):
         hints = {"style": STYLE_HINTS,
                  "insert": {"partition": "Fewer factories make these (about 2 in 5)",
                             "insert": "Fewer factories make these (about 1 in 5)"},
-                 "design_status": {"repeat": "No new die or plates", "modified": "The factory checks the old die"}}
+                 "design_status": {"repeat": "Same box as before", "modified": "A small change to a box made before"}}
         o = {"slot": "choose", "kind": "cards" if k == "style" else "chips",
              "items": [{"value": key, "label": lab, "hint": hints.get(k, {}).get(key), "recommended": key == eff.get(k)}
                        for key, lab in ENUMS[enum].items()]}
@@ -971,7 +971,7 @@ def options(slot, brief):
     else:
         actions = [{"label": "Get quotes from factories", "value": "__submit__", "primary": True}]
     if (eff.get("design_status") or "new") == "new":
-        actions.append({"label": "Reorder? Skip the die cost", "value": "set:design_status=repeat"})
+        actions.append({"label": "It's a reorder", "value": "set:design_status=repeat"})
     if eff.get("print_look") == "full" and _src(brief, "finish") not in USER_SOURCES:
         actions += [{"label": "Add matte lamination", "value": "set:finish=matte_lam"},
                     {"label": "Add gloss lamination", "value": "set:finish=gloss_lam"}]

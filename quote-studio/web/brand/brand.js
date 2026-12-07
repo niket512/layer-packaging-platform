@@ -1445,7 +1445,7 @@ function renderQuotes(b) {
           : el('div', { class: 'qp' }, el('b', {}, inr(q.landed_per_box, 2)), el('div', { class: 'qmeta' }, ' a box, all-in'),
             el('div', { class: 'qmeta' }, `at ${num(q.qty)} · ${q.lead_days} days`))),
       q.note ? el('div', { class: 'note' }, el('b', {}, 'Factory note: '), q.note) : null,
-      q.status === 'declined' ? null : el('details', {}, el('summary', {}, 'See the full breakdown'), quoteBreakdown(q))));
+      q.status === 'declined' ? null : el('details', {}, el('summary', {}, 'See the full breakdown'), quoteBreakdown(q, { allIn: true }))));
   }
 }
 
@@ -1530,7 +1530,7 @@ function renderEstimate(b = S.brief) {
       el('b', { class: 'num' }, `${inr(orderTotal(e), 0)} total`)) : null,
     onReview ? (qtyPicked(b) ? null : el('div', { class: 'sub' }, 'Pick your quantity on the left to see your total')) : pend,
     onReview ? null : el('div', { class: 'sub' }, rg ? `Now ${inr(e.landed_min, 2)} with our picks · ${gstText(e)}`
-      : `Incl. die & plates ${inr(e.one_time_min, 0)} · ${e.lead_min} days · ${gstText(e)}`)),     // the words Review uses
+      : `All-in · ${e.lead_min} days · ${gstText(e)}`)),     // the words Review uses
     ...(onReview ? [] : [has ? el('button', { class: 'btn line lg', onclick: () => { S.tab = 'quotes'; renderStudio(); } }, 'View quote')
       : el('button', { class: 'btn lg', disabled: !unlocked('review'), onclick: () => { closeSheet(); go('review', null, { via: 'review_button' }); } }, 'Review and send')]));
 }

@@ -24,8 +24,8 @@ EXTRA_HINT = {"spot_uv": "Glossy highlight", "foil": "Shiny metal accent", "cold
               "metallic_paper": "All-over shine", "raised_uv": "Glossy raised feel", "textured": "Tactile surface"}
 # "Print with" (logo print), offered only when the factory prints screen: 2-3 word reasons per method
 METHOD_LABEL = {"flexo": "Flexo", "digital": "Digital", "offset": "Offset", "screen": "Screen print"}
-METHOD_HINT = {"flexo": "Low-cost logo", "digital": "No plates", "offset": "Sharpest detail", "screen": "Bold, opaque ink"}
-LOOK_HINT = {"none": "No plate cost", "logo": "", "full": "Printed all over"}
+METHOD_HINT = {"flexo": "Low-cost logo", "digital": "Short runs", "offset": "Sharpest detail", "screen": "Bold, opaque ink"}
+LOOK_HINT = {"none": "Lowest price", "logo": "", "full": "Printed all over"}
 FINISH_SWATCH = {"none": "none", "matte_lam": "matte", "gloss_lam": "gloss", "varnish": "varnish",
                  "soft_touch": "soft"}
 FINISH_HINT = {"none": "", "matte_lam": "Soft, no glare", "gloss_lam": "Shiny, colours pop",

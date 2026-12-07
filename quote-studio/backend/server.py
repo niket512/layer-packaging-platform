@@ -358,7 +358,7 @@ def shipper_offer(eff, row):
 def estimate_line(e):
     if not e or not e.get("ready") or not e.get("can_make"):
         return None
-    return (f"₹{e['landed_min']:.2f}–₹{e['landed_max']:.2f} per box all-in (die and plates included) at {e['qty']:,} "
+    return (f"₹{e['landed_min']:.2f}–₹{e['landed_max']:.2f} per box all-in at {e['qty']:,} "
             f"from {e['can_make']} factories")
 
 
@@ -459,7 +459,7 @@ def geometry(eff):
 CONFIG_ENUMS = {"style": "style", "print_look": "print_look", "finish": "finish", "strength": "strength",
                 "insert": "insert", "design_status": "design_status"}
 CONFIG_HINTS = {"insert": {"partition": "fewer factories make these", "insert": "fewer factories make these"},
-                "design_status": {"repeat": "no die or plate cost"}}
+                "design_status": {"repeat": "a box made for you before"}}
 
 
 def _trial(b, key, value):
@@ -1679,8 +1679,6 @@ def whatsapp_for(brief_id, sample=False):
         lines.append(f"Studio price: Rs {e['per_box']:,.2f} a box + GST")
         if e["order"]:
             lines.append(f"Order: Rs {e['order']:,.0f} + GST")
-        if e["one_time"]:
-            lines.append(f"Die & plates (one time): Rs {e['one_time']:,.0f}")
     if e["lead"]:
         lines.append(f"Ready in: {e['lead']} days")
     if e["from"]:                                   # the brand sends from its own WhatsApp: the number shows already

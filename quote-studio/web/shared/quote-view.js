@@ -17,8 +17,10 @@ export function statusPill(s) {
 }
 
 /** q: {qty, lines, one_time, per_box, one_time_total, landed_per_box, breaks, terms, lead_days}
- *  opts.editable → inputs; opts.onChange(lines{key:val}, oneTime{key:val}) */
+ *  opts.editable → inputs; opts.onChange(lines{key:val}, oneTime{key:val})
+ *  opts.allIn → the brand's view: one-time costs spread into the box line, never named (founder, 7 Dec) */
 export function quoteBreakdown(q, opts = {}) {
+  if (opts.allIn) return allInBreakdown(q);
   const lines = q.lines.map(l => ({ ...l }));
   const one = q.one_time.map(o => ({ ...o }));
   const wrap = el('div', { class: 'qb' });
@@ -70,6 +72,34 @@ export function quoteBreakdown(q, opts = {}) {
       el('dt', {}, 'Valid for'), el('dd', {}, `${t.validity_days} days`)));
   }
   recompute();
+  return wrap;
+}
+
+function allInBreakdown(q) {
+  const ot = (q.one_time || []).filter(o => !o.included).reduce((a, o) => a + Number(o.inr || 0), 0);
+  const lines = (q.lines || []).map((l, i) => ({ label: l.label, per_box: Number(l.per_box || 0) + (i === 0 && q.qty ? ot / q.qty : 0) }));
+  const total = lines.reduce((a, l) => a + l.per_box, 0);
+  const wrap = el('div', { class: 'qb' });
+  wrap.append(el('table', { class: 'lines' },
+    el('caption', {}, `Per box at ${num(q.qty)} boxes`),
+    el('tbody', {}, lines.map(l => el('tr', {}, el('td', {}, l.label), el('td', {}, el('span', { class: 'num' }, inr(l.per_box, 2)))))),
+    el('tfoot', {}, el('tr', {}, el('td', {}, 'Price per box, all-in'), el('td', {}, el('b', { class: 'num' }, inr(total, 2)))))));
+  wrap.append(el('p', { class: 'landed' }, el('span', { class: 'muted num' }, `${inr(total * q.qty, 0)} for ${num(q.qty)} boxes, all-in`)));
+  if (q.breaks && q.breaks.length > 1) {
+    wrap.append(el('table', { class: 'breaks' },
+      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box, all-in'))),
+      el('tbody', {}, q.breaks.map(b => el('tr', { class: b.qty === q.qty ? 'sel' : '' },
+        el('td', {}, num(b.qty)), el('td', { class: 'num' }, inr(b.per_box + b.one_time_total / b.qty, 2)))))));
+  }
+  if (q.terms) {
+    const t = q.terms;
+    wrap.append(el('dl', { class: 'terms' },
+      el('dt', {}, 'Lead time'), el('dd', {}, `${q.lead_days ?? t.lead_days} working days from artwork approval`),
+      el('dt', {}, 'GST'), el('dd', {}, `${t.gst_pct}% extra`),
+      el('dt', {}, 'Freight'), el('dd', {}, t.freight != null ? `${inr(t.freight, 0)} (${t.freight_basis})` : t.freight_basis),
+      el('dt', {}, 'Payment'), el('dd', {}, t.payment),
+      el('dt', {}, 'Valid for'), el('dd', {}, `${t.validity_days} days`)));
+  }
   return wrap;
 }
 
