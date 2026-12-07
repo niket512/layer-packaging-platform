@@ -77,6 +77,9 @@ def page(token):
     assets = b.get("assets") or {}
     pics = [assets["logo"]] if isinstance(assets.get("logo"), str) and assets["logo"].startswith("/uploads/") else []
     pics += [i.get("url") for i in assets.get("images") or [] if str(i.get("url") or "").startswith("/uploads/")]
+    files = "".join(f'<li><a href="{e(x["url"])}" download>{e(x.get("name") or "Artwork")}</a>'
+                    f' <span class="note">{x.get("kb") or 0:,} KB</span></li>'
+                    for x in (assets.get("files") or []) if str(x.get("url") or "").startswith("/uploads/"))
     gallery = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener"><img src="{e(u)}" alt="" loading="lazy" '
                       f'style="max-height:120px;max-width:180px;border-radius:8px;margin:0 8px 8px 0;'
                       f'border:1px solid #e5e2da;background:#fff"></a>' for u in pics[:8])
@@ -97,6 +100,7 @@ def page(token):
   <section class="card"><h2>Specification</h2><dl class="kv">{dl}</dl>
     {f'<div class="art">{art}</div>' if art else ''}</section>
   {f'<section class="card"><h2>Logo and pictures</h2><div>{gallery}</div></section>' if gallery else ''}
+  {f'<section class="card"><h2>Artwork files</h2><ul>{files}</ul></section>' if files else ''}
   {f'<section class="card"><h2>Order and studio price</h2><dl class="kv">{pl}</dl><p class="note">The price '
    f'Snaplogo Quote Studio showed the brand from your rate card. Please confirm it on WhatsApp.</p></section>'
    if pl else ''}

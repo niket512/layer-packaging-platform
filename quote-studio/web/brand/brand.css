@@ -532,7 +532,7 @@
   .dcard .price { padding-right: 0; padding-top: 4px; white-space: nowrap; font-size: 11.5px; }
   .dcard .price b { font-size: 15px; }
   .dinfo { top: 4px; right: 4px; bottom: auto; width: 36px; height: 36px; padding: 0; font-size: 0; border-radius: 50%; background: rgba(255,255,255,.9); }
-  .dinfo::before { content: "i"; font-size: 14px; font-weight: 700; font-style: italic; font-family: Georgia, serif; }
+  .dinfo::before { content: "i" / ""; font-size: 14px; font-weight: 700; font-style: italic; font-family: Georgia, serif; }
   .dinfo::after { content: ""; position: absolute; inset: -4px; }
   .badge-cheap { top: 6px; left: 6px; }
   .dcard .tag { top: 46px; right: 6px; }
@@ -984,3 +984,13 @@ body.blank #estimate, body.blank .mbar { display: none !important; }
   .ld-ask .ak .ak-camt { display: inline; }
   .ld-ask .ak .ak-cam { width: auto; padding: 0 12px; }
 }
+
+/* phones: the "what we got" line is one short row of chips, so it never covers the step or the price (QA 11) */
+@media (max-width: 767px) {
+  .askrec { padding: 6px 10px; gap: 8px; }
+  .askrec .ar-pics, .askrec .ar-said, .askrec .ar-k { display: none; }
+  .askrec .ar-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .askrec .ar-chips::-webkit-scrollbar { display: none; }
+  .askrec .ar-chip, .askrec .ar-left { flex: none; }
+}
+.ld-saved { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; margin: 0 0 16px; }

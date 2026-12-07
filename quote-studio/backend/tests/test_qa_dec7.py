@@ -1,0 +1,118 @@
+"""QA round of 7 Dec 2026: no print drops its extras, typed details are the brand's, sizes keep their unit, the
+smallest box, gibberish, artwork files and design cut-outs priced as part of the box."""
+import base64
+import os
+import unittest
+
+os.environ.setdefault("QS_QUIET", "1")
+from test_qa_fix2 import brief, say, eff, data, src, config  # noqa: E402
+import ask  # noqa: E402
+import server  # noqa: E402
+import spec  # noqa: E402
+import spec_share  # noqa: E402
+
+
+class NoPrint(unittest.TestCase):
+    def test_no_print_drops_the_print_extras(self):          # QA 1
+        bid = brief()
+        config(bid, {"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "print_look": "full",
+                     "print_sides": "both", "finish": "varnish", "extras": ["spot_uv"]})
+        config(bid, {"print_look": "none"})
+        e, f = eff(bid), data(bid)["fields"]
+        self.assertEqual((e["print_sides"], e["finish"], e["extras"]), ("outside", "none", []))
+        for k in ("print_sides", "finish", "extras"):
+            self.assertNotIn(k, f)
+        est = server.estimate(e, "MK-KAVERI")
+        lines = {l["key"] for l in est["quotes"][0]["lines"]}
+        self.assertFalse(lines & {"finish", "printing"}, lines)
+
+    def test_plain_rigid_keeps_its_foil(self):
+        e = spec.effective({"fields": {"design": {"value": "R-LID", "source": "user"},
+                                       "print_look": {"value": "none", "source": "user"},
+                                       "extras": {"value": ["foil", "spot_uv"], "source": "user"}}})[0]
+        self.assertEqual(e["extras"], ["foil"])
+
+
+class TypedDetails(unittest.TestCase):
+    def test_product_message_keeps_size_print_finish_quantity(self):   # QA 4
+        bid = brief()
+        r = say(bid, "500 boxes, 20 x 15 x 10 cm, for perfume bottles, full colour print, gloss finish", "L1")
+        e = eff(bid)
+        self.assertEqual(e["inner_dims"], [200, 150, 100])
+        self.assertEqual((e["print_look"], e["finish"], e["quantity"]), ("full", "gloss_lam", 500))
+        for k in ("inner_dims", "print_look", "finish", "quantity"):
+            self.assertEqual(src(bid, k), "chat", k)
+        self.assertIn("box 20 × 15 × 10 cm inside", r["labels"])        # QA 20: in the unit they typed
+
+    def test_plain_brown_no_print(self):
+        bid = brief()
+        say(bid, "200 mailer boxes, plain brown, no print", "L1")
+        e = eff(bid)
+        self.assertEqual((e["print_look"], e["board_colour"]), ("none", "kraft"))
+        self.assertFalse(any("#7A4E2D" in (u.get("text") or "").upper() for u in data(bid).get("unmet") or []))
+
+    def test_weight_in_grams(self):
+        self.assertEqual(ask._stated("shipping box for 600 g product", server.H).get("weight_band"), "0.5-2")
+
+    def test_size_after_for_my_product_is_the_products(self):
+        self.assertNotIn("inner_dims", ask._stated("box for my bottle, 5 x 5 x 12 cm", server.H))
+
+    def test_gibberish_asks_back(self):                        # QA 19
+        bid = brief()
+        r = say(bid, "asdfgh qwerty", "L1")
+        self.assertEqual(r["outcome"], "unclear")
+        self.assertIn("didn't catch", r["reply"])
+        self.assertNotIn("offer", r["reply"])
+        self.assertFalse(ask.gibberish("pillow box"))
+        self.assertFalse(ask.gibberish("डिब्बा 20 सेमी"))
+
+
+class Sizes(unittest.TestCase):
+    def test_smallest_box(self):                              # QA 7
+        with self.assertRaises(ValueError):
+            spec.clean("inner_dims", [5, 5, 5])
+        self.assertEqual(spec.clean("inner_dims", [20, 20, 20]), [20, 20, 20])
+        self.assertEqual(spec.clean("product_dims", [5, 5, 5]), [5, 5, 5])   # a ring is small; its box is not
+
+    def test_no_rounding(self):                               # QA 8
+        self.assertEqual(spec.clean("inner_dims", [100.5, 80.25, 40.125]), [100.5, 80.25, 40.12])
+
+    def test_unit(self):                                      # QA 20
+        self.assertEqual(spec.unit_in("20 x 15 x 10 सेमी का डिब्बा"), "cm")
+        self.assertEqual(spec.unit_in("8x6x4 inch"), "in")
+        self.assertEqual(spec.size_text([200, 150, 100], "cm"), "20 × 15 × 10 cm")
+        self.assertEqual(spec.size_text([203.2, 152.4, 101.6]), "8 × 6 × 4 in")
+
+
+class Pricing(unittest.TestCase):
+    def test_design_cutouts_are_part_of_the_box(self):        # QA 12
+        e = spec.effective({"fields": {"design": {"value": "0885", "source": "user"},
+                                       "inner_dims": {"value": [203, 152, 102], "source": "user"},
+                                       "quantity": {"value": 50000, "source": "user"},
+                                       "print_look": {"value": "none", "source": "user"}}})[0]
+        est = server.estimate(e, "MK-KAVERI")
+        keys = {l["key"] for l in est["quotes"][0]["lines"]}
+        self.assertNotIn("features", keys)
+
+
+class ArtworkFiles(unittest.TestCase):
+    def test_pdf_attached_and_linked(self):                   # QA 21
+        bid = brief()
+        pdf = "data:application/pdf;base64," + base64.b64encode(b"%PDF-1.4 test").decode()
+        out = server.h_brief_file((bid,), {"name": "logo.pdf", "data_url": pdf})
+        self.assertEqual(out["files"][0]["name"], "logo.pdf")
+        with self.assertRaises(server.ApiError):
+            server.h_brief_file((bid,), {"name": "fake.pdf", "data_url": "data:application/pdf;base64,"
+                                         + base64.b64encode(b"<svg onload=x>").decode()})
+        with self.assertRaises(server.ApiError):
+            server.h_brief_file((bid,), {"name": "art.svg", "data_url": "data:image/svg+xml;base64,PHN2Zz4="})
+        config(bid, {"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "print_look": "logo"})
+        server.h_brief_submit((bid,), {})
+        token = data(bid)["spec_token"]
+        code, page = spec_share.page(token)
+        self.assertEqual(code, 200)
+        self.assertIn("logo.pdf", page.decode())
+
+
+if __name__ == "__main__":
+    unittest.main()

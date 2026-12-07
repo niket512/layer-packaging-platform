@@ -531,7 +531,9 @@ def _clean_set(b, key, value):
     try:
         if spec.clean(key, value) is None:
             raise ValueError
-    except (ValueError, TypeError):
+    except (ValueError, TypeError) as e:
+        if str(e).startswith("A box needs"):
+            raise ApiError(400, str(e))
         raise ApiError(400, f"Check the {spec.FIELDS.get(key, key).lower()}: that value isn't valid")
     if key == "inner_dims":
         f.pop("product_dims", None)
@@ -549,11 +551,26 @@ def _clean_set(b, key, value):
     return value
 
 
+NO_PRINT_DROPS = ("print_sides", "finish", "print_colours", "coverage", "print_method")
+
+
 def apply_set(b, updates, source="user"):
     """Apply several field changes at once (a board bundle sets ply, flute and strength together). A new material
     moves the design to its twin in that material (material_swap), keeping the design's own source and the size."""
     clean = {k: _clean_set(b, k, v) for k, v in updates.items()}
     f = b.setdefault("fields", {})
+    if clean.get("print_look") == "none":            # no print: the print's extras go with it (QA 1: they were hidden
+        for k in NO_PRINT_DROPS:                     # from the screen but still priced and listed)
+            if k not in clean:
+                f.pop(k, None)
+        rigid = spec.is_rigid({"material": clean.get("material") or (f.get("material") or {}).get("value"),
+                               "design": clean.get("design") or (f.get("design") or {}).get("value")})
+        ex = [x for x in (f.get("extras") or {}).get("value") or [] if rigid and x in spec.PLAIN_EXTRAS]
+        if "extras" in f and "extras" not in clean:
+            if ex:
+                f["extras"]["value"] = ex
+            else:
+                f.pop("extras", None)
     swap = None
     if clean.get("material") and "design" not in clean and b.get("maker_id"):
         cur_d = (f.get("design") or {}).get("value")
@@ -1113,6 +1130,37 @@ def courier_of(b, eff):
     mk = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
     return pricing.courier_for(spec.pricing_spec(eff), mk["data"] if mk else None, None,
                                eff.get("product_dims") or None)
+
+
+FILE_TYPES = {"pdf": (b"%PDF",), "ai": (b"%PDF", b"%!PS")}   # an .ai file is PDF- or PostScript-based
+
+
+def h_brief_file(m, body):
+    """Artwork the brand attaches (QA 21): a PDF or Illustrator file, kept for the factory and linked on the spec page.
+    Never shown in the studio and never served as anything it could run (SVG is drawn to a PNG in the browser)."""
+    row = get_brief(m[0])
+    b = row["data"]
+    name = re.sub(r"[^\w .()-]", "", str((body or {}).get("name") or "artwork"))[:80] or "artwork"
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    mm = re.match(r"data:[\w./+-]*;base64,(.+)$", str((body or {}).get("data_url") or ""), re.S)
+    if ext not in FILE_TYPES or not mm:
+        raise ApiError(400, "Attach a PDF or AI file, or a PNG, JPG, WebP or SVG image")
+    try:
+        raw = base64.b64decode(re.sub(r"\s", "", mm.group(1)), validate=True)
+    except (ValueError, base64.binascii.Error):
+        raise ApiError(400, "That file could not be read")
+    if not raw.startswith(FILE_TYPES[ext]):
+        raise ApiError(400, "That file is not the type its name says")
+    if len(raw) > 15 * 1024 * 1024:
+        raise ApiError(400, "Files up to 15 MB")
+    files = b.setdefault("assets", {}).setdefault("files", [])
+    if len(files) >= 6:
+        raise ApiError(400, "Up to 6 artwork files")
+    stored = f"{row['id']}-{db.new_id('FILE')}.{ext}"
+    (db.UPLOADS / stored).write_bytes(raw)
+    files.append({"url": "/uploads/" + stored, "name": name, "kb": round(len(raw) / 1024)})
+    db.brief_put(row["id"], b)
+    return {"files": files}
 
 
 def save_images(images, bid):
@@ -1684,8 +1732,9 @@ def whatsapp_for(brief_id, sample=False):
     if e["from"]:                                   # the brand sends from its own WhatsApp: the number shows already
         lines += ["", f"From: {e['from']}"]
     link = spec_share.link(row)
+    nf = len(((row["data"].get("assets") or {}).get("files")) or [])
     if link:
-        lines += ["", f"Full specification: {link}"]
+        lines += ["", f"Full specification{f' and {nf} artwork file' + ('s' if nf > 1 else '') if nf else ''}: {link}"]
     lines += ["", "Please confirm the price."]
     text = "\n".join(lines)[:1900]
     return {"url": f"https://wa.me/{num or ''}?text={quote(text)}", "name": e["name"], "direct": bool(num),
@@ -2029,6 +2078,7 @@ ROUTES = [
     ("POST", r"/api/briefs", h_brief_create), ("GET", r"/api/briefs/([\w-]+)", h_brief_get),
     ("PATCH", r"/api/briefs/([\w-]+)", h_brief_patch), ("POST", r"/api/briefs/([\w-]+)/chat", h_brief_chat),
     ("POST", r"/api/briefs/([\w-]+)/submit", h_brief_submit),
+    ("POST", r"/api/briefs/([\w-]+)/files", h_brief_file),
     ("POST", r"/api/briefs/([\w-]+)/preview", h_brief_preview),
     ("GET", r"/api/briefs/([\w-]+)/config", h_brief_config),
     ("POST", r"/api/briefs/([\w-]+)/config", h_brief_config_set),
@@ -2309,6 +2359,9 @@ class Handler(BaseHTTPRequestHandler):
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
         extra = dict(self._html_headers(path.startswith("/brand/"))) if target.suffix == ".html" else {}
+        if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
+            ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
+            extra.update({"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
         data = target.read_bytes()
         if target.suffix == ".html" and base == WEB and rel == "brand/index.html":
             data = brand_html(data.decode()).encode()

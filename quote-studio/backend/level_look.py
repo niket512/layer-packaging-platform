@@ -217,6 +217,9 @@ def look_groups(b, H, P=None):
     note = None
     for v in ("none", "logo", "full"):
         p, e2, sets = _look_option(P, v)
+        if p is None and v == "none":                 # every factory makes a plain box: not priced yet is not "not made"
+            opts.append(_opt(P, "print_look", v, spec.ENUMS["print_look"][v], None, v == look, LOOK_HINT[v] or None, sets))
+            continue
         if p is None:
             has_press = v != "none" and any(m in cap["print_methods"] for m in LOOK_METHODS[v])
             if has_press:                       # the factory prints this, just not this box: say why and keep it visible
@@ -302,10 +305,15 @@ def look_groups(b, H, P=None):
         if len(opts) > 1:
             groups.append({"key": "finish", "label": "Finish", "control": "swatches", "options": opts})
 
-        # special touches: only those the factory lists; it confirms the price
+    # special touches: only those the factory lists; it confirms the price. A plain box has none, except a rigid
+    # box's foil, emboss, deboss and texture, which work on a plain wrap (spec.PLAIN_EXTRAS)
+    plain_ok = look == "none" and spec.is_rigid(eff)
+    if look != "none" or plain_ok:
         cur = list(eff.get("extras") or [])
         opts = []
         for v, lab in EXTRA_LABEL.items():
+            if plain_ok and v not in spec.PLAIN_EXTRAS:
+                continue
             if v not in (cap.get("extras") or []):
                 not_offered.append({"id": f"extras:{v}", "label": lab, "why": f"{name} doesn't offer {lab.lower()}",
                                     "aliases": ALIASES.get(f"extras:{v}", [])})
@@ -488,8 +496,9 @@ OPTIONAL = [("artwork", "Artwork"), ("sample", "Sample"), ("needed_in_days", "Ne
 SOURCE = {"user": "user", "chat": "chat", "rules": "chat", "image": "chat", "preset": "preset"}
 
 
-def _cm(d):
-    return " × ".join(f"{round(x / 25.4, 1):g}" for x in d) + " in"   # inches by default (founder, Dec)
+def _cm(d, unit=None):
+    import spec as _spec
+    return _spec.size_text(d, unit)
 
 
 def _row_text(H, k, v, eff):
@@ -498,7 +507,7 @@ def _row_text(H, k, v, eff):
     if k == "carton_board":                           # "300 GSM grey-back duplex"
         return f"{eff.get('carton_gsm') or ''} GSM {_lower1(H.spec.describe(k, v))}".strip()
     if k in ("inner_dims", "product_dims"):
-        return _cm(v)
+        return _cm(v, eff.get("size_unit"))
     if k == "ply":                                    # one Board row: "3-ply E"
         return f"{v}-ply {eff.get('flute') or ''}".strip()
     if k == "print_look":                             # one Print row: "Logo, 1 colour" / "Full colour" / "No print"

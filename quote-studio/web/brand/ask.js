@@ -16,7 +16,7 @@
 // The answer clears as soon as the brand changes something through the tiles. "/" focuses the bar.
 // Backend: POST /api/briefs/<id>/ask (rules first, the AI only when unsure; it never prices), POST /api/asks/<id>/undo.
 import { track } from './track.js';
-import { readImage } from '../shared/util.js';
+import { readImage, unitFromText, setUnitPref } from '../shared/util.js';
 import { drawBox } from '../shared/boxart.js';
 
 const PLACEHOLDER = {   // founder (6 Dec): "I need …" framing, in the brand's own words
@@ -100,7 +100,8 @@ export function askBox(host, ctx, level, focus) {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); input.form?.requestSubmit(); }
   });
   // no `capture`: phones offer camera, photo library or files; desktops open the file picker
-  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
+  // artwork too (QA 21): SVG is drawn to a picture; PDF and AI files go to the factory with the box (Spec page)
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml,.svg,application/pdf,.pdf,.ai,application/postscript,application/illustrator', hidden: true });
   const thumbs = el('div', { class: 'ak-thumbs' });
   const sendBtn = el('button', { type: 'submit', class: 'ak-send', 'aria-label': 'Send', html: ICON.send });
   const camBtn = el('button', { type: 'button', class: 'ak-cam', 'aria-label': 'Add a design or a photo of your product or a box you like',
@@ -161,7 +162,17 @@ export function askBox(host, ctx, level, focus) {
     el('span', { class: 'ak-thumb' }, el('img', { src: im.data_url, alt: '' }),
       el('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { state.images.splice(i, 1); drawThumbs(); } }, '×'))));
   file.addEventListener('change', async () => {
-    for (const f of [...file.files].slice(0, 2 - state.images.length)) {
+    const docs = [...file.files].filter(f => /\.(pdf|ai)$/i.test(f.name) || /pdf|postscript|illustrator/.test(f.type));
+    for (const f of docs) {
+      try {
+        if (f.size > 15 * 1024 * 1024) throw new Error(`${f.name} is larger than 15 MB`);
+        const data_url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Could not read the file')); r.readAsDataURL(f); });
+        await ctx.api(`/api/briefs/${ctx.brief.id}/files`, { method: 'POST', body: { name: f.name, data_url } });
+        ctx.toast(`${f.name} attached. ${ctx.brief.maker?.name || 'The factory'} gets it with your box.`);
+        track('photo_upload', { level: state.level, kb: Math.round(f.size / 1024), file: true });
+      } catch (e) { ctx.toast(e.message); }
+    }
+    for (const f of [...file.files].filter(f => !docs.includes(f)).slice(0, 2 - state.images.length)) {
       try {
         const im = await readImage(f, 1280);
         state.images.push(im);
@@ -302,6 +313,8 @@ export function askBox(host, ctx, level, focus) {
     e.preventDefault();
     const text = input.value.trim();
     if (state.busy || (!text && !state.images.length)) return;
+    const u = unitFromText(text);
+    if (u) setUnitPref(u);                            // sizes read back in the unit they typed (QA 20)
     track('ask_sent', { level: state.level, chars: text.length, photos: state.images.length });   // never the text itself
     send({ text, images: state.images },
       state.images.length ? 'Looking at your photo…' : state.level === 'L1' ? 'Picking for you…' : 'One moment…');

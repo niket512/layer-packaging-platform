@@ -2663,7 +2663,11 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     # cut-outs and windows
     if geo["cutouts"]:
         st = q * geo["cutouts"] * ops["strip"]["per_1000"] / 1000
-        feats += st
+        if s.get("features"):
+            feats += st
+        else:                                       # the design's own die-cut waste, not a cut-out the brand asked
+            box += st                               # for: part of the box, never "Cut-outs and window" (QA 12)
+            add("stripping", st)
         op("Strip cut-outs", "strip", sheets, 0, st, f"{geo['cutouts']} a box")
     if geo["window_m2"]:
         w = q * (ops["window_patch"]["per_box"] + geo["window_m2"] * ops["window_patch"]["film_per_m2"])

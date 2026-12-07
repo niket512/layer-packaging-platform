@@ -5,7 +5,7 @@ import { createBoxViewer, PRINT_DEFAULT } from '../shared/box3d.js';
 import { drawBox, boxArtViewer } from '../shared/boxart.js';
 import { renderDieline, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill } from '../shared/quote-view.js';
-import { canHover, WA_SVG } from '../shared/util.js';
+import { canHover, WA_SVG, sizeText } from '../shared/util.js';
 import { track, tellParent } from './track.js';
 
 const TINT = { kraft: '#C9A06C', white: '#F2F0EA' };
@@ -462,8 +462,7 @@ export function renderReview(host, ctx) {
     const boardText = rg || data.board_text ? (data.board_text || boardRows.map(r => r.text).join(' · '))
       : boardRows.map((r, i) => (i && ['strength', 'board_colour'].includes(r.key) ? r.phrase : r.text)).join(' · ');
     const printText = rPrint ? [rPrint.text, rSides?.value === 'both' ? 'inside too' : null, rExtras?.text].filter(Boolean).join(' · ') : null;
-    const cm = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ');     // inches
-    const sentence = [rDesign?.text || art?.name, art?.inner && rSize?.tag !== 'typical' ? `${cm(art.inner).replace(/ × /g, ' by ')} in inside` : null,
+    const sentence = [rDesign?.text || art?.name, art?.inner && rSize?.tag !== 'typical' ? `${sizeText(art.inner).replace(/ × /g, ' by ')} inside` : null,
       boardText, printText, rFinish && rFinish.value !== 'none' ? rFinish.text : null].filter(Boolean).join(', ');
     const hero = el('div', { class: 'rv-hero', role: 'img', 'aria-label': sentence || 'Your box' });
     const zoom = el('button', { type: 'button', class: 'rv-zoom', 'aria-label': 'Turn the box in 3D', onclick: () => ctx.openSheet?.('preview') },
@@ -477,13 +476,13 @@ export function renderReview(host, ctx) {
       el('div', { class: 'rv-pics' }, phone || !dlHost ? el('div', { class: 'rv-pic rv-pic3d' }, hero, zoom) : null,
         dlHost ? el('div', { class: 'rv-pic rv-picdl', role: phone ? null : 'img', 'aria-label': phone ? null : sentence || 'Your box' }, dlHost) : null), sum));
     // the box type and design name (edit: Box type & design) and the size caption (edit: Material & size)
-    const outside = rg && art?.outer && art.inner ? el('span', { class: 'rv-out' }, keep(`${cm(art.outer)} in`), ' outside') : null;
+    const outside = rg && art?.outer && art.inner ? el('span', { class: 'rv-out' }, keep(sizeText(art.outer)), ' outside') : null;
     sum.append(el('div', { class: 'rv-name' },
       rDesign ? el('button', { type: 'button', class: 'rv-namebtn', onclick: goRow(rDesign), 'aria-label': `Change the box: ${rDesign.text}` },
         el('b', {}, rDesign.text), el('span', { class: 'rv-pen', 'aria-hidden': 'true' }, '✎')) : null,
       art && (rSize?.tag === 'typical' || !art.inner) ? el('button', { type: 'button', class: 'rv-cap2 rv-addsize', onclick: rSize ? goRow(rSize) : null }, el('b', {}, '+ Add your size'))
-      : art ? el('button', { type: 'button', class: 'rv-cap2', onclick: rSize ? goRow(rSize) : null, 'aria-label': `Change size: ${cm(art.inner)} in inside` },
-        el('b', { class: 'num' }, keep(`${cm(art.inner)} in`)), ' inside') : null,
+      : art ? el('button', { type: 'button', class: 'rv-cap2', onclick: rSize ? goRow(rSize) : null, 'aria-label': `Change size: ${sizeText(art.inner)} inside` },
+        el('b', { class: 'num' }, keep(sizeText(art.inner))), ' inside') : null,
       outside));
     let tries = 0;
     const draw = () => {                              // once the pictures are on the page and have their size (12 px labels)
@@ -647,7 +646,7 @@ export function renderReview(host, ctx) {
     // every choice in words, for screen readers (the pictures and the table above say it visually)
     root.append(el('div', { class: 'rv-sr' }, el('h3', {}, 'Your box, in words'),
       el('ul', {}, rows.map(r => el('li', {}, `${r.label}: ${['suggested', 'preset'].includes(r.source)        // our guess is not the brand's
-        ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || 'not chosen yet' : r.text}`)),
+        ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || `${r.text} (our pick)` : r.text}`)),
         ok ? el('li', {}, picked ? `Price: ${ctx.inr(e.landed_min, 2)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
           : `Price: from ${ctx.inr(Q.from ?? e.landed_min, 2)} a box; pick a quantity`) : null)));
 
@@ -687,7 +686,9 @@ export function renderReview(host, ctx) {
     const errPhone = el('p', { class: 'rv-err', id: 'rv-err-phone', role: 'alert' });
     const phoneIn = el('input', { type: 'tel', id: 'rv-phone', name: 'phone', autocomplete: 'tel-national', inputmode: 'tel', maxlength: 20,
       value: draft.phone, placeholder: '98765 43210', 'aria-describedby': 'rv-err-phone',
-      oninput: ev => { draft.phone = ev.target.value; errPhone.textContent = ''; phoneIn.removeAttribute('aria-invalid'); } });
+      oninput: ev => { draft.phone = ev.target.value; errPhone.textContent = ''; phoneIn.removeAttribute('aria-invalid'); },
+      // said as soon as they leave the field, not only on Send (QA 13: "abcde" sat there with no word)
+      onblur: () => { if (draft.phone.trim() && !phoneOk(draft.phone)) { errPhone.textContent = 'Enter a 10-digit WhatsApp number, or leave it empty'; phoneIn.setAttribute('aria-invalid', 'true'); } } });
     const form = el('div', { class: 'rv-contact', 'data-key': 'contact' },
       el('div', { class: 'rv-cfields one' },
         el('div', { class: 'field' }, el('label', { for: 'rv-phone' }, 'Your WhatsApp number ', el('span', { class: 'muted' }, '(optional)')),

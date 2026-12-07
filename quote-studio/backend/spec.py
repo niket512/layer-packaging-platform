@@ -156,9 +156,11 @@ def clean(key, v):
         if isinstance(v, dict):
             v = [v.get("l"), v.get("w"), v.get("h")]
         v = [float(x) for x in v][:3]
-        if len(v) != 3 or min(v) < 5 or max(v) > 1500:
-            raise ValueError("size out of range")
-        return [round(x, 1) for x in v]
+        lo = MIN_BOX_MM if key == "inner_dims" else 5     # no factory makes a box under 2 cm a side (QA 7)
+        if len(v) != 3 or min(v) < lo or max(v) > 1500:
+            raise ValueError("size out of range" if len(v) != 3 or max(v) > 1500 else
+                             f"A box needs at least {lo // 10} cm ({lo} mm) a side")
+        return [round(x, 2) for x in v]
     if key == "design":
         d = designs.get(v)
         if not d:
@@ -422,6 +424,17 @@ def _pick_print(order, prints):
     return order[0]
 
 
+PLAIN_EXTRAS = ("foil", "emboss", "deboss", "textured")   # on a plain rigid wrap: no ink needed
+
+
+MIN_BOX_MM = 20
+
+
+def is_rigid(eff):
+    """A rigid box: chosen as the material, or a design only made rigid (R-*)."""
+    return eff.get("material") == "rigid" or bool(designs.rigid_only(designs.get(eff.get("design")) or {}))
+
+
 def effective(brief):
     v = values(brief)
     d = designs.get(v.get("design"))
@@ -430,6 +443,13 @@ def effective(brief):
     sug = suggest(v, brief.get("maker_prints"), brief.get("maker_routes"))
     eff = dict(v)
     eff.update({k: x[0] for k, x in sug.items()})
+    if brief.get("size_unit"):
+        eff["size_unit"] = brief["size_unit"]   # display only: never priced (pricing_spec lists its keys)
+    if eff.get("print_look") == "none":     # a plain box carries no print extras, whatever an older choice left
+        eff["print_sides"], eff["finish"] = "outside", "none"
+        eff["extras"] = [x for x in eff.get("extras") or [] if is_rigid(eff) and x in PLAIN_EXTRAS]
+        eff.pop("print_colours", None)
+        eff.pop("coverage", None)
     return eff, sug
 
 
@@ -780,8 +800,29 @@ def next_slot(brief, fit=None):
     return "quote"
 
 
-def _cm(dims):
-    return " × ".join(f"{round(d / 25.4, 1):g}" for d in dims) + " in"   # inches by default (founder, Dec)
+UNIT_MM = {"in": 25.4, "cm": 10, "mm": 1}
+
+
+def size_text(dims, unit=None):
+    """A size in the brand's own unit (the one they typed: QA 20), inches by default (founder, Dec)."""
+    u = unit if unit in UNIT_MM else "in"
+    return " × ".join(f"{round(d / UNIT_MM[u], 0 if u == 'mm' else 1):g}" for d in dims) + f" {u}"
+
+
+def unit_in(text):
+    """The unit a size was typed in: "20 x 15 x 10 cm" -> cm; Hindi सेमी / मिमी / इंच too. None if no size unit."""
+    t = (text or "").lower()
+    if re.search(r"\d\s*(cm|cms|centimet|सेमी|से\.?\s?मी)", t):
+        return "cm"
+    if re.search(r"\d\s*(mm|millimet|मिमी|मि\.?\s?मी)", t):
+        return "mm"
+    if re.search(r"\d\s*(in\b|inch|\"|इंच)", t):
+        return "in"
+    return None
+
+
+def _cm(dims, unit=None):
+    return size_text(dims, unit)
 
 
 def assumptions(brief):
@@ -799,11 +840,11 @@ def assumptions(brief):
     if eff.get("inner_dims"):
         if eff.get("product_dims") and _src(brief, "inner_dims") not in USER_SOURCES:
             c = CLEARANCE[eff.get("fragility") or "medium"]
-            add("inner_dims", f"inside {_cm(eff['inner_dims'])}",
-                f"product {_cm(eff['product_dims'])} × {eff.get('items_per_box') or 1}, plus {c} mm space a side")
+            add("inner_dims", f"inside {_cm(eff['inner_dims'], eff.get('size_unit'))}",
+                f"product {_cm(eff['product_dims'], eff.get('size_unit'))} × {eff.get('items_per_box') or 1}, plus {c} mm space a side")
             out[-1]["assumed"] = _src(brief, "product_dims") not in USER_SOURCES
         else:
-            add("inner_dims", f"inside {_cm(eff['inner_dims'])}")
+            add("inner_dims", f"inside {_cm(eff['inner_dims'], eff.get('size_unit'))}")
     if eff.get("quantity"):
         add("quantity", f"{eff['quantity']:,} boxes")
     if eff.get("print_look"):

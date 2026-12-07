@@ -1,3 +1,4 @@
+import { unitPref, setUnitPref } from '../shared/util.js';
 // L3 · Material and size: one compact card (size, packed weight, ply, strength/GSM, board colour, flute; on a rigid
 // box: board thickness, wrap, closure and insert instead of the corrugated rows).
 // Plain chips, no drawings. The recommended option in each row carries "★ Recommended · <reason>" (2-3 words,
@@ -8,10 +9,11 @@ const phone = () => matchMedia('(max-width: 767px)').matches;
 const hovers = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 // a phone chip shows "5-ply · 150/120/…"; the whole layup is in the chip's title and on Review (Spec as text)
 const short = t => (phone() ? String(t).replace(/(\d+\/\d+)(\/\d+){2,}(\s*GSM)?/, '$1/…') : t);
-let unit = 'in', mode = null, foldOpen = false;
-const MIN_MM = 5, MAX_MM = 1500;     // what the brief accepts (backend spec.clean)
+let unit = null, mode = null, foldOpen = false;
+const MIN_MM = 5, MIN_BOX_MM = 20, MAX_MM = 1500;     // what the brief accepts (backend spec.clean): a box 2 cm a side at least
 
 export async function renderBoard(host, ctx) {
+  unit = unit || unitPref();
   const { el, inr } = ctx;
   const b = ctx.brief, eff = b.effective, f = b.fields;
   host.replaceChildren(el('div', { class: 'bcard loading' }, el('div', { class: 'muted' }, 'Loading…')));
@@ -60,20 +62,23 @@ export async function renderBoard(host, ctx) {
     el('div', { class: 'bopts' }, ...kids));
 
   // 1 · size
-  const dimsNow = eff.product_dims || eff.inner_dims;
   mode = mode || (eff.product_dims ? 'product_dims' : 'inner_dims');
+  const dimsNow = eff[mode] || null;               // the fields show the size of the kind picked (QA 8)
   // we never suggest a size (founder, Dec): until the brand gives theirs the boxes stay empty
   const sizeAssumed = !own('inner_dims') && !own('product_dims');
-  const shown = sizeAssumed ? null : dimsNow;
+  const shown = sizeAssumed || !own(mode) ? null : dimsNow;
+  // never round a size away: 100.5 mm stays 100.5 (QA 8: a switch and back saved 101 and moved the price)
+  const show = mm => String(+(mm / UNIT[unit]).toFixed(unit === 'mm' ? 1 : unit === 'cm' ? 2 : 3));
   const ins = ['Length', 'Width', 'Height'].map((l, i) => el('input', { type: 'number', min: 0.1, step: 'any', inputmode: 'decimal', placeholder: l, 'aria-label': `${l} in ${unit}`,
-    value: shown ? +(dimsNow[i] / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1) : '' }));
+    value: shown ? show(shown[i]) : '' }));
+  const first = ins.map(i => i.value);             // what we showed: saved again only when the brand changed it
   // saved as soon as all three are filled and changed (on leaving a field or Enter), and again on moving to the next step
   // a value the factory can't take says so under the fields and goes back to the last good size (QA fix 9)
   const sizeMsg = el('div', { class: 'why warn', role: 'alert', hidden: true });
   const fmt = mm => `${+(mm / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1)} ${unit}`;
   const badSize = msg => {
     sizeMsg.textContent = msg; sizeMsg.hidden = false;
-    ins.forEach((i, k) => { i.value = shown ? +(shown[k] / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1) : ''; });
+    ins.forEach((i, k) => { i.value = shown ? show(shown[k]) : ''; });
   };
   const saveSize = async (quiet) => {
     const v = ins.map(i => Number(i.value) * UNIT[unit]);
@@ -81,9 +86,11 @@ export async function renderBoard(host, ctx) {
     if (ins.every(i => i.value === '') && quiet === 'leave') return;  // left without a size: nothing to save
     if (v.some(x => !(x > 0))) { badSize('Enter length, width and height above zero'); return; }
     if (v.some(x => x > MAX_MM)) { badSize(`Max ${fmt(MAX_MM)} a side`); return; }
-    if (v.some(x => x < MIN_MM)) { badSize(`Min ${fmt(MIN_MM)} a side`); return; }
+    if (ins.every((i, k) => i.value === first[k])) return;           // untouched: nothing to save (never a rounded copy)
+    const lo = mode === 'inner_dims' ? MIN_BOX_MM : MIN_MM;
+    if (v.some(x => x < lo)) { badSize(`Min ${fmt(lo)} a side`); return; }
     sizeMsg.hidden = true;
-    const mm = v.map(x => Math.round(x * 10) / 10);
+    const mm = v.map(x => Math.round(x * 100) / 100);
     const cur = ctx.brief.effective[mode] || [];
     if (own(mode) && mm.every((x, i) => Math.abs(x - (cur[i] || 0)) < 0.05)) return;     // nothing new to save
     if (!own(mode) && dimsNow && mm.every((x, i) => Math.abs(x - dimsNow[i]) < 0.05) && quiet === 'leave') return;
@@ -104,7 +111,7 @@ export async function renderBoard(host, ctx) {
     el('div', { class: 'bt' }, el('span', { class: 'num' }, '1'), 'Size', sizeTag,
       el('span', { class: 'grow' }),
       seg([['product_dims', 'Product size'], ['inner_dims', 'Box inside']], mode, v => { mode = v; renderBoard(host, ctx); }),
-      seg([['in', 'in'], ['cm', 'cm'], ['mm', 'mm']], unit, v => { unit = v; renderBoard(host, ctx); })),
+      seg([['in', 'in'], ['cm', 'cm'], ['mm', 'mm']], unit, v => { unit = v; setUnitPref(v); renderBoard(host, ctx); })),
     el('div', { class: 'dims', 'data-key': 'size' }, ins, el('span', { class: 'muted small' }, unit)), sizeMsg,
     sizeAssumed ? el('div', { class: 'why plain' }, el('b', { class: 'nudge' }, 'Enter your size for an exact price')) : null,
     (() => {                           // say straight away when the size won't go through this factory's machines

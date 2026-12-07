@@ -90,7 +90,7 @@ window.fetch = async (input, init = {}) => {
 const endpointOf = p => p.replace(/\/(BR|Q|MK|AS|UP)-[A-Za-z0-9]+/g, '/:id').replace(/\/\d+(?=\/|$)/g, '/:n');
 
 // ---------------------------------------------------------------- the queue
-let queue = [], seq = 0, timer = 0, context = () => ({});
+let queue = [], seq = 0, timer = 0, fails = 0, context = () => ({});
 let maxStep = 0, stepAt = Date.now(), lastStep = null, activeMs = 0, activeFrom = Date.now(), idle = false, idleTimer = 0;
 
 /** brand.js tells the tracker where the brand is: () => ({brief_id, step, path, step_index}) */
@@ -130,9 +130,14 @@ export async function flush() {
       'X-Anon-Id': ids.anon, 'X-Session-Id': sessionId(false), ...(ids.internal ? { 'X-Internal': '1' } : {}) }, body: payload });
     if (r.status >= 500) throw new Error('retry');
     attrOnce = null;
+    fails = 0;
   } catch {
     if (queue.length < 500) queue.unshift(...batch);   // ids make the retry safe
-    if (!timer) timer = setTimeout(flush, FLUSH_MS * 2);
+    // a 502 while the host restarts (QA 24): wait and back off (10 s, 20 s ... 2 min), never retry straight away
+    fails = Math.min(fails + 1, 4);
+    clearTimeout(timer);
+    timer = setTimeout(flush, FLUSH_MS * 2 ** fails);
+    return;
   }
   if (queue.length) flush();
 }

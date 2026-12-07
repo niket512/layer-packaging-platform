@@ -33,7 +33,7 @@ class SpecOnBoxType(unittest.TestCase):
         r = say(bid, "3 ply box 30x22x5 cm", "L1")
         self.assertEqual(eff(bid)["design"], "0427")
         self.assertEqual(r["go"]["level"], "L2")
-        self.assertIn("Inside 11.8 × 8.7 × 2 in", r["labels"])
+        self.assertIn("Inside 30 × 22 × 5 cm", r["labels"])       # in the unit they typed (QA 20)
 
     def test_mono_carton_is_a_tuck_end(self):
         bid = brief()

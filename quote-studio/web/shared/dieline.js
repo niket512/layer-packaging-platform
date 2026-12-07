@@ -147,14 +147,14 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null, size
   return s;
 }
 
-// A rigid box (geometry.rigid, dielines/rigid.py) under its Board | Wrap drawing: each piece's flat size in cm for the
+// A rigid box (geometry.rigid, dielines/rigid.py) under its Board | Wrap drawing: each piece's flat size in inches for the
 // tab shown, then one line of what goes into a box ("Base 1 piece · Cover 3 pieces · wrap 2 sheets + liner · 1 magnet pair").
 const RIGID_ROLE = { base: 'Base', lid: 'Lid', cover: 'Cover', tray: 'Drawer', sleeve: 'Sleeve', collar: 'Neck' };
 export function rigidParts(rg, tab = 'wrap') {
   const parts = rg?.parts || [];
   if (!parts.length) return null;
-  const cm = mm => +(mm / 10).toFixed(1);
-  const size = (name, wh, n) => el('span', { class: 'bdl-pc' }, el('b', {}, name), ` ${cm(wh[0])} × ${cm(wh[1])} cm${n > 1 ? ` ×${n}` : ''}`);
+  const inch = mm => +(mm / 25.4).toFixed(1);       // inches, as the drawing above (QA 17: the sizes read in cm)
+  const size = (name, wh, n) => el('span', { class: 'bdl-pc' }, el('b', {}, name), ` ${inch(wh[0])} × ${inch(wh[1])} in${n > 1 ? ` ×${n}` : ''}`);
   const sizes = tab === 'board'
     ? parts.filter(p => p.board_pieces && p.board_mm).map(p => size(p.name, p.board_mm, p.count || 1))
     : parts.flatMap(p => [p.wrap_mm ? size(p.kind === 'cover_wrap' ? 'Cover' : p.name, p.wrap_mm, p.count || 1) : null,
@@ -167,7 +167,7 @@ export function rigidParts(rg, tab = 'wrap') {
   const line = [...[...n].map(([k, v]) => `${k} ${pl(v, 'piece')}`),
     wraps ? `wrap ${pl(wraps, 'sheet')}${liners ? ` + ${liners > 1 ? liners + ' liners' : 'liner'}` : ''}` : null,
     t.magnet_pairs ? pl(t.magnet_pairs, 'magnet pair') : null,
-    t.ribbon_mm ? `ribbon ${cm(t.ribbon_mm)} cm` : null].filter(Boolean).join(' · ');
+    t.ribbon_mm ? `ribbon ${inch(t.ribbon_mm)} in` : null].filter(Boolean).join(' · ');
   return el('div', { class: 'bdl-parts small' }, el('div', { class: 'bdl-sizes' }, sizes), el('div', { class: 'muted' }, line));
 }
 

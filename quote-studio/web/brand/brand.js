@@ -3,7 +3,7 @@
 // "Describe it" box at the foot of every level (ask.js) handles what the tiles don't show.
 import * as T from './track.js';                  // first: wraps fetch so every API call carries the visitor and session ids
 import { api } from '../shared/api.js';
-import { el, svg, inr, num, dims, store, readImage, canHover, isPhone, WA_SVG } from '../shared/util.js';
+import { el, svg, inr, num, dims, store, readImage, canHover, isPhone, WA_SVG, sizeText } from '../shared/util.js';
 import { createBoxViewer, PRINT_DEFAULT } from '../shared/box3d.js';
 import { drawBox, boxArtViewer } from '../shared/boxart.js';
 let artViewer = null;
@@ -249,7 +249,7 @@ function forgetSaved() {                      // one-time clean-up of the old "r
   try { Object.keys(localStorage).filter(k => k.startsWith(BKEY)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
 }
 function setHash(level, focus, push) {
-  history[push ? 'pushState' : 'replaceState']({ level }, '', hashFor(level, focus));
+  history[push ? 'pushState' : 'replaceState']({ level, brief: S.brief?.id }, '', hashFor(level, focus));
   remember(level);
 }
 
@@ -303,7 +303,34 @@ async function init() {
   setInterval(poll, 6000);
 }
 
+// boxes set aside with "New box" this visit: the first page offers them back (QA 6: "This one stays saved" led nowhere)
+const BOXES_KEY = 'snaplogo.boxes';
+const savedBoxes = () => { try { return JSON.parse(sessionStorage.getItem(BOXES_KEY) || '[]'); } catch { return []; } };
+function keepBox(b) {
+  if (!b?.id || !entered(b)) return;               // an untouched box isn't worth offering back
+  const name = (b.fields?.design?.text || b.fields?.family?.text || b.fields?.product_name?.value || 'Your box').replace(/ \(FEFCO [^)]*\)/, '');
+  const d = b.effective?.inner_dims, own = ['user', 'chat', 'image', 'photo'].includes(b.fields?.inner_dims?.source);
+  const size = d && own ? ` · ${sizeText(d)}` : '';
+  const list = [{ id: b.id, label: name + size, at: Date.now() }, ...savedBoxes().filter(x => x.id !== b.id)].slice(0, 5);
+  try { sessionStorage.setItem(BOXES_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+}
+async function openBrief(id, lv) {
+  let b;
+  try { b = await api.brief(id); } catch { toast('Couldn\'t open that box'); return; }
+  if (S.brief?.id !== b.id) keepBox(S.brief);
+  S.brief = b; S.tab = 'preview'; S.des = null; S.changes = {};
+  S.landing = false; S.l1Shut = true;
+  await loadMadeOf();
+  syncFlow();
+  S.level = lv && lv !== 'L1' && unlocked(lv) ? lv : firstMissing();
+  if (S.level === 'L1') S.landing = !S.brief.usecase;
+  S.reached = Math.max(0, LEVELS.findIndex(l => l[0] === S.level), LEVELS.findIndex(l => l[0] === firstMissing()));
+  S.focus = null;
+  render(); askLevel(S.level);
+}
+
 async function newBrief() {
+  keepBox(S.brief);
   S.brief = await call('/api/briefs', { method: 'POST', body: { session: T.ids.session, maker: S.maker,
     ...(LINK ? { link: LINK.slug, via: LINK.via } : {}) } });
   S.level = startLevel(); S.focus = null; S.tab = 'preview'; S.des = null; S.changes = {};
@@ -316,7 +343,7 @@ async function newBrief() {
 // Step 1 (Made of): the factory's materials, from /families (made_of: the switch at a 2+ material factory; single:
 // the one material, pre-chosen). Kept per factory; step 1 and 2 re-read it when they draw.
 async function loadMadeOf() {
-  try { S.fam = await call(`/api/briefs/${S.brief.id}/families`); } catch { S.fam = null; }
+  try { S.fam = await families(); } catch { S.fam = null; }
 }
 const singleMaterial = () => (S.fam && !S.fam.made_of ? S.fam.single || null : null);
 // a fresh box opens on step 1, or on step 2 where the factory makes one material (step 1 shows done)
@@ -397,6 +424,7 @@ function bind() {
   });
   addEventListener('popstate', e => {
     const lv = e.state?.level;
+    if (e.state?.brief && S.brief && e.state.brief !== S.brief.id) { openBrief(e.state.brief, lv); return; }   // Back to the earlier box (QA 6)
     if (lv && unlocked(lv)) {
       S.landing = lv === 'L1' && !S.brief?.usecase;   // back to step 1: the first page
       if (!S.landing && lv !== 'L1') S.l1Shut = true;
@@ -560,12 +588,14 @@ function renderAskRec() {
   const host = $('askrec');
   let r = null;
   try { r = JSON.parse(sessionStorage.getItem('snaplogo.asked') || 'null'); } catch { /* private mode */ }
-  if (!r || r.brief !== S.brief?.id || S.landing) { host.hidden = true; host.replaceChildren(); return; }
+  // shown on the steps after a description; not on Review, where the order is laid out in full (QA 11)
+  if (!r || r.brief !== S.brief?.id || S.landing || S.level === 'review') { host.hidden = true; host.replaceChildren(); return; }
   host.hidden = false;
   const said = r.text ? `“${r.text}”` : r.imgs?.length ? (r.imgs.length > 1 ? 'Your photos' : 'Your photo') : 'Your request';
   const eff = S.brief.effective || {};
-  const inch = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ') + ' in';
-  const dims = S.brief.usecase ? eff.product_dims : eff.inner_dims;
+  const inch = d => sizeText(d);                  // in the unit they size in (QA 20)
+  const own = k => ['user', 'chat', 'rules', 'image', 'photo'].includes(S.brief.fields?.[k]?.source);
+  const dims = own('inner_dims') ? eff.inner_dims : own('product_dims') ? eff.product_dims : S.brief.usecase ? eff.product_dims : eff.inner_dims;
   // [label, what we got (null: still to pick), the step it lives on]
   const rows = [
     ['Material', chosenMaterial()?.label || null, S.brief.usecase ? 'L3' : 'L1'],   // product path: on Board
@@ -579,7 +609,10 @@ function renderAskRec() {
   const chip = ([k, v, lv]) => el('button', { type: 'button', class: 'ar-chip' + (v ? ' got' : ' todo'),
     title: v ? `Change ${k.toLowerCase()}` : `Pick ${k.toLowerCase()}`, onclick: () => go(lv, null, { via: 'asked_chip' }) },
     v ? [el('i', { 'aria-hidden': 'true' }, '✓'), v] : [el('i', { 'aria-hidden': 'true' }, '•'), k]);
-  const got = rows.filter(x => x[1]), todo = rows.filter(x => !x[1]);
+  // "Still to pick" only what has no value yet: a pick of ours that is priced is not waiting on the brand (QA 11)
+  const has = { Material: eff.material || S.brief.made_of, Box: eff.design || eff.family, Size: eff.inner_dims,
+    Quantity: eff.quantity, Print: eff.print_look, Board: eff.ply };
+  const got = rows.filter(x => x[1]), todo = rows.filter(x => !x[1] && !has[x[0]]);
   host.replaceChildren(...[
     r.imgs?.length ? el('span', { class: 'ar-pics' }, r.imgs.map(src => el('img', { src, alt: 'Your photo' }))) : null,
     el('div', { class: 'ar-txt' },
@@ -600,7 +633,7 @@ function stepPick(level) {
   if (level === 'L3' && S.brief?.made_of?.route === 'rigid') return S.brief.made_of.text.split(' · ').slice(0, 2).join(' · ');
   if (level === 'L3' && S.brief?.usecase) return eff.ply && sure('ply') ? `${eff.ply}-ply ${eff.flute || ''}`.trim() : null;   // Board, on the product path
   if (level === 'L3') {                            // the size, then the board (quantity is on Review now)
-    const d = eff.inner_dims && ownSize() ? eff.inner_dims.map(x => +(x / 25.4).toFixed(1)).join('×') + ' in' : null;
+    const d = eff.inner_dims && ownSize() ? sizeText(eff.inner_dims).replace(/ × /g, '×') : null;
     return [d, S.brief?.made_of?.route === 'card' ? 'Mono carton' : eff.ply && sure('ply') ? `${eff.ply}-ply` : null].filter(Boolean).join(' · ') || null;
   }
   if (level === 'P') return secSummary('P') || null;
@@ -615,7 +648,9 @@ function renderStepper() {
     const ok = unlocked(k), pick = i < 4 ? stepPick(k) : null;
     const dot = Object.entries(S.changes || {}).some(([f, c]) => !c.seen && levelOf(f) === k);
     return el('button', { type: 'button', class: 'step' + (k === S.level ? ' on' : '') + (i < idx ? ' done' : '') + (dot ? ' dot' : ''),
-      disabled: !ok, 'aria-current': k === S.level ? 'step' : null, onclick: () => go(k, null, { via: 'stepper' }) },
+      disabled: !ok, 'aria-current': k === S.level ? 'step' : null, onclick: () => go(k, null, { via: 'stepper' }),
+      // read as "Step 2, Box type & design, done", never a bare "✓" or "5" (QA 22: the label hides on phones)
+      'aria-label': `Step ${i + 1}, ${label}${i < idx && ok ? ', done' : ''}${pick ? `: ${pick}` : ''}` },
       el('span', { class: 'n' }, i < idx && ok ? '✓' : String(i + 1)), el('span', { class: 'lbl' }, label),
       pick ? el('span', { class: 'pick' }, pick) : null);
   }));
@@ -660,7 +695,7 @@ function secSummary(k) {
       eff.board_colour === 'white' && eff.material !== 'carton' ? 'white top' : null];
   if (k === 'L3' && S.brief.usecase) return boardBits.filter(Boolean).join(' · ');   // Board, on the product path
   if (k === 'L3') {
-    const d = eff.inner_dims && ownSize() ? eff.inner_dims.map(x => +(x / 25.4).toFixed(1)).join(' × ') + ' in' : null;
+    const d = eff.inner_dims && ownSize() ? sizeText(eff.inner_dims) : null;
     return [d, ...boardBits].filter(Boolean).join(' · ');
   }
   if (k === 'L4') return [({ none: 'No print', logo: 'Logo print', full: 'Full colour' })[eff.print_look],
@@ -679,14 +714,15 @@ function secHead(k, i, state) {
   const fresh = S.flash && Date.now() - S.flash.at < 2500 && keys.some(x => S.flash.fields.has(x));
   const firstLocked = LEVELS.find(l => !unlocked(l[0]))?.[0];      // the lock line once, on the first locked step
   const lock = k !== firstLocked ? '' : { L2: 'Pick what it\'s made of first', L3: 'Pick a design first', L4: 'Pick a design first', review: 'Pick a design first' }[k];
-  const done = state === 'done' || (state === 'open' && k !== 'review' && (keys.some(x => f[x] && !['suggested', 'preset'].includes(f[x].source))
+  const done = (state === 'done' && !guess) || (state === 'open' && k !== 'review' && (keys.some(x => f[x] && !['suggested', 'preset'].includes(f[x].source))
     || (k === 'L1' && !!chosenMaterial())));
   return el('div', { class: 'sechead' + (fresh ? ' flash' : '') + (done ? ' isdone' : '') },
     done ? el('span', { class: 'secn', 'aria-hidden': 'true' }, '✓') : null,      // the stepper carries the numbers
     el('span', { class: 'sect' }, secTitle(k)),
     k === 'review' && state === 'open' && S.rvHint ? el('span', { class: 'sechint' }, S.rvHint) : null,   // "★ Recommended · tap any value to change"
     state === 'open' ? null : el('span', { class: 'secs' + (guess ? ' guess' : '') },
-      state === 'locked' ? lock : (guess ? 'Not chosen yet' : secSummary(k) || 'Not chosen yet')),
+      state === 'locked' ? lock : guess ? (secSummary(k) ? `Our pick · ${secSummary(k)}` : 'Not chosen yet')
+        : secSummary(k) || 'Not chosen yet'),     // our own pick says so: never a ✓ beside "not chosen" (QA 10)
     state === 'done' ? el('span', { class: 'secgo' }, 'Change') : null);
 }
 
@@ -772,8 +808,17 @@ function secFoot(k) {
   return null;
 }
 
-// /families once per draw (step 1 and step 2 both read it)
-const families = () => (S.famP ||= call(`/api/briefs/${S.brief.id}/families`).then(f => (S.fam = f)));
+// /families once per brief state (step 1, step 2 and the first page all read it): a draw that changed nothing asks
+// nothing (mobile speed, 7 Dec: each tap fetched it two or three times, a round trip each on a phone network)
+const famKey = () => S.brief ? S.brief.id + (S.brief.maker?.id || '') + JSON.stringify(Object.entries(S.brief.fields || {}).map(([k, f]) => [k, f.value, f.source])) : '';
+function families() {
+  const key = famKey();
+  if (!S.famP || S.famKey !== key) {
+    S.famKey = key;
+    S.famP = call(`/api/briefs/${S.brief.id}/families`).then(f => (S.fam = f)).catch(e => { S.famP = null; throw e; });
+  }
+  return S.famP;
+}
 async function sectionBody(k) {
   if (!unlocked(k)) return null;
   if (k === 'L1') return madeOfView(await families());
@@ -814,7 +859,6 @@ async function renderLevel() {
   const host = $('level');
   S.leave = null;
   const seq = ++levelSeq;
-  S.famP = null;
   if (S.landing) {
     const fam = await families().catch(() => null);
     if (seq !== levelSeq || !S.landing) return;
@@ -960,19 +1004,27 @@ function applyLanding() {
   const dock = dockEl();
   if (!on && dock.parentElement !== $('level').parentElement) $('level').after(dock);   // back to the foot of the steps
 }
+function earlierBoxes() {
+  const list = savedBoxes().filter(x => x.id !== S.brief?.id);
+  if (!list.length) return [];
+  return [el('div', { class: 'ld-saved' }, el('span', { class: 'muted small' }, list.length > 1 ? 'Your earlier boxes:' : 'Your earlier box:'),
+    ...list.slice(0, 3).map(x => el('button', { type: 'button', class: 'chip', onclick: () => { T.track('view', { reopen_box: true }); openBrief(x.id); } },
+      x.label, ' · Open'))) ];
+}
 function landingView(fam) {
   const slot = el('div', { class: 'ld-ask' });
   slot.append(dockEl());
   const cards = fam ? madeOfView(fam).slice(1).filter(Boolean) : [];
-  let asked = false;
-  try { asked = JSON.parse(sessionStorage.getItem('snaplogo.asked') || 'null')?.brief === S.brief?.id; } catch { /* private mode */ }
+  // the describe box always stays: a message that left the material open (e.g. "100 boxes") keeps the page, with
+  // its answer under the box, and the brand can say more (QA, 7 Dec: the box vanished after one message)
   return el('div', { class: 'landing-pg' },
     el('h1', { class: 'ld-title' }, 'Get instant quotes for your custom box'),
     el('p', { class: 'ld-sub' }, 'Any design, any dimension'),
+    ...earlierBoxes(),
     ...cards,
-    asked ? null : el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
-    asked ? null : slot,
-    asked ? null : el('p', { class: 'ld-tip' }, 'Mention the size, quantity, what goes inside and the print, if you know them. Add a photo of a box you like or your artwork.'));
+    el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
+    slot,
+    el('p', { class: 'ld-tip' }, 'Mention the size, quantity, what goes inside and the print, if you know them. Add a photo of a box you like or your artwork.'));
 }
 // after a description: the first step with something still to pick (our guesses don't count, as on Continue)
 function firstMissing() {
@@ -1074,8 +1126,8 @@ function filterRow(label, key, opts, kind = 'chip') {
 
 async function setFilter(key, v, text) {
   const cur = S.brief.fields[key];
-  if (cur && cur.value === v && sure(key)) return;
   S.source = 'filter';
+  if (cur && cur.value === v && sure(key)) return ctx.clear([key]);   // a second tap switches it off, saved too (QA 2)
   await ctx.set({ [key]: v }, text);
 }
 
@@ -1124,7 +1176,7 @@ function designsView(des, fam, key) {
         : el('span', { class: 'price' }, el('b', { class: 'num' }, inr(c.price, 2)), ' a box'));
     hover(n, () => ({ design: c.code }));
     return el('div', { class: 'dwrap' }, n, el('button', { type: 'button', class: 'dinfo', 'aria-label': `Details of ${c.name}`,
-      onclick: e => { e.stopPropagation(); openDesign(c, des); } }, 'Details'));
+      onclick: e => { e.stopPropagation(); openDesign(c, des); } }, el('span', { 'aria-hidden': 'true' }, 'Details')));
   };
   const out = [
     el('div', { class: 'lhead' }, el('h2', {}, 'Pick a box type and design')),
@@ -1342,7 +1394,10 @@ function renderPreview(b) {
                    sw: 0.32 + (g.caliper_mm || 3) * 0.07, title: d.name };
     if (!artViewer) artViewer = boxArtViewer($('previewArt'), art, g.outer_mm, opts);
     else artViewer.set(art, g.outer_mm, opts);
-    $('artToggle').querySelectorAll('button').forEach(x => x.classList.toggle('on', (x.dataset.v === 'open') === open));
+    $('artToggle').querySelectorAll('button').forEach(x => {
+      x.classList.toggle('on', (x.dataset.v === 'open') === open);
+      x.setAttribute('aria-pressed', String((x.dataset.v === 'open') === open));     // says which is shown (QA 22)
+    });
   }
   viewer.set({ style: eff.style || 'mailer', dims: g ? g.outer_mm : [300, 220, 90], labelDims: g ? g.inner_mm : null, colour: boxColour(b),
     logo: b.assets.logo || null, look: eff.print_look || 'none', finish: eff.finish || 'none', features: eff.features || [], ghost: !g,
@@ -1352,7 +1407,7 @@ function renderPreview(b) {
   cap.replaceChildren();
   if (g) {
     const name = eff.design ? (S.designs?.[eff.design]?.name || eff.design) : S.cat.enums.style[eff.style];
-    const cm = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ') + ' in';     // inches, as the brand types it
+    const cm = d => sizeText(d);     // in the unit the brand sizes in: inches until they type cm or mm (QA 20)
     const sized = ownSize();                      // our guessed size is never shown as a measurement (founder, 7 Dec)
     cap.append(...[el('span', {}, el('b', {}, name)),
       sized ? el('span', {}, 'Inside ', el('b', { class: 'num' }, cm(g.inner_mm))) : el('span', { class: 'muted' }, 'Add your size to see the measurements'),
@@ -1404,6 +1459,12 @@ function renderSpec(b) {
   for (const [title, keys] of SPEC_GROUPS) {
     const g = el('div', { class: 'specgroup' }, el('h3', {}, title));
     for (const k of keys) {
+      if (k === 'material' && ['card', 'rigid'].includes(b.made_of?.route) && b.made_of.text) {
+        // a mono carton or rigid box: what the engine prices it on, never the corrugated defaults (QA 5)
+        g.append(el('div', { class: 'specrow' }, el('span', { class: 'k' }, 'Made of'), el('span', { class: 'v' }, b.made_of.text),
+          el('span', { class: 'acts' }, el('button', { type: 'button', class: 'btn ghost sm', onclick: () => { closeSheet(); go('L3', 'material'); } }, 'Change'))));
+        continue;
+      }
       const f = b.fields[k];
       if (!f || specSkip(k, b)) continue;
       const ours = ['suggested', 'preset'].includes(f.source);      // only our picks get a badge; no badge = yours
@@ -1423,7 +1484,9 @@ function specSkip(k, b) {
   if (k === 'category') return !!f.product_name;
   if (k === 'family' || k === 'style') return !!eff.design;
   if (k === 'print_method' || k === 'quantity_breaks') return true;
-  if (k === 'board_colour') return ['card', 'litholam'].includes(b.made_of?.route);    // hidden under the carton face
+  const route = b.made_of?.route;
+  if (['card', 'rigid'].includes(route) && ['ply', 'flute', 'strength', 'stacking', 'board_colour', 'backing', 'carton_board', 'carton_gsm'].includes(k)) return true;
+  if (k === 'board_colour') return route === 'litholam';    // hidden under the printed top sheet
   if (k === 'design_status') return eff.design_status === 'new';
   return false;
 }
@@ -1463,8 +1526,9 @@ const shipperOf = e => (e?.quotes || [])[0]?.shipper || null;
 // basis (1,000, or a use-case preset) labelled "at 1,000" so it never reads as a recommendation (SPEC 3)
 const qtyPicked = b => { const q = b?.fields?.quantity; return !!q && !['preset', 'suggested'].includes(q.source); };
 function orderTotal(e) {
-  const q = (e?.quotes || [])[0], t = q?.terms || {};
-  const boxes = t.total_before_gst != null ? t.total_before_gst - (t.freight || 0) : Math.round(e.landed_min * e.qty);
+  const q = (e?.quotes || [])[0];
+  // the per-box price shown × the quantity, so the sum on screen always checks out (QA 18: ₹11.21 × 1,000 read ₹11,212)
+  const boxes = Math.round(Math.round(e.landed_min * 100) / 100 * e.qty);
   return boxes + (q?.shipper?.total || 0);
 }
 const needText = b => (b.usecase ? 'Pick a box to see the price' : 'Pick a design to see the price');   // step 2 lists every design (All)

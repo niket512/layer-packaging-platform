@@ -78,7 +78,7 @@ export function quoteBreakdown(q, opts = {}) {
 function allInBreakdown(q) {
   const ot = (q.one_time || []).filter(o => !o.included).reduce((a, o) => a + Number(o.inr || 0), 0);
   const lines = (q.lines || []).map((l, i) => ({ label: l.label, per_box: Number(l.per_box || 0) + (i === 0 && q.qty ? ot / q.qty : 0) }));
-  const total = lines.reduce((a, l) => a + l.per_box, 0);
+  const total = Math.round(lines.reduce((a, l) => a + l.per_box, 0) * 100) / 100;
   const wrap = el('div', { class: 'qb' });
   wrap.append(el('table', { class: 'lines' },
     el('caption', {}, `Per box at ${num(q.qty)} boxes`),

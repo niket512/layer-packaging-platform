@@ -71,7 +71,7 @@
     <div class="tabpanels">
       <div class="tabpanel" id="tab-preview">
         <div class="stage"><div id="preview3d" class="stage3d"></div><div id="previewArt" class="stage3d artstage hidden"></div>
-          <div class="seg sm stagetoggle hidden" id="artToggle"><button type="button" data-v="closed" class="on">Closed</button><button type="button" data-v="open">Open</button></div>
+          <div class="seg sm stagetoggle hidden" id="artToggle" role="group" aria-label="Box view"><button type="button" data-v="closed" class="on" aria-pressed="true">Closed</button><button type="button" data-v="open" aria-pressed="false">Open</button></div>
           <div class="stage-hint">Drag to turn</div></div>
         <div class="stage-cap" id="stageCap"></div>
         <div class="swatches" id="swatches"></div>
@@ -91,7 +91,7 @@
 <div class="sheetbg" id="sheetBg"></div>
 <div class="mbar" id="mbar"></div>
 <div class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-label="Design details"></div>
-<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
+<input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp,image/svg+xml,.svg" hidden>
 <script type="module" src="/brand/brand.js" onerror="window.__qsBootFail && window.__qsBootFail()"></script>
 </body>
 </html>

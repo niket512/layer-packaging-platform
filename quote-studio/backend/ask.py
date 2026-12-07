@@ -936,6 +936,20 @@ def _is_rigid(u):
         u.get("tag") in ("magnetic closure", "magnetic box") and re.search(r"magnet(ic)?\s+(gift\s+)?box", words))
 
 
+KEY_ROWS = ("qwertyuiop", "asdfghjkl", "zxcvbnm")
+
+
+def gibberish(text):
+    """Keyboard mash ("asdfgh qwerty", "jjjjj"): no word in it reads as a word. Digits or a known word: not gibberish."""
+    words = re.findall(r"[a-z]+", (text or "").lower())
+    if not words or re.search(r"\d", text or "") or re.search(r"[^\x00-\x7f]", text or ""):
+        return False                                  # numbers, or Hindi and other scripts: read normally
+    def mash(w):
+        return (len(w) >= 4 and (any(w[i:i + 4] in r or w[i:i + 4] in r[::-1] for r in KEY_ROWS for i in range(len(w) - 3))
+                                 or re.search(r"[^aeiouy]{5,}", w) or re.fullmatch(r"(.)\1{3,}", w))) or not re.search(r"[aeiouy]", w)
+    return all(mash(w) for w in words)
+
+
 def _not_made(unmet, b, level):
     """'Kaveri Litho Cartons doesn't make pillow boxes.' / short form for a mixed answer: 'No window here'."""
     name = b.get("maker_name") or "This factory"
@@ -1156,6 +1170,9 @@ def _colour_of(text):
     return name, hexv or COLOUR_NAMES.get(name)
 
 
+NO_PRINT = re.compile(r"\b(no|without)\s+(print|printing|logo)\b|\b(plain|unprinted|blank)\b")
+
+
 def _spec_on_l1(b, H, level, text, res, reply):
     """A spec typed on Box type ("3 ply corrugated boxes in orange (b94508) 11 by 11 by 8 in") used to stop there:
     sizes and ply applied, no box type, colour dropped. Now: keep the colour as a one-colour print (and a factory
@@ -1166,6 +1183,9 @@ def _spec_on_l1(b, H, level, text, res, reply):
     f = b.setdefault("fields", {})
     extra = []
     name, hexv = _colour_of(text)
+    low = text.lower()
+    if hexv and (NO_PRINT.search(low) or (name in ("brown", "white") and not _HEX.search(low))):
+        hexv = None                                 # "plain brown, no print": the board's colour, never an ink (QA, 7 Dec)
     if hexv:
         look = (f.get("print_look") or {}).get("value")
         if look != "full":
@@ -1209,8 +1229,7 @@ def _spec_on_l1(b, H, level, text, res, reply):
         res["go"] = {"level": "L2", "focus": None}      # a box named with its size: on to Design
     if dims and any(re.match(r"\s*inside size", l or "", re.I) for l in res.get("labels") or []):
         cm = " × ".join(f"{round(v / 10, 1):g}" for v in dims)
-        inch = " × ".join(f"{round(v / 25.4, 1):g}" for v in dims)
-        sized = f"Inside {inch} in"                     # inches by default (founder, Dec)
+        sized = f"Inside {H.spec.size_text(dims, b.get('size_unit'))}"   # in their unit; inches by default
         labs = res.get("labels") or []
         res["labels"] = [sized if re.match(r"\s*inside size", l or "", re.I) else l for l in labs]
         if sized not in res["labels"]:
@@ -1242,6 +1261,8 @@ def h_ask(m, body, H):
         raise H.ApiError(400, "Tell us what you're looking for")
     _last[row["id"]] = now
     shown, no, screen = shown_all(level, b, H)
+    if H.spec.unit_in(text):                          # sizes read back in the unit they typed (QA 20)
+        b["size_unit"] = H.spec.unit_in(text)
     images_llm = images
     if images:                                        # photos, on any step: the image layer (vision.py) merges them
         snap = json.loads(json.dumps(b))
@@ -1347,6 +1368,15 @@ def h_ask(m, body, H):
     if not cheap_asked and not (res["applied"] or res["suggestions"] or res["unmet"] or res["already"] or res["go"]):
         res["unmet"].append({"text": text or "See the photo", "tag": tag_of(text) if text else "photo",
                              "kind": "not_in_catalogue"})
+    if text and not res["applied"] and not res.get("product") and gibberish(text):
+        res = {**res, "unmet": [], "suggestions": [], "go": None}   # "asdfgh qwerty": ask, don't report it (QA 19)
+        reply = "Sorry, I didn't catch that. What goes in the box? You can also give its size and quantity."
+        res["unmet"] = []
+        aid = H.db.ask_add(row["id"], b.get("maker_id"), level, focus, text, [], [], {"applied": {}, "reply": reply},
+                           engine, model, "unclear", None, None)
+        return {"ask_id": aid, "engine": engine, "outcome": "unclear", "applied": {}, "assumed": {}, "labels": [],
+                "before": {}, "suggestions": [], "alternatives": [], "jump": [], "go": None, "unmet": [], "reply": reply,
+                "factory": b.get("maker_name"), "brief": H.brief_view(H.db.brief_get(row["id"]), with_messages=False)}
     reply = _reply(res, b, _clean_reply(raw.get("reply")) if engine == "llm" else "")
     noted = level == "review"                         # only on Review is free text a note for the factory
     not_made, not_made_short = _not_made(res["unmet"], b, level) if res["unmet"] and not noted else (None, None)
@@ -1452,6 +1482,23 @@ def H_usecases():
 PRODUCT_TEXT = re.compile(r"\b(i|we)\s+(sell|ship|pack|make)\b|\bpacking\b|\bfor (my|our)\b")
 
 
+BOX_SIZE = re.compile(r"\b(box(es)?|cartons?|size|inside)\b[\s,:-]{0,4}(of\s+)?\d|"
+                      r"\d\s*(cm|mm|in(ch(es)?)?|\")\s*(box(es)?|cartons?)\b")
+
+
+def _stated(text, H):
+    """What the brand plainly said about the box itself, beside the product: the print, finish, packed weight, board
+    colour and a size that names the box ("500 boxes, 20 x 15 x 10 cm"). A size after "for my bottle" is the product's."""
+    t = (text or "").lower()
+    up = H.spec.parse_text(text)
+    out = {k: up[k] for k in ("print_look", "finish", "weight_band", "board_colour") if up.get(k)}
+    if out.get("finish") == "matte_lam" and not re.search(r"\bmatt?e\b", t):
+        out.pop("finish")                           # parse_text's matte rule is loose ("mat")
+    if up.get("product_dims") and BOX_SIZE.search(t):
+        out["inner_dims"] = up["product_dims"]
+    return out
+
+
 def _product_path(row, b, H, level, text, images, raw, now, focus):
     """A product we know, and no box type named: switch to the product path ("Your box") instead of box types."""
     import level_product as LP
@@ -1527,7 +1574,7 @@ def _product_path(row, b, H, level, text, images, raw, now, focus):
     if not e:
         return None
     f = b.setdefault("fields", {})
-    keys = set(LP.PRODUCT_KEYS) | set(LP.BOX_KEYS) | {"style"}
+    keys = set(LP.PRODUCT_KEYS) | set(LP.BOX_KEYS) | {"style", "print_look", "print_method", "print_colours", "coverage", "finish", "weight_band", "board_colour", "inner_dims", "quantity"}
     before = {k: (json.loads(json.dumps(f[k])) if k in f else None) for k in keys}
     before["__usecase"] = json.loads(json.dumps(b.get("usecase"))) if b.get("usecase") else None
     said = LP.answers_from_text(e, text)            # what the brand said is theirs; the AI's estimates are ours
@@ -1540,16 +1587,33 @@ def _product_path(row, b, H, level, text, images, raw, now, focus):
     qty = H.spec.parse_text(text).get("quantity")
     if qty:                                         # "500 boxes for chocolates": their number, not the typical one
         H.spec.set_fields(b, {"quantity": qty}, "chat")
+    stated = _stated(text, H)                       # QA (7 Dec): the size, print, finish and weight they typed are theirs
+    if stated:
+        try:
+            H.apply_set(b, stated, "chat")
+        except H.ApiError:
+            stated = {}
+    for k in list(stated) + (["quantity"] if qty else []):
+        if k in f:                                  # the same value as the product's own guess is still their answer
+            f[k]["source"] = "chat"
+    if stated:
+        if "inner_dims" in stated and b.get("usecase"):
+            uc = b["usecase"]                       # a typed box size stays through later answer taps (QA B4)
+            uc["answers"] = {**(uc.get("answers") or {}), "box_inner": f["inner_dims"]["value"]}
+            uc["own"] = sorted(set(uc.get("own") or ()) | {"box_inner"})
     label = name or (e["label"] if not estimated else f"Closest to {e['label'].lower()}")
     gone = [u for u in raw.get("unmet") or [] if _is_rigid(u)]     # "rigid box for my jewellery" where rigid isn't made
     nm_long, nm_short = _not_made(gone, b, level) if gone else (None, None)
-    result = {"applied": {"usecase": e["id"]}, "labels": [label], "before": before, "reply": label,
+    labels = [label] + [H.spec.describe(k, v) for k, v in stated.items() if k != "inner_dims"]
+    if "inner_dims" in stated:
+        labels.append("box " + H.spec.size_text(stated["inner_dims"], b.get("size_unit")) + " inside")
+    result = {"applied": {"usecase": e["id"], **stated}, "labels": labels, "before": before, "reply": label,
               "go": None if mid else {"level": "P", "focus": None}, "unmet": gone, "suggestions": []}
     aid = H.db.ask_add(row["id"], b.get("maker_id"), level, focus, text, [], [], result, "rules" if not estimated
                        else "llm", None, "applied", None, None)
     H.db.brief_put(row["id"], b)
-    return {"ask_id": aid, "engine": "rules", "outcome": "applied", "applied": {"usecase": e["id"]}, "assumed": {},
-            "labels": [label], "before": before, "suggestions": [], "alternatives": [], "jump": [],
+    return {"ask_id": aid, "engine": "rules", "outcome": "applied", "applied": {"usecase": e["id"], **stated}, "assumed": {},
+            "labels": labels, "before": before, "suggestions": [], "alternatives": [], "jump": [],
             "go": None if mid else {"level": "P", "focus": None}, "unmet": gone, "reply": label, "usecase": e["id"],
             "not_made": nm_long, "not_made_short": nm_short,
             "factory": b.get("maker_name"), "brief": H.brief_view(H.db.brief_get(row["id"]), with_messages=False)}

@@ -67,7 +67,7 @@ export function store(key, value) {
 // Resize an image file in the browser: max 1600 px, JPEG 0.85 (PNG kept for logos with transparency)
 export function readImage(file, max = 1600) {
   return new Promise((resolve, reject) => {
-    if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) return reject(new Error('Use a PNG, JPG or WebP image'));
+    if (!/^image\/(png|jpe?g|webp|gif|svg\+xml)$/.test(file.type)) return reject(new Error('Use a PNG, JPG, WebP or SVG image'));
     if (file.size > 15 * 1024 * 1024) return reject(new Error('Image is larger than 15 MB'));
     const fr = new FileReader();
     fr.onerror = () => reject(new Error('Could not read the image'));
@@ -75,12 +75,14 @@ export function readImage(file, max = 1600) {
       const img = new Image();
       img.onerror = () => reject(new Error('Could not open the image'));
       img.onload = () => {
-        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const svgIn = file.type === 'image/svg+xml';    // an SVG is drawn to a PNG: never stored or served as SVG
+        const w = img.width || max, h = img.height || max;     // an SVG without a size: drawn at the largest side
+        const k = svgIn ? max / Math.max(w, h) : Math.min(1, max / Math.max(w, h));
         if (file.type === 'image/png' && k === 1 && file.size < 2.5e6) return resolve({ data_url: fr.result, name: file.name });
         const c = document.createElement('canvas');
-        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
         const g = c.getContext('2d');
-        const png = file.type === 'image/png';
+        const png = file.type === 'image/png' || svgIn;
         if (!png) { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
         g.drawImage(img, 0, 0, c.width, c.height);
         resolve({ data_url: png ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85), name: file.name });
@@ -99,3 +101,16 @@ export const coarse = () => matchMedia('(pointer: coarse)').matches;
 
 // the WhatsApp mark on a Send that opens WhatsApp to the factory (founder, Dec)
 export const WA_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.86 9.86 0 0 0 4.74 1.21c5.46 0 9.91-4.45 9.91-9.91C21.95 6.45 17.5 2 12.04 2Zm5.78 14.1c-.24.68-1.42 1.3-1.95 1.35-.5.05-.97.23-3.27-.68-2.77-1.09-4.52-3.93-4.66-4.11-.13-.18-1.11-1.48-1.11-2.82s.7-2 .95-2.27c.25-.27.54-.34.72-.34l.52.01c.17 0 .39-.06.61.47.24.56.79 1.92.86 2.06.07.14.11.3.02.48-.09.18-.14.3-.27.46-.14.16-.29.36-.41.48-.14.14-.28.29-.12.56.16.27.71 1.17 1.53 1.9 1.05.94 1.94 1.23 2.21 1.37.27.14.43.11.59-.07.16-.18.68-.79.86-1.07.18-.27.36-.23.61-.14.25.09 1.59.75 1.86.89.27.14.45.2.52.32.07.11.07.66-.17 1.34Z"/></svg>';
+
+// the unit the brand sizes in: the one they typed ("20 x 15 x 10 cm", "सेमी") or picked; inches until they say (QA 20)
+const UNIT_KEY = 'snaplogo.unit', UNIT_MM = { in: 25.4, cm: 10, mm: 1 };
+export function unitPref() { try { return UNIT_MM[sessionStorage.getItem(UNIT_KEY)] ? sessionStorage.getItem(UNIT_KEY) : 'in'; } catch { return 'in'; } }
+export function setUnitPref(u) { if (UNIT_MM[u]) try { sessionStorage.setItem(UNIT_KEY, u); } catch { /* private mode */ } }
+export function unitFromText(t) {
+  const s = String(t || '').toLowerCase();
+  if (/\d\s*(cm|cms|centimet|सेमी|से\.?\s?मी)/.test(s)) return 'cm';
+  if (/\d\s*(mm|millimet|मिमी|मि\.?\s?मी)/.test(s)) return 'mm';
+  if (/\d\s*(in\b|inch|inches|"|इंच)/.test(s)) return 'in';
+  return null;
+}
+export const sizeText = (d, u = unitPref()) => d.map(x => +(x / UNIT_MM[u]).toFixed(u === 'mm' ? 0 : 1)).join(' × ') + ' ' + u;
