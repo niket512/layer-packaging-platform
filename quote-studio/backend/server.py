@@ -284,7 +284,9 @@ def estimate(eff, maker=None):
 
 
 def freight_offered(rc):
-    """Did the factory set any zone freight rate (else its quotes are ex-works, freight at actuals)."""
+    """Did the factory set any zone freight rate (else its quotes are ex-works, freight at actuals). Freight is off."""
+    if not pricing.FREIGHT_ON:
+        return False
     fr = ((rc or {}).get("commercial") or {}).get("freight")
     return isinstance(fr, dict) and "mode" not in fr and any(
         isinstance(fr.get(z), (int, float)) and not isinstance(fr.get(z), bool) for z in pricing.FREIGHT_ZONES)
@@ -1187,7 +1189,7 @@ def h_makers(_, __):
 def h_maker_create(_, body):
     data = pricing.deep_merge({}, body.get("data") or {})
     data.setdefault("profile", {}).setdefault("name", body.get("name") or "New factory")
-    data.setdefault("materials", {}).setdefault("wastage", {"mode": "dynamic"})   # new factories: per-job wastage
+    data.setdefault("materials", {}).setdefault("wastage", {"mode": "flat"})      # new factories: one simple %
     cap_ = data.get("capability") or {}
     if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
         cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked
@@ -1240,6 +1242,7 @@ def h_maker_put(m, body):
             db.maker_set_slug(m[0], body["slug"])
         except ValueError as e:
             raise ApiError(400, str(e))
+    data.setdefault("materials", {}).setdefault("wastage", {})["mode"] = "flat"   # the workspace offers simple % only
     db.maker_put(m[0], data, 1 if body.get("active", True) else 0)
     db.maker_mark_rates_set(m[0])                   # first save: its brand link opens and is shown in the workspace
     return h_maker_get(m, None)

@@ -91,7 +91,8 @@ DEFAULT_RATE_CARD = {
         "top_sheet_per_kg": 46,
         "wastage_pct": 5,                 # old cards: one flat %, used when wastage.mode is "flat"
         "print_wastage_pct": None,        # running % on print and finishing runs; None = same sheets as the board
-        "lamination_wastage_pct": None,   # running % on lamination runs; None = the print / finishing sheets
+        "finish_wastage_pct": None,       # running % on finishing runs (lamination, varnish, UV, foil...); None = the print sheets
+        "lamination_wastage_pct": None,   # running % on lamination runs; None = the finishing sheets
         "papers_stocked": None,           # GSMs kept per paper: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]};
                                           # None = derived from the grades (a warning only, never a price)
         "wastage": {                      # set-up sheets per operation in the route + running % (new cards)
@@ -361,6 +362,7 @@ def validate_rate_card(rc):
     cdie = cdie if isinstance(cdie, dict) else {}
     for p, x in (("geometry.blank_allowance_mm", full["geometry"].get("blank_allowance_mm")),
                  ("materials.print_wastage_pct", full["materials"].get("print_wastage_pct")),
+                 ("materials.finish_wastage_pct", full["materials"].get("finish_wastage_pct")),
                  ("materials.lamination_wastage_pct", full["materials"].get("lamination_wastage_pct")),
                  ("carton.hand_glue_per_box", (full.get("carton") or {}).get("hand_glue_per_box")),
                  ("carton.die.base", cdie.get("base")), ("carton.die.rule_per_inch", cdie.get("rule_per_inch"))):
@@ -1677,9 +1679,15 @@ def freight_zone(maker_pin, maker_city, pin, city):
 FREIGHT_BASIS = "Ex-works. Freight at actuals, confirmed at dispatch"
 
 
+FREIGHT_ON = False          # the factory workspace no longer asks for freight rates; saved ones are kept, not priced
+REPEAT_DISCOUNT_ON = False  # nor for a reorder discount; a saved one is kept, not applied
+
+
 def freight_for(rc, zone, sel):
     """Outward freight to the brand from the factory's zone rate (₹ per kg of boxes, or per box), or None when the
     zone is unknown (no pincode) or the factory left that zone blank (ex-works, freight at actuals)."""
+    if not FREIGHT_ON:                                 # off (7 Dec 2026): every quote is ex-works, freight at actuals
+        return None
     fr = (rc.get("commercial") or {}).get("freight")
     if not zone or not isinstance(fr, dict) or "mode" in fr:     # "mode": an early shape that was never priced
         return None
@@ -2553,10 +2561,13 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     # surface finish
     f = s["finish"]
-    lw = m.get("lamination_wastage_pct")               # its own running %, or blank: the print / finishing sheets
-    lsheets = psheets if lw is None else math.ceil(q / ups * (1 + lw / 100)) + ws.get("lamination", 0)
-    larea = parea if lw is None else lsheets * sheet_m2
-    for it in _finish_jobs(s, fn, psheets, parea, psheets * ups, lsheets, larea):
+    fw = m.get("finish_wastage_pct")                   # finishing: its own running %, or blank: the print sheets
+    fsheets = psheets if fw is None else math.ceil(q / ups * (1 + fw / 100)) + ws.get("lamination", 0)
+    farea = parea if fw is None else fsheets * sheet_m2
+    lw = m.get("lamination_wastage_pct")               # lamination: its own running %, or blank: the finishing sheets
+    lsheets = fsheets if lw is None else math.ceil(q / ups * (1 + lw / 100)) + ws.get("lamination", 0)
+    larea = farea if lw is None else lsheets * sheet_m2
+    for it in _finish_jobs(s, fn, fsheets, farea, fsheets * ups, lsheets, larea):
         finish += it["run"]
         if it["setup"]:                                # a set-up per job, not a tool kept for reorders
             finish += it["setup"]
@@ -2731,7 +2742,7 @@ def _economics(q, s, rc, amounts, cost, other_rows, one_time):
     cm, mk = rc["commercial"], rc["making"]
     margin = 1 + margin_for(cm, q) / 100
     calib = float(rc["calibration"].get("factor") or 1.0)
-    disc = 1 - (cm.get("repeat_discount_pct", 0) / 100 if s["design_status"] == "repeat" else 0)
+    disc = 1 - (cm.get("repeat_discount_pct", 0) / 100 if REPEAT_DISCOUNT_ON and s["design_status"] == "repeat" else 0)
     k = margin * calib * disc
     lines = [{"key": key, "label": label, "per_box": inr * k / q} for key, label, inr in amounts]
     lines = [l for l in lines if l["per_box"] > 0.0005]
@@ -2890,7 +2901,7 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
     out.append("Prices are ex-works; freight at actuals, confirmed at dispatch.")
     if s["design_status"] == "repeat":
         out.append("Reorder of an existing design: die and plates are not charged again"
-                   + (f"; {rc['commercial']['repeat_discount_pct']}% repeat discount." if rc['commercial'].get('repeat_discount_pct') else "."))
+                   + (f"; {rc['commercial']['repeat_discount_pct']}% repeat discount." if REPEAT_DISCOUNT_ON and rc['commercial'].get('repeat_discount_pct') else "."))
     return out
 
 

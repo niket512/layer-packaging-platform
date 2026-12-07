@@ -188,14 +188,14 @@ class A4Hints(unittest.TestCase):
 
 
 class A5WastageFallback(unittest.TestCase):
-    def test_maker_fallback_matches_pricing(self):
+    def test_the_workspace_offers_simple_wastage_only(self):
+        # 7 Dec 2026: one board %, and its own % for print and for finishing; no per-job tables or mode switch
         js = (WEB / "maker" / "maker.js").read_text()
-        block = js[js.index("const WASTE_DEFAULT"):js.index("};", js.index("const WASTE_DEFAULT"))]
-        for group in ("setup_sheets", "run_pct"):
-            body = re.search(group + r": \{([^}]*)\}", block).group(1)
-            got = {k: float(v) for k, v in re.findall(r"(\w+): ([\d.]+)", body)}
-            want = {k: float(v) for k, v in pricing.DEFAULT_RATE_CARD["materials"]["wastage"][group].items()}
-            self.assertEqual(got, want, group)
+        block = js[js.index("function wastageBlock()"):js.index("// ---------------------------------------------------------------- designs")]
+        for p in ("materials.wastage_pct", "materials.print_wastage_pct", "materials.finish_wastage_pct"):
+            self.assertIn(p, block)
+        for gone in ("setup_sheets", "run_pct", "Per job", "wastage.mode"):
+            self.assertNotIn(gone, block)
 
 
 class A6CuttingBasis(unittest.TestCase):
@@ -241,13 +241,16 @@ class A7Redundancies(unittest.TestCase):
         self.assertIn("delivered", helps["materials.paper_bf"])
         self.assertEqual(sum("inward" in p for p in helps), 1)
 
-    def test_per_job_mode_has_one_print_setting(self):
-        js = (WEB / "maker" / "maker.js").read_text()
-        dyn = js[js.index("const ex = el('div', { class: 'wexample'"):js.index("function printWasteLegacy")]
-        self.assertNotIn("printWaste()", dyn)                 # per job: the print rows of the running % only
-        self.assertIn("printWasteLegacy()", dyn)              # a saved value stays (prices hold) until cleared
-        flat = js[js.index("if (flat) {"):js.index("const ex = el('div', { class: 'wexample'")]
-        self.assertIn("printWaste()", flat)
+    def test_finishing_wastage_is_its_own(self):
+        sp = {"design": "0427", "inner_dims": [309, 223, 49], "print_method": "offset", "print_colours": 4,
+              "finish": "gloss_lam", "quantity": 1000}
+        base = pricing.quote(sp, MAKERS["MK-KAVERI"])["selected"]["per_box"]
+        blank = with_(MAKERS["MK-KAVERI"], **{"materials.finish_wastage_pct": None})
+        self.assertEqual(pricing.quote(sp, blank)["selected"]["per_box"], base, "blank: the print sheets, as before")
+        more = with_(MAKERS["MK-KAVERI"], **{"materials.finish_wastage_pct": 25})
+        self.assertGreater(pricing.quote(sp, more)["selected"]["per_box"], base)
+        self.assertEqual(pricing.validate_rate_card(with_(MAKERS["MK-KAVERI"], **{"materials.finish_wastage_pct": -1})),
+                         ["materials.finish_wastage_pct"])
 
     def test_a_saved_print_wastage_still_prices(self):
         rc = with_(MAKERS["MK-KAVERI"], **{"materials.print_wastage_pct": 4})
@@ -294,7 +297,31 @@ class A10SaveBar(unittest.TestCase):
         self.assertIn("cellBad(`${path}.${key}.${layer}_${what}`)", js)
 
 
-class B10LandedCost(unittest.TestCase):
+class FreightOn(unittest.TestCase):
+    """Freight is off since 7 Dec 2026 (pricing.FREIGHT_ON); the zone engine is kept and tested switched on."""
+    def setUp(self):
+        self._was = pricing.FREIGHT_ON
+        pricing.FREIGHT_ON = True
+
+    def tearDown(self):
+        pricing.FREIGHT_ON = self._was
+
+
+class FreightOff(unittest.TestCase):
+    def test_quotes_are_ex_works(self):
+        rc = with_(MAKERS["MK-KAVERI"], **{"commercial.freight.local": 5, "profile.pincode": "560001"})
+        t = pricing.quote({"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "pincode": "560058"}, rc)["terms"]
+        self.assertIsNone(t["freight"])
+        self.assertFalse(server.freight_offered(rc))
+
+    def test_no_reorder_discount(self):
+        sp = {"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "design_status": "repeat"}
+        rc = with_(MAKERS["MK-KAVERI"], **{"commercial.repeat_discount_pct": 10})
+        self.assertEqual(pricing.quote(sp, rc)["selected"]["per_box"],
+                         pricing.quote(sp, MAKERS["MK-KAVERI"])["selected"]["per_box"])
+
+
+class B10LandedCost(FreightOn):
     RC = with_(MAKERS["MK-NANDI"], **{"commercial.freight": {"unit": "kg", "local": 2, "state": 4, "national": 9}})
 
     def test_freight_by_zone(self):
@@ -337,6 +364,12 @@ class B10LandedCost(unittest.TestCase):
 
 
 class B10Server(FreshDb):
+    def setUp(self):
+        super().setUp()
+        self._was = pricing.FREIGHT_ON
+        pricing.FREIGHT_ON = True                   # the zone engine, switched on (it is off since 7 Dec 2026)
+        self.addCleanup(setattr, pricing, "FREIGHT_ON", self._was)
+
     def test_freight_offered_and_needed_in_days_reach_review(self):
         self.set_card("MK-NANDI", **{"commercial.freight": {"unit": "kg", "national": 9}})
         bid = self.brief("MK-NANDI", style="rsc", inner_dims=[300, 200, 150], quantity=1000, print_look="none",

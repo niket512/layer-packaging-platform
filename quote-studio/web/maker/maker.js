@@ -22,11 +22,6 @@ const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setp = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => (a[k] ??= {}), o)[last] = v; };
 const draftKey = () => `snaplogo.maker.draft.${S.id}`;
 const FIXED_GRADES = ['standard', 'medium', 'heavy', 'extra_heavy'];
-const WASTE_DEFAULT = {
-  // a fallback only (the form reads pricing.py's defaults first); kept equal to DEFAULT_RATE_CARD.materials.wastage
-  setup_sheets: { slot_crease: 10, die_cut: 15, rotary_die: 60, digital_cut: 3, flexo_per_colour: 20, offset_per_colour: 15, digital: 5, lamination: 10, screen_per_colour: 15 },
-  run_pct: { plain: 2.0, flexo: 3.0, offset: 2.0, digital: 1.5, die_cut: 1.0, complex_die: 1.5, screen: 3.0 },
-};
 
 // ---------------------------------------------------------------- ⓘ field info
 // The text is research/maker-ui-audit/field_info_v3.json, copied to web/maker/field_info.json (README:
@@ -497,6 +492,7 @@ const SELECTS = ['method', 'tooling', 'tooling_spread', 'board_source', 'board_u
 const numOrNull = v => (v === '' ? null : Number(v));
 // fields whose default depends on the box: an empty box means "the default", shown as a placeholder
 const BLANK_MEANS = { 'geometry.blank_allowance_mm': '4 × thickness', 'materials.print_wastage_pct': 'Same as board',
+  'materials.finish_wastage_pct': 'Same as print',
   'materials.lamination_wastage_pct': 'Same as print',
   'carton.die.base': 'Your die rate', 'carton.die.rule_per_inch': 'Your die rates', 'carton.hand_glue_per_box': 'Not offered',
   'commercial.freight.local': 'At actuals', 'commercial.freight.state': 'At actuals', 'commercial.freight.national': 'At actuals',
@@ -1157,84 +1153,17 @@ function opsRates(keys) {
 }
 
 // ---------------------------------------------------------------- wastage (applied per box route)
-function wastageVal(group, k) {
-  const def = S.cat.rate_card_defaults?.materials?.wastage || WASTE_DEFAULT;
-  return get(S.draft, `materials.wastage.${group}.${k}`) ?? def[group]?.[k] ?? WASTE_DEFAULT[group][k];
-}
-
-function wastageExample() {
-  const pm = S.draft.capability?.print_methods || [];
-  const ops = S.draft.operations || {};
-  const print = pm.includes('flexo') ? 'flexo' : pm.includes('offset') ? 'offset' : pm.includes('digital') ? 'digital' : 'plain';
-  const cut = ['die_cut', 'rotary_die', 'digital_cut'].find(k => ops[k]?.offered) || 'die_cut';
-  const colours = print === 'offset' ? 4 : 1;
-  const setup = Number(wastageVal('setup_sheets', cut)) +
-    (print === 'flexo' ? colours * wastageVal('setup_sheets', 'flexo_per_colour') : print === 'offset' ? colours * wastageVal('setup_sheets', 'offset_per_colour')
-      : print === 'digital' ? Number(wastageVal('setup_sheets', 'digital')) : 0);
-  const run = Number(wastageVal('run_pct', print)) + (cut === 'digital_cut' ? 0 : Number(wastageVal('run_pct', 'die_cut')));
-  const what = { flexo: '1-colour flexo', offset: '4-colour offset', digital: 'digital print', plain: 'plain' }[print];
-  const sheets = Math.round(1000 * (1 + run / 100) + setup);
-  return `For a 1,000-box printed mailer (${what}, ${opName(cut).toLowerCase()}): ${num(Math.round(setup))} sheets + ${run.toFixed(1)}%, so about ${num(sheets)} sheets at one box a sheet.`;
-}
-
+// Wastage (7 Dec 2026): simple only. One % on the board, plus its own % for print and for finishing (blank: the
+// board's sheets for print, the print sheets for finishing). The server saves mode "flat" on every publish.
 function wastageBlock() {
-  const flat = get(S.draft, 'materials.wastage.mode') === 'flat';     // old cards keep one flat %
-  const setMode = m => { setp(S.draft, 'materials.wastage.mode', m); saveDraft(); livePreview(); render(); };
-  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'How wastage is worked out' },
-    el('button', { type: 'button', class: flat ? 'on' : '', 'aria-pressed': flat ? 'true' : 'false', onclick: () => setMode('flat') }, 'Simple %'),
-    el('button', { type: 'button', class: flat ? '' : 'on', 'aria-pressed': flat ? 'false' : 'true', onclick: () => setMode('dynamic') }, 'Per job (recommended)'));
-  const segRow = el('div', { class: 'lrow' }, seg, infoBtn('materials.wastage.mode', 'how wastage is worked out'));
-  if (flat) {
-    return el('div', { class: 'wide wastage' }, segRow,
-      el('p', { class: 'wnote', style: { marginTop: '10px' } }, 'One percentage added to every job, whatever the box. Per job is fairer: short runs carry their set-up sheets, long runs don\'t pay for them.'),
-      el('div', { class: 'formgrid' }, fieldInput('materials.wastage_pct', 'Wastage', '%',
-        'Board sheets spoiled in set-up and running. Edge trim is set under Blank and sheet sizes, so leave it out here'), printWaste(), lamWaste()));
-  }
-  const ex = el('div', { class: 'wexample', 'aria-live': 'polite' }, wastageExample());
-  // a row read for one box type only carries its tag when the factory makes both
-  const tag = type => type && quoteTabs().length > 1 ? el('span', { class: 'ttag ' + type }, TAB_LABEL[type]) : null;
-  const cell = (group, [k, label, when, type], unit) => shown(when) ? el('div', { class: 'field' },
-    el('div', { class: 'lrow' }, el('label', {}, label), tag(type), infoBtn(`materials.wastage.${group}.${k}`, label)),
-    el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: wastageVal(group, k), 'aria-label': `${label}, ${unit}`,
-      oninput: e => {
-        setp(S.draft, `materials.wastage.${group}.${k}`, numOrNull(e.target.value));
-        setp(S.draft, 'materials.wastage.mode', 'dynamic');
-        saveDraft(); livePreview(); ex.textContent = wastageExample();
-      } }),
-    el('em', {}, unit))) : null;
-  return el('div', { class: 'wide wastage' }, segRow,
-    el('p', { class: 'wnote', style: { marginTop: '10px' } }, 'Applied per box route: each quote adds the set-up sheets of every step that box goes through, plus the running loss for its print method and die.'),
-    ex,
-    el('h3', { class: 'subh' }, 'Set-up sheets, per operation'),
-    el('div', { class: 'formgrid three' }, S.cat.wastage.setup_sheets.map(f => cell('setup_sheets', f, 'sheets'))),
-    el('h3', { class: 'subh' }, 'Running wastage, by process'),
-    el('div', { class: 'formgrid three' }, S.cat.wastage.run_pct.map(f => cell('run_pct', f, '%'))),
-    lamWaste() ? el('div', { class: 'formgrid' }, lamWaste()) : null,
-    printWasteLegacy());
-}
-
-// Per job: the print rows of the running % above are the one print setting (FIXES item 7). A card saved with its own
-// print and finishing % keeps it (its prices hold) until the factory chooses the table.
-function printWasteLegacy() {
-  const v = get(S.draft, 'materials.print_wastage_pct');
-  if (v == null) return null;
-  return el('div', { class: 'gnote', role: 'note' },
-    el('span', {}, `Print and finishing still run on your older setting: their own ${num(v)}% running. The print rows above now cover this.`),
-    el('button', { type: 'button', class: 'btn ghost sm', onclick: () => {
-      setp(S.draft, 'materials.print_wastage_pct', null); saveDraft(); livePreview(); render();
-    } }, 'Use the rows above'), infoBtn('materials.print_wastage_pct', 'Wastage on print and finishing'));
-}
-
-// lamination's own running % (TAB3 item 7), shown while a lamination finish is ticked; blank = today's sheets
-function lamWaste() {
-  if (!shown('capability.finishes~gloss_lam|capability.finishes~matte_lam')) return null;
-  return fieldInput('materials.lamination_wastage_pct', 'Lamination wastage', '%',
-    'Leave blank to laminate the same sheets as print and finishing');
-}
-// print and finishing can run on fewer sheets than the board: its own running %, or blank for the board's sheets
-function printWaste() {
-  return fieldInput('materials.print_wastage_pct', 'Wastage on print and finishing', '%',
-    'Running loss charged on print and lamination runs. Leave blank to charge them on the same sheets as the board');
+  return el('div', { class: 'wide wastage' },
+    el('div', { class: 'formgrid three' },
+      fieldInput('materials.wastage_pct', 'Board wastage', '%',
+        'Board sheets spoiled in set-up and running, on every job. Edge trim is set under Blank and sheet sizes, so leave it out here'),
+      fieldInput('materials.print_wastage_pct', 'Print wastage', '%',
+        'Running loss on print runs. Blank: print on the same sheets as the board'),
+      fieldInput('materials.finish_wastage_pct', 'Finishing wastage', '%',
+        'Running loss on lamination, varnish, UV, foil and other finishing. Blank: the same sheets as print')));
 }
 
 // ---------------------------------------------------------------- designs
@@ -1638,7 +1567,7 @@ const secById = id => S.cat.rate_sections.find(s => s.id === (SEC_ALIAS[id] || i
 // their rates (without the switch) under Quotation
 function secPaths(sec) {
   return [...sec.fields.map(f => f[0]), ...(sec.op_keys || []).map(k => `operations.${k}${sec.ops === 'toggle' ? '.offered' : ''}`),
-    ...(sec.special === 'wastage' ? ['materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.lamination_wastage_pct'] : [])];
+    ...(sec.special === 'wastage' ? ['materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.finish_wastage_pct', 'materials.lamination_wastage_pct'] : [])];
 }
 function dirtyIn(where, view = S.view) {
   const norm = (p, v) => { if (p.startsWith('operations.') && v && typeof v === 'object') { v = { ...v }; delete v.offered; } return JSON.stringify(v ?? null); };
@@ -1785,7 +1714,7 @@ function finePaths(sec, skip) {
       if (!skip.has(p)) { paths.push(p); vals.push(p); }
     }
   }
-  if (sec.special === 'wastage') paths.push('materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.lamination_wastage_pct');
+  if (sec.special === 'wastage') paths.push('materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.finish_wastage_pct', 'materials.lamination_wastage_pct');
   return { paths, vals };
 }
 function typicalOf(st) {
@@ -2041,8 +1970,9 @@ function secSummary(st) {
     }
     case 'rigid_board': return has('rigid.greyboard') ? ESS_SHORT['rigid.greyboard'](get(d, 'rigid.greyboard')) || genericSummary(st) : genericSummary(st);
     case 'rigid_wrap': return has('rigid.wraps') ? ESS_SHORT['rigid.wraps'](get(d, 'rigid.wraps')) || genericSummary(st) : genericSummary(st);
-    case 'wastage': return get(d, 'materials.wastage.mode') === 'flat' ? `${num(get(d, 'materials.wastage_pct'))}% on every job`
-      : `Set-up sheets per job + ${num(wastageVal('run_pct', 'plain'))}% plain running`;
+    case 'wastage': return [`${num(get(d, 'materials.wastage_pct'))}% board`,
+      get(d, 'materials.print_wastage_pct') != null ? `${num(get(d, 'materials.print_wastage_pct'))}% print` : null,
+      get(d, 'materials.finish_wastage_pct') != null ? `${num(get(d, 'materials.finish_wastage_pct'))}% finishing` : null].filter(Boolean).join(' · ');
     case 'other': { const oc = (d.other_charges || []).filter(c => c && c.name); return oc.length ? many(oc.map(c => c.name)) : 'None'; }
     case 'commercial': return [has('commercial.margin_pct') && `Margin ${num(get(d, 'commercial.margin_pct'))}%`,
       has('making.min_job_value') && `min job ${rs(get(d, 'making.min_job_value'))}`,
@@ -2364,12 +2294,7 @@ function alsoCard(tab) {
     .concat((cap.extras || []).includes('spot_uv') ? [`Spot UV ${r(g('finishing.spot_uv_per_m2'), 2)}/m²`] : [],
       (cap.extras || []).includes('foil') ? [`Foil ${r(g('finishing.foil_per_1000'))}/1,000`] : []);
   if (fin.length) rows.push(['Finishing', fin.join(' · '), 'finishing']);
-  if (g('materials.wastage.mode') === 'flat') rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% on every job`, 'wastage']);
-  else {
-    const pr = tab === 'carton' || tab === 'rigid' ? 'offset' : (cap.print_methods || []).includes('flexo') ? 'flexo' : 'plain';
-    rows.push(['Wastage', pr === 'plain' ? `Plain run ${num(wastageVal('run_pct', 'plain'))}%`
-      : `${pr === 'offset' ? 'Offset' : 'Flexo'} ${num(wastageVal('setup_sheets', `${pr}_per_colour`))} sheets/colour + ${num(wastageVal('run_pct', pr))}% run`, 'wastage']);
-  }
+  rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% board`, 'wastage']);
   const f = Number(g('calibration.factor') ?? 1);
   rows.push(['Margin', `${num(g('commercial.margin_pct'))}%${f !== 1 ? ` · calibration ×${f}` : ''}`, 'commercial']);
   rows.push(['Minimum job', r(g('making.min_job_value')), 'commercial']);
@@ -2390,7 +2315,7 @@ function alsoCard(tab) {
 
 function savebar(view) {
   return el('div', { class: 'savebar sticky', 'data-rate': '1', id: 'savebar' },
-    el('button', { type: 'button', class: 'pricebar', id: 'pricebar', 'aria-label': 'Live sample quote',
+    view === 'factory' ? null : el('button', { type: 'button', class: 'pricebar', id: 'pricebar', 'aria-label': 'Live sample quote',
       onclick: () => document.getElementById('live')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, 'Live sample…'),
     el('span', { class: 'state' + (isDirty() ? ' dirty' : '') + (S.errPaths.length ? ' err' : '') }, stateNodes()),
     el('button', { type: 'button', class: 'btn ghost sm' + (isDirty() ? '' : ' hidden'), 'data-discard': '1', onclick: discard,
@@ -2442,7 +2367,7 @@ function rateView(view) {
   if (R.ret) wrap.append(attention(R));
   const left = el('div', { class: 'secs' });
   if (view === 'quote') left.append(...[monthlyCard(R)].filter(Boolean));
-  left.append(jump);
+  if (view !== 'factory') left.append(jump);       // Factory & capability: no "On this page" and no live quote
   if (view === 'factory') {
     const make = secBody(secById('make'));
     left.append(el('section', { class: 'band fac', 'aria-labelledby': 'bh-top' },
@@ -2472,6 +2397,10 @@ function rateView(view) {
     if (S.commonFocus && !common.contains(document.activeElement)) { S.commonFocus = false; livePreview(); }
   }, 0));
   left.append(common, savebar(view));
+  if (view === 'factory') {
+    wrap.append(el('div', { class: 'rc solo' }, left));
+    return wrap;
+  }
   let live = S.liveNode;
   if (!live || live.dataset.v !== view + S.id) live = el('aside', { class: 'live panel-card', id: 'live', 'data-v': view + S.id });
   S.liveNode = live;

@@ -1006,3 +1006,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .pw-err { margin: 0; color: var(--below); font-size: 13.5px; font-weight: 600; }
 .pw-err:empty { display: none; }
 .pw-btns { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Factory & capability: one column, no "On this page" or live quote */
+.rc.solo { grid-template-columns: minmax(0, 1fr); max-width: 920px; }
