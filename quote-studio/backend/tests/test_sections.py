@@ -84,7 +84,7 @@ class TestEssentials(unittest.TestCase):
         self.assertNotIn("materials.grades", catalog.ESSENTIALS)
 
     def test_monthly_holds_only_mill_prices(self):
-        allowed = ("materials.paper_bf", "materials.rates_updated", "board_rates.ply_", "carton.boards", "materials.top_sheet_per_kg",
+        allowed = ("materials.paper_bf", "board_rates.ply_", "carton.boards", "materials.top_sheet_per_kg",
                    "rigid.greyboard", "rigid.wraps")
         for p in catalog.MONTHLY:
             self.assertTrue(p.startswith(allowed), p)
@@ -101,7 +101,7 @@ class TestEssentials(unittest.TestCase):
             vis = visible_essentials(rc)
             self.assertEqual(set(vis), set(catalog.quote_tabs(rc)) | {"common"}, mid)
             for group, paths in vis.items():
-                rates = [p for p in paths if p != "materials.rates_updated" and not p.startswith("board_rates.ply_")]
+                rates = [p for p in paths if not p.startswith("board_rates.ply_")]
                 rates += ["board_rates"] if any(p.startswith("board_rates.ply_") for p in paths) else []
                 self.assertTrue(5 <= len(rates) <= 10, (mid, group, rates))
 

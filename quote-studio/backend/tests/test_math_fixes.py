@@ -38,12 +38,6 @@ class MathFixes(unittest.TestCase):
         starch = next(l for l in pricing.board_build(s, rc)["layers"] if l["role"] == "Starch")
         self.assertEqual(starch["gsm"], rc["materials"]["starch_gsm"] * 1)
 
-    def test_stale_paper_prices_are_flagged(self):
-        rc = {**MK["MK-KAVERI"], "materials": {**MK["MK-KAVERI"].get("materials", {}), "rates_updated": "2026-01-01"}}
-        q = pricing.quote(MAILER, rc)
-        self.assertGreater(q["rates_age_days"], 30)
-        self.assertTrue(any("refresh" in x for x in q["explain"]))
-
 
 if __name__ == "__main__":
     unittest.main()

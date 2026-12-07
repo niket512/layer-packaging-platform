@@ -84,7 +84,6 @@ DEFAULT_RATE_CARD = {
         "takeup": {"E": 1.25, "B": 1.35, "C": 1.45, "A": 1.5, "F": 1.2},   # paper used per m² of flute, by flute
         "trim_pct": 3,                    # corrugator reel and side trim on board made from reels
         "startup_m": 0,                   # corrugator start-up, metres of board per order (reels, per-job wastage only)
-        "rates_updated": "",              # date the paper prices were set (YYYY-MM-DD); flagged after 30 days
         "starch_gsm": 8,                  # per glue line
         "starch_per_kg": 30,              # ₹/kg of corrugating starch
         "top_sheet_gsm": 280,             # printed duplex/art top sheet for litho-lam
@@ -2297,9 +2296,6 @@ def quote(spec, rate_card, maker=None, breaks=None):
     if fr:                                             # the factory's zone rate replaces "freight at actuals"
         out["explain"] = [f"{fr['basis']}: ₹{fr['inr']:,} to this pincode." if x.startswith("Prices are ex-works")
                           else x for x in out["explain"]]
-    out["rates_age_days"] = rates_age(rc)
-    if out["rates_age_days"] is not None and out["rates_age_days"] > 30:
-        out["explain"].append(f"Paper prices were set {out['rates_age_days']} days ago: the factory should refresh them.")
     return out
 
 
@@ -2349,16 +2345,6 @@ def ways(spec, rate_card, k=3):
                         "landed_per_box": q["selected"]["landed_per_box"], "per_box": q["selected"]["per_box"],
                         **({"design": q["spec"]["design"]} if twin else {})})
     return sorted(out, key=lambda w: w["landed_per_box"])[:k]
-
-
-def rates_age(rc):
-    """Days since the factory last set its paper prices; None when it never dated them."""
-    import datetime
-    d = (rc.get("materials") or {}).get("rates_updated") or ""
-    try:
-        return (datetime.date.today() - datetime.date.fromisoformat(str(d)[:10])).days
-    except ValueError:
-        return None
 
 
 COMPLEX_RULE_M2 = 26       # metres of rule per m² of blank above which a die counts as complex

@@ -113,7 +113,6 @@ RATE_SECTIONS = [
          ("materials.paper_bf", "Kraft paper price by BF, delivered", "table:paper_bf", "₹ per kg you pay for each grade, delivered to your factory (freight included), before GST", REELS),
          ("materials.paper_gsm_extra", "Extra for light paper", "table:gsm_extra",
           "Added to the BF price for light kraft. Leave 0 if your mill charges the same. Flute paper counts at its flat GSM", REELS),
-         ("materials.rates_updated", "Paper prices set on", "date", "Quotes flag prices older than 30 days; update them when your mill rate changes", REELS),
          ("materials.white_top_per_kg", "White-top liner", "₹/kg", "", REELS),
          ("materials.papers_stocked", "Papers you stock", "table:papers",
           "The GSMs you keep for each paper. Grades pick from these; tap a GSM to give it its own ₹/kg", REELS),
@@ -334,7 +333,7 @@ QUOTE_TABS = [("corrugated", "Corrugated"), ("carton", "Mono carton"), ("rigid",
 # (8-10 for a typical card). Board grades stay under More rates: they change about once a year.
 ESSENTIALS = [
     # Corrugated: the mill prices, then the conversion rates every corrugated route reads
-    "materials.paper_bf", "materials.rates_updated", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
+    "materials.paper_bf", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
     "board_rates.ply_9", "selling_rate_per_kg", "making.corrugation_per_kg",
     "printing.flexo_plate_per_cm2", "printing.flexo_makeready", "printing.flexo_per_1000",
     "operations.slot_crease.setup", "operations.slot_crease.per_1000", "operations.side_glue.per_box",
@@ -351,10 +350,10 @@ ESSENTIALS = [
     "printing.digital_per_m2", "finishing.lam_unit", "finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2",
     "printing.screen_setup", "printing.screen_per_1000",
 ]
-# The "Monthly price update" card a returning factory sees at the top of Quotation: only the mill prices (and the date
-# the paper prices were set), grouped by the tab their section shows in. A subset of ESSENTIALS; while the card is on
+# The "Monthly price update" card a returning factory sees at the top of Quotation: only the mill prices,
+# grouped by the tab their section shows in. A subset of ESSENTIALS; while the card is on
 # screen these inputs sit in it, not in Essentials (each key keeps one input). Rigid: greyboard ₹/kg and wrap paper rates.
-MONTHLY = ["materials.paper_bf", "materials.rates_updated", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
+MONTHLY = ["materials.paper_bf", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
            "board_rates.ply_9", "carton.boards", "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.wraps"]
 
 

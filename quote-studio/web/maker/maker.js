@@ -2002,12 +2002,7 @@ function genericSummary(st) {
   return vals.join(' · ');
 }
 function changedOf(st) {
-  const f = flow();
-  let ts = f.changed[st.id] || 0;
-  if (st.paths.includes('materials.rates_updated') || st.paths.includes('materials.paper_bf')) {
-    const r = Date.parse(get(S.draft, 'materials.rates_updated') || '');
-    if (r > ts) ts = r;
-  }
+  const ts = flow().changed[st.id] || 0;
   return ts ? `changed ${fmtDate(ts)}` : '';
 }
 
@@ -2107,7 +2102,7 @@ function monthlyCard(R) {
   if (!R.mon.length) return null;
   const open = S.monthlyOpen ?? !isClosed('monthly');
   const paths = R.mon.map(m => m.f[0]);
-  const last = fmtDate(get(S.draft, 'materials.rates_updated')) || fmtDate(flow().changed.monthly);
+  const last = fmtDate(flow().changed.monthly);
   const head = el('button', { type: 'button', class: 'mhead', 'aria-expanded': String(open), onclick: () => {
     S.monthlyOpen = !open;
     const f = flow();
