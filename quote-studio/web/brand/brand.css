@@ -243,7 +243,7 @@
   .dstage { height: 240px; }
   .drawer { top: 0; width: 100%; align-items: flex-end; }
 }
-@media (max-width: 760px) { .factory span { display: none; } .factory select { min-width: 0; max-width: 150px; } .top .logo small { display: none; } }
+@media (max-width: 760px) { .factory span { display: none; } .factory select { min-width: 0; max-width: 150px; } }
 @container (max-width: 520px) { .frow { grid-template-columns: minmax(0, 1fr); } .sizeform, .fnote { grid-column: 1; } }
 @media (max-width: 420px) {
   .top { gap: 8px; padding: 0 12px; }
@@ -906,3 +906,10 @@ html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; 
 .bdl .dimtext { font-weight: 600; font-variant-numeric: tabular-nums; }
 .wa-i { display: inline-grid; place-items: center; margin-right: 6px; vertical-align: -3px; }
 .wa-i svg { width: 18px; height: 18px; }
+
+/* the tagline (founder, Dec): beside the name on desktop, a small second line on a phone */
+@media (max-width: 760px) {
+  .top .logo { display: grid; grid-template-columns: 28px auto; column-gap: 9px; row-gap: 0; line-height: 1.1; }
+  .top .logo i { grid-row: span 2; }
+  .top .logo small { font-size: 11px; white-space: nowrap; }
+}
