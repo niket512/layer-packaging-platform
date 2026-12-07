@@ -772,7 +772,7 @@ function applyMarkers() {
     if (!t || t.classList.contains('chg')) continue;
     t.classList.add('chg');
     const was = c.from && c.from !== '—' && c.from !== c.to ? el('s', {}, c.from.replace(/ \(FEFCO .*\)/, '')) : null;
-    if (was || c.why) t.prepend(el('span', { class: 'chgtag' }, was, c.why ? el('em', { class: 'chgwhy' }, (was ? ' · ' : '') + c.why) : null));
+    if (was) t.prepend(el('span', { class: 'chgtag' }, was));     // no "from your chat / photo" label (founder, Dec)
     if (!c.seen) seenWhenVisible(t, f);
   }
   renderStepper();
@@ -1190,7 +1190,8 @@ function renderPreview(b) {
       eff.ply ? el('span', {}, el('b', {}, `${eff.ply}-ply ${eff.flute || ''}`)) : null,
       b.live ? el('span', { class: 'livetag' }, previewTag) : null].filter(Boolean));
     const c = b.courier;                          // box path: the product's weight isn't known here, so "at least"
-    if (c && !b.usecase) cap.append(courierLine(c, g.inner_mm, true, mm => ctx.set({ inner_dims: mm }, 'Trimmed for the courier')));
+    const cl = c && !b.usecase ? courierLine(c, g.inner_mm, true, mm => ctx.set({ inner_dims: mm }, 'Trimmed for the courier')) : null;
+    if (cl) cap.append(cl);
   }
   $('swatches').replaceChildren(b.assets.logo
     ? el('span', { class: 'logochip' }, el('img', { src: b.assets.logo, alt: 'Your logo' }),
