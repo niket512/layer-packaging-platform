@@ -22,7 +22,7 @@ import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import quote, parse_qs, urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -84,6 +84,33 @@ def admin_ok(headers, query):
     got = (headers.get("X-Admin-Key") or (auth[7:] if auth.lower().startswith("bearer ") else "")
            or query.get("key") or "").strip()
     return bool(got) and hmac.compare_digest(got.encode(), want.encode())
+
+
+def maker_scope(headers):
+    """The factory a private workspace link (/f/<token>) opened: its id, or None. Sent as X-Maker-Token."""
+    row = db.maker_by_token(headers.get("X-Maker-Token")) if headers.get("X-Maker-Token") else None
+    return row["id"] if row and row["active"] else None
+
+
+def scope_allows(path, mid):
+    """What a factory's own link may reach on admin routes: its own workspace routes, prices (h_price keeps it to
+    its own rate card) and answers to its own quotes. Never another factory, the console, asks or analytics."""
+    m = re.fullmatch(r"/api/makers/([\w-]+)(/.*)?", path)
+    if m:
+        return m.group(1) == mid
+    if path == "/api/price":
+        return True
+    m = re.fullmatch(r"/api/quotes/([\w-]+)/action", path)
+    if m:
+        qrow = db.quote_get(m.group(1))
+        return bool(qrow) and qrow["maker_id"] == mid
+    return False
+
+
+def scoped_maker():
+    """The factory this request is limited to (a private link without the admin key), else None."""
+    c = track.ctx() or {}
+    return None if c.get("admin") else c.get("maker_scope")
 
 
 # ---------------------------------------------------------------- helpers
@@ -1062,7 +1089,11 @@ def brief_view(row, with_messages=True):
     made = made_of_text(b, eff)
     if est["range"] and not est["range"]["final"]:      # the sidebar's "Our picks": what the price still rests on
         est["picks"] = reasons.picks(est["range"].get("swings"), {**eff, **(made or {})}, fields, b.get("usecase"))
-    out = {"id": row["id"], "status": row["status"], "maker": scope_meta(b), "fields": fields, "effective": eff,
+    sm = scope_meta(b)
+    if sm:
+        mk = db.maker_get(b["maker_id"])
+        sm = {**sm, "whatsapp": bool(mk and wa_number((mk["data"].get("profile") or {}).get("phone")))}
+    out = {"id": row["id"], "status": row["status"], "maker": sm, "fields": fields, "effective": eff,
            "missing": spec.missing_for_quote(eff), "slot": b.get("pending_slot"), "assets": b.get("assets") or {},
            "brand_colour": b.get("brand_colour"), "box_colour": b.get("box_colour"), "geometry": geo,
            "courier": courier_of(b, eff) if geo else None,
@@ -1142,8 +1173,15 @@ def h_catalog(_, __):
 
 
 def h_makers(_, __):
+    c = track.ctx() or {}
+    if c.get("admin"):
+        rows = db.makers()
+    elif c.get("maker_scope"):
+        rows = [r for r in db.makers() if r["id"] == c["maker_scope"]]
+    else:                                           # brands: a factory shows once its rates are set
+        rows = [r for r in db.makers() if r.get("rates_set_at")]
     return [{"id": r["id"], "active": r["active"], **maker_meta(r), "slug": r.get("slug"),
-             "styles": r["data"].get("capability", {}).get("styles"), "updated": r["updated"]} for r in db.makers()]
+             "styles": r["data"].get("capability", {}).get("styles"), "updated": r["updated"]} for r in rows]
 
 
 def h_maker_create(_, body):
@@ -1176,7 +1214,8 @@ def h_maker_get(m, _):
     r = get_maker(m[0])
     # the workspace edits this: an old card's wall construction and paper stock written out (same offered set, same prices)
     return {"id": r["id"], "active": r["active"], "slug": r.get("slug"), "data": pricing.card_for_form(r["data"]),
-            "updated": r["updated"]}
+            "updated": r["updated"], "rates_set": bool(r.get("rates_set_at")),
+            "brand_link": f"/b/{r['slug']}" if r.get("rates_set_at") and r.get("slug") else None}
 
 
 def h_maker_put(m, body):
@@ -1202,6 +1241,7 @@ def h_maker_put(m, body):
         except ValueError as e:
             raise ApiError(400, str(e))
     db.maker_put(m[0], data, 1 if body.get("active", True) else 0)
+    db.maker_mark_rates_set(m[0])                   # first save: its brand link opens and is shown in the workspace
     return h_maker_get(m, None)
 
 
@@ -1379,6 +1419,9 @@ def h_maker_quotes(m, _):
 
 
 def h_price(_, body):
+    own = scoped_maker()
+    if own and body.get("maker_id") not in (None, own):
+        raise ApiError(403, "This link opens only your own factory")
     if body.get("maker_id"):
         r = get_maker(body["maker_id"])
         rc, meta = r["data"], maker_meta(r)
@@ -1548,6 +1591,108 @@ def clean_contact(c):
     return name, "+91" + m.group(1)
 
 
+def wa_number(phone):
+    """A factory's phone as wa.me wants it (91XXXXXXXXXX), or None."""
+    d = re.sub(r"\D", "", str(phone or ""))
+    m = PHONE_RX.fullmatch(d)
+    return "91" + m.group(1) if m else None
+
+
+WA_ROWS = [("design", "Box"), ("inner_dims", "Inside size"), ("material", "Made of"), ("ply", "Board"),
+           ("carton_board", "Board"), ("greyboard_mm", "Greyboard"), ("flute", "Flute"), ("board_colour", "Board colour"),
+           ("print_look", "Print"), ("finish", "Finish")]
+
+
+def whatsapp_for(brief_id, sample=False):
+    """The brand's Send opens WhatsApp to the factory: its number and a message with the box, the quantity and the
+    studio price, in the factory's trade words. None when the factory has no mobile number."""
+    row = db.brief_get(brief_id)
+    b = row["data"]
+    mk = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
+    num = wa_number(((mk or {}).get("data") or {}).get("profile", {}).get("phone")) if mk else None
+    if not num:
+        return None
+    name = maker_meta(mk)["name"]
+    bv = brief_view(row, with_messages=False)
+    f = bv["fields"]
+    lines = [f"Hi {name}, {'a sample request' if sample else 'a box enquiry'} from Snaplogo Quote Studio.",
+             f"Ref: {row['id']}", ""]
+    seen = set()
+    for k, label in WA_ROWS:
+        t = (f.get(k) or {}).get("text")
+        if t and label not in seen:
+            seen.add(label)
+            lines.append(f"{label}: {t}")
+    qs = [q for q in db.quotes_for_brief(row["id"]) if q["status"] != "superseded" and q["maker_id"] == mk["id"]
+          and bool(q["data"].get("sample_request")) == bool(sample)]
+    sel = (qs[-1]["data"].get("selected") or {}) if qs else {}
+    if sel.get("qty"):
+        lines.append(f"Quantity: {int(sel['qty']):,}")
+    if sel.get("landed_per_box") is not None:
+        price = f"Studio price: Rs {sel['landed_per_box']:,.2f} a box + GST"
+        if sel.get("one_time_total"):
+            price += f" (die & plates Rs {sel['one_time_total']:,.0f})"
+        lines.append(price)
+    who = db.contacts_for_brief(row["id"])
+    if who:
+        lines += ["", f"From: {who[-1]['name']}, {who[-1]['phone']}"]
+    lines += ["", "Please confirm the price."]
+    text = "\n".join(lines)[:1500]
+    return {"url": f"https://wa.me/{num}?text={quote(text)}", "name": name}
+
+
+def admin_maker_row(r):
+    p = r["data"].get("profile") or {}
+    sent = db.q("select count(distinct brief_id) n from quotes where maker_id=?", (r["id"],), one=True)
+    return {"id": r["id"], "name": p.get("name") or r["id"], "phone": p.get("phone") or "", "city": p.get("city") or "",
+            "slug": r.get("slug"), "active": bool(r["active"]), "demo": bool(r["data"].get("_demo_version")),
+            "workspace_link": f"/f/{r['access_token']}" if r.get("access_token") else None,
+            "brand_link": f"/b/{r['slug']}" if r.get("slug") else None,
+            "rates_set": bool(r.get("rates_set_at")), "rates_set_at": r.get("rates_set_at"),
+            "briefs_sent": (sent or {}).get("n") or 0, "created": r["created"], "updated": r["updated"]}
+
+
+def h_admin_makers(_, __):
+    return [admin_maker_row(r) for r in sorted(db.makers(), key=lambda r: -(r["created"] or 0))]
+
+
+def h_admin_maker_create(_, body):
+    name = re.sub(r"\s+", " ", str(body.get("name") or "")).strip()[:80]
+    if len(name) < 2:
+        raise ApiError(400, "Add the factory's name", {"field": "name"})
+    num = wa_number(body.get("phone"))
+    if not num:
+        raise ApiError(400, "Enter a 10-digit mobile number", {"field": "phone"})
+    phone = "+" + num
+    if any((r["data"].get("profile") or {}).get("phone") == phone for r in db.makers()):
+        raise ApiError(409, "A factory with this mobile number already exists", {"field": "phone"})
+    made = h_maker_create(None, {"name": name, "data": {"profile": {"name": name, "phone": phone}}})
+    return admin_maker_row(db.maker_get(made["id"]))
+
+
+def h_admin_maker_update(m, body):
+    r = get_maker(m[0])
+    if body.get("rotate"):
+        db.maker_rotate_token(r["id"])
+    if "active" in body:
+        db.maker_put(r["id"], r["data"], 1 if body["active"] else 0)
+    if "phone" in body or "name" in body:
+        data = db.maker_get(r["id"])["data"]
+        prof = data.setdefault("profile", {})
+        if "name" in body:
+            name = re.sub(r"\s+", " ", str(body.get("name") or "")).strip()[:80]
+            if len(name) < 2:
+                raise ApiError(400, "Add the factory's name", {"field": "name"})
+            prof["name"] = name
+        if "phone" in body:
+            num = wa_number(body.get("phone"))
+            if not num:
+                raise ApiError(400, "Enter a 10-digit mobile number", {"field": "phone"})
+            prof["phone"] = "+" + num
+        db.maker_put(r["id"], data, db.maker_get(r["id"])["active"])
+    return admin_maker_row(db.maker_get(r["id"]))
+
+
 def h_brief_submit(m, body=None):
     row = get_brief(m[0])
     b = row["data"]
@@ -1565,7 +1710,9 @@ def h_brief_submit(m, body=None):
         db.contact_add(row["id"], *contact)
         track.log("contact_submitted", row["id"], {})
     if body.get("sample"):                            # "Get a sample first": the same path, flagged, kept apart
-        return sample_request(row, b, eff)
+        out = sample_request(row, b, eff)
+        out["whatsapp"] = whatsapp_for(row["id"], sample=True)
+        return out
     for q in db.quotes_for_brief(row["id"]):
         if q["status"] != "superseded" and not q["data"].get("sample_request"):   # a sample request stays open
             q["data"]["superseded_at"] = db.now()
@@ -1624,7 +1771,9 @@ def h_brief_submit(m, body=None):
     else:
         opts = spec.options("quote", b)
     db.msg_add(row["id"], "assistant", {"text": text, "options": opts, "submitted": True, "skipped": skipped})
-    return brief_view(db.brief_get(row["id"]))
+    out = brief_view(db.brief_get(row["id"]))
+    out["whatsapp"] = whatsapp_for(row["id"]) if made else None
+    return out
 
 
 def attach_shipper(qd, eff, mrow):
@@ -1787,6 +1936,8 @@ ROUTES = [
     ("GET", r"/api/designs", lambda _, __: {"families": designs.FAMILIES, "designs": list(designs.DESIGNS.values())}),
     ("POST", r"/api/events", h_events),
     ("GET", r"/api/admin/funnel", h_funnel),
+    ("GET", r"/api/admin/makers", h_admin_makers), ("POST", r"/api/admin/makers", h_admin_maker_create),
+    ("POST", r"/api/admin/makers/([\w-]+)", h_admin_maker_update),
 ] + _module_routes()
 
 # brand writes that count as a real action on the brief (page-load creation and read-only previews don't)
@@ -1796,7 +1947,7 @@ ACTION_ROUTES = [("PATCH", r"/api/briefs/([\w-]+)"),
 MAX_EVENTS_BODY = 256 * 1024
 
 STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/index.html",
-          "/console/": "console/index.html"}
+          "/console/": "console/index.html", "/admin/": "admin/index.html"}
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
 # The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
@@ -1889,9 +2040,11 @@ class Handler(BaseHTTPRequestHandler):
     def _api(self, method):
         path = urlparse(self.path).path.rstrip("/") or "/"
         admin = admin_ok(self.headers, self._query())
+        scope = None if admin else maker_scope(self.headers)
         track.begin(self.headers, self.path, self.client_address[0] if self.client_address else None, admin)
+        track.ctx()["maker_scope"] = scope
         try:
-            return self._route(method, path, admin)
+            return self._route(method, path, admin, scope)
         finally:
             track.end()
 
@@ -1901,11 +2054,13 @@ class Handler(BaseHTTPRequestHandler):
                                              "status": code, "message": str(msg)[:120]})
         return self._send(code, {"error": msg, **(extra or {})})
 
-    def _route(self, method, path, admin):
+    def _route(self, method, path, admin, scope=None):
         for meth, pat, fn in ROUTES:
             m = re.fullmatch(pat, path)
             if m and meth == method:
-                if admin_route(method, path) and not admin:
+                if admin_route(method, path) and not admin and not (scope and scope_allows(path, scope)):
+                    if scope:
+                        return self._send(403, {"error": "This link opens only your own factory"})
                     return self._send(401, {"error": "Admin key required", "admin": True})
                 body = {}
                 n = int(self.headers.get("Content-Length") or 0)
@@ -1946,9 +2101,27 @@ class Handler(BaseHTTPRequestHandler):
         fa = (os.environ.get("FRAME_ANCESTORS") or DEFAULT_FRAME_ANCESTORS).strip() if brand else "'self'"
         return {"Content-Security-Policy": f"frame-ancestors {fa}", "Referrer-Policy": "strict-origin-when-cross-origin"}
 
+    def _maker_link(self, token):
+        """/f/<token>: one factory's own workspace. The page carries its token; the workspace sends it on every call."""
+        row = db.maker_by_token(token)
+        extra = {**self._html_headers(False), "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+        if not row or not row["active"]:
+            page = ("<!doctype html><meta charset=utf-8><title>Link not active</title><p>This workspace link is not active. "
+                    "Ask Snaplogo for a new one.</p>").encode()
+            return self._send(404, page, "text/html; charset=utf-8", extra)
+        boot = json.dumps({"id": row["id"], "token": token, "name": maker_meta(row)["name"]}).replace("</", "<\\/")
+        page = (WEB / "maker" / "index.html").read_text()
+        page = page.replace("<head>", "<head>\n<script>window.QS_MAKER=" + boot + ";</script>", 1)
+        return self._send(200, page.encode(), "text/html; charset=utf-8", extra, cache="no-store")
+
     def _brand_link(self, slug):
         """/b/<slug>: the brand studio locked to one factory, with first-touch attribution from the query."""
         row = db.maker_by_slug(slug)
+        if row and row["active"] and not row.get("rates_set_at") and not admin_ok(self.headers, self._query()):
+            page = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+                    f"<title>Opening soon</title><p style='font:16px system-ui;margin:40px'>"
+                    f"{html.escape(maker_meta(row)['name'])}'s box studio opens soon.</p>").encode()
+            return self._send(404, page, "text/html; charset=utf-8", self._html_headers(True))
         if not row or not row["active"]:
             page = (f"<!doctype html><meta charset=utf-8><title>Not found</title><p>No factory at "
                     f"/b/{html.escape(slug)}.</p>").encode()
@@ -1990,11 +2163,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
-        if path in ("/brand", "/maker", "/console"):
+        if path in ("/brand", "/maker", "/console", "/admin"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         m = re.fullmatch(r"/b/([A-Za-z0-9-]{1,40})/?", path)
         if m:
             return self._brand_link(m.group(1).lower())
+        m = re.fullmatch(r"/f/([A-Za-z0-9_-]{20,64})/?", path)
+        if m:
+            return self._maker_link(m.group(1))
         m = re.fullmatch(r"/q/([A-Za-z0-9_-]{20,64})/?", path)      # a factory's shared quote (maker_jobs.py)
         if m:
             import maker_jobs

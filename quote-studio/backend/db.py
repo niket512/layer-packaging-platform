@@ -6,6 +6,7 @@ configure() once the environment is loaded; tests call init(path) after pointing
 Schema changes are versioned migrations (PRAGMA user_version), applied in order by init(), all additive.
 """
 import json
+import secrets
 import os
 import re
 import sqlite3
@@ -131,7 +132,22 @@ def _m3(c):
     c.execute("create unique index if not exists ix_jobs_token on maker_jobs(share_token)")
 
 
-MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3)]          # append only; never edit a step that has shipped
+def _m4(c):
+    """SaaS: each factory's private workspace link (/f/<access_token>) and when it first saved its rates (its brand
+    link /b/<slug> is shared from then on). Factories made before this already priced: their rates count as set."""
+    _add_col(c, "makers", "access_token", "text")
+    _add_col(c, "makers", "rates_set_at", "int")
+    for (mid,) in c.execute("select id from makers where access_token is null").fetchall():
+        c.execute("update makers set access_token=? where id=?", (new_token(), mid))
+    c.execute("update makers set rates_set_at=updated where rates_set_at is null")
+    c.execute("create unique index if not exists ix_makers_token on makers(access_token)")
+
+
+def new_token():
+    return secrets.token_urlsafe(24)
+
+
+MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3), (4, _m4)]          # append only; never edit a step that has shipped
 VERSION = MIGRATIONS[-1][0]
 
 
@@ -241,13 +257,32 @@ def _maker_insert(mid, data, active, t):
     with _lock:
         taken = {r["slug"] for r in q("select slug from makers where slug is not null")}
         slug = slug_for(mid, (data.get("profile") or {}).get("name"), taken)
-        ex("insert into makers (id, data, active, created, updated, slug) values (?,?,?,?,?,?)",
-           (mid, json.dumps(data), active, t, t, slug))
+        ready = t if data.get("_demo_version") else None      # demo factories ship priced; a new one sets its rates
+        ex("insert into makers (id, data, active, created, updated, slug, access_token, rates_set_at) "
+           "values (?,?,?,?,?,?,?,?)", (mid, json.dumps(data), active, t, t, slug, new_token(), ready))
 
 
 def maker_insert(data, active=1):
     """A new factory under a fresh id (never overwrites)."""
     return _insert_new("MK", lambda mid: _maker_insert(mid, data, active, now()))
+
+
+def maker_by_token(token):
+    token = str(token or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", token):
+        return None
+    return q("select * from makers where access_token=?", (token,), one=True)
+
+
+def maker_rotate_token(mid):
+    """A new private link; the old one stops working at once."""
+    tok = new_token()
+    ex("update makers set access_token=? where id=?", (tok, mid))
+    return tok
+
+
+def maker_mark_rates_set(mid):
+    ex("update makers set rates_set_at=? where id=? and rates_set_at is null", (now(), mid))
 
 
 def maker_by_slug(slug):

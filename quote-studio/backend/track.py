@@ -32,7 +32,7 @@ ATTR_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_conten
 CLIENT_EVENTS = {
     "session_start", "step_view", "step_complete", "path_switch", "choice", "ask_sent", "ask_suggestion_tap",
     "ask_undo", "photo_upload", "logo_upload", "price_shown", "cant_make", "view", "factory_switch", "error",
-    "idle", "active", "page_hidden", "send_click", "contact_shown",
+    "idle", "active", "page_hidden", "send_click", "contact_shown", "whatsapp_open",
 }
 # what only the server logs
 SERVER_EVENTS = {"link_open", "brief_created", "ask", "photo_read", "quote_sent", "contact_submitted",

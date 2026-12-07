@@ -406,6 +406,17 @@ const draft = { name: '', phone: '' };
 let contactEdit = false, contactShownFor = null;
 const PHONE_DIGITS = s => String(s || '').replace(/[\s()+.-]/g, '');
 // the server's rule (backend/server.py clean_contact): a 10-digit Indian mobile, with or without +91 or 0
+// Send opens WhatsApp to the factory (server: brief.maker.whatsapp, submit's whatsapp.url). The window opens on the
+// tap itself (a window opened after the reply is blocked, mostly on phones) and goes to WhatsApp once the quote is in.
+function waOpen() {
+  try { const w = window.open('', '_blank'); if (w) w.opener = null; return w; } catch { return null; }
+}
+function waGo(w, wa) {
+  if (!wa?.url) { try { w?.close(); } catch { /* gone */ } return; }
+  if (w && !w.closed) w.location.href = wa.url;
+  else window.open(wa.url, '_blank', 'noopener');
+  track('whatsapp_open', { to: 'factory' });
+}
 export const phoneOk = s => /^(?:91|0)?[6-9]\d{9}$/.test(PHONE_DIGITS(s));
 
 export function renderReview(host, ctx) {
@@ -711,9 +722,11 @@ export function renderReview(host, ctx) {
       track('send_click', { asked_contact: asked(), update: !!sent.length, ...(ok === true ? {} : { blocked: ok }) });
       if (ok !== true) return;
       btn.disabled = true; btn.textContent = 'Sending…'; share();
+      const waWin = data.maker?.whatsapp ? waOpen() : null;
       try {
         const body = asked() ? { contact: { name: draft.name.trim(), phone: PHONE_DIGITS(draft.phone) } } : {};
         const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
+        waGo(waWin, nb.whatsapp);
         drawStatus((nb.quotes || []).filter(x => x.status !== 'superseded'));      // the order's quotes and an open sample request
         btn.textContent = `Sent to ${who}`; share();
         draft.phone = ''; contactEdit = false;
@@ -721,6 +734,7 @@ export function renderReview(host, ctx) {
         ctx.toast(`Sent. ${who} confirms the price in 6 hrs.`);
         if (typeof ctx.refresh === 'function') ctx.refresh(nb, undefined, 'send');
       } catch (err) {
+        try { waWin?.close(); } catch { /* gone */ }
         btn.disabled = false; btn.textContent = label(); share();
         contactError(err);
       }
@@ -734,15 +748,17 @@ export function renderReview(host, ctx) {
       track('send_click', { asked_contact: asked(), sample: true, ...(ok === true ? {} : { blocked: ok }) });
       if (ok !== true) return;
       smpBtn.disabled = true;
+      const waWin = data.maker?.whatsapp ? waOpen() : null;
       try {
         const body = { sample: true, ...(asked() ? { contact: { name: draft.name.trim(), phone: PHONE_DIGITS(draft.phone) } } : {}) };
         const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
+        waGo(waWin, nb.whatsapp);
         smpBtn.firstChild.textContent = 'Sample requested ✓';
         draft.phone = ''; contactEdit = false;
         tellParent('quote_sent');
         ctx.toast(`Sample request sent. ${who} replies in 6 hrs.`);
         if (typeof ctx.refresh === 'function') ctx.refresh(nb, undefined, 'send');
-      } catch (err) { smpBtn.disabled = false; contactError(err); }
+      } catch (err) { try { waWin?.close(); } catch { /* gone */ } smpBtn.disabled = false; contactError(err); }
     });
     root.append(el('div', { class: 'rv-sendbox' }, contactBox, el('div', { class: 'rv-sendrow' }, btn, smpBtn), status));
     host.replaceChildren(root);

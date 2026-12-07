@@ -18,6 +18,15 @@ Brands design a box in a chat and get instant prices. Factories set their rates 
 - **Factory · Workspace** (`/maker/`): two rate views that autosave in the browser and publish to Snaplogo, with a live sample quote. **Factory & capability** (set once): profile, use cases served and product categories, plies 3/5/7/9, flutes, printing, finishes, sheet sizes, MOQ, which operations they run, the **box designs they make** (picked by family on a page of drawings, or a PDF upload Snaplogo maps), and the **dies they already hold** (a matching brief skips the die charge). **Quotation** (update when mill rates change): paper and board rates, any number of board grades with top liner / flute / inner liner GSM and BF and top paper, wastage per job (set-up sheets per operation plus a running % by process; or one flat %), operation, print and finishing rates, margin and terms. Quotes are ex-works (freight at actuals) unless the factory sets freight rates by zone; samples are offered when it sets a sample price. Also: test-and-calibrate, and the quote-request inbox (bottom of the sidebar) to approve, adjust or decline; "Save this die" on confirmed quotes that paid for a new die.
 - **Backend · Console** (`/console/`): every factory, brief and quote in the shared database, and whether the AI is connected.
 
+## Factories as SaaS: admin page, private links, WhatsApp on Send (7 Dec 2026)
+- **Admin page `/admin/`:** needs `ADMIN_KEY` (open it once with `/admin/?key=…`; the key is kept in that browser). Add a factory with its name and mobile; it gets two links.
+  - **Factory workspace, private:** `/f/<token>`. Opens only that factory's workspace (no picker, no "New factory"). Send it on WhatsApp from the admin page. "New link" retires the old one; "Pause" closes both links.
+  - **Box studio, for brands:** `/b/<slug>`. Opens once the factory publishes its rates for the first time; before that it says "opens soon" and the factory is left out of the brand picker.
+- **In the workspace:** a bar under the header shows "Your box studio link" with Copy and WhatsApp once rates are published.
+- **Send:** when the factory has a mobile number, Send (and "Get a sample first") opens WhatsApp to it with the box, size, board, print, quantity, studio price and the brand's name and phone. The quote still lands in the factory's Quote requests.
+- **Server:** `X-Maker-Token` reaches only `/api/makers/<own id>/…`, `/api/price` (its own card) and answers to its own quotes; anything else is 403. `/api/admin/makers` (GET, POST) and `/api/admin/makers/<id>` (POST: `rotate`, `active`, `name`, `phone`). Database step 4 adds `makers.access_token` and `makers.rates_set_at`; factories that existed before count as priced.
+- Tests: `backend/tests/test_factory_links.py`.
+
 ## Made of: Corrugated · Mono carton · Rigid (material layer, P0 + P1, 6 Dec 2026)
 
 Spec: `research/material-layer/DECISION.md` (with the founder's same-day update: three families, litho-lam grouped under Mono carton, "Laminated" is not a material name).

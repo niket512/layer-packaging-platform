@@ -15,6 +15,8 @@ try {
 } catch { /* ignore */ }
 
 const orig = window.fetch.bind(window);
+// a factory's own link (/f/<token>, window.QS_MAKER from the server): its token instead of the admin key, never a prompt
+const MAKER = window.QS_MAKER || null;
 let asking = null;                       // one prompt for many parallel 401s
 
 function ask(wrong) {
@@ -34,11 +36,12 @@ window.fetch = async (input, init = {}) => {
   if (!path.startsWith('/api/')) return orig(input, init);
   const send = k => {
     const h = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined) || {});
-    if (k) h.set('X-Admin-Key', k);
+    if (MAKER) h.set('X-Maker-Token', MAKER.token);
+    else if (k) h.set('X-Admin-Key', k);
     return orig(input, { ...init, headers: h });
   };
   let r = await send(get());
-  for (let i = 0; r.status === 401 && i < 2; i++) {
+  for (let i = 0; !MAKER && r.status === 401 && i < 2; i++) {
     const k = await ask(i > 0 || !!get());
     if (!k) break;
     r = await send(k);

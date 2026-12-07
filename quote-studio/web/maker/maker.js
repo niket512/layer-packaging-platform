@@ -158,6 +158,9 @@ function readFile(file, max = 15) {
   });
 }
 
+// a factory's own link (/f/<token>): this factory only, no picker, no "New factory"
+const OWN = window.QS_MAKER || null;
+
 // ---------------------------------------------------------------- boot
 async function init() {
   try {
@@ -172,17 +175,22 @@ async function init() {
   if (S.view === 'ratecard') S.view = 'factory';
   if (!VIEWS.includes(S.view)) S.view = 'inbox';
   const hash = readHash();
-  await loadMaker(hash.get('maker') || (S.makers.some(m => m.id === cur) ? cur : S.makers[0]?.id));
+  if (OWN) {
+    document.querySelector('.factory-pick')?.remove();
+    $('newMaker')?.remove();
+    document.querySelector('.top .logo')?.setAttribute('href', location.pathname);
+    await loadMaker(OWN.id);
+  } else await loadMaker(hash.get('maker') || (S.makers.some(m => m.id === cur) ? cur : S.makers[0]?.id));
   if (hash.get('q')) { S.view = 'inbox'; S.open = hash.get('q'); render(); }
   window.addEventListener('hashchange', async () => {           // a deep link opened while the page is up
     const h = readHash();
-    if (h.get('maker') && h.get('maker') !== S.id) await loadMaker(h.get('maker'));
+    if (!OWN && h.get('maker') && h.get('maker') !== S.id) await loadMaker(h.get('maker'));
     if (h.get('q')) { S.view = 'inbox'; S.open = h.get('q'); }
     render();
   });
   document.querySelectorAll('.side button').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
-  $('makerSel').addEventListener('change', e => loadMaker(e.target.value));
-  $('newMaker').addEventListener('click', newMaker);
+  $('makerSel')?.addEventListener('change', e => loadMaker(e.target.value));
+  $('newMaker')?.addEventListener('click', newMaker);
   setInterval(() => { if (!document.hidden && S.view === 'inbox' && !S.open) refreshInbox(); }, 10000);
   document.addEventListener('click', e => { if (infoOpen && !infoOpen.pop.contains(e.target)) closeInfo(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && infoOpen) closeInfo(true); });
@@ -295,7 +303,7 @@ function saveDraft() {
 
 async function publish() {
   try {
-    const changed = changedSteps();
+    const changed = changedSteps(), wasReady = !!S.server?.brand_link;
     S.server = await api.makerSave(S.id, S.draft);
     const f = flow(), now = Date.now();
     for (const id of changed) f.changed[id] = now;
@@ -306,7 +314,7 @@ async function publish() {
     syncServerOwned();
     store(draftKey(), null);
     S.makers = await api.makers();
-    toast('Published. New quotes use these rates.');
+    toast(S.server.brand_link && !wasReady ? 'Published. Your box studio link is ready to share.' : 'Published. New quotes use these rates.');
   } catch (e) {
     toast(e.message);
     S.errPaths = e.data?.fields || [];
@@ -338,8 +346,36 @@ function discard() {
   renderHeader(); render();
 }
 
+// the factory's box studio link for its brands: shown once its rates are published (server: rates_set)
+function renderStudioLink() {
+  const box = $('studioLink');
+  if (!box || !S.server) return;
+  const path = S.server.brand_link;
+  const sig = path || (S.server.rates_set ? 'set' : 'none');
+  if (box.dataset.sig === sig) return;
+  box.dataset.sig = sig;
+  box.hidden = false;
+  if (!path) {
+    box.replaceChildren(el('b', {}, 'Your box studio link'),
+      el('span', { class: 'muted small' }, 'Publish your rates to get the link you share with brands.'));
+    return;
+  }
+  const url = location.origin + path;
+  const name = S.server.data?.profile?.name || 'our factory';
+  const wa = 'https://wa.me/?text=' + encodeURIComponent(`Design your box and see our price instantly: ${url}`);
+  box.replaceChildren(el('b', {}, 'Your box studio link'),
+    el('span', { class: 'muted small sl-why' }, 'Brands design a box and see your price; you confirm it here.'),
+    el('a', { class: 'sl-url', href: url, target: '_blank', rel: 'noopener' }, url.replace(/^https?:\/\//, '')),
+    el('div', { class: 'sl-btns' },
+      el('button', { type: 'button', class: 'btn line sm', onclick: async () => {
+        try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy the link', url); }
+      } }, 'Copy'),
+      el('a', { class: 'btn line sm', href: wa, target: '_blank', rel: 'noopener', 'aria-label': `Share ${name}'s link on WhatsApp` }, 'WhatsApp')));
+}
+
 function renderHeader() {
-  $('makerSel').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
+  renderStudioLink();
+  $('makerSel')?.replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
   const dv = S.draft && S.server ? dirtyViews() : {};
   $('draftFactory').textContent = dv.factory ? 'Unpublished' : '';
   $('draftQuote').textContent = dv.quote ? 'Unpublished' : '';
