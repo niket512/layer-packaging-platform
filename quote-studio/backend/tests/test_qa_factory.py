@@ -100,6 +100,12 @@ class RequestCarriesWhatWasPriced(HttpCase):
         self.assertEqual(q["spec"]["route"], "rigid")
         self.assertEqual(q["spec"]["finish"], "matte_lam")
         self.assertIn("greyboard_mm", q["spec"])
+        self.assertEqual((q["one_time"], q["landed_per_box"]), ([], q["per_box"]))     # no die or plates priced (8 Dec)
+        server.h_quote_action([q["id"]], {"action": "adjust", "die_inr": 4000})          # the factory types its die price
+        a = next(x for x in server.h_maker_quotes(["MK-KAVERI"], None) if x["brief_id"] == bid)
+        self.assertEqual([(o["key"], o["inr"]) for o in a["one_time"]], [("die", 4000)])
+        self.assertEqual(a["terms"]["total_before_gst"], round(a["per_box"] * a["qty"]) + 4000
+                         + ((a.get("shipper") or {}).get("total") or 0))
 
 if __name__ == "__main__":
     unittest.main()

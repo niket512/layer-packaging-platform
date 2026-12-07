@@ -793,6 +793,30 @@ RETIRED_DEMO_MAKERS = ["MK-LITHO", "MK-CORR", "MK-DIGI"]     # removed from the 
 DEMO_VERSION = 7          # bump to refresh the demo factories in an existing database
 
 
+# Die, plates, blocks and screens are one-time and the same at any quantity: the price leaves them out and the factory
+# types its own die price when it quotes (founder, 8 Dec), so the workspace never asks for these rates.
+TOOLING_FIELDS = {"printing.flexo_plate_per_cm2", "printing.offset_plate", "printing.offset_plate_unit", "carton.die.base",
+                  "carton.die.rule_per_inch", "commercial.tooling", "commercial.tooling_spread",
+                  "commercial.tooling_spread_boxes", "commercial.tooling_margin"}
+TOOLING_OP_FIELDS = {"die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch", "rule_per_inch"}
+
+
+def _tooling(path):
+    return path in TOOLING_FIELDS or path.startswith("finishing.") and path.endswith("_block")
+
+
+_emptied = set()
+for _sec in RATE_SECTIONS:
+    if _sec.get("fields"):
+        _sec["fields"] = [f for f in _sec["fields"] if not _tooling(f[0])]
+        if not _sec["fields"] and not _sec.get("ops") and not _sec.get("special"):
+            _emptied.add(_sec["id"])                  # e.g. Carton die: it held only die rates
+RATE_SECTIONS[:] = [x for x in RATE_SECTIONS if x["id"] not in _emptied]
+ESSENTIALS[:] = [p_ for p_ in ESSENTIALS if not _tooling(p_) and p_.rsplit(".", 1)[-1] not in TOOLING_OP_FIELDS]
+for _op in OPERATIONS:
+    _op["fields"] = [f for f in _op["fields"] if f[0] not in TOOLING_OP_FIELDS]
+
+
 def payload():
     return {"enums": {k: {str(a): b for a, b in v.items()} for k, v in spec.ENUMS.items()},
             "fields": spec.FIELDS, "rate_sections": RATE_SECTIONS, "choices": {k: {str(a): b for a, b in v.items()}

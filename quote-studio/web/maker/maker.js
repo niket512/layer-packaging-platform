@@ -2361,7 +2361,6 @@ const livePreview = debounce(async () => {
     } else {
       body = [el('table', { class: 'mini' }, q.breaks.map(b => el('tr', {}, el('td', {}, `${num(b.qty)} boxes`),
         el('td', { class: 'num' }, inr(b.per_box, 2) + ' a box')))),
-      el('div', { class: 'muted small' }, `One-time: ${q.selected.one_time.map(o => `${o.label} ${inr(o.inr, 0)}`).join(' · ') || 'none'}`),
       q.review.length ? el('div', { class: 'flags' }, q.review.map(c => el('div', { class: 'flag' }, c))) : null,
       el('details', { style: { marginTop: '10px' } }, el('summary', { class: 'small' }, 'Breakdown at 1,000'), quoteBreakdown(q.selected))];
       const at = q.breaks.find(b => b.qty === 1000) || q.breaks[0];
@@ -2484,12 +2483,16 @@ function reviewView() {
   let edits = { lines: null, one: null };
   const editable = TODO.includes(q.status);
   const lead = el('input', { type: 'number', value: q.lead_days, min: 1, 'aria-label': 'Lead time in days', style: { maxWidth: '90px' } });
+  // die and plates are never priced from rates (founder, 8 Dec): the factory types its die price here if it charges one
+  const dieIn = el('input', { type: 'number', min: 0, step: 1, inputmode: 'numeric', placeholder: 'Optional', 'aria-label': 'Die price in rupees, one-time',
+    style: { maxWidth: '140px' } });
+  const dieVal = () => (dieIn.value === '' ? 0 : Math.max(0, Math.round(Number(dieIn.value) || 0)));
   const note = el('textarea', { rows: 2, placeholder: 'Note to the brand (optional), e.g. "Board upgraded to 5-ply for this size"' });
   const reason = el('select', {}, ['Quantity too small', 'No capacity right now', 'Cannot make this spec', 'Price would be too high', 'Other']
     .map(r => el('option', {}, r)));
   const doAct = async (action) => {
     const body = { action, note: note.value.trim() || undefined };
-    if (action === 'adjust') Object.assign(body, { lines: edits.lines, one_time: edits.one, lead_days: Number(lead.value) });
+    if (action === 'adjust') Object.assign(body, { lines: edits.lines, one_time: edits.one, lead_days: Number(lead.value), die_inr: dieVal() || undefined });
     if (action === 'decline') body.reason = reason.value;
     try { await api.quoteAction(q.id, body); toast(action === 'decline' ? 'Declined' : 'Sent to the brand'); }
     catch (e) { toast(e.message); if (e.status === 409) { S.open = null; await refreshInbox(false); render(); } return; }
@@ -2499,11 +2502,15 @@ function reviewView() {
     const orig = q.lines.map(l => l.per_box).join() + q.one_time.map(o => o.inr).join() + q.lead_days;
     const now = (edits.lines ? q.lines.map(l => edits.lines[l.key]).join() : q.lines.map(l => l.per_box).join()) +
       (edits.one ? q.one_time.map(o => edits.one[o.key]).join() : q.one_time.map(o => o.inr).join()) + lead.value;
-    return orig !== now;
+    return orig !== now || dieVal() > 0;
   };
   let pb = q.per_box;
   const sendBtn = el('button', { type: 'button', class: 'btn lg', onclick: () => doAct(changed() ? 'adjust' : 'approve') });
-  const label = () => { sendBtn.textContent = changed() ? `Send adjusted price ${inr(pb, 2)}` : `Approve and send ${inr(pb, 2)}`; };
+  const label = () => {
+    const die = dieVal();
+    sendBtn.textContent = changed() ? `Send ${inr(pb, 2)} a box${die ? ` + die ${inr(die, 0)}` : ''}` : `Approve and send ${inr(pb, 2)}`;
+  };
+  dieIn.addEventListener('input', label);
   const breakdown = quoteBreakdown(q, {
     editable, onChange: (lines, one, total) => { edits = { lines, one }; pb = total; label(); },
   });
@@ -2521,6 +2528,8 @@ function reviewView() {
       + `${q.shipper.inner_mm.join(' × ')} mm, ${q.shipper.n} carton${q.shipper.n > 1 ? 's' : ''} each) at ${inr(q.shipper.per_shipper, 2)} each, ${inr(q.shipper.total, 0)} in the total.`) : null,
     editable ? el('div', { class: 'actions' },
       el('div', { class: 'field' }, lab('Lead time (working days)', 'review.lead_days'), lead),
+      el('div', { class: 'field' }, el('label', {}, 'Die price, one-time (₹)'), dieIn,
+        el('div', { class: 'muted small' }, 'Only if you charge for a new die. Leave empty if not.')),
       el('div', { class: 'field' }, lab('Note to the brand', 'review.note'), note),
       sendBtn,
       el('details', {}, el('summary', { class: 'small' }, 'Decline this request'),
@@ -3029,6 +3038,8 @@ function testForm(t) {
     el('div', { class: 'row2' }, fld('Quantity', 'test.quantity', inp('quantity', { min: 10, max: QTY_MAX, step: 1, 'aria-label': 'Quantity' }), 'quantity'),
       fld('Also price at', 'test.quantity_breaks', el('input', { type: 'text', inputmode: 'numeric', value: t.breaks, placeholder: 'e.g. 2000, 5k',
         'aria-label': 'Also price at these quantities', oninput: e => { t.breaks = e.target.value; changed('breaks'); } }), 'breaks')),
+    fld('Die price, one-time (₹)', 'test.die', el('input', { type: 'number', min: 0, step: 1, inputmode: 'numeric', value: t.die ?? '', placeholder: 'Optional',
+      'aria-label': 'Die price in rupees, one-time', oninput: e => { t.die = e.target.value === '' ? '' : Math.max(0, Math.round(Number(e.target.value) || 0)); saveTests(); fillResult(); } }), 'die'),
   ];
   const moreKeys = ['coverage', 'print_sides', 'extras', 'insert', 'items_per_box', 'features', 'design_status'];
   const more = [
@@ -3119,6 +3130,13 @@ async function runTest() {
 }
 
 const adj = x => Math.round(Number(x) * (1 + (Q.adjust || 0) / 100) * 100) / 100;
+// the factory's own die price (Quote a job, Order): the quote's only one-time line. Never worked out from rates.
+const dieOf = () => Math.max(0, Math.round(Number(S.tests[S.testType]?.die) || 0));
+function withDie(q) {
+  const die = dieOf(), one = die ? [{ key: 'die', label: 'Die', inr: die }] : [];
+  const put = b => ({ ...b, one_time: one, one_time_total: die, landed_per_box: Math.round((b.per_box + die / b.qty) * 100) / 100 });
+  return { ...q, selected: put(q.selected), breaks: (q.breaks || []).map(put) };
+}
 function fillResult(problem) {
   const q = S.testResult;
   ['qjdl', 'qjprice', 'qjsplit', 'qjtext'].forEach(id => $(id)?.classList.remove('qjstale'));
@@ -3144,10 +3162,11 @@ function fillResult(problem) {
   }
   fill3d();
   fillDieline(q);
-  $('qjprice')?.replaceChildren(priceCard(q));
+  const qd = withDie(q);
+  $('qjprice')?.replaceChildren(priceCard(qd));
   $('qjsplit')?.replaceChildren(splitCard(q));
   $('qjmore')?.replaceChildren(buildDetails(q));
-  fillText(q);
+  fillText(qd);
   fillBar();
 }
 
@@ -3165,8 +3184,7 @@ function fillDieline(q) {
 // ---- price: per box (with this quote's adjustment), order, one-time, breaks; then Compare with your quote
 function priceCard(q) {
   const sel = q.selected, T = q.test || {}, terms = q.terms;
-  const spread = sel.one_time.length && sel.one_time.every(o => o.included);
-  const pb = adj(sel.per_box), oneT = spread ? 0 : sel.one_time_total;
+  const pb = adj(sel.per_box), oneT = sel.one_time_total || 0;
   const order = pb * sel.qty, before = order + oneT;
   const assumed = (T.assumed || []).length ? el('div', { class: 'tassumed small' }, el('b', {}, 'We assumed: '),
     T.assumed.map((a, i) => el('span', { title: a.why }, `${i ? ' · ' : ''}${a.label.toLowerCase()} ${a.value}`))) : null;
@@ -3178,12 +3196,12 @@ function priceCard(q) {
         Q.adjust ? el('div', { class: 'small qjadjnote' }, `This quote ${signed(Q.adjust)} · rates give ${inr(sel.per_box, 2)}`) : null),
       el('dl', { class: 'tp-sum' },
         el('dt', {}, 'Boxes'), el('dd', { class: 'num' }, inr(order, 0)),
-        el('dt', {}, 'Die, plates (one-time)'), el('dd', { class: 'num' }, spread ? 'In box price' : inr(oneT, 0)),
+        oneT ? el('dt', {}, 'Die (one-time)') : null, oneT ? el('dd', { class: 'num' }, inr(oneT, 0)) : null,
         el('dt', {}, `Before GST (${terms.gst_pct}%)`), el('dd', { class: 'num' }, el('b', {}, inr(before, 0))))),
     q.breaks?.length > 1 ? el('table', { class: 'tbreaks' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'With die, plates'))),
+      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'Order (before GST)'))),
       el('tbody', {}, q.breaks.map(b => el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
-        el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(adj(b.per_box) + (spread ? 0 : b.one_time_total / b.qty), 2)))))) : null,
+        el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(adj(b.per_box) * b.qty + (b.one_time_total || 0), 0)))))) : null,
     assumed,
     q.review.length ? el('div', { class: 'flags' }, q.review.map(r => el('div', { class: 'flag' }, r))) : null,
     el('p', { class: 'muted small' }, `${terms.freight != null ? `Freight ${inr(terms.freight, 0)}` : 'Ex-works'} · ${terms.payment} · valid ${terms.validity_days} days`),
@@ -3312,9 +3330,8 @@ function splitCard(q) {
 // ---- quote text (POST …/quote-text from agent J; a local draft until it answers) and outputs
 function localQuoteText(q) {
   const sel = q.selected, terms = q.terms, name = get(S.draft, 'profile.name') || 'Quote';
-  const spread = sel.one_time.length && sel.one_time.every(o => o.included);
   const breaks = (q.breaks?.length ? q.breaks : [sel]).map(b => `${num(b.qty)} pcs: ${inr(adj(b.per_box), 2)}/box`).join(' · ');
-  const tool = spread || !sel.one_time.length ? '' : `${sel.one_time.map(o => o.label.split(',')[0]).join(' + ')} ${inr(sel.one_time_total, 0)} one-time · `;
+  const tool = sel.one_time_total ? `Die ${inr(sel.one_time_total, 0)} one-time · ` : '';
   return `*${name}* quote · ${briefLine(q)}\n${breaks}\n${tool}GST ${terms.gst_pct}% extra · ${terms.freight != null ? 'freight ' + inr(terms.freight, 0) : 'ex-works'} · ${terms.lead_days} working days · valid ${terms.validity_days} days`;
 }
 async function fillText(q) {

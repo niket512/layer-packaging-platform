@@ -103,7 +103,7 @@ class TestEssentials(unittest.TestCase):
             for group, paths in vis.items():
                 rates = [p for p in paths if not p.startswith("board_rates.ply_")]
                 rates += ["board_rates"] if any(p.startswith("board_rates.ply_") for p in paths) else []
-                self.assertTrue(5 <= len(rates) <= 10, (mid, group, rates))
+                self.assertTrue(4 <= len(rates) <= 10, (mid, group, rates))    # die and plate rates not asked (8 Dec)
 
     def test_rigid_mill_prices_are_monthly_only_for_rigid_makers(self):
         # greyboard ₹/kg and wrap rates join the Monthly price update in the Rigid tab; a card that doesn't make rigid

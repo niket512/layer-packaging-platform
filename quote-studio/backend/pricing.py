@@ -1688,7 +1688,7 @@ def choose_plan(s, rc, geo, board, q=None):
             lays = fit or lays                        # (more ups than the sheet takes: a new die after all)
         for src in (["carton"] if _card(s) else board_sources(rc)):
             for lay in lays:
-                landed = _at_quantity(q, s, rc, geo, lay, board, route, src)["landed_per_box"]
+                landed = _at_quantity(q, s, rc, geo, lay, board, route, src)["rank_per_box"]
                 key = (landed, -lay["ups"])
                 if best is None or key < best[0]:
                     best = (key, route, src, lay)
@@ -2193,12 +2193,15 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     lines, per_box, split, one_time_total = _economics(q, s, rc, [
         ("box", "Box (greyboard, wrap, hand work)", box), ("printing", "Printing", printing),
         ("finish", "Lamination and finish", finish), ("insert", "Closures and inserts", insert),
-        ("other", "Other charges", other)], cost, other_rows, one_time)
+        ("other", "Other charges", other)], cost, other_rows, [])
+    tooling = sum(o_["inr"] for o_ in one_time)       # never charged (founder, 8 Dec): the factory adds its die price
     weight = tot["greyboard_net_kg"] + tot.get("wrap_kg", 0.0)
     return {
         "qty": q, "sheets": psheets, "lines": lines, "per_box": per_box, "cost_split": split,
-        "order_value": round(per_box * q), "one_time": one_time, "one_time_total": round(one_time_total),
-        "landed_per_box": round(per_box + one_time_total / q, 2),
+        # Die and plates are one-time and the same at any quantity: not in the price, not on any line (founder, 8 Dec).
+        # The factory types its own die price when it quotes. rank_per_box still weighs them to pick the cutting route.
+        "order_value": round(per_box * q), "one_time": [], "one_time_total": 0,
+        "landed_per_box": per_box, "rank_per_box": round(per_box + tooling / q, 2), "tooling_est": one_time,
         "weight_kg_box": round(weight, 3), "weight_kg_total": round(weight * q, 1),
         "routing": routing, "machine_hours": round(sum(x["hours"] for x in routing), 1),
         "wastage": {"mode": "rigid", "setup_sheets": setup_sheets, "run_pct": round(wpct * 100, 2),
@@ -2281,8 +2284,7 @@ def _explain_rigid(s, rg, board, sel, rc, route_options):
         ("Hand-made" if rr["make"] == "hand" else "Wrapped on the machine line")
         + (f", the cheaper at {sel['qty']:,} boxes ({'; '.join(others)})." if others else "."),
         (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
-         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
-        + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else "spread into the box price."),
+         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%") + ".",
         "Prices are ex-works; freight at actuals, confirmed at dispatch. Ships in an outer carton by courier.",
     ]
     return out
@@ -2770,15 +2772,18 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     lines, per_box, split, one_time_total = _economics(q, s, rc, [
         ("box", "Box (board, cutting, joining)", box), ("printing", "Printing", printing),
         ("finish", "Lamination and finish", finish), ("features", "Cut-outs and window", feats),
-        ("insert", "Insert", insert), ("other", "Other charges", other)], cost, other_rows, one_time)
+        ("insert", "Insert", insert), ("other", "Other charges", other)], cost, other_rows, [])
+    tooling = sum(o_["inr"] for o_ in one_time)       # never charged (founder, 8 Dec): the factory adds its die price
     weight_box = geo["net_m2"] * board["kg_m2"]
     if routing:
         routing[0]["note"] = (routing[0]["note"] + " · " if routing[0]["note"] else "") + wp["text"]
     return {
         "qty": q, "sheets": sheets, "lines": lines, "per_box": per_box, "cost_split": split,
         **({"print_sheets": psheets} if psheets != sheets and (printing or finish) else {}),
-        "order_value": round(per_box * q), "one_time": one_time, "one_time_total": round(one_time_total),
-        "landed_per_box": round(per_box + one_time_total / q, 2),
+        # Die and plates are one-time and the same at any quantity: not in the price, not on any line (founder, 8 Dec).
+        # The factory types its own die price when it quotes. rank_per_box still weighs them to pick the cutting route.
+        "order_value": round(per_box * q), "one_time": [], "one_time_total": 0,
+        "landed_per_box": per_box, "rank_per_box": round(per_box + tooling / q, 2), "tooling_est": one_time,
         "weight_kg_box": round(weight_box, 3), "weight_kg_total": round(weight_box * q, 1),
         "routing": routing, "machine_hours": round(sum(r["hours"] for r in routing), 1),
         "wastage": {**wp, "net_sheets": math.ceil(q / ups)},
@@ -2947,11 +2952,7 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
         (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
          if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
         + (f", calibration × {calib_factor(rc):.2f}" if abs(calib_factor(rc) - 1) > 0.005 else "")
-        + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else
-                          "spread into the box price"
-                          + (f" over {rc['commercial']['tooling_spread_boxes']:,.0f} boxes"
-                             if rc["commercial"].get("tooling_spread") == "boxes" else "")
-                          + (", with margin." if rc["commercial"].get("tooling_margin") else ".")),
+        + ".",
     ]
     if sel.get("die_reuse"):
         out.append(f"Uses your existing die {sel['die_reuse']['id']}: no die charge and no die-making days.")

@@ -59,7 +59,7 @@ class Pricing(unittest.TestCase):
             # this one real quote: +6.3% at 1k (set-up sheets weigh most on short runs), within 1% at 5k and 10k
             tol = 0.07 if b["qty"] <= 1000 else 0.02
             self.assertLess(abs(b["per_box"] / sum(ACTUAL[b["qty"]].values()) - 1), tol)
-            ot = {o["key"]: o["inr"] for o in b["one_time"]}
+            ot = {o["key"]: o["inr"] for o in b["tooling_est"]}
             self.assertLess(abs(ot["die"] / 5000 - 1), 0.10)
             self.assertEqual(ot["plates"], 3200)
 
@@ -76,16 +76,18 @@ class Pricing(unittest.TestCase):
         self.assertEqual(q["status_hint"], "needs_review")
 
     def test_weight_method_and_tooling_spread(self):
+        # die and plates are never charged (founder, 8 Dec): not as a one-time line, not spread into the box price
         rc = pricing.deep_merge(LITHO, {"method": "weight", "commercial": {"tooling": "spread"}})
         q = pricing.quote(REF, rc)
-        self.assertEqual(q["selected"]["one_time_total"], 0)
-        self.assertTrue(any(l["key"] == "tooling" for l in q["selected"]["lines"]))
+        self.assertEqual((q["selected"]["one_time"], q["selected"]["one_time_total"]), ([], 0))
+        self.assertFalse(any(l["key"] == "tooling" for l in q["selected"]["lines"]))
+        self.assertEqual(q["selected"]["landed_per_box"], q["selected"]["per_box"])
 
     def test_short_run_does_not_buy_a_giant_die(self):
         q = pricing.quote({"style": "mailer", "inner_dims": [150, 100, 50], "print_method": "flexo",
                            "print_colours": 1, "quantity": 100}, LITHO, breaks=[100])
         self.assertEqual(q["layout"]["ups"], 1)
-        self.assertLess(q["selected"]["one_time_total"], 6000)
+        self.assertLess(sum(o["inr"] for o in q["selected"]["tooling_est"]), 6000)
 
     def test_ply_flute_and_weight_method(self):
         q = pricing.quote({"style": "rsc", "inner_dims": [300, 200, 150], "ply": 3, "flute": "BC"}, {})
@@ -139,8 +141,9 @@ class Pricing(unittest.TestCase):
         sp = {"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "flexo"}
         new = pricing.quote(sp, LITHO)
         rep = pricing.quote({**sp, "design_status": "repeat"}, LITHO)
-        self.assertGreater(new["selected"]["one_time_total"], 0)
-        self.assertEqual(rep["selected"]["one_time_total"], 0)
+        self.assertGreater(sum(o["inr"] for o in new["selected"]["tooling_est"]), 0)
+        self.assertEqual(sum(o["inr"] for o in rep["selected"]["tooling_est"]), 0)
+        self.assertEqual(new["selected"]["one_time_total"], 0)                # never charged either way
         self.assertIn("Reorder: confirm you hold the die and plates", rep["review"])
 
     def test_calibration(self):

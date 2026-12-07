@@ -336,21 +336,21 @@ class OptionalFields(unittest.TestCase):
         rc = copy.deepcopy(self.KAVERI)
         rc["printing"] = {**rc["printing"], "offset_plate": 400, "offset_plate_unit": "m2"}
         q = pricing.quote(self.CARTON, rc)
-        plates = next(o for o in q["selected"]["one_time"] if o["key"] == "plates")
+        plates = next(o for o in q["selected"]["tooling_est"] if o["key"] == "plates")
         self.assertEqual(plates["inr"], round(4 * 400 * q["layout"]["sheet_m2"]))
         self.assertIn("printing.offset_plate_unit", pricing.validate_rate_card({"printing": {"offset_plate_unit": "x"}}))
 
     def test_carton_die(self):
         base = pricing.quote(self.CARTON, self.KAVERI)
-        die0 = next(o for o in base["selected"]["one_time"] if o["key"] == "die")["inr"]
+        die0 = next(o for o in base["selected"]["tooling_est"] if o["key"] == "die")["inr"]
         rc = copy.deepcopy(self.KAVERI)
         rc["carton"]["die"] = {"base": 500, "rule_per_inch": None}
-        die1 = next(o for o in pricing.quote(self.CARTON, rc)["selected"]["one_time"] if o["key"] == "die")["inr"]
+        die1 = next(o for o in pricing.quote(self.CARTON, rc)["selected"]["tooling_est"] if o["key"] == "die")["inr"]
         self.assertEqual(die1, die0 - (1200 - 500))                    # only the fixed part moved
         rc["carton"]["die"] = {"base": 0, "rule_per_inch": 8}
         q = pricing.quote(self.CARTON, rc)
         rule_in = sum(q["geometry"][k + "_m"] for k in ("cut", "crease", "perf")) * pricing.INCH
-        die2 = next(o for o in q["selected"]["one_time"] if o["key"] == "die")["inr"]
+        die2 = next(o for o in q["selected"]["tooling_est"] if o["key"] == "die")["inr"]
         self.assertEqual(die2, round(q["layout"]["ups"] * rule_in * 8))
         litho = next(s["spec"] for s in catalog.SAMPLE_SPECS if s["id"] == "litho_mailer")   # card route only
         self.assertEqual(pricing.quote(litho, rc)["selected"], pricing.quote(litho, self.KAVERI)["selected"])

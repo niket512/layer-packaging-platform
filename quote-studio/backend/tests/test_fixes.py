@@ -154,10 +154,10 @@ class A3Dies(unittest.TestCase):
                 with self.subTest(ups=ups, qty=qty):
                     self.assertEqual(q["die_reuse"]["id"], "D1")
                     self.assertEqual(q["layout"]["ups"], ups)                      # laid out at the die's ups
-                    die = next(o for o in q["selected"]["one_time"] if o["key"] == "die")
+                    die = next(o for o in q["selected"]["tooling_est"] if o["key"] == "die")
                     self.assertEqual(die["inr"], 0)
                     for b in q["breaks"]:                                          # every price break too
-                        self.assertEqual(next(o for o in b["one_time"] if o["key"] == "die")["inr"], 0)
+                        self.assertEqual(next(o for o in b["tooling_est"] if o["key"] == "die")["inr"], 0)
 
     def test_the_old_rule_would_have_charged_it(self):
         """Before: the layout went to the cheapest ups and a die with other ups was charged again."""

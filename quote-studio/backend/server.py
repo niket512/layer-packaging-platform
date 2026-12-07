@@ -1993,6 +1993,15 @@ def h_quote_action(m, body):
         for o in sel["one_time"]:
             if o["key"] in (body.get("one_time") or {}):
                 o["inr"] = round(float(body["one_time"][o["key"]]))
+        if body.get("die_inr") not in (None, ""):      # the factory's own die price, typed when it quotes (founder, 8 Dec)
+            try:
+                die = round(float(body["die_inr"]))
+            except (TypeError, ValueError):
+                raise ApiError(400, "Die price must be a number of rupees")
+            if not 0 <= die <= 1_000_000:
+                raise ApiError(400, "Die price must be between ₹0 and ₹10,00,000")
+            sel["one_time"] = [o for o in sel["one_time"] if o["key"] != "die"] + (
+                [{"key": "die", "label": "Die", "inr": die, "by_factory": True}] if die else [])
         sel["per_box"] = round(sum(l["per_box"] for l in sel["lines"]), 2)
         sel["one_time_total"] = sum(o["inr"] for o in sel["one_time"] if not o.get("included"))
         sel["landed_per_box"] = round(sel["per_box"] + sel["one_time_total"] / sel["qty"], 2)

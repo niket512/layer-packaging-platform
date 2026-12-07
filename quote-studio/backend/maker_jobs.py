@@ -225,8 +225,6 @@ def tooling_text(snap):
             names.append(n)
     label = " + ".join(names) if names else "tooling"
     label = label[:1].upper() + label[1:]
-    if terms.get("tooling") == "spread":
-        return f"{label} included in the box price"
     paid = round(sum(o["inr"] for o in ot if not o.get("reused")))
     reused = [TOOL_NAMES.get(o.get("key"), "die") for o in ot if o.get("reused")]
     out = f"{label} ₹{paid:,} one-time" if paid else ""

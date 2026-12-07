@@ -201,7 +201,7 @@ class FinishingTechniques(unittest.TestCase):
             with self.subTest(extra=x):
                 self.assertGreater(q["per_box"], base["per_box"])
                 if not block.endswith("_setup"):
-                    self.assertIn(block, [o["key"] for o in q["one_time"]])
+                    self.assertIn(block, [o["key"] for o in q["tooling_est"]])
         mp = pricing.quote({**MAILER, "extras": ["metallic_paper"]}, MAKERS["MK-NANDI"])["selected"]
         kg = pricing.quote({**MAILER, "extras": ["metallic_paper"]},
                            with_(MAKERS["MK-NANDI"], **{"finishing.metallic_paper_unit": "kg"}))["selected"]
@@ -279,15 +279,17 @@ class DynamicQuotation(unittest.TestCase):
     def test_print_methods_and_finishes(self):
         kav = MAKERS["MK-KAVERI"]
         on = self.vis(kav)
-        self.assertTrue({"printing.offset_plate", "printing.flexo_makeready", "finishing.gloss_lam_per_m2"} <= on)
+        self.assertTrue({"printing.offset_makeready", "printing.flexo_makeready", "finishing.gloss_lam_per_m2"} <= on)
+        self.assertFalse({"printing.offset_plate", "printing.flexo_plate_per_cm2"} & on)      # never asked (8 Dec)
         off = self.vis(with_(kav, **{"capability.print_methods": ["none", "flexo"], "capability.materials": ["corrugated"]}))
-        self.assertFalse({"printing.offset_plate", "printing.offset_per_1000"} & off)
+        self.assertFalse({"printing.offset_makeready", "printing.offset_per_1000"} & off)
         self.assertNotIn("printing.screen_setup", on)
         self.assertIn("printing.screen_setup", self.vis(with_(kav, **{"capability.print_methods": ["none", "screen"]})))
         part = self.vis(with_(kav, **{"capability.finishes": ["none", "gloss_lam"], "capability.extras": ["emboss"]}))
         self.assertIn("finishing.gloss_lam_per_m2", part)
         self.assertFalse({"finishing.matte_lam_per_m2", "finishing.spot_uv_block"} & part)
-        self.assertTrue({"finishing.emboss_block", "finishing.emboss_per_1000"} <= part)
+        self.assertIn("finishing.emboss_per_1000", part)
+        self.assertNotIn("finishing.emboss_block", part)                  # one-time blocks: never asked (8 Dec)
 
     def test_box_types_board_source_and_plies(self):
         kav = MAKERS["MK-KAVERI"]
@@ -357,7 +359,8 @@ class FieldInfoAndPlacement(unittest.TestCase):
         ids = [s["id"] for s in catalog.RATE_SECTIONS]
         self.assertEqual(ids.index("screen"), ids.index("digital") + 1)   # next to Digital
         self.assertEqual(where["commercial.margin_by_qty"], "commercial")
-        self.assertEqual(where["finishing.emboss_block"], "finishing")
+        self.assertEqual(where["finishing.emboss_per_1000"] if "finishing.emboss_per_1000" in where else "finishing", "finishing")
+        self.assertNotIn("finishing.emboss_block", where)                 # one-time blocks: never asked (8 Dec)
         self.assertFalse({"joints_on", "ops"} & set(ids))                 # "Operations you run" removed
         self.assertIn("pct", pricing.OTHER_BASIS)
 
