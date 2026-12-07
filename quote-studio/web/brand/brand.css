@@ -937,7 +937,7 @@ html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; 
 body.landing .stepper, body.landing .askrec { display: none !important; }
 body.landing #newBrief { visibility: hidden; }
 .landing-pg { max-width: 600px; margin: 0 auto; padding: 48px 20px 40px; }
-.ld-title { font-size: 30px; line-height: 1.15; font-weight: 650; letter-spacing: -.01em; text-align: center; margin: 0 0 6px; }
+.ld-title { text-wrap: balance; font-size: 28px; line-height: 1.15; font-weight: 650; letter-spacing: -.01em; text-align: center; margin: 0 0 6px; }
 .ld-sub { text-align: center; color: var(--ink-500); margin: 0 0 22px; font-size: 15px; }
 body.landing .askdock { position: static; border: 0; background: transparent; box-shadow: none; padding: 0; }
 .ld-or { display: flex; align-items: center; gap: 12px; margin: 30px 0 14px; color: var(--ink-500); font-size: 13px; }

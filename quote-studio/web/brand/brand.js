@@ -931,8 +931,8 @@ function landingView(fam) {
   slot.append(dockEl());
   const cards = fam ? madeOfView(fam).slice(1).filter(Boolean) : [];
   return el('div', { class: 'landing-pg' },
-    el('h1', { class: 'ld-title' }, 'Let\'s make your box'),
-    el('p', { class: 'ld-sub' }, 'Pick what it\'s made of, or describe it in your own words'),
+    el('h1', { class: 'ld-title' }, 'Get instant quotes for your custom box'),
+    el('p', { class: 'ld-sub' }, 'Any design, any dimension'),
     ...cards,
     el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
     slot);

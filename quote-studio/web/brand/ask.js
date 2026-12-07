@@ -103,9 +103,9 @@ export function askBox(host, ctx, level, focus) {
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
   const thumbs = el('div', { class: 'ak-thumbs' });
   const sendBtn = el('button', { type: 'submit', class: 'ak-send', 'aria-label': 'Send', html: ICON.send });
-  const camBtn = el('button', { type: 'button', class: 'ak-cam', 'aria-label': 'Add a photo of your product or a box you like',
-    title: 'Add a photo of your product or a box you like', onclick: () => file.click() },
-    el('span', { class: 'ak-cami', html: ICON.camera }), el('span', { class: 'ak-camt' }, 'Add photo'));   // labelled, not a bare icon (founder, Dec)
+  const camBtn = el('button', { type: 'button', class: 'ak-cam', 'aria-label': 'Add a design or a photo of your product or a box you like',
+    title: 'Add a design or a photo of your product or a box you like', onclick: () => file.click() },
+    el('span', { class: 'ak-cami', html: ICON.camera }), el('span', { class: 'ak-camt' }, 'Add design/photo'));   // labelled, not a bare icon (founder, Dec)
   const spark = el('span', { class: 'ak-spark', 'aria-hidden': 'true' }, '✦');
   const form = el('form', { class: 'ak-form', autocomplete: 'off' }, spark, thumbs, input, camBtn, sendBtn, file);
   const answer = el('div', { class: 'ak-answer', role: 'status', 'aria-live': 'polite' });
