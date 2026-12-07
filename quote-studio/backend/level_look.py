@@ -228,7 +228,7 @@ def look_groups(b, H, P=None):
                     bl, label = fr.get("blank"), {"logo": "Logo print", "full": "Full colour"}[v]
                     reason = f"Too big for their {'press' if offset else 'sheet'}."   # what to do, not the arithmetic
                     if fr.get("fit"):
-                        reason += f" Fits up to {' × '.join(str(x) for x in fr['fit'])} cm inside."
+                        reason += f" Fits up to {' × '.join(f'{round(x / 2.54, 1):g}' for x in fr['fit'])} in inside."
                 else:
                     reason = why or f"{name} can't print this box this way"
                 opts.append(_opt(P, "print_look", v, spec.ENUMS["print_look"][v], None, False, reason, sets,
@@ -489,7 +489,7 @@ SOURCE = {"user": "user", "chat": "chat", "rules": "chat", "image": "chat", "pre
 
 
 def _cm(d):
-    return " × ".join(f"{round(x / 10, 1):g}" for x in d) + " cm"
+    return " × ".join(f"{round(x / 25.4, 1):g}" for x in d) + " in"   # inches by default (founder, Dec)
 
 
 def _row_text(H, k, v, eff):

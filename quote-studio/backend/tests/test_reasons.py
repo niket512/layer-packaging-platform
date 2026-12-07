@@ -321,7 +321,7 @@ class ReviewLines(unittest.TestCase):
         self.assertEqual([x["label"] for x in r["lines"]], ["Box", "Board", "Look & order"])
         rows = {x["key"]: x for x in r["lines"][0]["rows"] + r["lines"][1]["rows"] + r["lines"][2]["rows"]}
         self.assertEqual(ln["box"]["rows"][0]["key"], "design")           # the box name leads
-        self.assertTrue(rows["inner_dims"]["phrase"].endswith("cm inside"))
+        self.assertTrue(rows["inner_dims"]["phrase"].endswith("in inside"))
         self.assertEqual((rows["inner_dims"]["level"], rows["inner_dims"]["focus"]), ("L3", "size"))
         self.assertEqual((rows["quantity"]["level"], rows["quantity"]["focus"]), ("review", "quantity"))   # Review's chips
         self.assertEqual((rows["design"]["level"], rows["design"]["focus"]), ("L2", "design"))

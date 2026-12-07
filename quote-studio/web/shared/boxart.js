@@ -398,7 +398,7 @@ function palette(colour) {
 
 // opts: yaw, pitch, colour ('kraft' | 'white' | '#hex'), stroke, sw (stroke weight; thicker for heavier board),
 // logo (image url drawn on the top face when it is closed and level), title
-// annot (optional): { inner: [L, W, H] mm, box: [widthPx, heightPx] } draws dimension lines in cm on the three nearest
+// annot (optional): { inner: [L, W, H] mm, box: [widthPx, heightPx] } draws dimension lines in inches on the three nearest
 // edges of the box's bounding block, labels a fixed 12 px on screen; a label is dropped when its edge is too short.
 export function drawBox(art, dims = [3, 2, 1.2], { yaw = -0.62, pitch = 0.5, colour = 'kraft', stroke = '#172036', sw = 1.1, title, logo = null, logoText = null, inside = null, finish = 'none', annot = null } = {}) {
   const [L0, W0, H0] = dims, m = Math.max(L0, W0, H0);
@@ -498,7 +498,7 @@ function dimensionMarks(art, L, W, H, view, ctr, annot, bbox0) {
   const pillow = art?.r === 'carton' && art?.pillow;            // a pillow lies flat: x = L, y = W (bulge), z = H
   const [eX, eY, eZ] = pillow ? [L, W, H] : [L, H, W];
   const [iL, iW, iH] = annot.inner;
-  const [tX, tY, tZ] = (pillow ? [iL, iW, iH] : [iL, iH, iW]).map(mm => `${+(mm / 10).toFixed(1)} cm`);
+  const [tX, tY, tZ] = (pillow ? [iL, iW, iH] : [iL, iH, iW]).map(mm => `${+(mm / 25.4).toFixed(1)} in`);   // inches (founder, Dec)
   const c = (x, y, z) => view([x, y, z]);
   const mean = (a, b) => (a[1] + b[1]) / 2;
   const lowest = (p, q) => (mean(...p) >= mean(...q) ? p : q);

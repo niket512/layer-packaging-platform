@@ -24,6 +24,8 @@ h1, h2, h3 { letter-spacing: -.02em; line-height: 1.15; margin: 0; }
 /* top bar */
 .top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px; height: 56px;
   padding: 0 18px; background: rgba(245,245,241,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--ink-100); }
+/* phones: a solid bar, no blur (a blurred sticky bar repaints on every scroll frame on low-end Android) */
+@media (max-width: 767px) { .top { background: rgb(245,245,241); backdrop-filter: none; } }
 .logo { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 18px; letter-spacing: -.02em; text-decoration: none; }
 .logo i { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: grid; place-items: center; color: #fff; font-style: normal; font-size: 15px; }
 .logo small { font-weight: 500; color: var(--ink-500); font-size: 13px; }

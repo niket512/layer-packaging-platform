@@ -8,7 +8,7 @@ const phone = () => matchMedia('(max-width: 767px)').matches;
 const hovers = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 // a phone chip shows "5-ply · 150/120/…"; the whole layup is in the chip's title and on Review (Spec as text)
 const short = t => (phone() ? String(t).replace(/(\d+\/\d+)(\/\d+){2,}(\s*GSM)?/, '$1/…') : t);
-let unit = 'cm', mode = null, foldOpen = false;
+let unit = 'in', mode = null, foldOpen = false;
 const MIN_MM = 5, MAX_MM = 1500;     // what the brief accepts (backend spec.clean)
 
 export async function renderBoard(host, ctx) {
@@ -43,20 +43,23 @@ export async function renderBoard(host, ctx) {
   // 1 · size
   const dimsNow = eff.product_dims || eff.inner_dims;
   mode = mode || (eff.product_dims ? 'product_dims' : 'inner_dims');
+  // we never suggest a size (founder, Dec): until the brand gives theirs the boxes stay empty
   const sizeAssumed = !own('inner_dims') && !own('product_dims');
-  const ins = ['Length', 'Width', 'Height'].map((l, i) => el('input', { type: 'number', min: 0.1, step: 'any', placeholder: l, 'aria-label': `${l} in ${unit}`,
-    value: dimsNow ? +(dimsNow[i] / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1) : '' }));
+  const shown = sizeAssumed ? null : dimsNow;
+  const ins = ['Length', 'Width', 'Height'].map((l, i) => el('input', { type: 'number', min: 0.1, step: 'any', inputmode: 'decimal', placeholder: l, 'aria-label': `${l} in ${unit}`,
+    value: shown ? +(dimsNow[i] / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1) : '' }));
   // saved as soon as all three are filled and changed (on leaving a field or Enter), and again on moving to the next step
   // a value the factory can't take says so under the fields and goes back to the last good size (QA fix 9)
   const sizeMsg = el('div', { class: 'why warn', role: 'alert', hidden: true });
   const fmt = mm => `${+(mm / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1)} ${unit}`;
   const badSize = msg => {
     sizeMsg.textContent = msg; sizeMsg.hidden = false;
-    ins.forEach((i, k) => { i.value = dimsNow ? +(dimsNow[k] / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1) : ''; });
+    ins.forEach((i, k) => { i.value = shown ? +(shown[k] / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1) : ''; });
   };
   const saveSize = async (quiet) => {
     const v = ins.map(i => Number(i.value) * UNIT[unit]);
     if (ins.some(i => i.value === '') && quiet === true) return;      // still typing the other sides
+    if (ins.every(i => i.value === '') && quiet === 'leave') return;  // left without a size: nothing to save
     if (v.some(x => !(x > 0))) { badSize('Enter length, width and height above zero'); return; }
     if (v.some(x => x > MAX_MM)) { badSize(`Max ${fmt(MAX_MM)} a side`); return; }
     if (v.some(x => x < MIN_MM)) { badSize(`Min ${fmt(MIN_MM)} a side`); return; }
@@ -75,14 +78,14 @@ export async function renderBoard(host, ctx) {
   const seg = (opts, cur, pick) => el('div', { class: 'seg sm' }, opts.map(([v, t]) => el('button', { type: 'button', class: v === cur ? 'on' : '', onclick: () => pick(v) }, t)));
   // worked out from the product: our pick, with its reason ("+20 mm a side"); a family's typical size: "Typical"
   const fromProduct = f.inner_dims?.source === 'suggested' && eff.product_dims;
-  const sizeTag = fromProduct ? ctx.recTag(f.inner_dims.reason) : sizeAssumed ? el('span', { class: 'assumed' }, 'Typical') : null;
+  const sizeTag = fromProduct ? ctx.recTag(f.inner_dims.reason) : null;
   const size = el('div', { class: 'bsec' },
     el('div', { class: 'bt' }, el('span', { class: 'num' }, '1'), 'Size', sizeTag,
       el('span', { class: 'grow' }),
       seg([['product_dims', 'Product size'], ['inner_dims', 'Box inside']], mode, v => { mode = v; renderBoard(host, ctx); }),
-      seg([['cm', 'cm'], ['mm', 'mm'], ['in', 'in']], unit, v => { unit = v; renderBoard(host, ctx); })),
+      seg([['in', 'in'], ['cm', 'cm'], ['mm', 'mm']], unit, v => { unit = v; renderBoard(host, ctx); })),
     el('div', { class: 'dims' }, ins, el('span', { class: 'muted small' }, unit)), sizeMsg,
-    sizeAssumed ? el('div', { class: 'why plain' }, el('b', { class: 'nudge' }, 'Enter yours for an exact price')) : null,
+    sizeAssumed ? el('div', { class: 'why plain' }, el('b', { class: 'nudge' }, 'Enter your size for an exact price')) : null,
     (() => {                           // say straight away when the size won't go through this factory's machines
       const e = ctx.brief.estimate || {};
       const big = e.ready && !e.can_make && (e.reasons || []).some(r => /larger than/i.test(r));

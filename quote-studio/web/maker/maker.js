@@ -651,7 +651,7 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:other') {
     input = otherCharges(path);
   } else if (unit === 'table:grades') {
-    input = gradesEditor(path);
+    input = gradesSheet(path);
   } else if (unit === 'table:carton_boards') {
     input = cartonBoards(path);
   } else if (unit === 'combos') {
@@ -1009,6 +1009,64 @@ function layup(g, ply, what = 'gsm') {
 }
 const plyMade = () => (get(S.draft, 'capability.plies') || []).map(Number);
 const middleNote = () => { try { return localStorage.getItem(`snaplogo.maker.midnote.${S.id}`) === '1'; } catch { return false; } };
+
+// Board grades as an Excel sheet (founder, Dec 2026: the in-page editor was too cluttered). A short table of what is
+// set, Download / Upload, and the old editor folded under "Edit here instead".
+function gradesSheet(path) {
+  const grades = get(S.draft, path) || {};
+  const keys = [...FIXED_GRADES.filter(k => grades[k]), ...Object.keys(grades).filter(k => !FIXED_GRADES.includes(k))];
+  const v = (g, l, w) => g[`${l}_${w}`] ?? g[`liner_${w}`] ?? '–';
+  const msg = el('div', { class: 'gsmsg', role: 'status' });
+  const download = async () => {
+    try {
+      const r = await api.gradesSheet(S.id, get(S.draft, path) || {});
+      const bin = atob(r.file), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = el('a', { href: url, download: r.name });
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (e) { toast(e.message); }
+  };
+  const file = el('input', { type: 'file', hidden: true, accept: '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
+    onchange: async e => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      msg.replaceChildren(el('span', { class: 'muted' }, 'Reading your sheet…'));
+      try {
+        const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('Couldn\'t open that file')); fr.readAsDataURL(f); });
+        const r = await api.gradesRead(S.id, f.name, data, get(S.draft, path) || {});
+        if (r.count) { setp(S.draft, path, r.grades); saveDraft(); livePreview(); }
+        const errs = r.errors || [];
+        S.gradeMsg = { ok: r.count ? `${r.count} grade${r.count > 1 ? 's' : ''} loaded from ${f.name}. Publish to use them.` : null, errs };
+        render();
+      } catch (err) { msg.replaceChildren(el('span', { class: 'err' }, err.message)); }
+    } });
+  const last = S.gradeMsg; S.gradeMsg = null;
+  if (last) msg.append(last.ok ? el('div', { class: 'ok' }, '✓ ' + last.ok) : null,
+    ...(last.errs || []).map(t => el('div', { class: 'err' }, t)));
+  const table = el('table', { class: 'gtable' },
+    el('thead', {}, el('tr', {}, ['Grade', 'Top paper', 'GSM (top / flute / inner)', 'BF', 'Offered'].map(t => el('th', {}, t)))),
+    el('tbody', {}, keys.map(k => {
+      const g = grades[k] || {};
+      const bfs = [v(g, 'top', 'bf'), v(g, 'medium', 'bf'), v(g, 'inner', 'bf')];
+      return el('tr', { class: g.offered === false ? 'off' : '' },
+        el('td', {}, g.label || k.replace(/_/g, ' ')),
+        el('td', {}, S.cat.choices.top_paper?.[g.top_paper || 'kraft'] || 'Kraft'),
+        el('td', { class: 'num' }, `${v(g, 'top', 'gsm')} / ${v(g, 'medium', 'gsm')} / ${v(g, 'inner', 'gsm')}`),
+        el('td', { class: 'num' }, new Set(bfs).size === 1 ? String(bfs[0]) : bfs.join(' / ')),
+        el('td', {}, g.offered === false ? 'No' : 'Yes'));
+    })));
+  const more = el('details', { class: 'gedit', open: S.gradeEdit || null }, el('summary', {}, 'Edit here instead'));
+  more.addEventListener('toggle', () => { S.gradeEdit = more.open; if (more.open && more.children.length < 2) more.append(gradesEditor(path)); });
+  if (S.gradeEdit) more.append(gradesEditor(path));
+  return el('div', { class: 'gsheet' },
+    el('p', { class: 'muted small' }, 'Keep your grades in Excel: download the sheet, change the numbers or add rows, then upload it here.'),
+    el('div', { class: 'gsbar' },
+      el('button', { type: 'button', class: 'btn line sm', onclick: download }, '⬇ Download Excel sheet'),
+      el('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, '⬆ Upload filled sheet'), file),
+    msg, table, more);
+}
 
 function gradesEditor(path) {
   const grades = get(S.draft, path) || {};
@@ -2075,64 +2133,6 @@ function moreGroup(R, g, steps, nodes) {
     + (steps.some(s => errIn(s.paths)) ? ' err' : ''), id: 'more-' + g }, btn, open ? el('div', { class: 'morebody' }, nodes) : null);
 }
 
-// ---------------------------------------------------------------- "On this page" (desktop) and "Jump to" (phone)
-function stepNav(R) {
-  const f = flow(), openId = f.cur[R.view];
-  const groups = R.groups.filter(g => g === 'top' || g === 'common' || g === S.tab).filter(g => R.lists[g].length);
-  const mark = st => (errIn(st.paths) ? '!' : st.id === openId && inView(st) ? '●' : R.ret || f.done[st.id] ? '✓' : '');
-  const cls = st => 'snl' + (st.id === openId ? ' on' : '') + (errIn(st.paths) ? ' err' : '') + (pathsDirty(st.paths) ? ' dirty' : '');
-  const item = (label, m, c, fn) => el('li', {}, el('button', { type: 'button', class: c, onclick: fn },
-    el('span', { class: 'snm', 'aria-hidden': 'true' }, m), el('span', { class: 'snt' }, label), el('i', { class: 'dot', 'aria-hidden': 'true' })));
-  const gname = g => GROUP_TITLE[g] || TAB_LABEL[g];
-  const nav = el('nav', { class: 'stepnav', 'aria-label': 'On this page' }, el('div', { class: 'snh' }, 'On this page'),
-    R.mon.length ? el('ol', {}, item('Monthly price update', '', 'snl' + (pathsDirty(R.mon.map(m => m.f[0])) ? ' dirty' : ''), () => { S.monthlyOpen = true; S.scrollTo = 'mupd'; render(); })) : null,
-    groups.map(g => {
-      const main = R.lists[g].filter(s => !s.more), more = R.lists[g].filter(s => s.more);
-      return el('div', { class: 'sng ' + (g === 'top' ? 'fac' : g) }, el('div', { class: 'sngl' }, gname(g)), el('ol', {},
-        main.map(st => item(st.title, mark(st), cls(st), () => jumpTo(st.id))),
-        more.length ? item(`More rates (${more.length})`, more.some(s => errIn(s.paths)) ? '!' : more.some(s => s.id === openId) ? '●' : '▸',
-          'snl' + (more.some(s => pathsDirty(s.paths)) ? ' dirty' : '') + (more.some(s => errIn(s.paths)) ? ' err' : ''), () => {
-            f.more[`${R.view}:${g}`] = true; saveFlow(); S.scrollTo = 'more-' + g; render();
-          }) : null));
-    }));
-  const pre = st => { const m = mark(st); return (m ? m + ' ' : '') + st.title + (pathsDirty(st.paths) ? ' •' : ''); };
-  const select = el('label', { class: 'jumpsel' }, el('span', { class: 'muted small' }, 'Jump to'),
-    el('select', { onchange: e => { const v = e.target.value; e.target.value = ''; if (v === 'mupd') { S.monthlyOpen = true; S.scrollTo = 'mupd'; render(); } else if (v) jumpTo(v); } },
-      el('option', { value: '' }, 'Choose a section'),
-      R.mon.length ? el('option', { value: 'mupd' }, 'Monthly price update') : null,
-      groups.map(g => el('optgroup', { label: gname(g) }, R.lists[g].map(st => el('option', { value: st.id }, (st.more ? 'More · ' : '') + pre(st)))))));
-  return [nav, select];
-}
-
-// ---------------------------------------------------------------- returning factory: what needs attention
-function attention(R) {
-  const items = [];
-  const seen = new Set();
-  for (const p of S.errPaths) {
-    const st = [...R.byId.values()].find(s => s.paths.some(x => hit(x, p)));
-    const key = st ? st.id : p;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const n = S.errPaths.filter(b => st ? st.paths.some(x => hit(x, b)) : b === p).length;
-    items.push([`${st ? st.title : p}: ${n} to fix`, () => (st ? jumpTo(st.id) : (S.focusErr = true, render())), 'err']);
-  }
-  for (const [, l] of missing()) items.push([`${l} is empty`, () => (R.view === 'factory' ? jumpTo('profile') : go('factory', 'profile')), 'need']);
-  if (R.view === 'quote') {
-    for (const g of R.groups) {
-      const st = R.byId.get('ess-' + g);
-      if (st && typicalOf(st).all) items.push([`${SCOPE_TAG[g]} essentials still Typical`, () => jumpTo(st.id), 'typ']);
-    }
-    if (R.mon.length && pathsDirty(R.mon.map(m => m.f[0]))) items.push(['Monthly prices unpublished', () => { S.monthlyOpen = true; S.scrollTo = 'mupd'; render(); }, 'dirty']);
-  }
-  for (const g of R.groups) for (const st of R.lists[g]) {
-    if (pathsDirty(st.paths)) items.push([`${TABBED(g) ? TAB_LABEL[g] + ' · ' : ''}${st.title} unpublished`, () => jumpTo(st.id), 'dirty']);
-  }
-  if (!items.length) return el('p', { class: 'attn ok' }, `Everything is set. Last published ${fmtDate(S.server.updated) || 'earlier'}.`);
-  const shownItems = items.slice(0, 4);
-  return el('p', { class: 'attn' }, el('b', {}, `What needs attention (${items.length}): `),
-    shownItems.map(([t, fn, k], i) => [i ? ' · ' : '', el('button', { type: 'button', class: 'linkish attnitem ' + k, onclick: fn }, t)]),
-    items.length > 4 ? ` · +${items.length - 4} more` : '', ' ›');
-}
 
 // ---------------------------------------------------------------- returning factory: Monthly price update
 const pubCache = new Map();
@@ -2243,11 +2243,8 @@ function updateSavebar() {
   if (!R) return;
   const m = $('mupd');
   if (m) m.classList.toggle('dirty', pathsDirty(R.mon.map(x => x.f[0])));
-  if (R.ret) document.querySelector('.attn')?.replaceWith(attention(R));
+  // no "What needs attention" strip (founder, Dec)
   if ($('mfoot')) $('mfoot').replaceChildren(...monthlyFoot(R));
-  const [nav, sel] = stepNav(R);
-  document.querySelector('.stepnav')?.replaceWith(nav);
-  document.querySelector('.jumpsel')?.replaceWith(sel);
 }
 
 function tabBar(tabs) {
@@ -2272,51 +2269,9 @@ function tabBar(tabs) {
 
 // What a tab's price also uses from For every box type, read live from the draft, with a link down to edit it.
 // On a phone it is one line.
-function alsoCard(tab) {
-  const d = S.draft, ops = d.operations || {}, cap = d.capability || {};
-  const g = p => get(d, p) ?? get(S.cat.rate_card_defaults, p);
-  const r = (v, dp = 0) => inr(Number(v), dp);
-  const rows = [];
-  // rigid: the wrap prints on your offset press (Mono carton tab, or this tab when you make no mono cartons)
-  if (tab === 'rigid' && (cap.print_methods || []).includes('offset'))
-    rows.push(['Offset printing', `${r(g('printing.offset_plate'))} plate · ${r(g('printing.offset_makeready'))} make-ready · ${r(g('printing.offset_per_1000'))}/1,000`, '@printing.offset_plate']);
-  for (const [k, name] of [['die_cut', 'Die-cutting'], ['rotary_die', 'Rotary die'], ['digital_cut', 'Digital cutting']]) {
-    if (!ops[k]?.offered) continue;
-    const kg = g(`operations.${k}.basis`) === 'kg';
-    rows.push([name, `${r(g(`operations.${k}.setup`))} set-up · ` + (kg ? `${r(g(`operations.${k}.per_kg`), 2)}/kg`
-      : k === 'digital_cut' ? `${r(g(`operations.${k}.per_sheet`), 2)}/sheet` : `${r(g(`operations.${k}.per_1000`))}/1,000 sheets`), 'cutting']);
-  }
-  if ((cap.print_methods || []).includes('digital') && (tab === 'corrugated' || tab === 'rigid' || backings().includes('card')))
-    rows.push(['Digital print', `${r(g('printing.digital_per_m2'))}/m² · ${r(g('printing.digital_setup'))} set-up`, 'digital']);
-  const fin = [['gloss_lam', 'Gloss lam', 'finishing.gloss_lam_per_m2', '/m²'], ['matte_lam', 'Matte lam', 'finishing.matte_lam_per_m2', '/m²'],
-    ['varnish', 'Varnish', 'finishing.varnish_per_m2', '/m²']].filter(([k]) => (cap.finishes || []).includes(k))
-    .map(([, n, p, u]) => `${n} ${r(g(p), 2)}${u}`)
-    .concat((cap.extras || []).includes('spot_uv') ? [`Spot UV ${r(g('finishing.spot_uv_per_m2'), 2)}/m²`] : [],
-      (cap.extras || []).includes('foil') ? [`Foil ${r(g('finishing.foil_per_1000'))}/1,000`] : []);
-  if (fin.length) rows.push(['Finishing', fin.join(' · '), 'finishing']);
-  rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% board`, 'wastage']);
-  const f = Number(g('calibration.factor') ?? 1);
-  rows.push(['Margin', `${num(g('commercial.margin_pct'))}%${f !== 1 ? ` · calibration ×${f}` : ''}`, 'commercial']);
-  rows.push(['Minimum job', r(g('making.min_job_value')), 'commercial']);
-  if (Number(g('making.packing_per_box'))) rows.push(['Packing', `${r(g('making.packing_per_box'), 2)}/box`, 'commercial']);
-  const oc = (d.other_charges || []).filter(c => c && c.name);
-  if (oc.length) rows.push(['Other charges', oc.map(c => c.name).join(', '), 'other']);
-  // the jump goes to the step that holds the rate (Essentials when it moved there)
-  const target = sec => (sec === 'cutting' || sec === 'commercial') && S.steps?.byId.get('ess-common') ? 'ess-common' : sec;
-  const open = sec => (sec.startsWith('@') ? jumpToPath(sec.slice(1)) : jumpTo(target(sec)));
-  return el('aside', { class: 'alsocard', 'aria-label': `Also in your ${TAB_LABEL[tab].toLowerCase()} price` },
-    el('div', { class: 'alsohead' }, el('b', {}, `Also in your ${TAB_LABEL[tab].toLowerCase()} price`),
-      el('button', { type: 'button', class: 'linkish small', onclick: () => jumpTo('common') }, 'Edit below ↓')),
-    el('button', { type: 'button', class: 'alsoline', onclick: () => jumpTo('common') },
-      el('b', {}, `Also in your ${TAB_LABEL[tab].toLowerCase()} price:`), ` ${rows.length} shared rates ↓`),
-    el('dl', {}, rows.map(([k, v, sec]) => [el('dt', {}, el('button', { type: 'button', class: 'linkish', onclick: () => open(sec) }, k)),
-      el('dd', {}, v)])));
-}
 
 function savebar(view) {
   return el('div', { class: 'savebar sticky', 'data-rate': '1', id: 'savebar' },
-    view === 'factory' ? null : el('button', { type: 'button', class: 'pricebar', id: 'pricebar', 'aria-label': 'Live sample quote',
-      onclick: () => document.getElementById('live')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, 'Live sample…'),
     el('span', { class: 'state' + (isDirty() ? ' dirty' : '') + (S.errPaths.length ? ' err' : '') }, stateNodes()),
     el('button', { type: 'button', class: 'btn ghost sm' + (isDirty() ? '' : ' hidden'), 'data-discard': '1', onclick: discard,
       'aria-label': 'Discard changes', title: 'Discard changes' },
@@ -2359,15 +2314,13 @@ function rateView(view) {
     return [main.map(([, n], i) => [i === firstMoved ? el('h3', { class: 'tabsub' }, g === 'rigid' ? 'Offset printing for the wrap' : 'Flute board for litho-lam') : null, n]),
       moreGroup(R, g, more.map(([s]) => s), more.map(([, n]) => n))];
   };
-  const [nav, jump] = stepNav(R);
   const wrap = el('div');
   wrap.append(el('div', { class: 'vhead' }, el('h1', {}, title),
     view === 'quote' ? el('span', { class: 'badge warn' }, 'Update when mill rates change') : null),
   el('p', { class: 'lead' }, lead));
-  if (R.ret) wrap.append(attention(R));
   const left = el('div', { class: 'secs' });
   if (view === 'quote') left.append(...[monthlyCard(R)].filter(Boolean));
-  if (view !== 'factory') left.append(jump);       // Factory & capability: no "On this page" and no live quote
+  // simple workspace (7 Dec 2026): no "On this page", "Jump to" or live sample quote, in either view
   if (view === 'factory') {
     const make = secBody(secById('make'));
     left.append(el('section', { class: 'band fac', 'aria-labelledby': 'bh-top' },
@@ -2380,7 +2333,7 @@ function rateView(view) {
   const panel = el('div', { class: `tabpanel ${tab || ''}`, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': tab ? 'tab-' + tab : null },
     tab ? el('p', { class: 'muted small tabintro' }, TAB_INTRO[view][tab]) : null,
     tab ? groupNodes(tab) : null,
-    tab && view === 'quote' ? alsoCard(tab) : null,
+    null,                          // no "Also in your … price" card (founder, Dec)
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
   left.append(el('section', { class: `band type ${tab || ''}`, 'aria-labelledby': 'bh-type' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-type' }, 'By box type'),
@@ -2397,14 +2350,7 @@ function rateView(view) {
     if (S.commonFocus && !common.contains(document.activeElement)) { S.commonFocus = false; livePreview(); }
   }, 0));
   left.append(common, savebar(view));
-  if (view === 'factory') {
-    wrap.append(el('div', { class: 'rc solo' }, left));
-    return wrap;
-  }
-  let live = S.liveNode;
-  if (!live || live.dataset.v !== view + S.id) live = el('aside', { class: 'live panel-card', id: 'live', 'data-v': view + S.id });
-  S.liveNode = live;
-  wrap.append(el('div', { class: 'rc' }, left, el('div', { class: 'rcside' }, nav, live)));
+  wrap.append(el('div', { class: 'rc solo' }, left));
   setTimeout(livePreview, 0);
   return wrap;
 }
@@ -2423,9 +2369,9 @@ function sampleOf(tab) {
 }
 
 const livePreview = debounce(async () => {
+  monthlyEffect();                                   // the monthly card's effect on quotes still updates
   const host = $('live');
   if (!host) return;
-  monthlyEffect();
   const bar = $('pricebar');
   const tab = S.tab;
   if (S.commonFocus && quoteTabs().length > 1) {
@@ -2914,7 +2860,7 @@ function jobsMenu() {
 
 // ---- paste lead + photos
 function leadBox() {
-  const ta = el('textarea', { rows: 3, class: 'qjta', placeholder: 'Paste the lead\'s message, or add a photo', 'aria-label': 'Lead message',
+  const ta = el('textarea', { rows: 3, class: 'qjta', placeholder: 'e.g. 1000 mailer boxes, 10 × 8 × 4 in, logo print, 1 colour', 'aria-label': 'Lead message',
     maxlength: 2000, oninput: e => { Q.lead = e.target.value; } });
   ta.value = Q.lead;
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true,
@@ -2930,9 +2876,9 @@ function leadBox() {
     el('button', { type: 'button', 'aria-label': `Remove photo ${i + 1}`, onclick: () => { Q.photos.splice(i, 1); redrawLead(); } }, '×')))) : null;
   const photoBtn = el('button', { type: 'button', class: 'btn line sm qjphoto', disabled: Q.photos.length >= 3, onclick: () => file.click(),
     title: 'A photo gives style and print, not size.' }, '📷 Photo', Q.photos.length ? ` ${Q.photos.length}/3` : '');
-  const readBtn = el('button', { type: 'button', class: 'btn sm', disabled: Q.busy, onclick: () => readLead(false) }, Q.busy ? 'Reading…' : 'Read lead');
+  const readBtn = el('button', { type: 'button', class: 'btn sm', disabled: Q.busy, onclick: () => readLead(false) }, Q.busy ? 'Working…' : 'Generate the quote');
   return el('div', { class: 'panel-card qjlead', id: 'qjlead' },
-    el('div', { class: 'lrow' }, el('label', {}, 'Paste lead'), infoBtn('test.lead', 'Paste lead')),
+    el('div', { class: 'lrow' }, el('label', {}, 'Write the requirements of the lead'), infoBtn('test.lead', 'Lead requirements')),
     ta, thumbs,
     el('div', { class: 'qjleadbar' }, photoBtn, infoBtn('test.photo', 'Photo'), file,
       Q.photos.length ? el('span', { class: 'muted small qjhint' }, 'A photo gives style and print, not size.') : null,
@@ -3092,7 +3038,6 @@ function testForm(t) {
     type === 'rigid' ? null : el('div', { class: 'row2' }, fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert'),
       fld('Items per box', 'test.items_per_box', inp('items_per_box', { min: 1, max: 48 }), 'items_per_box')),
     type === 'rigid' ? null : fld('Cut into the box', 'test.features', chips('features', Object.keys(S.cat.features), S.cat.features), 'features'),
-    fld('New or reorder', 'test.design_status', sel('design_status', E.design_status), 'design_status'),
   ];
   const grp = (title, kids) => el('div', { class: 'tgrp' }, el('h3', { class: 'tgh' }, title), ...kids.filter(Boolean));
   const moreOpen = moreKeys.some(k => Q.amber.has(k)) || S.testMoreOpen;

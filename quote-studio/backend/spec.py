@@ -781,7 +781,7 @@ def next_slot(brief, fit=None):
 
 
 def _cm(dims):
-    return " × ".join(f"{round(d / 10, 1):g}" for d in dims) + " cm"
+    return " × ".join(f"{round(d / 25.4, 1):g}" for d in dims) + " in"   # inches by default (founder, Dec)
 
 
 def assumptions(brief):

@@ -3,7 +3,7 @@
 // "Describe it" box at the foot of every level (ask.js) handles what the tiles don't show.
 import * as T from './track.js';                  // first: wraps fetch so every API call carries the visitor and session ids
 import { api } from '../shared/api.js';
-import { el, svg, inr, num, dims, store, readImage, canHover, isPhone } from '../shared/util.js';
+import { el, svg, inr, num, dims, store, readImage, canHover, isPhone, WA_SVG } from '../shared/util.js';
 import { createBoxViewer, PRINT_DEFAULT } from '../shared/box3d.js';
 import { drawBox, boxArtViewer } from '../shared/boxart.js';
 let artViewer = null;
@@ -502,7 +502,7 @@ function stepPick(level) {
   if (level === 'L3' && S.brief?.made_of?.route === 'rigid') return S.brief.made_of.text.split(' · ').slice(0, 2).join(' · ');
   if (level === 'L3' && S.brief?.usecase) return eff.ply ? `${eff.ply}-ply ${eff.flute || ''}`.trim() : null;   // Board, on the product path
   if (level === 'L3') {                            // the size, then the board (quantity is on Review now)
-    const d = eff.inner_dims ? eff.inner_dims.map(x => +(x / 10).toFixed(1)).join('×') + ' cm' : null;
+    const d = eff.inner_dims && ownSize() ? eff.inner_dims.map(x => +(x / 25.4).toFixed(1)).join('×') + ' in' : null;
     return [d, S.brief?.made_of?.route === 'card' ? 'Mono carton' : eff.ply ? `${eff.ply}-ply` : null].filter(Boolean).join(' · ') || null;
   }
   if (level === 'P') return secSummary('P') || null;
@@ -562,7 +562,7 @@ function secSummary(k) {
       eff.board_colour === 'white' && eff.material !== 'carton' ? 'white top' : null];
   if (k === 'L3' && S.brief.usecase) return boardBits.filter(Boolean).join(' · ');   // Board, on the product path
   if (k === 'L3') {
-    const d = eff.inner_dims ? eff.inner_dims.map(x => +(x / 10).toFixed(1)).join(' × ') + ' cm' : null;
+    const d = eff.inner_dims && ownSize() ? eff.inner_dims.map(x => +(x / 25.4).toFixed(1)).join(' × ') + ' in' : null;
     return [d, ...boardBits].filter(Boolean).join(' · ');
   }
   if (k === 'L4') return [({ none: 'No print', logo: 'Logo print', full: 'Full colour' })[eff.print_look],
@@ -667,6 +667,10 @@ async function sectionBody(k) {
     // the box-type filter: always one box type, the brief's (picked here, by the chat or by a design); with none
     // yet, the one that suits the product best (server families_view `recommended`), set as our pick (preset) with
     // its best design assumed, so the price and its range show at once (founder, 6 Dec: no "All")
+    // the designs for the brief's own box type load alongside /families (one round trip, not two, per tap on a phone)
+    const key0 = S.brief.effective.family;
+    const desP = key0 && S.brief.effective.design
+      ? call(`/api/briefs/${S.brief.id}/designs`, { method: 'POST', body: { family: key0 } }).catch(() => null) : null;
     const fam = await families();
     const has = k => k && fam.families.some(x => x.key === k);
     let key = S.brief.effective.family;
@@ -679,7 +683,8 @@ async function sectionBody(k) {
       } catch { /* the grid still shows that box type */ }
       key = has(S.brief.effective.family) ? S.brief.effective.family : f.key;
     }
-    const des = await call(`/api/briefs/${S.brief.id}/designs`, { method: 'POST', body: { family: key } });
+    const early = desP && key === key0 && !S.redrawStudio ? await desP : null;
+    const des = early || await call(`/api/briefs/${S.brief.id}/designs`, { method: 'POST', body: { family: key } });
     S.des = des; return designsView(des, fam, key);
   }
   const [name, fn] = { P: ['product', 'renderProduct'], L3: ['board', 'renderBoard'], L4: ['look', 'renderLook'], review: ['look', 'renderReview'] }[k];
@@ -911,40 +916,8 @@ async function setFilter(key, v, text) {
   await ctx.set({ [key]: v }, text);
 }
 
-function sizeRow(des) {
-  const eff = S.brief.effective, fp = S.brief.fields.product_dims, fi = S.brief.fields.inner_dims;
-  const curP = eff.product_dims ? JSON.stringify(eff.product_dims) : null, curI = fi ? JSON.stringify(fi.value) : null;
-  const own = (fp && fp.source === 'user') || (fi && fi.source === 'user');
-  const chips = [...(des.size_presets || []), ...(des.size_presets?.length ? [] : des.box_sizes || [])].map(p => {
-    const on = p.key === 'product_dims' ? curP === JSON.stringify(p.value) : curI === JSON.stringify(p.value);
-    return el('button', { type: 'button', class: 'chip' + (on ? ' on' : '') + (on && !own ? ' dash' : ''),
-      onclick: () => ctx.set({ [p.key]: p.value }, p.label) },
-      el('span', {}, p.label), el('span', { class: 'to' }, ' ' + p.value.map(x => x / 10).join('×') + ' cm'));
-  });
-  const inputs = ['L', 'W', 'H'].map((l, i) => el('input', { type: 'number', min: 0.5, step: 'any', placeholder: l, 'aria-label': ['Length', 'Width', 'Height'][i] + ' in cm',
-    value: (eff.product_dims || eff.inner_dims) ? ((eff.product_dims || eff.inner_dims)[i] / 10) : '' }));
-  let mode = eff.product_dims ? 'product_dims' : 'inner_dims';
-  const seg = el('div', { class: 'seg sm' }, [['product_dims', 'Product'], ['inner_dims', 'Box inside']].map(([k, t]) =>
-    el('button', { type: 'button', class: mode === k ? 'on' : '', onclick: e => { mode = k; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === e.currentTarget)); } }, t)));
-  const save = () => {
-    const v = inputs.map(i => Number(i.value) * 10);
-    const bad = v.some(x => !(x > 0)) ? 'Enter length, width and height above zero' : v.some(x => x > 1500) ? 'Max 150 cm a side'
-      : v.some(x => x < 5) ? 'Min 0.5 cm a side' : null;           // what the brief accepts (backend spec.clean)
-    if (bad) { toast(bad); return; }
-    ctx.set({ [mode]: v }, 'Size').catch(() => {});
-  };
-  inputs.forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
-  const form = el('div', { class: 'sizeform' + (S.sizeForm ? '' : ' hidden') }, seg, el('div', { class: 'row3' }, inputs, el('span', { class: 'muted small' }, 'cm')),
-    el('button', { type: 'button', class: 'btn sm', onclick: save }, 'Use size'),
-    el('p', { class: 'muted small' }, 'Product size: we add room around it for its fragility. Box inside: used as given.'));
-  const now = des.inner_dims ? `Box inside ${des.inner_dims.map(x => +(x / 10).toFixed(1)).join(' × ')} cm` : '';
-  return el('div', { class: 'frow' },
-    el('span', { class: 'flabel' }, 'Product size', !own ? el('em', { class: 'assumed', title: 'A typical size until you give yours' }, 'typical') : null),
-    el('div', { class: 'fopts scrollrow' }, chips, el('button', { type: 'button', class: 'chip' + (S.sizeForm ? ' on' : ''),
-      onclick: () => { S.sizeForm = !S.sizeForm; form.classList.toggle('hidden'); } }, 'Enter size…')),
-    form, now ? el('span', { class: 'fnote muted small' }, now) : null);
-}
-
+// we never show a suggested size (founder, Dec): a size reads on the page only once the brand gave it
+const ownSize = () => ['product_dims', 'inner_dims'].some(k => ['user', 'chat', 'image'].includes(S.brief?.fields?.[k]?.source));
 // Step 2: one row of box types (each type this factory makes in the chosen material, a small picture and its name;
 // one is always selected; one line, sideways scroll on a phone), "Used for" and "Packed weight" always in view under
 // it (they rank the designs; shape and fragility come from the use-case preset), then the design grid.
@@ -1207,7 +1180,7 @@ function renderPreview(b) {
   cap.replaceChildren();
   if (g) {
     const name = eff.design ? (S.designs?.[eff.design]?.name || eff.design) : S.cat.enums.style[eff.style];
-    const cm = d => d.map(x => +(x / 10).toFixed(1)).join(' × ') + ' cm';     // cm, as the brand types it
+    const cm = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ') + ' in';     // inches, as the brand types it
     cap.append(...[el('span', {}, el('b', {}, name)),
       el('span', {}, 'Inside ', el('b', { class: 'num' }, cm(g.inner_mm))),
       el('span', {}, 'Outside ', el('b', { class: 'num' }, cm(g.outer_mm))),
@@ -1225,9 +1198,11 @@ function renderPreview(b) {
     : el('button', { type: 'button', class: 'btn line sm', onclick: () => $('logoFile').click() }, '+ Add your logo'));
 }
 
+const SHOW_COURIER = false;
 // What a courier bills for this box (slab kg, rounded up, on the real outside), and a chip when a few mm off one
 // side drops a slab. No ₹ until a real courier rate card is checked (research/structure item 6).
 function courierLine(c, inner, atLeast, trim) {
+  if (!SHOW_COURIER) return null;                 // hidden (7 Dec 2026): brands found the courier line noise
   const kg = x => `${+x.toFixed(1)} kg`;
   const t = c.trim;
   const side = t ? ({ length: 'the length', width: 'the width', height: 'the height' })[t.side] : '';
@@ -1362,11 +1337,7 @@ function renderEstimate(b = S.brief) {
   const GO = { design: ['L2'], size: ['L3', 'size'], quantity: ['review'], print: ['L4', 'look'], board: ['L3', 'ply'] };
   const goTo = (lv, fo) => { closeSheet(); if (unlocked(lv)) go(lv, fo); };
   const picks = e.picks || [];
-  const pend = rg ? el('div', { class: 'pending' },
-    el('span', { class: 'meter', title: `${rg.confirmed} of ${rg.parts} confirmed` },
-      Array.from({ length: rg.parts }, (_, i) => el('i', { class: i < rg.confirmed ? 'on' : '' }))),
-    el('span', {}, 'Narrows as you confirm '), ...rg.pending.flatMap((p, i) => [i ? ', ' : '',
-      el('button', { type: 'button', class: 'linkbtn', onclick: () => goTo(...GO[p]) }, p)]))
+  const pend = rg ? null                           // no "Narrows as you confirm …" line (7 Dec 2026)
     : b.live ? el('div', { class: 'pending done' }, 'Preview')
       // what the price rests on, each one tap from its control (backend/reasons.py pick_text, largest price swing first)
       : estimated ? (picks.length ? el('div', { class: 'pending done est' }, 'Our picks: ', ...picks.flatMap((p, i) => [i ? ' · ' : '',
@@ -1434,13 +1405,14 @@ function renderBar() {
       mThumb(),
       needQ ? el('button', { type: 'button', class: 'btn msend needq', 'aria-disabled': 'true', onclick: () => st.toQty?.() }, 'Pick a quantity')
         : el('button', { type: 'button', class: 'btn msend', disabled: st.disabled || !st.send ? true : null, onclick: () => st.send?.() },
+          b.maker?.whatsapp && !st.busy && !st.sent ? el('span', { class: 'wa-i', html: WA_SVG }) : null,
           st.busy ? 'Sending…' : st.sent ? `Sent to ${who} ✓` : st.update ? `Send the update to ${who} →` : `Send to ${who} →`)),
       el('div', { class: 'mconf' }, st.sent ? `${who} confirms the price in 6 hrs · we'll show it here` : `${who} confirms the price in 6 hrs`));
     return;
   }
   const order = LEVELS.map(l => l[0]), nxt = order[order.indexOf(S.level) + 1];
   mbar.append(el('div', { class: 'mprice' }, el('b', { class: 'num' }, money), deltaChip(),
-    el('span', { class: 'small muted' }, rg ? ' a box · narrowing' : shipperOf(e) ? ` + shipper · ${inr(orderTotal(e), 0)}` : ` a box · ${qtyPicked(b) ? '' : 'at '}${num(e.qty)}`)),
+    el('span', { class: 'small muted' }, rg ? ' a box' : shipperOf(e) ? ` + shipper · ${inr(orderTotal(e), 0)}` : ` a box · ${qtyPicked(b) ? '' : 'at '}${num(e.qty)}`)),
     mThumb(),
     nxt && unlocked(nxt) ? el('button', { type: 'button', class: 'btn mnext', onclick: () => go(nxt, null, { via: 'phone_next' }) },
       nxt === 'review' ? 'Review →' : 'Next →') : null);

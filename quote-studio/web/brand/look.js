@@ -5,7 +5,7 @@ import { createBoxViewer, PRINT_DEFAULT } from '../shared/box3d.js';
 import { drawBox, boxArtViewer } from '../shared/boxart.js';
 import { renderDieline, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill } from '../shared/quote-view.js';
-import { canHover } from '../shared/util.js';
+import { canHover, WA_SVG } from '../shared/util.js';
 import { track, tellParent } from './track.js';
 
 const TINT = { kraft: '#C9A06C', white: '#F2F0EA' };
@@ -328,11 +328,12 @@ export function renderLook(host, ctx) {
     const pl = by.print_look;
     if (pl) {
       root.append(section(ctx, 'print_look', 'Print look', null,
-        el('div', { class: 'lk-row lk-row3' }, pl.options.map(o => lookTile(ctx, o, data, logoTinted))),
-        pl.note ? el('p', { class: 'muted small lk-note' }, pl.note) : null,
-        by.print_colours ? el('div', { class: 'lk-inline' }, el('span', { class: 'lk-inlab' }, 'Colours'),
+        // colours first (founder, Dec), then the look tiles
+        by.print_colours ? el('div', { class: 'lk-inline lk-cols' }, el('span', { class: 'lk-inlab' }, 'Colours'),
           el('div', { class: 'seg lk-seg' }, by.print_colours.options.map(o => bindOption(ctx,
             el('button', { type: 'button', class: o.current ? 'on' : '' }, o.label, ' ', deltaTag(ctx, o, { included: '' })), o, 'Colours')))) : null,
+        el('div', { class: 'lk-row lk-row3' }, pl.options.map(o => lookTile(ctx, o, data, logoTinted))),
+        pl.note ? el('p', { class: 'muted small lk-note' }, pl.note) : null,
         // "Print with": only at a factory that ticks screen printing, each method with a 2-3 word reason
         by.print_method ? el('div', { class: 'lk-inline lk-pmeth' }, el('span', { class: 'lk-inlab' }, 'Print with'),
           el('div', { class: 'seg lk-seg' }, by.print_method.options.map(o => bindOption(ctx,
@@ -390,7 +391,7 @@ export function renderLook(host, ctx) {
 
 const lower1 = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 const fmtN = n => Number(n).toLocaleString('en-IN');
-let bdOpen = false, otherOpen = false, leadOpen = false, pinOpen = false;   // stay open across the re-render after a change
+let bdOpen = false, leadOpen = false, pinOpen = false;   // stay open across the re-render after a change
 // the layout differs by width (desktop leaves the 3D to the right pane): crossing the phone breakpoint draws it again
 let mqHost = null, mqCtx = null, mqBound = false;
 function watchWidth(host, ctx) {
@@ -431,7 +432,7 @@ export function renderReview(host, ctx) {
     const who = ctx.shortName ? ctx.shortName() : name;
     const root = el('div', { class: 'rv-root rv2' });
     const sep = () => el('span', { class: 'rv-sep', 'aria-hidden': 'true' }, '·');
-    const keep = t => String(t).replace(/ × /g, ' × ').replace(/(\d) (cm|mm|ml|g|kg)\b/g, '$1 $2');   // "11.5 × 11.5 × 12.5 cm" never splits
+    const keep = t => String(t).replace(/ × /g, ' × ').replace(/(\d) (cm|mm|in|ml|g|kg)\b/g, '$1 $2');   // "11.5 × 11.5 × 12.5 cm" never splits
     const goRow = r => () => ctx.go(r.level, r.focus, { from: 'review' });
     const rows = (data.lines || []).flatMap(ln => ln.rows);
     const row = (...keys) => keys.map(k => rows.find(r => r.key === k)).find(Boolean) || null;
@@ -455,8 +456,8 @@ export function renderReview(host, ctx) {
     const boardText = rg || data.board_text ? (data.board_text || boardRows.map(r => r.text).join(' · '))
       : boardRows.map((r, i) => (i && ['strength', 'board_colour'].includes(r.key) ? r.phrase : r.text)).join(' · ');
     const printText = rPrint ? [rPrint.text, rSides?.value === 'both' ? 'inside too' : null, rExtras?.text].filter(Boolean).join(' · ') : null;
-    const cm = d => d.map(x => +(x / 10).toFixed(1)).join(' × ');
-    const sentence = [rDesign?.text || art?.name, art ? `${cm(art.inner).replace(/ × /g, ' by ')} cm inside` : null,
+    const cm = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ');     // inches
+    const sentence = [rDesign?.text || art?.name, art && rSize?.tag !== 'typical' ? `${cm(art.inner).replace(/ × /g, ' by ')} in inside` : null,
       boardText, printText, rFinish && rFinish.value !== 'none' ? rFinish.text : null].filter(Boolean).join(', ');
     const hero = el('div', { class: 'rv-hero', role: 'img', 'aria-label': sentence || 'Your box' });
     const zoom = el('button', { type: 'button', class: 'rv-zoom', 'aria-label': 'Turn the box in 3D', onclick: () => ctx.openSheet?.('preview') },
@@ -470,12 +471,13 @@ export function renderReview(host, ctx) {
       el('div', { class: 'rv-pics' }, phone || !dlHost ? el('div', { class: 'rv-pic rv-pic3d' }, hero, zoom) : null,
         dlHost ? el('div', { class: 'rv-pic rv-picdl', role: phone ? null : 'img', 'aria-label': phone ? null : sentence || 'Your box' }, dlHost) : null), sum));
     // the box type and design name (edit: Box type & design) and the size caption (edit: Material & size)
-    const outside = rg && art?.outer ? el('span', { class: 'rv-out' }, keep(`${cm(art.outer)} cm`), ' outside') : null;
+    const outside = rg && art?.outer ? el('span', { class: 'rv-out' }, keep(`${cm(art.outer)} in`), ' outside') : null;
     sum.append(el('div', { class: 'rv-name' },
       rDesign ? el('button', { type: 'button', class: 'rv-namebtn', onclick: goRow(rDesign), 'aria-label': `Change the box: ${rDesign.text}` },
         el('b', {}, rDesign.text), el('span', { class: 'rv-pen', 'aria-hidden': 'true' }, '✎')) : null,
-      art ? el('button', { type: 'button', class: 'rv-cap2', onclick: rSize ? goRow(rSize) : null, 'aria-label': `Change size: ${cm(art.inner)} cm inside` },
-        el('b', { class: 'num' }, keep(`${cm(art.inner)} cm`)), ' inside', rSize?.tag === 'typical' ? el('span', { class: 'rv-typ' }, ' typical') : null) : null,
+      art && rSize?.tag === 'typical' ? el('button', { type: 'button', class: 'rv-cap2 rv-addsize', onclick: goRow(rSize) }, el('b', {}, '+ Add your size'))
+      : art ? el('button', { type: 'button', class: 'rv-cap2', onclick: rSize ? goRow(rSize) : null, 'aria-label': `Change size: ${cm(art.inner)} in inside` },
+        el('b', { class: 'num' }, keep(`${cm(art.inner)} in`)), ' inside') : null,
       outside));
     let tries = 0;
     const draw = () => {                              // once the pictures are on the page and have their size (12 px labels)
@@ -548,14 +550,14 @@ export function renderReview(host, ctx) {
     if (ok && Q.chips?.length) {
       const otherIn = el('input', { type: 'number', min: Q.min || 10, max: Q.max || 1000000, step: 50, inputmode: 'numeric', class: 'rv-otherin',
         placeholder: 'e.g. 1500', 'aria-label': 'Number of boxes', value: Q.custom ? Q.custom.qty : '' });
-      const otherRow = el('label', { class: 'rv-other', hidden: !otherOpen }, el('span', {}, 'Boxes'), otherIn,
+      const otherRow = el('label', { class: 'rv-other' }, el('span', {}, 'Or type how many'), otherIn,
         el('span', { class: 'muted small' }, `${fmtN(Q.min || 10)} to ${fmtN(Q.max || 1000000)}`));
       let done = false;
       const commit = () => {
         const n = Math.round(+otherIn.value);
         if (!n || done) return;
         if (n < (Q.min || 10) || n > (Q.max || 1e6)) { ctx.toast(`Enter a quantity between ${Q.min || 10} and ${fmtN(Q.max || 1e6)}`); return; }
-        done = true; otherOpen = false;
+        done = true;
         pick(n);
       };
       otherIn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); commit(); } });
@@ -564,17 +566,11 @@ export function renderReview(host, ctx) {
         'aria-label': `${fmtN(c.qty)} boxes, ${ctx.inr(c.landed_per_box, 2)} a box` },
         el('b', { class: 'num' }, fmtN(c.qty)), el('span', { class: 'num' }, ctx.inr(c.landed_per_box, 2)));
       const cu = Q.custom;
-      const other = el('button', { type: 'button', class: 'rv-qc rv-qother' + (cu ? ' on' : ''), 'aria-pressed': String(!!cu), 'aria-expanded': String(otherOpen),
-        onclick: () => {
-          otherOpen = !otherOpen; otherRow.hidden = !otherOpen; other.setAttribute('aria-expanded', String(otherOpen));
-          if (otherOpen) otherIn.focus();
-        } },
-        cu ? [el('b', { class: 'num' }, fmtN(cu.qty)), el('span', { class: 'num' }, ctx.inr(cu.landed_per_box, 2))] : [el('b', {}, 'Other'), el('span', {}, 'type it')]);
       const below = cu?.below_moq ? el('p', { class: 'rv-qwarn' }, `Below ${who}’s minimum of ${fmtN(Q.moq)}: they review it.`) : null;
       root.append(el('section', { class: 'rv-qty', 'aria-label': 'Quantity' },
         el('div', { class: 'rv-qh' }, el('h3', {}, 'Quantity'), el('span', {}, 'price a box, all-in'),
           Q.moq ? el('span', { class: 'rv-qmin' }, `${who}’s minimum ${fmtN(Q.moq)}`) : null),
-        el('div', { class: 'rv-qchips', role: 'group', 'aria-label': 'Quantity' }, Q.chips.map(chip), other), otherRow, below));
+        el('div', { class: 'rv-qchips', role: 'group', 'aria-label': 'Quantity' }, Q.chips.map(chip)), otherRow, below));
     }
 
     // ---- 4. the details that matter: label | value, each value opening its step ("Back to review" returns here)
@@ -583,7 +579,7 @@ export function renderReview(host, ctx) {
       el('dd', {}, el('button', { type: 'button', class: 'rv-tv', onclick, 'aria-label': `Change ${label.toLowerCase()}: ${value}` },
         el('span', { class: 'rv-t' }, keep(value)), extra || null, el('span', { class: 'rv-pen', 'aria-hidden': 'true' }, '✎')), after || null)));
     if (rDesign) tr('Box', rDesign.text, goRow(rDesign));
-    if (rSize) tr('Inside size', rSize.text, goRow(rSize), rSize.tag === 'typical' ? el('span', { class: 'rv-typ' }, 'typical') : null);
+    if (rSize) tr('Inside size', rSize.tag === 'typical' ? 'Add your size' : rSize.text, goRow(rSize));
     if (boardText) tr(rg ? 'Board / wrap' : 'Board / material', boardText, goRow(boardRows[0] || row('greyboard_mm', 'wrap') || { level: 'L3', focus: null }));
     if (printText) tr('Print', printText, goRow(rPrint));
     if (rFinish) tr('Finish', rFinish.text, goRow(rFinish));
@@ -666,7 +662,9 @@ export function renderReview(host, ctx) {
     const needQty = ok && !picked && !already;          // no quantity is assumed for the brand: Send waits for a pick
     const canSend = ok && !needQty;
     const label = () => already ? `Sent to ${who}` : needQty ? 'Pick a quantity' : sent.length ? `Send the update to ${who} →` : `Send to ${who} →`;
-    const btn = el('button', { type: 'button', class: 'btn lg rv-send', disabled: !canSend || already ? true : null }, label());
+    // a Send that opens WhatsApp carries its mark
+    const face = () => { const t = label(); return data.maker?.whatsapp && t.startsWith('Send') ? [el('span', { class: 'wa-i', html: WA_SVG }), t] : [t]; };
+    const btn = el('button', { type: 'button', class: 'btn lg rv-send', disabled: !canSend || already ? true : null }, face());
     const toQty = () => {
       const q = root.querySelector('.rv-qty');
       if (!q) return;
@@ -735,7 +733,7 @@ export function renderReview(host, ctx) {
         if (typeof ctx.refresh === 'function') ctx.refresh(nb, undefined, 'send');
       } catch (err) {
         try { waWin?.close(); } catch { /* gone */ }
-        btn.disabled = false; btn.textContent = label(); share();
+        btn.disabled = false; btn.replaceChildren(...face()); share();
         contactError(err);
       }
     });

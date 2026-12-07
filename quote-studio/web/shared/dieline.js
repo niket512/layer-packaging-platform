@@ -74,8 +74,8 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null } = {
     return null;
   }
   const [w, h] = geo.blank_mm;
-  const cm = mm => `${+(mm / 10).toFixed(1)}`;
-  const flat = title || `Flat ${cm(w)} × ${cm(h)} cm`;      // title: a rigid tab names its sheet; the sizes go under
+  const inch = mm => `${+(mm / 25.4).toFixed(1)}`;           // inches for the brand (founder, Dec)
+  const flat = title || `Flat ${inch(w)} × ${inch(h)} in`;      // title: a rigid tab names its sheet; the sizes go under
   const wrap = el('div', { class: 'bdl' });
   const s = svg('svg', { class: 'dieline', role: 'img', 'aria-label': `Dieline, ${flat.toLowerCase()}`, preserveAspectRatio: 'xMidYMid meet' });
   wrap.append(s);
@@ -85,20 +85,57 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null } = {
   let view = null;
   const paint = () => {
     const pxW = wrap.clientWidth || host.clientWidth || 320, pxH = wrap.clientHeight || pxW;
-    const pad = Math.max(w, h) * 0.04;
-    const vw = w + 2 * pad, vh = h + 2 * pad;
-    const u = Math.max(vw / pxW, vh / pxH);                    // mm per screen px at zoom 1
-    const fs = 12 * u;
-    s.setAttribute('viewBox', `${-pad} ${-pad} ${vw} ${vh}`);
-    view = [-pad, -pad, vw, vh];
+    // two passes: the dimension band's width depends on the scale, the scale on the band
+    let u = Math.max(w / pxW, h / pxH) * 1.25, pad, band, vw, vh;
+    for (let i = 0; i < 2; i++) {
+      pad = Math.max(w, h) * 0.03; band = 46 * u;
+      vw = w + 2 * pad + band; vh = h + 2 * pad + band;
+      u = Math.max(vw / pxW, vh / pxH);                        // mm per screen px at zoom 1
+    }
+    const fs = 12 * u, sfs = 11 * u;
+    const x0 = -pad - band, y0 = -pad - band;
+    s.setAttribute('viewBox', `${x0} ${y0} ${vw} ${vh}`);
+    view = [x0, y0, vw, vh];
     s.replaceChildren();
     for (const [x, y, pw, ph, label] of geo.panels) {
       s.append(svg('rect', { x, y, width: pw, height: ph, class: 'panel' }));
       const tw = String(label).length * 6.9 * u;
       // inline size: the brand page's .plabel (product rows) must not restyle a panel label
-      if (label && tw + 6 * u < pw && fs * 1.4 < ph) s.append(svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * 0.35, style: `font-size:${fs}px`, class: 'dlabel', 'text-anchor': 'middle' }, label));
+      if (label && tw + 6 * u < pw && fs * 1.4 < ph) {
+        const size = `${inch(pw)} × ${inch(ph)}`, two = fs * 3 < ph && size.length * 6.2 * u + 6 * u < pw;
+        s.append(svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * (two ? -0.2 : 0.35), style: `font-size:${fs}px`, class: 'dlabel', 'text-anchor': 'middle' }, label));
+        if (two) s.append(svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * 1.15, style: `font-size:${sfs}px`, class: 'dlsize', 'text-anchor': 'middle' }, size));
+      }
     }
     for (const [x1, y1, x2, y2, k] of geo.segments) s.append(svg('line', { x1, y1, x2, y2, class: k, 'vector-effect': 'non-scaling-stroke' }));
+    // the major parts' sizes: a chain of dimensions along the top (panel widths) and the left (panel heights),
+    // and the overall flat size outside it; a part too narrow for its number is merged into the next
+    const edges = (a, b) => {
+      const xs = [...new Set(geo.panels.flatMap(p => [Math.round(p[a]), Math.round(p[a] + p[b])]))].sort((m, n) => m - n);
+      const out = [xs[0]];
+      for (const x of xs.slice(1)) if (x - out[out.length - 1] >= 3) out.push(x);
+      return out;
+    };
+    const chain = (xs, along) => {
+      const off = -pad - 8 * u, outer = -pad - 30 * u;   // the parts' chain, then the overall size outside it
+      const DIM = { class: 'dim', 'vector-effect': 'non-scaling-stroke' };
+      const at = (pos, extra) => Object.assign({}, pos, extra);
+      const line = (a, b, o) => s.append(svg('line', at(along ? { x1: a, y1: o, x2: b, y2: o } : { x1: o, y1: a, x2: o, y2: b }, DIM)));
+      const tick = (a, o) => s.append(svg('line', at(along ? { x1: a, y1: o - 3 * u, x2: a, y2: o + 3 * u } : { x1: o - 3 * u, y1: a, x2: o + 3 * u, y2: a }, DIM)));
+      const txt = (a, o, t, size) => s.append(svg('text', at(along ? { x: a, y: o - 4 * u } : { x: o - 4 * u, y: a, transform: `rotate(-90 ${o - 4 * u} ${a})` },
+        { style: `font-size:${size}px`, class: 'dimtext', 'text-anchor': 'middle' }), t));
+      let last = xs[0];
+      tick(last, off);
+      for (const x of xs.slice(1)) {
+        const t = inch(x - last);
+        if ((x - last) < (t.length * 6.2 + 8) * u && x !== xs[xs.length - 1]) continue;   // no room: carries on to the next edge
+        line(last, x, off); tick(x, off); txt((last + x) / 2, off, t, sfs);
+        last = x;
+      }
+      const end = along ? w : h;
+      line(0, end, outer); tick(0, outer); tick(end, outer); txt(end / 2, outer, `${inch(end)} in`, fs);
+    };
+    if (geo.panels?.length) { chain(edges(0, 2), true); chain(edges(1, 3), false); }
   };
   paint();
   if (typeof ResizeObserver === 'function') {

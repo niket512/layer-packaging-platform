@@ -124,7 +124,7 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
     const lowest = pairs => pairs.sort((a, b) => (mid(p[b[0]], p[b[1]])[1]) - (mid(p[a[0]], p[a[1]])[1]))[0];
     const lE = lowest([[0, 1], [3, 2]]), wE = lowest([[1, 2], [0, 3]]);
     const hi = [0, 1, 2, 3].sort((a, b) => p[a][0] - p[b][0])[0];          // left silhouette edge
-    const fs = 12 / px, cm = mm => `${+(mm / 10).toFixed(1)} cm`;
+    const fs = 12 / px, cm = mm => `${+(mm / 25.4).toFixed(1)} in`;   // inches (founder, Dec)
     const put = (a, b, text) => {
       if (Math.hypot(b[0] - a[0], b[1] - a[1]) * px < text.length * 7 + 8) return;    // too short for its label
       const m = mid(a, b), dx = m[0] - centre[0], dy = m[1] - centre[1], d = Math.hypot(dx, dy) || 1;

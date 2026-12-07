@@ -20,7 +20,7 @@ import { readImage } from '../shared/util.js';
 import { drawBox } from '../shared/boxart.js';
 
 const PLACEHOLDER = {   // founder (6 Dec): "I need …" framing, in the brand's own words
-  L1: 'I need 1,000 printed mailer boxes for my candles, about 20 × 15 × 10 cm…',
+  L1: 'I need 1,000 printed mailer boxes for my candles, about 8 × 6 × 4 in…',
   P: 'I need it stronger, or 2,000 boxes, or my logo in one colour…',
 };
 // the steps that show the chat (founder, 6 Dec round 2: step 1 of the box path, "Your box" on the product path)
@@ -87,7 +87,8 @@ export function askBox(host, ctx, level, focus) {
   const thumbs = el('div', { class: 'ak-thumbs' });
   const sendBtn = el('button', { type: 'submit', class: 'ak-send', 'aria-label': 'Send', html: ICON.send });
   const camBtn = el('button', { type: 'button', class: 'ak-cam', 'aria-label': 'Add a photo of your product or a box you like',
-    title: 'Add a photo of your product or a box you like', html: ICON.camera, onclick: () => file.click() });
+    title: 'Add a photo of your product or a box you like', onclick: () => file.click() },
+    el('span', { class: 'ak-cami', html: ICON.camera }), el('span', { class: 'ak-camt' }, 'Add photo'));   // labelled, not a bare icon (founder, Dec)
   const spark = el('span', { class: 'ak-spark', 'aria-hidden': 'true' }, '✦');
   const form = el('form', { class: 'ak-form', autocomplete: 'off' }, spark, thumbs, input, camBtn, sendBtn, file);
   const answer = el('div', { class: 'ak-answer', role: 'status', 'aria-live': 'polite' });
@@ -295,8 +296,13 @@ export function askBox(host, ctx, level, focus) {
     if (!used()) { markUsed(); drawTips(); }
     root.classList.add('busy');
     input.readOnly = true;
-    answer.replaceChildren(el('span', { class: 'ak-txt muted' }, busyText));
+    // a clear working state (founder, Dec): a spinner and a line that moves on while we wait
+    const steps = [busyText, extra.images?.length || extra.photo ? 'Matching boxes…' : 'Finding your box…', 'Working out the price…'];
+    const line = el('span', { class: 'ak-txt' }, steps[0]);
+    answer.replaceChildren(el('span', { class: 'ak-proc', role: 'status' }, el('i', { class: 'ak-spin', 'aria-hidden': 'true' }), line));
     answer.classList.add('on');
+    let si = 0;
+    const tick = setInterval(() => { if (si < steps.length - 1) line.textContent = steps[++si]; }, 1400);
     try {
       const r = await ctx.api(`/api/briefs/${ctx.brief.id}/ask`, { method: 'POST',
         body: { level: state.level === 'review' ? 'L4' : state.level, focus: state.focus, ...extra } });
@@ -318,6 +324,7 @@ export function askBox(host, ctx, level, focus) {
     } catch (err) {
       show({ reply: err.status === 429 ? 'One moment, then send it again.' : 'Couldn\'t reach us. Try again.' });
     } finally {
+      clearInterval(tick);
       state.busy = false;
       root.classList.remove('busy');
       input.readOnly = false;

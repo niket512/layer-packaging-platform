@@ -118,8 +118,7 @@ RATE_SECTIONS = [
          ("materials.papers_stocked", "Papers you stock", "table:papers",
           "The GSMs you keep for each paper. Grades pick from these; tap a GSM to give it its own ₹/kg", REELS),
          ("materials.grades", "Board grades", "table:grades",
-          "GSM and BF of each layer (GSM 60–500, BF 10–45). Middle liners show only if you make 5 or 7-ply; every flute uses "
-          "the flute paper. Duplex top paper is priced at your litho-lam top sheet rate. Untick Offered to hide a grade from brands."),
+          "GSM and BF of each layer (GSM 60–500, BF 10–45). Set Offered to No to hide a grade from brands."),
          ("materials.starch_per_kg", "Starch price", "₹/kg", "", REELS),
          ("making.corrugation_per_kg", "Corrugation", "₹/kg", "Running the corrugator, per kg of board", REELS),
          ("board_rates.unit", "Bought sheets priced per", "board_unit", "", SHEETS),

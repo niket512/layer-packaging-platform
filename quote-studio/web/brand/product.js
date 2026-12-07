@@ -39,31 +39,31 @@ export async function renderProduct(host, ctx) {
   if (v.close?.length > 1) {                       // two products read alike: the brand says which
     rows.push(row('Closest to', 'usecase', v.close.map(c => chip(c.label, c.id === v.id, false, () => c.id !== v.id && post({ usecase: c.id }))) ));
   }
-  const cm = mm => +(mm / 10).toFixed(1);
-  const dimsForm = (start, label, onSave) => {     // three cm boxes, prefilled: the brand's own size
-    const ins = (start || []).map((x, i) => el('input', { type: 'number', min: 1, step: 0.5, inputmode: 'decimal', value: cm(x),
-      'aria-label': ['Length', 'Width', 'Height'][i] + ' in cm', class: 'pnum' }));
+  const cm = mm => +(mm / 25.4).toFixed(1);      // shown in inches (founder, Dec: inch by default)
+  const dimsForm = (start, label, onSave) => {     // three inch boxes, prefilled: the brand's own size
+    const ins = (start || []).map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: cm(x),
+      'aria-label': ['Length', 'Width', 'Height'][i] + ' in inches', class: 'pnum' }));
     const save = () => {
-      const mm = ins.map(i => Math.round(parseFloat(i.value) * 10));
-      if (mm.some(x => !(x >= 10 && x <= 2000))) { ctx.toast('Enter length, width and height in cm'); return; }
+      const mm = ins.map(i => Math.round(parseFloat(i.value) * 25.4));
+      if (mm.some(x => !(x >= 10 && x <= 2000))) { ctx.toast('Enter length, width and height in inches'); return; }
       onSave(mm);
     };
     ins.forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
-    return el('span', { class: 'pform' }, el('span', { class: 'muted' }, label), ins[0], '×', ins[1], '×', ins[2], ' cm ',
+    return el('span', { class: 'pform' }, el('span', { class: 'muted' }, label), ins[0], '×', ins[1], '×', ins[2], ' in ',
       el('button', { type: 'button', class: 'chip on', onclick: save }, 'Save'));
   };
   for (const q of v.questions) {
     if (q.kind === 'dims') {                      // the box's inside size: prefilled, saved as soon as it changes
-      const ins = q.value.map((x, i) => el('input', { type: 'number', min: 1, step: 0.5, inputmode: 'decimal', value: cm(x),
-        'aria-label': ['Length', 'Width', 'Height'][i] + ' in cm', class: 'pnum' }));
+      const ins = q.value.map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: cm(x),
+        'aria-label': ['Length', 'Width', 'Height'][i] + ' in inches', class: 'pnum' }));
       const save = () => {
-        const mm = ins.map(i => Math.round(parseFloat(i.value) * 10));
+        const mm = ins.map(i => Math.round(parseFloat(i.value) * 25.4));
         if (mm.some(x => !(x >= 10 && x <= 2000))) return;
         if (mm.every((x, i) => Math.abs(x - q.value[i]) < 1)) return;
         post({ answers: { box_inner: mm } });
       };
       ins.forEach(i => { i.addEventListener('change', save); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
-      rows.push(row(q.label, 'size', [el('span', { class: 'pform' + (q.own ? '' : ' dash') }, ins[0], '×', ins[1], '×', ins[2], ' cm'),
+      rows.push(row(q.label, 'size', [el('span', { class: 'pform' + (q.own ? '' : ' dash') }, ins[0], '×', ins[1], '×', ins[2], ' in'),
         q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Use typical') : null],
         q.own ? null : el('em', { class: 'typ' }, 'Typical')));   // brands know their box size: ask it first
       continue;
@@ -79,7 +79,7 @@ export async function renderProduct(host, ctx) {
     if (q.key === 'variant' && v.generic) {        // a product we don't list: their own size for one item
       const mine = q.value === 'my';
       const slot = el('span', {});
-      const my = chip(mine && v.my_dims ? `My size ${v.my_dims.map(cm).join('×')} cm` : 'My size', mine, mine && q.photo ? PHOTO : false,
+      const my = chip(mine && v.my_dims ? `My size ${v.my_dims.map(cm).join('×')} in` : 'My size', mine, mine && q.photo ? PHOTO : false,
         () => slot.replaceChildren(dimsForm(v.my_dims || [160, 80, 40], 'One item:', mm => post({ answers: { my_dims: mm, box_inner: null } }))));
       kids.push(my, slot);
     }

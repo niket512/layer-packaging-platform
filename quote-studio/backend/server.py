@@ -1954,7 +1954,7 @@ H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, pricing=pricing, design
 
 def _module_routes():
     out = []
-    for name in ("level_board", "level_look", "ask", "maker_api", "level_product"):
+    for name in ("level_board", "level_look", "ask", "maker_api", "level_product", "sheets"):
         try:
             mod = __import__(name)
         except ImportError:
