@@ -93,8 +93,8 @@ class OwnNumbers(unittest.TestCase):
         say(bid, "candles in glass jars")
         v = LP.view(server.get_brief(bid)["data"], server.H)
         keys = [q["key"] for q in v["questions"]]
-        self.assertEqual(keys, ["variant", "box_inner", "weight"])     # no "Each box holds": size and weight carry it
-        self.assertEqual(v["questions"][2]["value"], "lt0.5")
+        self.assertEqual(keys, ["box_inner", "weight"])     # box size asked directly; no pack size, no count
+        self.assertEqual(v["questions"][1]["value"], "lt0.5")
 
     def test_fragile_toggle_steps_up_board_for_heavy_glass(self):
         bid = brief()
@@ -134,7 +134,7 @@ class Unlisted(unittest.TestCase):
         self.assertEqual(r["go"]["level"], "P")
         v = LP.view(server.get_brief(bid)["data"], server.H)
         self.assertEqual(v["label"], "Handmade diyas")
-        self.assertEqual(v["questions"][0]["label"], "How big is one?")
+        self.assertEqual(v["questions"][0]["key"], "box_inner")
         self.assertTrue(v["cards"])
 
     def test_generic_is_never_matched_by_words(self):

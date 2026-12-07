@@ -153,5 +153,113 @@ def h_designs(m, _body, H):
                          "base": d["base"], "cut": d.get("cut"), "can_make": ok, "why": why,
                          "made": d["code"] in made})
         fams.append({"key": key, "label": fam["label"], "designs": rows})
-    mode = "list" if isinstance(rc["capability"].get("designs"), list) else "derived"
+    mode = "list" if isinstance(rc["capability"].get("designs"), list) or \
+        isinstance(rc["capability"].get("designs_by_material"), dict) else "derived"
     return {"families": fams, "mode": mode, "uses": H.pricing.maker_uses(rc)}
+
+
+# ---------------------------------------------------------------- dies upload (Excel or CSV), backend/dies_import.py
+# POST /api/makers/<id>/dies/import, one route with three uses:
+#   {template: "xlsx"|"csv"}           → {name, data_url}   the template to download
+#   {file: {name, data_url}}           → {name, rows:[{row, design, design_name, inner_mm, flute, ups, note,
+#                                         errors, duplicate}], ready, errors, duplicates}   preview, nothing saved
+#   {save: true, rows: [{design, inner_mm, flute, ups, note}]}
+#                                      → the maker, plus import: {added, skipped}. Each row goes through clean_die
+#                                        (the single-add form's checks and shape); rows with errors and dies already
+#                                        held are skipped. Die type is not asked: rotary when the factory runs only
+#                                        a rotary die-cutter, else flat (the form's old default).
+def _default_kind(H, data):
+    ops = H.pricing.full_rate_card(data)["operations"]
+    return "rotary" if ops.get("rotary_die", {}).get("offered") and not ops.get("die_cut", {}).get("offered") \
+        else "flat"
+
+
+@_route("POST", r"/api/makers/([\w-]+)/dies/import")
+def h_dies_import(m, body, H):
+    import dies_import as DI
+    row = H.get_maker(m[0])
+    body = body or {}
+    data = row["data"]
+    if body.get("template"):
+        return DI.template("csv" if body["template"] == "csv" else "xlsx")
+    if body.get("file"):
+        try:
+            return DI.preview(body["file"], data.get("dies"))
+        except DI.DieFileError as e:
+            raise H.ApiError(400, str(e))
+    if not body.get("save") or not isinstance(body.get("rows"), list):
+        raise H.ApiError(400, "Send template, file, or save with rows")
+    if len(body["rows"]) > DI.MAX_ROWS:
+        raise H.ApiError(400, f"At most {DI.MAX_ROWS} dies at a time")
+    kind = _default_kind(H, data)
+    dies = list(data.get("dies") or [])
+    held = {DI.die_key(d) for d in dies if isinstance(d, dict)}
+    added, skipped, now = [], 0, H.db.now()
+    for r in body["rows"]:
+        if not isinstance(r, dict):
+            skipped += 1
+            continue
+        try:
+            die = clean_die(H, {"design": r.get("design"), "inner_mm": r.get("inner_mm"), "flute": r.get("flute"),
+                                "ups": r.get("ups") or 1, "kind": kind, "note": r.get("note")})
+        except H.ApiError:
+            skipped += 1
+            continue
+        k = DI.die_key(die)
+        if k in held:
+            skipped += 1
+            continue
+        held.add(k)
+        die.update(id=H.db.new_id("DIE"), added=now, source="upload")
+        added.append(die)
+    if added:
+        data["dies"] = dies + added
+        H.db.maker_put(m[0], data, row["active"])
+    return {**_maker_out(H, m[0]), "import": {"added": len(added), "skipped": skipped}}
+
+
+# --- jobs (agent J) -------------------------------------------------- "Quote a job": saved jobs and outputs
+# backend/maker_jobs.py. Private to the factory (maker_jobs table); never in console, funnel, asks or matching.
+# POST   /api/makers/<id>/jobs                 {name?, form, result, adjust_pct?, lead_text?} → the job
+# GET    /api/makers/<id>/jobs                 → {jobs:[{id, name, created, summary, price_per_box, qty, ...}]}
+# GET    /api/makers/<id>/jobs/<jid>           → the job (form, result snapshot, adjust_pct, lead_text, share_url)
+# PATCH  /api/makers/<id>/jobs/<jid>           {name?, form?, result?, adjust_pct?, lead_text?} → the job
+# DELETE /api/makers/<id>/jobs/<jid>           → {ok}; also revokes its share link
+# POST   /api/makers/<id>/jobs/<jid>/share     → {url: "/q/<token>", expires}
+# POST   /api/makers/<id>/jobs/<jid>/to-snaplogo → {brief_id, already}: an inbox brief (source factory_lead), on tap
+# POST   /api/makers/<id>/quote-text           {form, result, adjust_pct?} → {text}
+def _jobs(fn):
+    def run(m, body, H):
+        import maker_jobs as MJ
+        H.get_maker(m[0])
+        try:
+            return fn(MJ, m, body or {}, H)
+        except MJ.JobError as e:
+            raise H.ApiError(e.code, e.msg)
+    return run
+
+
+ROUTES += [
+    ("POST", r"/api/makers/([\w-]+)/jobs", _jobs(lambda MJ, m, b, H: MJ.create(m[0], b))),
+    ("GET", r"/api/makers/([\w-]+)/jobs", _jobs(lambda MJ, m, b, H: MJ.listing(m[0]))),
+    ("GET", r"/api/makers/([\w-]+)/jobs/([\w-]+)", _jobs(lambda MJ, m, b, H: MJ.get(m[0], m[1]))),
+    ("PATCH", r"/api/makers/([\w-]+)/jobs/([\w-]+)", _jobs(lambda MJ, m, b, H: MJ.update(m[0], m[1], b))),
+    ("DELETE", r"/api/makers/([\w-]+)/jobs/([\w-]+)", _jobs(lambda MJ, m, b, H: MJ.delete(m[0], m[1]))),
+    ("POST", r"/api/makers/([\w-]+)/jobs/([\w-]+)/share", _jobs(lambda MJ, m, b, H: MJ.share(m[0], m[1]))),
+    ("POST", r"/api/makers/([\w-]+)/jobs/([\w-]+)/to-snaplogo", _jobs(
+        lambda MJ, m, b, H: MJ.to_snaplogo(m[0], m[1], H.maker_meta(H.get_maker(m[0]))["name"]))),
+    ("POST", r"/api/makers/([\w-]+)/quote-text", _jobs(lambda MJ, m, b, H: {"text": MJ.quote_text(
+        MJ.snapshot(b.get("result")), MJ.clean_adjust(b.get("adjust_pct")),
+        H.maker_meta(H.get_maker(m[0]))["name"])})),
+]
+
+
+# --- leads (agent L)
+# POST /api/makers/<id>/leads/read  {text?: str<=2000, images?: [{data_url}]<=3, ai?: bool}
+#   -> {fields, read, ai, missing, notes, masked, cost_inr, capped, size}. Rules first (no cost); AI only when ai is
+#   true and required fields are still empty, phones/emails masked, in the factory's own AI pool (budget.py).
+@_route("POST", r"/api/makers/([\w-]+)/leads/read")
+def h_leads_read(m, body, H):
+    import lead_parse
+    return lead_parse.read_lead(H, m[0], body or {})
+# --- end leads (agent L)

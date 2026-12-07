@@ -1,7 +1,8 @@
 // Draws the backend's dieline geometry: cut lines solid, crease lines dashed, panel labels, overall size.
 import { svg, el, num } from './util.js';
 
-export function renderDieline(host, geo) {
+export function renderDieline(host, geo, opts = {}) {
+  if (opts.brand) return renderBrandDieline(host, geo, opts);
   host.replaceChildren();
   if (!geo) {
     host.append(el('div', { class: 'empty' }, 'The dieline appears once the box style and size are set.'));
@@ -61,4 +62,133 @@ export function renderSheet(host, layout, blank) {
     s.append(svg('rect', { x: trim + c * (bw + gap), y: trim + r * (bh + gap), width: bw, height: bh, class: 'up' }));
   }
   host.append(s, el('div', { class: 'cap' }, `${layout.ups} up · ${Math.round(layout.utilisation * 100)}% of the sheet used · ${num(layout.m2_per_box)} m² a box`));
+}
+
+// The brand's dieline (research/mobile DECISION): fits the width, one size in cm ("Flat 47.1 × 64.2 cm"), panel and
+// size text at least 12 px on screen (a panel label that won't fit is dropped), legend inline. opts.zoom adds pinch
+// and double-tap zoom (2.5×); touch-action is none only while zoomed in.
+export function renderBrandDieline(host, geo, { zoom = false, title = null } = {}) {
+  host.replaceChildren();
+  if (!geo) {
+    host.append(el('div', { class: 'empty' }, 'The dieline appears once the box style and size are set.'));
+    return null;
+  }
+  const [w, h] = geo.blank_mm;
+  const cm = mm => `${+(mm / 10).toFixed(1)}`;
+  const flat = title || `Flat ${cm(w)} × ${cm(h)} cm`;      // title: a rigid tab names its sheet; the sizes go under
+  const wrap = el('div', { class: 'bdl' });
+  const s = svg('svg', { class: 'dieline', role: 'img', 'aria-label': `Dieline, ${flat.toLowerCase()}`, preserveAspectRatio: 'xMidYMid meet' });
+  wrap.append(s);
+  host.append(el('div', { class: 'bdl-head' }, el('b', {}, flat),
+    el('span', { class: 'bdl-leg' }, el('i', { class: 'cut' }), 'Cut', el('i', { class: 'crease' }), 'Fold')), wrap,
+  ...(zoom ? [el('div', { class: 'bdl-hint muted small' }, 'Pinch or double-tap to zoom')] : []));
+  let view = null;
+  const paint = () => {
+    const pxW = wrap.clientWidth || host.clientWidth || 320, pxH = wrap.clientHeight || pxW;
+    const pad = Math.max(w, h) * 0.04;
+    const vw = w + 2 * pad, vh = h + 2 * pad;
+    const u = Math.max(vw / pxW, vh / pxH);                    // mm per screen px at zoom 1
+    const fs = 12 * u;
+    s.setAttribute('viewBox', `${-pad} ${-pad} ${vw} ${vh}`);
+    view = [-pad, -pad, vw, vh];
+    s.replaceChildren();
+    for (const [x, y, pw, ph, label] of geo.panels) {
+      s.append(svg('rect', { x, y, width: pw, height: ph, class: 'panel' }));
+      const tw = String(label).length * 6.9 * u;
+      // inline size: the brand page's .plabel (product rows) must not restyle a panel label
+      if (label && tw + 6 * u < pw && fs * 1.4 < ph) s.append(svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * 0.35, style: `font-size:${fs}px`, class: 'dlabel', 'text-anchor': 'middle' }, label));
+    }
+    for (const [x1, y1, x2, y2, k] of geo.segments) s.append(svg('line', { x1, y1, x2, y2, class: k, 'vector-effect': 'non-scaling-stroke' }));
+  };
+  paint();
+  if (typeof ResizeObserver === 'function') {
+    let lw = 0;
+    new ResizeObserver(() => { const k = wrap.clientWidth * 10000 + wrap.clientHeight; if (wrap.clientWidth && k !== lw) { lw = k; paint(); } }).observe(wrap);
+  }
+  if (zoom) zoomable(wrap, s, () => view);
+  return s;
+}
+
+// A rigid box (geometry.rigid, dielines/rigid.py) under its Board | Wrap drawing: each piece's flat size in cm for the
+// tab shown, then one line of what goes into a box ("Base 1 piece · Cover 3 pieces · wrap 2 sheets + liner · 1 magnet pair").
+const RIGID_ROLE = { base: 'Base', lid: 'Lid', cover: 'Cover', tray: 'Drawer', sleeve: 'Sleeve', collar: 'Neck' };
+export function rigidParts(rg, tab = 'wrap') {
+  const parts = rg?.parts || [];
+  if (!parts.length) return null;
+  const cm = mm => +(mm / 10).toFixed(1);
+  const size = (name, wh, n) => el('span', { class: 'bdl-pc' }, el('b', {}, name), ` ${cm(wh[0])} × ${cm(wh[1])} cm${n > 1 ? ` ×${n}` : ''}`);
+  const sizes = tab === 'board'
+    ? parts.filter(p => p.board_pieces && p.board_mm).map(p => size(p.name, p.board_mm, p.count || 1))
+    : parts.flatMap(p => [p.wrap_mm ? size(p.kind === 'cover_wrap' ? 'Cover' : p.name, p.wrap_mm, p.count || 1) : null,
+      p.liner_mm ? size('Liner', p.liner_mm, p.count || 1) : null]).filter(Boolean);
+  const n = new Map();
+  for (const p of parts) if (p.board_pieces) { const k = RIGID_ROLE[p.role] || p.name; n.set(k, (n.get(k) || 0) + p.board_pieces * (p.count || 1)); }
+  const count = key => parts.reduce((a, p) => a + (p[key] ? p.count || 1 : 0), 0);
+  const pl = (k, w) => `${k} ${w}${k === 1 ? '' : 's'}`;
+  const wraps = count('wrap_mm'), liners = count('liner_mm'), t = rg.totals || {};
+  const line = [...[...n].map(([k, v]) => `${k} ${pl(v, 'piece')}`),
+    wraps ? `wrap ${pl(wraps, 'sheet')}${liners ? ` + ${liners > 1 ? liners + ' liners' : 'liner'}` : ''}` : null,
+    t.magnet_pairs ? pl(t.magnet_pairs, 'magnet pair') : null,
+    t.ribbon_mm ? `ribbon ${cm(t.ribbon_mm)} cm` : null].filter(Boolean).join(' · ');
+  return el('div', { class: 'bdl-parts small' }, el('div', { class: 'bdl-sizes' }, sizes), el('div', { class: 'muted' }, line));
+}
+
+// Pinch / double-tap / wheel zoom on an svg by moving its viewBox (stays crisp). Single-finger pan while zoomed.
+function zoomable(wrap, s, base) {
+  let k = 1, cx = 0.5, cy = 0.5, lastTap = 0;
+  const pts = new Map();
+  let pinch = null, pan = null;
+  const apply = () => {
+    const [x, y, vw, vh] = base();
+    const zw = vw / k, zh = vh / k;
+    cx = Math.min(1 - 0.5 / k, Math.max(0.5 / k, cx)); cy = Math.min(1 - 0.5 / k, Math.max(0.5 / k, cy));
+    s.setAttribute('viewBox', `${x + vw * cx - zw / 2} ${y + vh * cy - zh / 2} ${zw} ${zh}`);
+    wrap.style.touchAction = k > 1.01 ? 'none' : 'pan-y';
+    wrap.classList.toggle('zoomed', k > 1.01);
+  };
+  const at = e => { const r = wrap.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
+  const zoomTo = (nk, fx, fy) => {                             // keep the point under the finger still
+    const ox = cx + (fx - 0.5) / k, oy = cy + (fy - 0.5) / k;
+    k = Math.max(1, Math.min(5, nk));
+    cx = ox - (fx - 0.5) / k; cy = oy - (fy - 0.5) / k;
+    apply();
+  };
+  wrap.style.touchAction = 'pan-y';
+  wrap.addEventListener('pointerdown', e => {
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    wrap.setPointerCapture?.(e.pointerId);
+    if (pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k };
+      pan = null;
+    } else if (k > 1.01) pan = { x: e.clientX, y: e.clientY, cx, cy };
+  });
+  wrap.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && pts.size === 2) {
+      const [a, b] = [...pts.values()];
+      const r = wrap.getBoundingClientRect();
+      zoomTo(pinch.k * Math.hypot(a[0] - b[0], a[1] - b[1]) / (pinch.d || 1), ((a[0] + b[0]) / 2 - r.left) / r.width, ((a[1] + b[1]) / 2 - r.top) / r.height);
+    } else if (pan) {
+      const r = wrap.getBoundingClientRect();
+      cx = pan.cx - (e.clientX - pan.x) / r.width / k; cy = pan.cy - (e.clientY - pan.y) / r.height / k;
+      apply();
+    }
+  });
+  const up = e => {
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (!pts.size) pan = null;
+    if (e.type === 'pointerup' && pts.size === 0) {
+      const now = Date.now();
+      if (now - lastTap < 320) { const [fx, fy] = at(e); zoomTo(k > 1.01 ? 1 : 2.5, fx, fy); lastTap = 0; } else lastTap = now;
+    }
+  };
+  wrap.addEventListener('pointerup', up);
+  wrap.addEventListener('pointercancel', up);
+  wrap.addEventListener('wheel', e => {             // a trackpad pinch arrives as ctrl + wheel
+    if (!e.ctrlKey) return;
+    e.preventDefault(); const [fx, fy] = at(e); zoomTo(k * (e.deltaY < 0 ? 1.15 : 1 / 1.15), fx, fy);
+  }, { passive: false });
 }

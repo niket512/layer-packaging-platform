@@ -90,3 +90,9 @@ export function readImage(file, max = 1600) {
     fr.readAsDataURL(file);
   });
 }
+
+// Hover previews only where a real pointer hovers (phones fire mouseenter/focus on tap: research/mobile fix 4)
+export const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+// The phone layout (one column, bottom bar, sheets); 768 px and up is the two-pane layout
+export const isPhone = () => matchMedia('(max-width: 767px)').matches;
+export const coarse = () => matchMedia('(pointer: coarse)').matches;

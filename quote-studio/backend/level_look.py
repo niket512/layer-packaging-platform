@@ -14,7 +14,17 @@ import re
 
 import reasons
 
-LOOK_METHODS = {"logo": ["flexo", "digital", "offset"], "full": ["offset", "digital"]}
+LOOK_METHODS = {"logo": ["flexo", "digital", "offset", "screen"], "full": ["offset", "digital"]}
+# Special touches (finishing techniques): shown only when the factory ticks them, each with a 2-3 word reason
+EXTRA_LABEL = {"spot_uv": "Spot UV", "foil": "Hot foil", "cold_foil": "Cold foil", "emboss": "Emboss",
+               "deboss": "Deboss", "metallic_ink": "Metallic ink", "metallic_paper": "Metallic paper",
+               "raised_uv": "Raised UV", "textured": "Textured effect"}
+EXTRA_HINT = {"spot_uv": "Glossy highlight", "foil": "Shiny metal accent", "cold_foil": "Fine metallic detail",
+              "emboss": "Raised to touch", "deboss": "Pressed-in logo", "metallic_ink": "Soft metal sheen",
+              "metallic_paper": "All-over shine", "raised_uv": "Glossy raised feel", "textured": "Tactile surface"}
+# "Print with" (logo print), offered only when the factory prints screen: 2-3 word reasons per method
+METHOD_LABEL = {"flexo": "Flexo", "digital": "Digital", "offset": "Offset", "screen": "Screen print"}
+METHOD_HINT = {"flexo": "Low-cost logo", "digital": "No plates", "offset": "Sharpest detail", "screen": "Bold, opaque ink"}
 LOOK_HINT = {"none": "No plate cost", "logo": "", "full": "Printed all over"}
 FINISH_SWATCH = {"none": "none", "matte_lam": "matte", "gloss_lam": "gloss", "varnish": "varnish",
                  "soft_touch": "soft"}
@@ -40,6 +50,10 @@ ALIASES = {
     "finish:none": ["no finish", "no lamination"],
     "extras:spot_uv": ["spot uv", "raised uv", "uv spot"],
     "extras:foil": ["foil", "gold foil", "silver foil", "hot foil", "foiling", "metallic"],
+    "extras:cold_foil": ["cold foil"], "extras:emboss": ["emboss", "embossed", "embossing"],
+    "extras:deboss": ["deboss", "debossed", "debossing"], "extras:metallic_ink": ["metallic ink"],
+    "extras:metallic_paper": ["metallic paper", "metallic board"], "extras:raised_uv": ["raised uv", "3d uv"],
+    "extras:textured": ["textured", "texture", "tactile"],
     "features:window": ["window", "see through", "clear window", "film window", "transparent"],
     "features:handle_holes": ["handle", "handles", "hand hole", "carry handle"],
     "features:tear_strip": ["tear strip", "zipper", "easy open", "tear open", "pull tab"],
@@ -248,6 +262,19 @@ def look_groups(b, H, P=None):
         if len(opts) > 1:
             groups.append({"key": "print_colours", "label": "Colours", "control": "segment", "options": opts})
 
+    # print with: only at a factory that prints screen, for a logo; each method it runs, priced
+    if look == "logo" and "screen" in cap["print_methods"]:
+        cur = eff.get("print_method")
+        opts = []
+        for m in LOOK_METHODS["logo"]:
+            if m not in cap["print_methods"]:
+                continue
+            p = P.base if m == cur else P.trial({"print_method": m})[0]
+            if p is not None:
+                opts.append(_opt(P, "print_method", m, METHOD_LABEL[m], p, m == cur, METHOD_HINT[m]))
+        if len(opts) > 1:
+            groups.append({"key": "print_method", "label": "Print with", "control": "segment", "options": opts})
+
     if look != "none":
         # sides
         cur = eff.get("print_sides") or "outside"
@@ -278,7 +305,7 @@ def look_groups(b, H, P=None):
         # special touches: only those the factory lists; it confirms the price
         cur = list(eff.get("extras") or [])
         opts = []
-        for v, lab in (("spot_uv", "Spot UV"), ("foil", "Foil stamping")):
+        for v, lab in EXTRA_LABEL.items():
             if v not in (cap.get("extras") or []):
                 not_offered.append({"id": f"extras:{v}", "label": lab, "why": f"{name} doesn't offer {lab.lower()}",
                                     "aliases": ALIASES.get(f"extras:{v}", [])})
@@ -288,7 +315,7 @@ def look_groups(b, H, P=None):
             p = P.trial({"extras": nxt})[0]
             if p is None:
                 continue
-            o = _opt(P, "extras", v, lab, p, on, "Factory confirms the price", {"extras": nxt}, on=on, review=True)
+            o = _opt(P, "extras", v, lab, p, on, EXTRA_HINT[v], {"extras": nxt}, on=on, review=True)
             o["delta"] = P.delta(p) if not on else round(P.base - p, 2) if P.base is not None else None
             opts.append(o)
         if opts:
@@ -370,6 +397,63 @@ def quantity_block(P):
     return out
 
 
+# Review's quantity chips (SPEC 3, 6 Dec 2026): fixed steps at or above the factory's minimum, none recommended
+QTY_CHIPS = (250, 500, 1000, 2000, 5000)
+
+
+def quantity_picked(b):
+    """The brand chose a quantity (a chip, a typed number or the chat); a preset or suggested one is only a basis."""
+    q = (b.get("fields") or {}).get("quantity") or {}
+    return bool(q) and q.get("source") not in ("preset", "suggested")
+
+
+def route_moq(P, route):
+    """The minimum order the engine holds this route to (it sends smaller orders for review)."""
+    rc, cap = P.rc, P.cap
+    if route == "rigid":
+        return int(((rc.get("rigid") or {}) if isinstance(rc.get("rigid"), dict) else {}).get("min_qty") or 0)
+    moq = int(cap.get("min_qty") or 0)
+    if route == "card":
+        moq = max(moq, int(((rc.get("carton") or {}) if isinstance(rc.get("carton"), dict) else {}).get("min_qty") or 0))
+    return moq
+
+
+def quantity_chips(P, route=None):
+    """Review's chips: 250 · 500 · 1,000 · 2,000 · 5,000 at or above the minimum (the minimum itself leads when it
+    is not one of them), plus the brand's own number; each priced all-in per box from ONE pricing.quote call."""
+    H, eff = P.H, P.eff
+    moq = route_moq(P, route)
+    picked = quantity_picked(P.b)
+    cur = int(eff.get("quantity") or 1000)
+    steps = [q for q in QTY_CHIPS if q >= moq]
+    if moq > QTY_CHIPS[0] and moq not in QTY_CHIPS:
+        steps = [moq] + steps
+    custom = cur if picked and cur not in steps else None
+    out = {"chips": [], "picked": picked, "current": cur if picked else None, "basis": cur, "custom": None,
+           "moq": moq or None, "min": 10, "max": 1_000_000, "from": None}
+    if H.spec.missing_for_quote(eff):
+        return out
+    sp = H.spec.pricing_spec(eff)
+    sp.pop("quantity_breaks", None)
+    try:
+        qd = H.pricing.quote(sp, P.raw, P.meta, breaks=sorted(set(steps + ([custom] if custom else []))))
+    except Exception:
+        return out
+    if not qd["can_make"]:
+        return out
+    by = {br["qty"]: br for br in qd["breaks"]}
+    row = lambda q: {"qty": q, "landed_per_box": by[q]["landed_per_box"], "per_box": by[q]["per_box"],
+                     "one_time_total": by[q]["one_time_total"], "order_value": by[q]["order_value"],
+                     "total": round(by[q]["landed_per_box"] * q), "below_moq": bool(moq and q < moq),
+                     "on": picked and q == cur}
+    out["chips"] = [row(q) for q in steps if q in by]
+    if custom and custom in by:
+        out["custom"] = row(custom)
+    if out["chips"]:
+        out["from"] = min(c["landed_per_box"] for c in out["chips"])
+    return out
+
+
 def h_look(m, _body, H):
     row = H.get_brief(m[0])
     b = row["data"]
@@ -390,12 +474,15 @@ REVIEW = [
                 ("usage", "L2", "Use")]),
     ("Size", [("inner_dims", "L3", "Inside size"), ("product_dims", "L3", "Product size"),
               ("items_per_box", "L2", "Items per box"), ("weight_band", "L2", "Packed weight")]),
-    ("Board", [("ply", "L3", "Board"), ("strength", "L3", "Strength"),
-               ("board_colour", "L3", "Board colour")]),
+    ("Board", [("material", "L3", "Made of"), ("carton_board", "L3", "Carton board"), ("ply", "L3", "Board"),
+               ("strength", "L3", "Strength"),
+               ("board_colour", "L3", "Board colour"),
+               ("greyboard_mm", "L3", "Board thickness"), ("wrap", "L3", "Wrap"), ("closure", "L3", "Closure"),
+               ("insert", "L3", "Insert")]),
     ("Look & order", [("print_look", "L4", "Print"),
                       ("print_sides", "L4", "Print sides"), ("finish", "L4", "Finish"),
                       ("extras", "L4", "Special touches"), ("features", "L4", "Extras"),
-                      ("quantity", "L4", "Quantity"), ("design_status", "L4", "New or reorder")]),
+                      ("quantity", "review", "Quantity"), ("design_status", "L4", "New or reorder")]),
 ]
 OPTIONAL = [("artwork", "Artwork"), ("sample", "Sample"), ("needed_in_days", "Needed in"), ("pincode", "Deliver to")]
 SOURCE = {"user": "user", "chat": "chat", "rules": "chat", "image": "chat", "preset": "preset"}
@@ -406,6 +493,10 @@ def _cm(d):
 
 
 def _row_text(H, k, v, eff):
+    if k == "material":                               # one Made-of value: "Mono carton" / "Mono carton on flute"
+        return "Mono carton on flute" if v == "carton" and eff.get("backing") == "flute" else H.spec.describe(k, v)
+    if k == "carton_board":                           # "300 GSM grey-back duplex"
+        return f"{eff.get('carton_gsm') or ''} GSM {_lower1(H.spec.describe(k, v))}".strip()
     if k in ("inner_dims", "product_dims"):
         return _cm(v)
     if k == "ply":                                    # one Board row: "3-ply E"
@@ -432,12 +523,17 @@ LINES = [("box", "Box", ("Design", "Size")), ("board", "Board", ("Board",)), ("l
 USE_PHRASE = {"courier": "sent by courier", "gift": "as a gift", "retail": "for the shelf", "bulk": "bulk shipping"}
 COLOUR_PHRASE = {"kraft": "brown kraft", "white": "white top"}
 PROD_KEYS = {"design": "design", "family": "design", "style": "design", "inner_dims": "size", "product_dims": "product_dims",
-             "items_per_box": "items_per_box", "quantity": "quantity", "product_name": None, "usage": None,
+             "items_per_box": "items_per_box", "product_name": None, "usage": None,
              "weight_band": "weight_band"}
-BOX_WHERE = {"family": ("L1", "family"), "design": ("L2", "design"), "style": ("L2", "design"), "usage": ("L2", "usage"),
+BOX_WHERE = {"family": ("L2", "family"), "design": ("L2", "design"), "style": ("L2", "design"), "usage": ("L2", "usage"),
              "product_name": ("L2", None), "items_per_box": ("L2", None), "weight_band": ("L3", "weight_band"),
-             "inner_dims": ("L3", "size"), "product_dims": ("L3", "size"), "quantity": ("L3", "quantity"),
-             "ply": ("L3", "ply"), "strength": ("L3", "strength"), "board_colour": ("L3", "board_colour")}
+             "inner_dims": ("L3", "size"), "product_dims": ("L3", "size"), "quantity": ("review", "quantity"),
+             "ply": ("L3", "ply"), "strength": ("L3", "strength"), "board_colour": ("L3", "board_colour"),
+             "material": ("L3", "material"), "backing": ("L3", "backing"), "carton_board": ("L3", "carton_board"),
+             "carton_gsm": ("L3", "carton_gsm"), "greyboard_mm": ("L3", "greyboard_mm"), "wrap": ("L3", "wrap"),
+             "closure": ("L3", "closure"), "insert": ("L3", "insert")}
+RIGID_KEYS = ("greyboard_mm", "wrap", "closure", "insert")
+RIGID_COURIER = "Ships assembled, in an outer carton by courier"
 
 
 def where(k, product):
@@ -512,6 +608,28 @@ def h_review(m, _body, H):
         hide.add("finish")                            # "no finish" shows only where the factory offers one
     if eff.get("design_status") == "new" and (f.get("design_status") or {}).get("source") != "user":
         hide.add("design_status")                     # always "new" on a first brief
+    try:                                              # made of: the route the engine prices (derived when unset)
+        ns = H.pricing.norm_spec(spec.pricing_spec(eff), rc) if eff.get("style") else {}
+    except Exception:
+        ns = {}
+    route = ns.get("route")
+    if route:
+        eff = {**eff, **{k: ns.get(k) for k in ("material", "backing", "carton_board", "carton_gsm") if ns.get(k)}}
+    rparts = {}
+    if route == "rigid":                              # BOARD: Rigid · 2 mm greyboard · printed art wrap, matte lam · magnet
+        eff = {**eff, **{k: ns.get(k) for k in RIGID_KEYS + ("design",)}}
+        rparts = spec.rigid_parts(ns)
+        hide |= {"ply", "strength", "board_colour", "carton_board", "finish"}   # the finish reads in the wrap
+        hide |= {k for k in RIGID_KEYS if not rparts.get(k)}
+    else:
+        hide |= set(RIGID_KEYS) - {"insert"}
+        hide.add("insert")                            # (inserts are not offered in the folded brand flows)
+    if route == "card":
+        hide |= {"ply", "strength", "board_colour"}
+    elif route != "rigid":
+        hide.add("carton_board")
+    if route in (None, "corrugated") and not f.get("material"):
+        hide.add("material")
     product = bool(uc and uc.get("id"))
     pname = (f.get("product_name") or {}).get("value")
     cards, assumed = [], 0
@@ -532,20 +650,26 @@ def h_review(m, _body, H):
             src_raw = (f.get(k) or {}).get("source")
             if k in ("style", "family") and eff.get("design") and (f.get("design") or {}).get("source"):
                 src_raw = f["design"]["source"]
+            if k == "material" and route == "rigid" and not src_raw:     # a rigid box picked: Rigid is theirs too
+                src_raw = (f.get("design") or {}).get("source")
             src = SOURCE.get(src_raw, "suggested")
             if k == "ply":                            # Board = ply + flute: the brand's only if it set both
                 both = all((f.get(x) or {}).get("source") in reasons.OWN for x in ("ply", "flute"))
                 src = "user" if both else ("suggested" if src in ("user", "chat") else src)
             if src in ("suggested", "preset"):
                 assumed += 1
-            text = _row_text(H, k, v, eff)
+            text = rparts[k] if k in rparts and rparts[k] else _row_text(H, k, v, eff)
             if k == "strength" and H.rate_card(b):          # grades are named by their papers
-                text = H.pricing.grade_label(H.rate_card(b), v)
+                # the whole layup at the brief's ply; the Board row before it already says "5-ply BC"
+                text = H.pricing.grade_label(H.rate_card(b), v, eff.get("ply") or 3).split(" · ", 1)[-1] \
+                    if (eff.get("ply") or 3) > 3 else H.pricing.grade_label(H.rate_card(b), v)
             if k == "features" and not v:
                 text = "None"
             tag = reason = None
             if src in ("suggested", "preset"):        # one tag per row we filled in; the brand's own rows have none
-                if k in ("inner_dims", "quantity"):
+                if k == "quantity":                   # the chips on Review carry it; no quantity is recommended
+                    tag = None
+                elif k == "inner_dims":
                     tag = "typical"
                 elif k == "ply":
                     tag, reason = "rec", reasons.board_reason(eff, f)
@@ -595,7 +719,20 @@ def h_review(m, _body, H):
             unmet.append(by_text[key])
         if u["tag"] not in by_text[key]["tags"]:
             by_text[key]["tags"].append(u["tag"])
-    return {"brief_id": row["id"], "maker": maker, "cards": cards, "lines": lines, "assumed": assumed,
+    mrow = H.db.maker_get(b["maker_id"]) if b.get("maker_id") else None
+    shipper = H.shipper_offer(eff, mrow) if mrow and est.get("can_make") else None
+    if route == "rigid" and eff.get("usage") in (None, "courier"):   # rigid ships assembled (RIGID_SPEC §4)
+        shipper = {"note": RIGID_COURIER, "options": [], "n": 0}
+    qty = None
+    if b.get("maker_id"):
+        try:
+            qty = quantity_chips(Pricer(b, H), route)
+        except Exception:
+            qty = None
+    return {"brief_id": row["id"], "maker": maker, "cards": cards, "lines": lines, "assumed": assumed, "quantity": qty,
+            "pincode": (f.get("pincode") or {}).get("value"), "freight_offered": bool(est.get("freight_offered")),
+            "shipper": shipper, "needed_in_days": eff.get("needed_in_days"),
+            "board_text": spec.rigid_text(ns) if route == "rigid" else None,
             "recommended": any(r["tag"] == "rec" for c in cards for r in c["rows"]), "optional": optional,
             "unmet": unmet, "estimate": est, "missing": spec.missing_for_quote(eff),
             "submitted": bool(b.get("submitted")), "changed_since_submit": view.get("changed_since_submit"),

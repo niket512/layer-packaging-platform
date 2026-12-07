@@ -91,7 +91,10 @@ class Pricing(unittest.TestCase):
         q = pricing.quote({"style": "rsc", "inner_dims": [300, 200, 150], "ply": 3, "flute": "BC"}, {})
         self.assertEqual(q["spec"]["flute"], "B")
         q = pricing.quote({"style": "rsc", "inner_dims": [300, 200, 150], "quantity": 1000}, {"method": "weight"})
-        self.assertAlmostEqual(q["selected"]["per_box"], q["selected"]["weight_kg_box"] * 70, delta=0.1)
+        # priced on the whole blank rectangle (research/structure item 2); the box weight shown stays net
+        blank_kg = q["geometry"]["blank_m2"] * q["board"]["kg_m2"]
+        self.assertAlmostEqual(q["selected"]["per_box"], blank_kg * 70, delta=0.1)
+        self.assertAlmostEqual(q["selected"]["weight_kg_box"], q["geometry"]["net_m2"] * q["board"]["kg_m2"], delta=0.001)
 
     def test_every_style_and_feature(self):
         rc = {"capability": {"styles": list(pricing.CUT_ROUTES)},

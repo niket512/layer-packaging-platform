@@ -1,13 +1,12 @@
 // "Your box": the product path (decided after a research + debate round). A brand that only knows what it ships
 // answers 1-3 tap questions about the product ("{Noun} size", "Each box holds", "Packed weight" where contents
-// vary, "Boxes to order"); we compute the box and show up to 3 boxes this factory makes, priced. A second debate
+// vary; quantity is chosen on Review); we compute the box and show up to 3 boxes this factory makes, priced. A second debate
 // set the facts line: "Box inside 19×19×12.5 cm ✎ · Packed 1.7 kg ✎ · Fragile ✎ · Courier bills ~2 kg", each
 // tappable, so a brand that knows its box types it; the brand's own numbers are never overwritten.
 // Backend: GET/POST/DELETE /api/briefs/<id>/product (backend/level_product.py, data in backend/usecases.json).
 import { drawBox } from '../shared/boxart.js';
 
 const CAMERA = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/><path d="M19 3v4M17 5h4"/></svg>';
-const QTY = [250, 500, 1000, 2000, 5000];
 
 export async function renderProduct(host, ctx) {
   const { el, inr, api } = ctx;
@@ -15,18 +14,26 @@ export async function renderProduct(host, ctx) {
   let v;
   try { v = await api(`/api/briefs/${id}/product`); } catch (e) { host.append(el('div', { class: 'error-box' }, e.message)); return; }
 
-  const post = async body => {
+  // why: a change made from somewhere else than its own row (the trim chip resizes the box) is marked on the row
+  // it changed, with this reason (QA B7)
+  const post = async (body, why) => {
     try {
       const r = await api(`/api/briefs/${id}/product`, { method: 'POST', body });
-      (ctx.setBrief || ctx.refresh)(r.brief);
+      if (why && ctx.refresh) { await ctx.refresh(r.brief, why); document.dispatchEvent(new CustomEvent('snaplogo:set', { detail: {} })); }
+      else (ctx.setBrief || ctx.refresh)(r.brief);
     } catch (e) { ctx.toast(e.message); }
   };
   // typical: true -> "Typical" (our guess about the product or order), PHOTO -> "From your photo" (read from the
   // brand's photo), or a string shown in its place ("≈ 430 g")
   const PHOTO = 'From your photo';
-  const chip = (label, on, typical, onclick) => el('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', onclick },
-    label, typical ? el('em', { class: 'typ' + (typical === true ? '' : typical === PHOTO ? ' photo' : ' sum') }, typical === true ? 'Typical' : typical) : null);
-  const row = (label, key, kids) => el('div', { class: 'prow', 'data-key': key }, el('span', { class: 'plabel' }, label), el('div', { class: 'popts' }, ...kids));
+  // design review: "Typical" has one look — a dashed outline on the assumed choice and one small tag beside the
+  // row's label, never inside the chip ("≈ 45 g" and "From your photo" stay: they are data, not a guess)
+  const chip = (label, on, typical, onclick) => el('button', { type: 'button', class: 'chip' + (on ? ' on' : '') + (typical === true && on ? ' dash' : ''), 'aria-pressed': on ? 'true' : 'false', 'data-typical': typical === true ? '1' : null, onclick },
+    label, typical && typical !== true ? el('em', { class: 'typ' + (typical === PHOTO ? ' photo' : ' sum') }, typical) : null);
+  const row = (label, key, kids, tag) => {
+    const typ = tag ?? (kids.some(k => k?.dataset?.typical === '1' && k.classList.contains('on')) ? el('em', { class: 'typ' }, 'Typical') : null);
+    return el('div', { class: 'prow', 'data-key': key }, el('span', { class: 'plabel' }, label, typ ? ' ' : null, typ), el('div', { class: 'popts' }, ...kids));
+  };
 
   const rows = [];
   if (v.close?.length > 1) {                       // two products read alike: the brand says which
@@ -56,9 +63,9 @@ export async function renderProduct(host, ctx) {
         post({ answers: { box_inner: mm } });
       };
       ins.forEach(i => { i.addEventListener('change', save); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
-      rows.push(row(q.label, 'size', [el('span', { class: 'pform' }, ins[0], '×', ins[1], '×', ins[2], ' cm'),
-        q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Use typical')
-          : ctx.recTag(q.reason)]));                 // our pick, with why: "fits 1 jar"
+      rows.push(row(q.label, 'size', [el('span', { class: 'pform' + (q.own ? '' : ' dash') }, ins[0], '×', ins[1], '×', ins[2], ' cm'),
+        q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Use typical') : null],
+        q.own ? null : el('em', { class: 'typ' }, 'Typical')));   // brands know their box size: ask it first
       continue;
     }
     const clear = q.key === 'variant' || q.key === 'count' ? { box_inner: null, my_dims: null } : q.key === 'weight' ? { packed_g: null } : {};
@@ -78,9 +85,7 @@ export async function renderProduct(host, ctx) {
     }
     rows.push(row(q.label, { count: 'items_per_box', weight: 'weight_band' }[q.key] || 'product_dims', kids));
   }
-  const qv = v.quantity || {};
-  rows.push(row('Boxes to order', 'quantity', [...new Set([...QTY, qv.value].filter(Boolean))].sort((a, b) => a - b)
-    .map(n => chip(n.toLocaleString('en-IN'), n === qv.value, n === qv.typical && !qv.own, () => n !== qv.value && ctx.set({ quantity: n }, `${n} boxes`)))));
+  // quantity is chosen on Review now (founder, 6 Dec): no "Boxes to order" row here
 
   // the facts we worked out, each one tappable: the brand who knows its box types it here
   const f = v.facts || {};
@@ -88,18 +93,19 @@ export async function renderProduct(host, ctx) {
   const kg = g => `${+(g / 1000).toFixed(g < 1000 ? 2 : 1)} kg`;
   const fact = (text, own, onclick, title) => el('button', { type: 'button', class: 'pfact' + (own ? ' own' : ''), onclick, title },
     text, el('span', { class: 'pen', 'aria-hidden': 'true' }, '✎'));
-  const billsMore = f.courier_kg > Math.ceil((f.packed_g || 0) / 500) / 2;     // only when it isn't the weight again
+  // courier slab (packed weight or volume weight on the real outside, rounded up) and a trim chip when it drops a slab
   const drawFacts = () => factsLine.replaceChildren(...[
-    billsMore ? el('span', { class: 'pcourier muted' }, `Courier bills ~${f.courier_kg} kg`) : null].filter(Boolean));
+    f.courier?.kg ? ctx.courierLine(f.courier, f.inner, false, mm => post({ answers: { box_inner: mm } }, 'trimmed for the courier')) : null].filter(Boolean));
   if (f.inner) drawFacts();
 
   const picked = ctx.brief.usecase?.picked;
   const cards = v.cards.map((c, i) => el('button', { type: 'button', class: 'dcard pcard' + (c.current ? ' on' : ''),
     'aria-label': `Choose ${c.name}, ${inr(c.price, 2)} a box`, onclick: () => !c.current && post({ design: c.code }),
-    onmouseenter: () => { try { ctx.preview({ design: c.code }); } catch { /* preview is optional */ } },
-    onmouseleave: () => { try { ctx.endPreview(); } catch { /* */ } } },
+    onmouseenter: ctx.canHover?.() ? () => { try { ctx.preview({ design: c.code }); } catch { /* preview is optional */ } } : null,
+    onmouseleave: ctx.canHover?.() ? () => { try { ctx.endPreview(); } catch { /* */ } } : null },
     el('div', { class: 'art' }, drawBox(c.art, (v.facts?.inner) || c.art_dims, { title: c.name })),
-    c.current && picked ? el('em', { class: 'tag' }, 'Your pick') : null,
+    c.current && picked ? el('em', { class: 'tag' }, 'Your pick')
+      : c.style && !c.current ? el('em', { class: 'tag photo' }, 'Like your photo') : null,   // their photo's box, not our pick
     el('b', {}, c.name),
     c.current && !picked ? ctx.recTag(c.photo ? 'like your photo' : null) : null,   // else the why line below is the reason
     el('span', { class: 'why' }, c.why),

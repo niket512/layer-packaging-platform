@@ -121,7 +121,17 @@ def _m2(c):
     c.execute("create table if not exists meta (key text primary key, value text)")
 
 
-MIGRATIONS = [(1, SCHEMA), (2, _m2)]          # append only; never edit a step that has shipped
+def _m3(c):
+    """maker_jobs (agent J): a factory's own saved quotes for its leads. Private to that factory: never read by the
+    console, the funnel, the asks list or brand matching (backend/maker_jobs.py)."""
+    c.execute("""create table if not exists maker_jobs (
+        id text primary key, maker_id text not null, name text, data text, share_token text, share_expires int,
+        created int, updated int)""")
+    c.execute("create index if not exists ix_jobs_maker on maker_jobs(maker_id, created)")
+    c.execute("create unique index if not exists ix_jobs_token on maker_jobs(share_token)")
+
+
+MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3)]          # append only; never edit a step that has shipped
 VERSION = MIGRATIONS[-1][0]
 
 

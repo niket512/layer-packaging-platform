@@ -11,14 +11,24 @@ chat_json refuses, so every caller takes its rules-only branch; an `ai_capped` e
 
 The visitor is the request's anonymous id, else a salted hash of the IP. Calls outside an HTTP request (tests,
 scripts) count only toward the global cap.
+
+Factory pool (lead reading, agent L): inside `with maker_scope(mid):` calls count in a separate pool instead of the
+visitor and global caps above (rows 'maker:<id>' and 'maker:*'), so factories never use up the brand side's AI.
+  AI_CAP_MAKER_DAY            AI calls per factory per day          (default 30)
+  AI_CAP_MAKER_PHOTOS_DAY     of which with photos                  (default 10)
+  AI_CAP_MAKERS_DAY           AI calls per day across all factories (default 500)
 """
 import os
+import threading
 import time
+from contextlib import contextmanager
 
 import db
 import track
 
 GLOBAL = "*"
+MAKERS_ALL = "maker:*"
+_scope = threading.local()
 
 
 def _cap(name, default):
@@ -30,7 +40,35 @@ def _cap(name, default):
 
 def caps():
     return {"visitor": _cap("AI_CAP_VISITOR_DAY", 40), "visitor_photos": _cap("AI_CAP_VISITOR_PHOTOS_DAY", 10),
-            "global": _cap("AI_CAP_GLOBAL_DAY", 1500)}
+            "global": _cap("AI_CAP_GLOBAL_DAY", 1500), "maker": _cap("AI_CAP_MAKER_DAY", 30),
+            "maker_photos": _cap("AI_CAP_MAKER_PHOTOS_DAY", 10), "makers": _cap("AI_CAP_MAKERS_DAY", 500)}
+
+
+@contextmanager
+def maker_scope(mid):
+    """AI calls made inside count in this factory's pool (and the all-factories pool), not the brand caps."""
+    prev = getattr(_scope, "mid", None)
+    _scope.mid = mid
+    try:
+        yield
+    finally:
+        _scope.mid = prev
+
+
+def _maker():
+    return getattr(_scope, "mid", None)
+
+
+def _over_maker(conn, day, mid, photo, cp):
+    a, _ = _usage(conn, day, MAKERS_ALL)
+    if cp["makers"] > 0 and a >= cp["makers"]:
+        return "makers"
+    calls, photos = _usage(conn, day, "maker:" + mid)
+    if cp["maker"] > 0 and calls >= cp["maker"]:
+        return "maker"
+    if photo and cp["maker_photos"] > 0 and photos >= cp["maker_photos"]:
+        return "maker_photos"
+    return None
 
 
 def today():
@@ -68,31 +106,34 @@ def _capped(reason, photo):
 
 
 def check(photo=False):
-    """None when an AI call is allowed now, else the cap that is reached (visitor, visitor_photos, global)."""
+    """None when an AI call is allowed now, else the cap that is reached (visitor, visitor_photos, global; in a
+    maker scope: maker, maker_photos, makers)."""
+    mid = _maker()
     try:
         with db._lock, db._conn() as conn:
-            reason = _over(conn, today(), _who(), photo, caps())
+            reason = _over_maker(conn, today(), mid, photo, caps()) if mid else \
+                _over(conn, today(), _who(), photo, caps())
     except Exception:
         return None                                   # no table yet (old test DB): never block on bookkeeping
-    if reason:
+    if reason and not mid:
         _capped(reason, photo)
     return reason
 
 
 def take(photo=False):
     """Check and count one AI call in one step. None when allowed (and counted), else the cap reached."""
-    day, who, cp = today(), _who(), caps()
+    day, who, cp, mid = today(), _who(), caps(), _maker()
     try:
         with db._lock, db._conn() as conn:
-            reason = _over(conn, day, who, photo, cp)
+            reason = _over_maker(conn, day, mid, photo, cp) if mid else _over(conn, day, who, photo, cp)
             if not reason:
-                for w in [GLOBAL] + ([who] if who else []):
+                for w in ([MAKERS_ALL, "maker:" + mid] if mid else [GLOBAL] + ([who] if who else [])):
                     conn.execute("insert into ai_usage (day, visitor_id, calls, photo_calls) values (?,?,1,?) "
                                  "on conflict(day, visitor_id) do update set calls=calls+1, "
                                  "photo_calls=photo_calls+excluded.photo_calls", (day, w, 1 if photo else 0))
     except Exception:
         return None
-    if reason:
+    if reason and not mid:
         _capped(reason, photo)
     return reason
 
@@ -100,5 +141,13 @@ def take(photo=False):
 def usage(day=None):
     day = day or today()
     r = db.rows("select calls, photo_calls from ai_usage where day=? and visitor_id=?", (day, GLOBAL))
+    return {"day": day, "calls": r[0]["calls"] if r else 0, "photo_calls": r[0]["photo_calls"] if r else 0,
+            "caps": caps()}
+
+
+def maker_usage(mid, day=None):
+    """Today's AI calls for one factory: {day, calls, photo_calls, caps}."""
+    day = day or today()
+    r = db.rows("select calls, photo_calls from ai_usage where day=? and visitor_id=?", (day, "maker:" + mid))
     return {"day": day, "calls": r[0]["calls"] if r else 0, "photo_calls": r[0]["photo_calls"] if r else 0,
             "caps": caps()}

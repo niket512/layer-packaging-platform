@@ -2,7 +2,7 @@
 // style details (tape, lid edge, tuck line) and a logo mapped onto the lid with an affine transform.
 import { svg } from './util.js';
 
-const TINT = { kraft: '#C9A06C', white: '#F2F0EA' };
+const TINT = { kraft: '#C9A06C', white: '#F2F0EA', duplex: '#F2F0EA', card: '#F2F0EA' };
 const OPEN_TOP = new Set(['hsc', 'tray']);
 const WINDOW_FACE = { mailer: 'top', telescope: 'top', tray: 'front' };
 
@@ -25,8 +25,18 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
   host.append(root);
   let st = { style: 'mailer', dims: [300, 220, 90], colour: 'kraft', logo: null, look: 'none', finish: 'none', ghost: false };
   const fid = 'soft' + Math.random().toString(36).slice(2, 8);
-  let yaw = -0.62, pitch = 0.52, spinning = autoRotate, raf = 0, last = 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const touch = matchMedia('(pointer: coarse)').matches;     // phones: no auto-spin (battery, and it fights the thumb)
+  let yaw = -0.62, pitch = 0.52, spinning = autoRotate && !touch && !reduced, raf = 0, last = 0;
+  // rendered width, cached (a layout read per frame was the cost on low-end Android); the loop pauses while hidden
+  let pxW = 0, visible = true;
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { const w = root.getBoundingClientRect().width; if (w && Math.abs(w - pxW) > 0.5) { pxW = w; draw(); } }) : null;
+  ro?.observe(root);
+  const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    if (visible && spinning && !raf) { last = 0; raf = requestAnimationFrame(tick); }
+  }) : null;
+  io?.observe(root);
 
   function rot([x, y, z]) {
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -62,7 +72,7 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
     const edge = shade(base, 0.55);
     const board = st.caliper > 0;                     // opt-in: board edge band and kraft inside faces
     const kraftIn = hexToRgb(TINT.kraft);
-    const px = (root.getBoundingClientRect().width || 400) / (2 * r);     // screen px per mm
+    const px = (pxW || root.getBoundingClientRect().width || 400) / (2 * r);     // screen px per mm
     const light = [-0.35, 0.78, 0.52];
     const ln = Math.hypot(...light);
 
@@ -100,11 +110,12 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
       if (gloss && !inside) g.append(svg('polygon', { points: v.pts.map(p => `${p[0]},${p[1]}`).join(' '), fill: `url(#${gid})` }));
       root.append(g);
     }
-    if (labels && !st.ghost) dimLabels(V, L, W, H, hl, hw, r);
+    if (labels && !st.ghost) dimLabels(V, L, W, H, hl, hw, px);
   }
 
-  // Sizes on three edges, placed on the edges nearest the viewer so they never sit behind the box.
-  function dimLabels(V, L, W, H, hl, hw, r) {
+  // Sizes on three edges, placed on the edges nearest the viewer so they never sit behind the box. Labels are a
+  // fixed 12 px on screen (never scaled with the box); a label is dropped when its edge is shorter than the label.
+  function dimLabels(V, L, W, H, hl, hw, px) {
     const c = [V(-hl, 0, -hw), V(hl, 0, -hw), V(hl, 0, hw), V(-hl, 0, hw)];
     const top = c.map(([x, , z]) => V(x, H, z));
     const p = c.map(P), pt = top.map(P);
@@ -113,8 +124,9 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
     const lowest = pairs => pairs.sort((a, b) => (mid(p[b[0]], p[b[1]])[1]) - (mid(p[a[0]], p[a[1]])[1]))[0];
     const lE = lowest([[0, 1], [3, 2]]), wE = lowest([[1, 2], [0, 3]]);
     const hi = [0, 1, 2, 3].sort((a, b) => p[a][0] - p[b][0])[0];          // left silhouette edge
-    const fs = r * 0.058, cm = mm => `${+(mm / 10).toFixed(1)} cm`;
+    const fs = 12 / px, cm = mm => `${+(mm / 10).toFixed(1)} cm`;
     const put = (a, b, text) => {
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) * px < text.length * 7 + 8) return;    // too short for its label
       const m = mid(a, b), dx = m[0] - centre[0], dy = m[1] - centre[1], d = Math.hypot(dx, dy) || 1;
       const off = fs * 1.3;
       root.append(svg('line', { x1: a[0] + dx / d * off * 0.45, y1: a[1] + dy / d * off * 0.45, x2: b[0] + dx / d * off * 0.45,
@@ -235,37 +247,40 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
   }
 
   function tick(t) {
-    if (!root.isConnected && last) { cancelAnimationFrame(raf); return; }   // viewer left the page
+    raf = 0;
+    if (!root.isConnected && last) { io?.disconnect(); ro?.disconnect(); return; }   // viewer left the page
+    if (!spinning || reduced || !visible) return;              // stopped: the observer restarts it when shown
     raf = requestAnimationFrame(tick);
-    if (!spinning || reduced) return;
     const dt = last ? Math.min(50, t - last) : 16; last = t;
     yaw += dt * 0.00035;
     draw();
   }
 
   if (interactive) {
-    let drag = null;
-    root.style.touchAction = 'none';
-    root.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY }; spinning = false; root.setPointerCapture(e.pointerId); });
+    // pan-y: a vertical swipe scrolls the page, a sideways drag turns the box; pitch follows a mouse only
+    let drag = null, queued = 0;
+    root.style.touchAction = 'pan-y';
+    const redraw = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };   // one draw per frame
+    root.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, mouse: e.pointerType === 'mouse' }; spinning = false; root.setPointerCapture(e.pointerId); });
     root.addEventListener('pointermove', e => {
       if (!drag) return;
       yaw += (e.clientX - drag.x) * 0.012;
-      pitch = Math.max(-0.15, Math.min(1.35, pitch + (e.clientY - drag.y) * 0.01));
-      drag = { x: e.clientX, y: e.clientY };
-      draw();
+      if (drag.mouse) pitch = Math.max(-0.15, Math.min(1.35, pitch + (e.clientY - drag.y) * 0.01));
+      drag.x = e.clientX; drag.y = e.clientY;
+      redraw();
     });
     const end = () => { drag = null; };
     root.addEventListener('pointerup', end);
     root.addEventListener('pointercancel', end);
   }
-  if (autoRotate) raf = requestAnimationFrame(tick);
+  if (spinning) raf = requestAnimationFrame(tick);
   draw();
 
   return {
     set(next) { st = { ...st, ...next }; draw(); },
     view(y, p) { yaw = y; pitch = p; spinning = false; draw(); },
-    spin(on) { spinning = on; },
-    destroy() { cancelAnimationFrame(raf); root.remove(); },
+    spin(on) { spinning = on && !reduced; if (spinning && !raf) raf = requestAnimationFrame(tick); },
+    destroy() { cancelAnimationFrame(raf); io?.disconnect(); ro?.disconnect(); root.remove(); },
   };
 }
 

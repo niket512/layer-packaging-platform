@@ -7,7 +7,7 @@ edges come out right whatever mix of flaps a design has.
 """
 import math
 
-from dieline import Geometry, _outer, _stadium, fol, register, rsc
+from dieline import Geometry, _outer, _stadium, fol, glue_flap, register, rsc
 
 GL = 35.0                       # glue flap width (mm)
 GAP = 20.0                      # gap between pieces of a multi-piece design
@@ -20,9 +20,12 @@ def _slot(t):
 
 # ---------------------------------------------------------------- helpers
 
-def _body(g, widths, names, BH, glue="left", gl=GL, y0=0.0):
+def _body(g, widths, names, BH, glue="left", gl=None, y0=0.0):
     """Panels side by side with creases between them and a glue flap on one end (or none). Returns the panel x's.
-    Top and bottom edges are left to _edge()."""
+    Top and bottom edges are left to _edge(). gl: glue flap width (default: the factory's, else GL = 35 mm)."""
+    gl = glue_flap() if gl is None else gl
+    if gl <= 0:                                     # the factory joins edge to edge: no flap
+        glue = "none"
     x0 = gl if glue == "left" else 0.0
     xs = [x0]
     for w in widths:

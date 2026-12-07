@@ -108,8 +108,8 @@ class LLMError(Exception):
 LAST = {}                                          # the last call's model and token usage (vision.py logs it)
 
 
-def chat_json(messages, max_tokens=600, timeout=60):
-    """Send messages, return the parsed JSON object the model replies with."""
+def chat_json(messages, max_tokens=600, timeout=60, temperature=None):
+    """Send messages, return the parsed JSON object the model replies with. temperature: None = the model's default."""
     if not key():
         raise LLMError("no OPENAI_API_KEY")
     photo = _has_image(messages)
@@ -129,6 +129,8 @@ def chat_json(messages, max_tokens=600, timeout=60):
         tried.append(m)
         body = {"model": m, "messages": messages, "response_format": {"type": "json_object"},
                 "max_completion_tokens": max_tokens}
+        if temperature is not None:
+            body["temperature"] = temperature
         req = urllib.request.Request(base + "/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Authorization": "Bearer " + key(),
                                               "Content-Type": "application/json"})

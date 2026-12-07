@@ -30,20 +30,29 @@ ENUMS = {
     "order_frequency": {"one_time": "One-time", "monthly": "Monthly", "quarterly": "Quarterly"},
     "ply": {3: "3-ply", 5: "5-ply", 7: "7-ply", 9: "9-ply"},
     "flute": {"E": "E-flute (thin, smooth print)", "B": "B-flute", "C": "C-flute", "A": "A-flute",
-              "F": "F-flute", "BC": "BC double wall", "EB": "EB double wall"},
+              "F": "F-flute", "BC": "BC double wall", "EB": "EB double wall",
+              "BE": "BE double wall", "AC": "AC double wall", "AB": "AB double wall", "BB": "BB double wall",
+              "CC": "CC double wall", "EE": "EE double wall", "ABC": "ABC triple wall", "BBC": "BBC triple wall"},
     "board_colour": {"kraft": "Brown kraft", "white": "White"},
     "print_look": {"none": "No print", "logo": "Logo or text, 1–2 colours", "full": "Full-colour design"},
     "print_method": {"none": "No print", "flexo": "Flexo", "offset": "Offset, litho-laminated",
-                     "digital": "Digital"},
+                     "digital": "Digital", "screen": "Screen print"},
     "print_sides": {"outside": "Outside", "both": "Outside and inside"},
     "coverage": {"logo": "Logo only", "partial": "Part of the surface", "full": "Full surface"},
     "finish": {"none": "No finish", "matte_lam": "Matte lamination", "gloss_lam": "Gloss lamination",
                "varnish": "Varnish"},
     "insert": {"none": "Nothing", "partition": "Partition grid", "divider": "Single divider", "insert": "Die-cut holder",
                "diecut_tray": "Die-cut tray", "paperboard": "Paperboard insert", "foam": "Foam insert", "epe": "EPE foam",
-               "eva": "EVA foam", "pulp": "Moulded pulp", "honeycomb": "Honeycomb pad"},
+               "eva": "EVA foam", "pulp": "Moulded pulp", "honeycomb": "Honeycomb pad",
+               "satin": "Satin lining"},                       # satin: rigid boxes only (dropped on other routes)
     "artwork": {"none": "Need design help", "logo": "Logo only", "draft": "Draft design", "print_ready": "Print-ready file"},
     "sample": {"none": "No sample", "plain": "Plain sample", "printed": "Printed sample"},
+    "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
+    "wrap": {"art": "Printed art paper", "kraft": "Kraft paper", "texture": "Textured paper", "velvet": "Velvet"},
+    "closure": {"none": "No closure", "magnet": "Magnet", "ribbon": "Ribbon"},
+    "backing": {"card": "Card only", "flute": "On flute"},
+    "carton_board": {"gd2": "Grey-back duplex", "wb": "White-back duplex", "fbb": "FBB", "sbs": "SBS",
+                     "kraft": "Kraft board"},
     "shape": dict(designs.SHAPES),
     "family": {k: f["label"] for k, f in designs.FAMILIES.items()},
 }
@@ -52,7 +61,9 @@ FIELDS = {
     "product_name": "Product", "category": "Category", "items_per_box": "Items per box",
     "product_dims": "Product size", "weight_band": "Packed weight", "fragility": "Fragility", "usage": "Use",
     "family": "Box family", "design": "Design", "shape": "Product shape",
-    "style": "Box style", "inner_dims": "Inside size", "ply": "Board", "flute": "Flute",
+    "style": "Box style", "inner_dims": "Inside size", "material": "Made of", "backing": "Backing",
+    "carton_board": "Carton board", "carton_gsm": "Board thickness", "ply": "Board", "flute": "Flute",
+    "greyboard_mm": "Greyboard", "wrap": "Wrap paper", "closure": "Closure",       # rigid boxes
     "board_colour": "Board colour", "print_look": "Look", "print_method": "Print method",
     "print_colours": "Colours", "print_sides": "Print sides", "coverage": "Print coverage",
     "finish": "Finish", "extras": "Extras", "features": "Cut-outs and openings", "insert": "Insert",
@@ -60,6 +71,7 @@ FIELDS = {
     "quantity": "Quantity",
     "quantity_breaks": "Price breaks", "city": "City", "pincode": "Pincode", "needed_in_days": "Needed in",
     "sample": "Sample", "artwork": "Artwork", "notes": "Notes",
+    "outer_shipper": "Outer shipper",     # mono cartons by courier: cartons per corrugated outer box (0 = none)
 }
 
 FEATURES = {"window": "Window", "handle_holes": "Handle holes", "tear_strip": "Tear-open strip",
@@ -72,6 +84,7 @@ CITIES = {"bangalore": "Bengaluru", "bengaluru": "Bengaluru", "mumbai": "Mumbai"
           "mysuru": "Mysuru", "coimbatore": "Coimbatore", "indore": "Indore", "lucknow": "Lucknow",
           "chandigarh": "Chandigarh", "thane": "Thane", "navi mumbai": "Navi Mumbai"}
 
+SHIPPER_N = (1, 2, 4, 6)                               # cartons per outer shipper the brand can pick
 CLEARANCE = {"low": 5, "medium": 12, "high": 20}      # mm of space per side around the product (box sizing, not cushioning)
 
 CAT_DEFAULTS = {
@@ -186,16 +199,31 @@ def clean(key, v):
         if not 0 <= v <= 6:
             raise ValueError("colours")
         return v
+    if key == "carton_gsm":
+        v = int(float(v))
+        if not pricing.CARTON_GSM_RANGE[0] <= v <= pricing.CARTON_GSM_RANGE[1]:
+            raise ValueError("gsm")
+        return v
+    if key == "greyboard_mm":                       # rigid board thickness, to the half millimetre
+        v = round(float(v) * 2) / 2
+        if not pricing.rigid_geo.BOARD_MM[0] <= v <= pricing.rigid_geo.BOARD_MM[1]:
+            raise ValueError("greyboard")
+        return v
     if key == "needed_in_days":
         v = int(float(v))
         if not 0 <= v <= 365:
             raise ValueError("days")
         return v
+    if key == "outer_shipper":
+        v = int(float(v))
+        if v not in SHIPPER_N and v != 0:
+            raise ValueError("shipper")
+        return v
     if key == "quantity_breaks":
         v = sorted({int(float(x)) for x in v if 10 <= int(float(x)) <= 1_000_000})
         return v[:5] or None
     if key == "extras":
-        v = [x for x in v if x in ("spot_uv", "foil")]
+        v = [x for x in v if x in pricing.EXTRAS]
         return v
     if key == "features":
         v = [x for x in (v if isinstance(v, list) else [v]) if x in FEATURES]
@@ -246,8 +274,8 @@ def weight_kg(band):
     return {"lt0.5": 0.4, "0.5-2": 1.5, "2-7": 5, "7-15": 12, "gt15": 20}.get(band)
 
 
-def suggest(v, prints=None):
-    """Values (with reasons) for fields the brand has not set."""
+def suggest(v, prints=None, routes=None):
+    """Values (with reasons) for fields the brand has not set. prints / routes: what the factory in scope runs."""
     s = {}
 
     def put(k, val, why):
@@ -312,15 +340,51 @@ def suggest(v, prints=None):
         else:
             put("flute", pricing.default_flute(eff["style"], inner, eff.get("ply") or 3),
                 "E-flute prints well on mailers; B or C for larger boxes")
+    # made of: rules over the factory's routes, never the AI (only with a factory in scope)
+    if routes is not None:
+        d = designs.get(eff.get("design"))
+        allowed = designs.materials_of(d) if d else list(designs.DEFAULT_MATERIALS)
+        avail = [r for r in allowed if r in routes]
+        retail_light = usage == "retail" and band in (None, "lt0.5")
+        if v.get("material") is None:
+            if avail == ["card"]:
+                put("material", "carton", "this design is made as a mono carton")
+            elif "card" in avail and retail_light:
+                put("material", "carton", "a light product on a shelf: a printed card carton is cheapest")
+        mat = v.get("material") or (s.get("material") or (None,))[0]
+        if mat == "carton" and v.get("backing") is None:
+            opts = [b for b, r in (("card", "card"), ("flute", "litholam")) if r in avail]
+            if opts:
+                ships = usage in ("courier", "bulk") or (usage is not None or band is not None) and kg > 0.5 \
+                    and not retail_light
+                pick = "flute" if ships and "flute" in opts else "card" if "card" in opts else opts[0]
+                put("backing", pick, "on flute it ships safe by courier" if pick == "flute"
+                    else "card only is the lightest and cheapest for a shelf")
+    eff.update({k: x[0] for k, x in s.items()})
+    mat_now = eff.get("material")
     # look → print route
     look, q = v.get("print_look"), v.get("quantity") or 1000
-    if look == "none":
+    handled = look in ("logo", "full") and (mat_now == "carton" or v.get("material") == "corrugated")
+    if look in ("logo", "full") and mat_now == "carton":            # a mono carton prints offset (or digital)
+        m = _pick_print(["offset", "digital"] if q >= 500 or look == "logo" else ["digital", "offset"], prints)
+        put("print_method", m, "a mono carton is printed offset" if m == "offset" else "printed digitally")
+        put("print_colours", 4 if look == "full" else 1, "full colour (CMYK)" if look == "full" else "one-colour logo")
+        put("coverage", "full" if look == "full" else "logo", "full surface" if look == "full" else "logo only")
+    elif look in ("logo", "full") and v.get("material") == "corrugated":   # plain board: no litho-lam
+        m = _pick_print(["flexo", "digital", "screen"] if look == "logo" else ["digital", "flexo"], prints)
+        put("print_method", m, "printed on the board")
+        put("print_colours", 1 if look == "logo" else 4, "one-colour logo" if look == "logo" else "full colour")
+        put("coverage", "logo" if look == "logo" else "full", "logo only" if look == "logo" else "full surface")
+    if handled:
+        pass
+    elif look == "none":
         put("print_method", "none", "no print")
     elif look == "logo":
-        m = _pick_print(["flexo", "digital", "offset"], prints)
+        m = _pick_print(["flexo", "digital", "offset", "screen"], prints)
         put("print_method", m, {"flexo": "flexo is the low-cost route for a logo in 1–2 colours",
                                 "digital": "printed digitally: this factory has no flexo",
-                                "offset": "printed offset: this factory has no flexo"}[m])
+                                "offset": "printed offset: this factory has no flexo",
+                                "screen": "screen printed: this factory has no flexo"}[m])
         put("print_colours", 1, "one-colour logo")
         put("coverage", "logo", "logo only")
     elif look == "full":
@@ -363,14 +427,15 @@ def effective(brief):
     d = designs.get(v.get("design"))
     if d:                                   # a chosen design decides the style and the family
         v["style"], v["family"] = d["base"], d["family"]
-    sug = suggest(v, brief.get("maker_prints"))
+    sug = suggest(v, brief.get("maker_prints"), brief.get("maker_routes"))
     eff = dict(v)
     eff.update({k: x[0] for k, x in sug.items()})
     return eff, sug
 
 
 def pricing_spec(eff):
-    keys = ["design", "style", "inner_dims", "quantity", "quantity_breaks", "ply", "flute", "board_colour", "strength",
+    keys = ["design", "style", "inner_dims", "quantity", "quantity_breaks", "material", "backing", "carton_board",
+            "carton_gsm", "greyboard_mm", "wrap", "closure", "ply", "flute", "board_colour", "strength",
             "print_method", "print_colours", "print_sides", "coverage", "finish", "extras", "features", "insert",
             "items_per_box", "design_status", "pincode", "city"]
     return {k: eff.get(k) for k in keys if eff.get(k) is not None}
@@ -1158,7 +1223,10 @@ def parse_text(text, pending=None):
         up["finish"] = "varnish"
     elif re.search(r"no finish|no lamination|without lamination", t):
         up["finish"] = "none"
-    extras = [x for x, rx in (("spot_uv", r"spot ?uv"), ("foil", r"\bfoil")) if re.search(rx, t)]
+    extras = [x for x, rx in (("spot_uv", r"spot ?uv"), ("foil", r"(?<!cold )\bfoil"), ("cold_foil", r"cold foil"),
+                              ("emboss", r"\bemboss"), ("deboss", r"\bdeboss"), ("raised_uv", r"raised uv"),
+                              ("metallic_ink", r"metallic ink"), ("metallic_paper", r"metallic (paper|board)"),
+                              ("textured", r"textur")) if re.search(rx, t)]
     if extras:
         up["extras"] = extras
     p = re.search(r"\b([357])\s*-?\s*ply", t)
@@ -1228,9 +1296,36 @@ def parse_text(text, pending=None):
     return up
 
 
+RIGID_FINISH_SHORT = {"matte_lam": "matte lam", "gloss_lam": "gloss lam", "varnish": "varnish"}
+RIGID_INSERT_SHORT = {"eva": "EVA insert", "foam": "foam insert", "paperboard": "paperboard insert",
+                      "satin": "satin lining"}
+RIGID_CLOSURE_SHORT = {"magnet": "magnet", "ribbon": "ribbon pull"}
+
+
+def rigid_parts(ns):
+    """The rigid box's board in short phrases from a normalised spec: greyboard, wrap (+ its finish), closure, insert."""
+    printed = (ns.get("print_method") or "none") != "none"
+    w = ns.get("wrap") or "art"
+    wrap = {"art": "printed art wrap" if printed else "art paper wrap", "kraft": "kraft wrap",
+            "texture": "textured wrap", "velvet": "velvet wrap"}.get(w, f"{w} wrap")
+    fin = RIGID_FINISH_SHORT.get(ns.get("finish") or "none")
+    if fin and w in ("art", "kraft"):
+        wrap += f", {fin}"
+    return {"greyboard_mm": f"{float(ns.get('greyboard_mm') or 2):g} mm greyboard", "wrap": wrap,
+            "closure": RIGID_CLOSURE_SHORT.get(ns.get("closure")), "insert": RIGID_INSERT_SHORT.get(ns.get("insert"))}
+
+
+def rigid_text(ns):
+    """'Rigid · 2 mm greyboard · printed art wrap, matte lam · magnet' (RIGID_SPEC §4 Review line)."""
+    p = rigid_parts(ns)
+    return " · ".join(["Rigid"] + [p[k] for k in ("greyboard_mm", "wrap", "closure", "insert") if p[k]])
+
+
 def describe(key, value):
     if value is None:
         return "—"
+    if key == "greyboard_mm":
+        return f"{float(value):g} mm greyboard"
     if key in ("product_dims", "inner_dims"):
         return " × ".join(f"{x:g}" for x in value) + " mm"
     if key == "design":
@@ -1240,10 +1335,14 @@ def describe(key, value):
         return ENUMS[key][value]
     if key == "quantity":
         return f"{value:,}"
+    if key == "carton_gsm":
+        return f"{value} GSM"
     if key == "quantity_breaks":
         return " / ".join(f"{x:,}" for x in value)
     if key == "needed_in_days":
         return "Flexible" if value == 0 else f"{value} days"
+    if key == "outer_shipper":
+        return "None" if not value else f"{value} carton{'s' if value > 1 else ''} a shipper"
     if key == "extras":
         return ", ".join(x.replace("_", " ").title() for x in value) or "None"
     if key == "features":

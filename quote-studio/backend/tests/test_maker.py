@@ -125,7 +125,8 @@ class BoardLevel(unittest.TestCase):
         self.assertEqual(plies[9]["wall"], "Quad wall")
         v9 = level_board.board_view(self._brief(ply=9, flute="BC", strength="export"), H)
         self.assertEqual(v9["board"]["caliper_mm"], pricing.CALIPER_9PLY)
-        self.assertEqual(v9["board"]["grade"], "200/150/150 GSM")
+        # named at its ply (research/structure item 1): the whole layup; no middle liner set = the inner liner
+        self.assertEqual(v9["board"]["grade"], "9-ply · 200/150/150/150/150/150/150/150/150 GSM")
 
 
 class NinePly(unittest.TestCase):
@@ -252,7 +253,9 @@ class Dies(unittest.TestCase):
 
 
 class Freight(unittest.TestCase):
-    def test_quotes_are_ex_works(self):
+    def test_early_freight_shape_stays_ex_works(self):
+        """A card saved with the early {"mode": ...} freight shape was never priced: it still prices ex-works.
+        (FIXES_SPEC B10 added zone rates with a new shape, tested in test_fixes.py.)"""
         q = pricing.quote({**MAILER, "pincode": "600001"}, {"profile": {"pincode": "560058"},
                                                             "commercial": {"freight": {"mode": "per_kg", "national": 12}}})
         t, sel = q["terms"], q["selected"]
@@ -260,7 +263,7 @@ class Freight(unittest.TestCase):
         self.assertIn("at actuals", t["freight_basis"])
         self.assertIn("dispatch", t["freight_basis"])
         self.assertEqual(t["total_before_gst"], round(sel["order_value"] + sel["one_time_total"]))
-        self.assertNotIn("freight", pricing.DEFAULT_RATE_CARD["commercial"])
+        self.assertTrue(all(pricing.DEFAULT_RATE_CARD["commercial"]["freight"][z] is None for z in pricing.FREIGHT_ZONES))
 
 
 class MakerApi(unittest.TestCase):

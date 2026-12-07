@@ -23,6 +23,10 @@ FAMILIES = {
                "art": {"r": "sleeve", "drawer": True, "pull": True}, "dims": [250, 160, 70]},
     "tray": {"label": "Tray and display", "for": "For counters and shelves", "hero": "0802",
              "art": {"r": "tray", "display": True}, "dims": [300, 200, 110]},
+    # rigid (set-up) boxes: greyboard wrapped in paper; shown only at a factory that makes rigid (its designs are
+    # materials {"rigid": ...} only, so no other route can price them)
+    "rigid": {"label": "Rigid box", "for": "Premium gift box, keeps its shape", "hero": "R-BOOK",
+              "art": {"r": "rigid", "kind": "book"}, "dims": [200, 150, 75]},
 }
 
 # the code each generator draws exactly (other codes are priced from it, adjusted)
@@ -48,6 +52,31 @@ _load()
 
 def get(code):
     return DESIGNS.get(str(code)) if code else None
+
+
+DEFAULT_MATERIALS = ("corrugated", "litholam")
+
+
+def materials_of(d):
+    """Routes a design can be made on (corrugated, litholam = mono carton on flute, card = mono carton, rigid), from its
+    `materials` map (per-route dieline settings; rigid: {"assembly": factor}). A design without one is corrugated and litho-lam, as before."""
+    m = (d or {}).get("materials")
+    return list(m) if isinstance(m, dict) and m else list(DEFAULT_MATERIALS)
+
+
+def carton_only(d):
+    return materials_of(d) == ["card"]
+
+
+def rigid_only(d):
+    """A rigid design (R-LID, R-BOOK ...): made only on the rigid route."""
+    return materials_of(d) == ["rigid"]
+
+
+def rigid_twin(code):
+    """The rigid design a folded design becomes when the brand picks Rigid (designs.json `rigid_twin`), or None."""
+    d = get(code)
+    return d.get("rigid_twin") if d and get(d.get("rigid_twin")) else None
 
 
 def typical_dims(code):

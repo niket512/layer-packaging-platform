@@ -9,6 +9,8 @@ Settings (environment or quote-studio/.env): HOST, PORT, DATA_DIR, ADMIN_KEY, FR
 REQUIRE_CONTACT, AI_CAP_* (budget.py), OPENAI_* (llm.py). See README "Settings".
 """
 import base64
+import gzip
+import hashlib
 import hmac
 import html
 import json
@@ -90,12 +92,13 @@ def set_scope(b, mid):
     """Put one factory in scope for this brief: the chat, prices and recommendations serve only it."""
     row = db.maker_get(mid) if mid else None
     if not row:
-        for k in ("maker_id", "maker_name", "maker_styles", "maker_prints"):
+        for k in ("maker_id", "maker_name", "maker_styles", "maker_prints", "maker_routes"):
             b.pop(k, None)
         return False
     rc = pricing.full_rate_card(row["data"])
     b.update(maker_id=mid, maker_name=maker_meta(row)["name"], maker_styles=pricing.styles_ready(rc),
-             maker_prints=[m for m in rc["capability"]["print_methods"] if m != "none"])
+             maker_prints=[m for m in rc["capability"]["print_methods"] if m != "none"],
+             maker_routes=pricing.routes_offered(rc))
     return True
 
 
@@ -236,6 +239,9 @@ def estimate(eff, maker=None):
     if not res:
         return {"ready": True, "can_make": 0, "factories": len(rows), "reasons": sorted(set(reasons))[:4],
                 "qty": sp["quantity"], "quotes": [], "cannot": cannot}
+    sh = shipper_quote(eff, one, eff["outer_shipper"]) if one and eff.get("outer_shipper") else None
+    for q in quotes if sh else []:                    # mono cartons by courier: the outer shipper the brand added
+        q["shipper"] = sh
     lp = [x["selected"]["landed_per_box"] for x in res]
     pb = [x["selected"]["per_box"] for x in res]
     ot = [x["selected"]["one_time_total"] for x in res]
@@ -244,8 +250,80 @@ def estimate(eff, maker=None):
             "landed_min": min(lp), "landed_max": max(lp),
             "per_box_min": min(pb), "per_box_max": max(pb), "one_time_min": min(ot), "one_time_max": max(ot),
             "lead_min": min(ld), "lead_max": max(ld), "weight_g": round(res[0]["selected"]["weight_kg_box"] * 1000),
+            "gst_pct": min(x["terms"]["gst_pct"] for x in res),
+            "freight_offered": bool(one) and freight_offered(one["data"]),
             "board": res[0]["board"]["label"],
             "quotes": sorted(quotes, key=lambda q: (q["below_moq"], q["landed_per_box"])), "cannot": cannot}
+
+
+def freight_offered(rc):
+    """Did the factory set any zone freight rate (else its quotes are ex-works, freight at actuals)."""
+    fr = ((rc or {}).get("commercial") or {}).get("freight")
+    return isinstance(fr, dict) and "mode" not in fr and any(
+        isinstance(fr.get(z), (int, float)) and not isinstance(fr.get(z), bool) for z in pricing.FREIGHT_ZONES)
+
+
+def shipper_quote(eff, row, n):
+    """A plain corrugated outer box (RSC) holding n mono cartons, priced on the same factory's corrugated route, for
+    cartons sent by courier. None unless the brief is a mono carton by courier and this factory makes corrugated."""
+    try:
+        n = int(n or 0)
+        rc = pricing.full_rate_card(row["data"])
+        if n < 1 or eff.get("usage") != "courier" or "corrugated" not in pricing.routes_offered(rc):
+            return None
+        s = pricing.norm_spec(spec.pricing_spec(eff), rc)
+        if s.get("route") != "card":                  # on flute (litho-lam) already ships as a corrugated box
+            return None
+        outer = pricing.geometry_for(s, rc)["outer_mm"]
+    except Exception:
+        return None
+    best = None                                       # n cartons as a x b x c, the arrangement with the least board
+    for a in range(1, n + 1):
+        for b_ in range(1, n + 1):
+            if n % (a * b_):
+                continue
+            c = n // (a * b_)
+            L, W, H = sorted(outer[:2], reverse=True) + [outer[2]]
+            d = [L * a, W * b_, H * c]
+            area = d[0] * d[1] + d[0] * d[2] + d[1] * d[2]
+            if best is None or area < best[0]:
+                best = (area, d)
+    inner = [round(x + SHIPPER_CLEARANCE_MM) for x in best[1]]
+    qty = -(-int(s["quantity"]) // n)
+    sp = {"design": "0201", "style": "rsc", "inner_dims": inner, "quantity": qty, "material": "corrugated",
+          "print_method": "none", "ply": 3}
+    for attempt in (sp, {k: v for k, v in sp.items() if k != "design"}):   # the factory's own RSC, or the bare style
+        try:
+            q = pricing.quote(attempt, row["data"], maker_meta(row), breaks=[qty])
+        except Exception:
+            continue
+        if q["can_make"]:
+            sel = q["selected"]
+            total = round(sel["landed_per_box"] * qty)
+            return {"n": n, "qty": qty, "inner_mm": inner, "board": q["board"]["label"],
+                    "per_shipper": sel["landed_per_box"], "per_box": round(total / int(s["quantity"]), 2),
+                    "total": total, "one_time_total": sel["one_time_total"],
+                    "label": f"Outer shipper, {n} carton{'s' if n > 1 else ''} each"}
+    return None
+
+
+SHIPPER_CLEARANCE_MM = 6       # room around the cartons inside a shipper (mm per dimension)
+
+
+def shipper_offer(eff, row):
+    """Review: should a mono carton by courier get an outer shipper, and at what price (1, 2, 4 cartons a shipper).
+    None when it isn't a mono carton by courier; {"note"} when the factory doesn't make corrugated."""
+    try:
+        rc = pricing.full_rate_card(row["data"])
+        s = pricing.norm_spec(spec.pricing_spec(eff), rc)
+    except Exception:
+        return None
+    if eff.get("usage") != "courier" or s.get("route") != "card":
+        return None
+    opts = [o for o in (shipper_quote(eff, row, n) for n in spec.SHIPPER_N) if o]
+    if not opts:
+        return {"note": "Needs an outer shipper by courier", "options": [], "n": 0}
+    return {"options": opts, "n": int(eff.get("outer_shipper") or 0)}
 
 
 def estimate_line(e):
@@ -325,7 +403,9 @@ def quote_summary(row, for_brand=True):
            "lead_days": d["terms"]["lead_days"], "terms": d["terms"], "note": d.get("maker_note"),
            "breaks": [{"qty": b["qty"], "per_box": b["per_box"], "one_time_total": b["one_time_total"]}
                       for b in d["breaks"]],
-           "created": row["created"], "updated": row["updated"], "responded_at": d.get("responded_at")}
+           "created": row["created"], "updated": row["updated"], "responded_at": d.get("responded_at"),
+           **({"sample_request": d["sample_request"]} if d.get("sample_request") else {}),
+           **({"shipper": d["shipper"]} if d.get("shipper") else {})}
     if not for_brand:
         out.update({"review": d.get("review"), "routing": d.get("routing"), "explain": d.get("explain"),
                     "board": d.get("board"), "layout": d.get("layout"), "brief_id": row["brief_id"],
@@ -338,6 +418,8 @@ def geometry(eff):
         return None
     try:
         ns = pricing.norm_spec(spec.pricing_spec(eff))
+        if ns.get("route") in ("card", "rigid"):   # carton board: its GSM sets the thickness; rigid: greyboard + wraps
+            return pricing.geometry_for(ns, None)
         return pricing.apply_design(dieline.generate(ns["style"], ns["inner_dims"], ns["flute"],
                                 pricing.ply_caliper(ns["ply"]), ns["features"], ns["form"],
                                 design=ns.get("design")), ns)
@@ -439,9 +521,26 @@ def _clean_set(b, key, value):
 
 
 def apply_set(b, updates, source="user"):
-    """Apply several field changes at once (a board bundle sets ply, flute and strength together)."""
+    """Apply several field changes at once (a board bundle sets ply, flute and strength together). A new material
+    moves the design to its twin in that material (material_swap), keeping the design's own source and the size."""
     clean = {k: _clean_set(b, k, v) for k, v in updates.items()}
     f = b.setdefault("fields", {})
+    swap = None
+    if clean.get("material") and "design" not in clean and b.get("maker_id"):
+        cur_d = (f.get("design") or {}).get("value")
+        row = db.maker_get(b["maker_id"])
+        mrc = pricing.full_rate_card(row["data"]) if row else None
+        swap = material_swap(cur_d, clean["material"], mrc)
+        if swap is not None:
+            dsrc = (f.get("design") or {}).get("source") or source
+            for k in ("design", "style", "family"):
+                f.pop(k, None)
+        elif clean["material"] == "rigid" and not cur_d and "family" not in clean and mrc \
+                and pricing.rigid_designs(mrc):
+            clean["family"] = "rigid"               # no box yet: Rigid opens the Rigid box family
+        if clean["material"] == "rigid":
+            clean.pop("backing", None)
+            f.pop("backing", None)
     if "family" in clean and "design" not in clean:   # a new family drops a design from another family
         cur = designs.get((f.get("design") or {}).get("value"))
         if cur and cur["family"] != clean["family"]:
@@ -453,8 +552,14 @@ def apply_set(b, updates, source="user"):
         clean.setdefault("style", d["base"])
         clean.setdefault("family", d["family"])
         b["style_kept"] = True
+    # the same design again ("Looks right" confirming our pick) keeps the size on the brief (QA B1)
+    same = bool(d) and (f.get("design") or {}).get("value") == d["code"] and "inner_dims" in f
     spec.set_fields(b, clean, source)
-    if d and "inner_dims" not in clean and "product_dims" not in clean and "product_dims" not in f \
+    if swap:                                  # the same box in the new material: same size, the design's own source
+        t = designs.get(swap)
+        spec.set_fields(b, {"design": swap, "style": t["base"], "family": t["family"]}, dsrc)
+        b["style_kept"] = True
+    if d and not same and "inner_dims" not in clean and "product_dims" not in clean and "product_dims" not in f \
             and (f.get("inner_dims") or {}).get("source") not in OWN:
         spec.set_fields(b, {"inner_dims": designs.typical_dims(d["code"])}, "preset")
     return clean
@@ -500,9 +605,16 @@ def h_brief_config_set(m, body):
             repoint_design(b)
     if isinstance(body.get("assume"), dict):             # typical values shown as assumptions until the brand sets them
         cur = b.get("fields") or {}
+        was = (cur.get("design") or {}).get("value")
         spec.set_fields(b, {k: v for k, v in body["assume"].items() if k in spec.FIELDS and
                             (k not in cur or cur[k]["source"] in ("preset", "suggested"))}, "preset")
-        pl = (b.get("fields") or {}).get("print_look") or {}
+        cur = b.get("fields") or {}
+        now = (cur.get("design") or {}).get("value")
+        if now != was and designs.get(now) and "product_dims" not in cur \
+                and (cur.get("inner_dims") or {}).get("source") not in OWN:
+            # a new box type's design opens at its own typical size (the size its tile priced), as a design tap does
+            spec.set_fields(b, {"inner_dims": designs.typical_dims(now)}, "preset")
+        pl =(b.get("fields") or {}).get("print_look") or {}
         if pl.get("source") == "preset" and pl.get("value") == "full":   # full colour the factory can't do here: a logo
             e2, _ = spec.effective(b)
             est = estimate(e2, b.get("maker_id"))
@@ -542,8 +654,8 @@ def _trial_brief(b, fam=None, design=None, look=None):
     typ = {"quantity": 1000, "print_look": look or typical_look(eff, b)}
     own_size = (f.get("inner_dims") or {}).get("source") in OWN or "product_dims" in f
     if design and not own_size and not current:     # each design at its own typical proportions until the brand sizes it
-        f.pop("inner_dims", None)
-        typ["inner_dims"] = designs.typical_dims(design)
+        # set here, not through `typ`: eff above still holds the old size, so `typ` would skip it (QA fix 3/10)
+        f["inner_dims"] = {"value": designs.typical_dims(design), "source": "preset"}
     elif not (eff.get("inner_dims") or eff.get("product_dims")):
         typ["inner_dims"] = (designs.FAMILIES.get(fam) or designs.FAMILIES["mailer"])["dims"]
     for k, v in typ.items():
@@ -583,19 +695,110 @@ def range_ratio(b2, skip=("design",)):
     return r["low"] / base, r["high"] / base, r["pending"]
 
 
+SWITCH_MATERIALS = ("corrugated", "carton", "rigid")   # the Made of switch on Box type (Rigid "soon" where not made)
+RIGID_SOON = {"value": "rigid", "label": "Rigid", "soon": True, "line": "Rigid boxes coming soon."}
+# a rigid design back to the folded box it is the twin of (designs.json rigid_twin, reversed; R-NECK has none: 0300)
+FOLDED_OF = {"R-LID": "0300", "R-LIDF": "0330", "R-DRAW": "0509", "R-BOOK": "0418", "R-NECK": "0300"}
+RIGID_FOR_FAMILY = {"mailer": "R-BOOK", "lidbase": "R-LID", "sleeve": "R-DRAW"}   # no twin: the closest rigid box
+
+
+def material_swap(code, mat, rc):
+    """The design a brief moves to when the brand picks this material (RIGID_SPEC §4 twins): a folded design picked as
+    Rigid becomes its rigid twin (0300 -> R-LID ...), a rigid design picked as Corrugated / Mono carton goes back to its
+    folded box. None: keep the design (it is made that way, or there is none); "" : no such box here (clear it)."""
+    d = designs.get(code)
+    if not d or rc is None:
+        return None
+    if mat == "rigid":
+        if designs.rigid_only(d) or "rigid" not in pricing.routes_offered(rc):
+            return None
+        made = pricing.rigid_designs(rc)
+        for c in (designs.rigid_twin(code), RIGID_FOR_FAMILY.get(d["family"]), "R-LID", "R-BOOK"):
+            if c and c in made:
+                return c
+        return next(iter(made), "")
+    if mat in ("corrugated", "carton") and designs.rigid_only(d):
+        c = FOLDED_OF.get(code)
+        return c if c and design_in_material(c, rc, mat) and c in pricing.maker_designs(rc) else ""
+    return None
+
+
+def design_in_material(code, rc, mat):
+    """This factory can make this design as this material: a route of the design's own (designs.json `materials`)
+    that the factory runs and that belongs to the material, and ticked for it (capability.designs_by_material)."""
+    d = designs.get(code)
+    offered = pricing.routes_offered(rc)
+    if not d or not any(r in offered and pricing.design_material(r) == mat for r in designs.materials_of(d)):
+        return False
+    by = rc["capability"].get("designs_by_material")
+    ticked = by.get(mat) if isinstance(by, dict) else None
+    return not isinstance(ticked, list) or code in ticked
+
+
+def made_of_switch(rc):
+    """The Made of switch on Box type: the materials this factory makes with at least one design each, and per
+    material the designs and families it can make in it. None when it makes only one (no switch shown)."""
+    opts, makes = [], pricing.maker_designs(rc)
+    for m in SWITCH_MATERIALS:
+        if m not in pricing.materials_offered(rc):
+            continue
+        codes = [c for c in makes if designs.get(c)["family"] in designs.FAMILIES and design_in_material(c, rc, m)]
+        if codes:
+            opts.append({"value": m, "label": pricing.MATERIAL_LABEL[m], "codes": codes,
+                         "families": list(dict.fromkeys(designs.get(c)["family"] for c in codes))})
+    if len(opts) < 2:
+        return None
+    for o in opts:                                 # a box picked in another material moves to its twin (no clear)
+        o["swaps"] = {c: t for c in makes if designs.get(c) and (t := material_swap(c, o["value"], rc))
+                      and t in o["codes"]}
+    return {"options": opts, **({} if any(o["value"] == "rigid" for o in opts) else {"rigid": RIGID_SOON})}
+
+
+def single_material(rc):
+    """Step 1 at a factory that makes one material (no switch): that material, pre-chosen, so the stepper and the
+    summary can name it ({value, label}); None where it makes two or more (or none)."""
+    if made_of_switch(rc):
+        return None
+    makes = pricing.maker_designs(rc)
+    for m in SWITCH_MATERIALS:
+        if m in pricing.materials_offered(rc) and any(designs.get(c)["family"] in designs.FAMILIES
+                                                      and design_in_material(c, rc, m) for c in makes):
+            return {"value": m, "label": pricing.MATERIAL_LABEL[m]}
+    return None
+
+
+def switch_material(b, rc):
+    """The material that filters Box type and Design: set on the brief by the brand (a tap here or on Material &
+    size, their chat words, their photo), never our own guess; only at a factory the switch shows for."""
+    f = (b.get("fields") or {}).get("material") or {}
+    mat = f.get("value")
+    if f.get("source") in (None, "preset", "suggested") or mat not in SWITCH_MATERIALS:
+        return None
+    sw = made_of_switch(rc)
+    return mat if sw and any(o["value"] == mat for o in sw["options"]) else None
+
+
 def families_view(b):
-    """L1: the families this factory can make, each with its design count and a from-price."""
+    """L1: the families this factory can make, each with its design count and a from-price. With a material on
+    the brief (the Made of switch) only the designs this factory makes in it count."""
     row, rc = _scope(b)
     eff, _ = spec.effective(b)
+    sw = made_of_switch(rc)
+    mat = switch_material(b, rc)
     out = []
     for key, fam in designs.FAMILIES.items():
-        prices, n, makeable, common = [], 0, [], []
+        prices, n, makeable, common, best = [], 0, [], [], None
         for d in designs.in_family(key):
+            if mat and not design_in_material(d["code"], rc, mat):
+                continue
             p, _e = _price_design(b, rc, row, d["code"], key)
             if p is not None:
                 n += 1
                 prices.append(p)
                 makeable.append(d["code"])
+                sc = designs.fit(d, eff.get("usage"), eff.get("shape"), eff.get("weight_band"), None)[0]
+                if best is None or (sc, -p) > (best[0], -best[1]):
+                    best = (sc, p, d["code"])
                 if d.get("d2c", 2) >= 2:
                     common.append(p)
         if not n:
@@ -604,39 +807,57 @@ def families_view(b):
         start = fam["hero"] if fam["hero"] in makeable else makeable[0]
         sd = designs.get(start)                         # the tile shows the design the preview will start on
         lo, hi, pending = range_ratio(_trial_brief(b, key, start))
+        ad = sd.get("art_dims")
+        if key == "tray" and ad:                        # a tray tile reads as a tray, not a tall box (QA fix 13)
+            ad = [ad[0], ad[1], min(ad[2], round(0.3 * max(ad[0], ad[1]), 2))]
         out.append({"key": key, "label": fam["label"], "for": fam["for"], "art": sd.get("art_recipe") or fam["art"],
-                    "art_dims": sd.get("art_dims"), "dims": fam["dims"], "hero": fam["hero"], "start": start,
+                    "art_dims": ad, "dims": fam["dims"], "hero": fam["hero"], "start": start,
                     "designs": n, "from_price": min(prices),
+                    "best": best[2], "best_score": best[0],      # its best fit for the product (step 2's default)
                     "price_low": round(min(prices) * lo, 2), "price_high": round(max(common or prices) * hi, 2),
                     "pending": pending,
                     "at": "your size" if own_size else "a typical size",
                     "current": eff.get("family") == key})
-    hidden = [designs.FAMILIES[k]["label"] for k in designs.FAMILIES if k not in {f["key"] for f in out}]
+    hidden = [designs.FAMILIES[k]["label"] for k in designs.FAMILIES   # rigid: shown only where made, never as noise
+              if k not in {f["key"] for f in out} and k != "rigid"]
+    # the best fit for the product; on a tie the catalogue's own order (mailer first), not the cheapest family
+    # (nothing known about the product yet: the catalogue's first box type)
+    told = any(eff.get(k) for k in ("usage", "shape", "weight_band"))
+    rec = max(reversed(out), key=lambda f: f["best_score"], default=None) if told else (out[0] if out else None)
     return {"families": out, "not_made": hidden, "maker": scope_meta(b),
+            "recommended": rec["key"] if rec else None,          # step 2 opens on it when the brief has no box type
+            "made_of": {**sw, "current": mat} if sw else None,
+            "single": None if sw else single_material(rc),       # step 1 pre-chosen at a one-material factory
             "presets": [{"key": k, "label": p["label"], "hint": p["hint"]} for k, p in spec.PRESETS.items()]}
 
 
 def designs_view(b, body):
-    """L2: every design in a family the factory makes, ranked by fit to the brand's product, each priced."""
+    """Step 2 (Box type & design): every design in a family the factory makes, ranked by fit to the brand's
+    product, each priced. family "all": every family's designs (in the brand's material), ranked the same way."""
     row, rc = _scope(b)
     eff, _ = spec.effective(b)
     fam = body.get("family") or eff.get("family") or "mailer"
-    if fam not in designs.FAMILIES:
+    if fam != "all" and fam not in designs.FAMILIES:
         raise ApiError(400, "Unknown box family")
     cur = eff.get("design")
     cards, not_made = [], 0
     inner = None
-    first = cur if designs.get(cur) and designs.get(cur)["family"] == fam else None
-    first = first or next((d["code"] for d in designs.in_family(fam)), None)
-    lo, hi, pending = range_ratio(_trial_brief(b, fam, first)) if first else (1.0, 1.0, [])
-    for d in designs.in_family(fam):
-        price, deff = _price_design(b, rc, row, d["code"], fam)
+    mat = switch_material(b, rc)                    # the Made of switch: only designs made in that material
+    pool = [d for k in designs.FAMILIES for d in designs.in_family(k)] if fam == "all" else designs.in_family(fam)
+    fam_designs = [d for d in pool if not mat or design_in_material(d["code"], rc, mat)]
+    not_made = len(pool) - len(fam_designs)
+    codes = {d["code"] for d in fam_designs}
+    first = cur if cur in codes else None
+    first = first or next((d["code"] for d in fam_designs), None)
+    lo, hi, pending = range_ratio(_trial_brief(b, designs.get(first)["family"], first)) if first else (1.0, 1.0, [])
+    for d in fam_designs:
+        price, deff = _price_design(b, rc, row, d["code"], d["family"])
         if price is None:
             not_made += 1
             continue
         inner = inner or deff.get("inner_dims")
         score, why = designs.fit(d, eff.get("usage"), eff.get("shape"), eff.get("weight_band"), deff.get("inner_dims"))
-        cards.append({"code": d["code"], "name": d["name"], "summary": d["summary"], "closure": d["closure"],
+        cards.append({"code": d["code"], "name": d["name"], "family": d["family"], "summary": d["summary"], "closure": d["closure"],
                       "opening": d["opening"], "art": d.get("art_recipe") or {"r": "slotted"},
                       "art_dims": d.get("art_dims"), "price": price,
                       "price_low": round(price * lo, 2), "price_high": round(price * hi, 2),
@@ -644,6 +865,13 @@ def designs_view(b, body):
                       "fefco": d["code"][0].isdigit(), "current": d["code"] == cur,
                       "approx": d["code"] not in dieline.DESIGN_GENERATORS,
                       "base": d["base"], "pieces": d.get("pieces", 1)})
+    sel = next((c for c in cards if c["current"]), None)
+    if sel:                        # the selected card shows the sidebar's own range (one source, QA fix 10)
+        est = estimate(eff, b.get("maker_id"))
+        r = price_range(b, eff, est) if est.get("landed_min") is not None \
+            and abs(est["landed_min"] - sel["price"]) < 0.01 else None
+        if r:
+            sel["price_low"], sel["price_high"] = r["low"], r["high"]
     fits = sorted([c for c in cards if not c["why_not"]], key=lambda c: (-c["score"], c["price"]))
     less = sorted([c for c in cards if c["why_not"]], key=lambda c: (-c["score"], c["price"]))
     cheap = min((c for c in fits if c["score"] >= 60), key=lambda c: c["price"], default=None)
@@ -653,13 +881,46 @@ def designs_view(b, body):
     if cheap and cheap is not fits[0]:
         cheap["badge"] = "Lowest price"
     own_size = bool(eff.get("inner_dims") or eff.get("product_dims"))
-    return {"family": fam, "label": designs.FAMILIES[fam]["label"], "fits": fits, "less": less, "pending": pending,
+    return {"family": fam, "label": "All box types" if fam == "all" else designs.FAMILIES[fam]["label"], "fits": fits, "less": less, "pending": pending,
             "not_made": not_made, "inner_dims": inner, "own_size": own_size,
             "qty": eff.get("quantity") or 1000, "look": eff.get("print_look") or "logo",
             "size_presets": [{"label": lab, "value": dm, "key": "product_dims"}
                              for lab, dm in spec.SIZE_PRESETS.get(eff.get("category"), [])],
             "box_sizes": [{"label": lab, "value": dm, "key": "inner_dims"} for lab, dm in
                           (("Small", [150, 100, 60]), ("Medium", [250, 200, 80]), ("Large", [400, 300, 250]))]}
+
+
+def fit_to_maker(b):
+    """After a factory switch: drop the material, box type and design the new factory can't make (QA fix 1), so the
+    brand lands on the earliest step it must choose again. The same lists as Box type and Design decide. Returns
+    the fields dropped."""
+    row = db.maker_get(b.get("maker_id") or "")
+    if not row:
+        return []
+    rc = pricing.full_rate_card(row["data"])
+    f, out = b.setdefault("fields", {}), []
+
+    def drop(*keys):
+        for k in keys:
+            if f.pop(k, None) is not None:
+                out.append(k)
+    mat = (f.get("material") or {}).get("value")
+    if mat and mat not in pricing.materials_offered(rc):
+        drop("material", "backing", "carton_board", "carton_gsm")
+    bk = (f.get("backing") or {}).get("value")
+    if bk and bk not in pricing.backings_offered(rc):
+        drop("backing", "carton_board", "carton_gsm")
+    if b.get("usecase"):                     # the product path re-picks its box for this factory (POST …/product)
+        return out
+    eff, _ = spec.effective(b)
+    fam = eff.get("family")
+    if fam and fam not in {x["key"] for x in families_view(b)["families"]}:
+        drop("family", "design", "style")
+    elif fam and eff.get("design"):
+        dv = designs_view(b, {"family": fam})
+        if eff["design"] not in {c["code"] for c in dv["fits"] + dv["less"]}:
+            drop("design", "style")
+    return out
 
 
 def h_brief_preview(m, body):
@@ -732,7 +993,10 @@ def price_range(b, eff, est, skip=()):
         alts["quantity"] = [{"quantity": max(100, q // 2)}, {"quantity": q * 2}]
     if not mine("print_look", "print_method"):
         alts["print"] = [{"print_look": v} for v in ("none", "logo", "full") if v != eff.get("print_look")]
-    if not mine("ply", "strength", "flute"):
+    card = eff.get("material") == "carton" and eff.get("backing") == "card"
+    if card and not mine("carton_board", "carton_gsm", "backing"):     # a card carton: another board or thickness
+        alts["board"] = [{"carton_board": "fbb"}, {"carton_gsm": 400}]
+    elif not card and not mine("ply", "strength", "flute"):
         alts["board"] = [{"strength": "heavy"}, {"ply": 5 if (eff.get("ply") or 3) == 3 else 3}]
     lo2 = hi2 = 0.0
     pending, swings = [], {}
@@ -749,6 +1013,29 @@ def price_range(b, eff, est, skip=()):
     lo, hi = base * max(0.45, 1 - lo2 ** 0.5), base * (1 + hi2 ** 0.5)
     return {"low": round(lo, 2), "high": round(hi, 2), "pending": pending, "swings": swings, "parts": len(RANGE_PARTS),
             "confirmed": len(RANGE_PARTS) - len(pending), "final": not pending}
+
+
+def made_of_text(b, eff):
+    """What the box is made of as the engine prices it: route, material, backing, carton board and a short text
+    ("Mono carton · 300 GSM grey-back duplex", "Mono carton on flute", "Corrugated")."""
+    if not (eff.get("style") and eff.get("inner_dims")):
+        return None
+    try:
+        row = db.maker_get(b.get("maker_id") or "")
+        rc = pricing.full_rate_card(row["data"]) if row else None
+        ns = pricing.norm_spec(spec.pricing_spec(eff), rc)
+    except Exception:
+        return None
+    out = {k: ns.get(k) for k in ("route", "material", "backing", "carton_board", "carton_gsm")}
+    if ns["route"] == "card":
+        lab = ((rc or pricing.DEFAULT_RATE_CARD)["carton"]["boards"].get(ns["carton_board"]) or {}).get("label", "")
+        out["text"] = f"Mono carton · {ns['carton_gsm']} GSM {lab[:1].lower() + lab[1:]}"
+    elif ns["route"] == "rigid":                  # "Rigid · 2 mm greyboard · printed art wrap, matte lam · magnet"
+        out.update({k: ns.get(k) for k in ("greyboard_mm", "wrap", "closure", "insert", "design", "twin_of")})
+        out["text"] = spec.rigid_text(ns)
+    else:
+        out["text"] = pricing.ROUTE_LABEL_BRAND[ns["route"]]
+    return out
 
 
 def brief_view(row, with_messages=True):
@@ -768,21 +1055,31 @@ def brief_view(row, with_messages=True):
             f["reason"] = reasons.field_reason(k, f["value"], eff, fields, uc)
     if "strength" in fields and b.get("maker_id") and db.maker_get(b["maker_id"]):   # grades are named by their papers
         fields["strength"]["text"] = pricing.grade_label(pricing.full_rate_card(db.maker_get(b["maker_id"])["data"]),
-                                                         fields["strength"]["value"])
+                                                         fields["strength"]["value"], eff.get("ply") or 3)
     geo = geometry(eff)
     est = estimate(eff, b.get("maker_id"))
     est["range"] = price_range(b, eff, est)
+    made = made_of_text(b, eff)
     if est["range"] and not est["range"]["final"]:      # the sidebar's "Our picks": what the price still rests on
-        est["picks"] = reasons.picks(est["range"].get("swings"), eff, fields, b.get("usecase"))
+        est["picks"] = reasons.picks(est["range"].get("swings"), {**eff, **(made or {})}, fields, b.get("usecase"))
     out = {"id": row["id"], "status": row["status"], "maker": scope_meta(b), "fields": fields, "effective": eff,
            "missing": spec.missing_for_quote(eff), "slot": b.get("pending_slot"), "assets": b.get("assets") or {},
            "brand_colour": b.get("brand_colour"), "box_colour": b.get("box_colour"), "geometry": geo,
-           "estimate": est, "version": b.get("version", 0), "usecase": b.get("usecase"),
+           "courier": courier_of(b, eff) if geo else None,
+           "estimate": est, "version": b.get("version", 0), "usecase": b.get("usecase"), "made_of": made,
            "changed_since_submit": bool(b.get("submitted_spec")) and b.get("submitted_spec") != spec.pricing_spec(eff),
            "quotes": [quote_summary(q) for q in db.quotes_for_brief(row["id"]) if q["status"] != "superseded"]}
     if with_messages:
         out["messages"] = [{"id": m["id"], "role": m["role"], **m["data"], "at": m["created"]} for m in db.msgs(row["id"])]
     return out
+
+
+def courier_of(b, eff):
+    """Box path: what a courier bills at least for this box (its outside and own weight; the product's weight is not
+    known here), with a trim hint. Display only: no ₹ until a real courier rate card is checked."""
+    mk = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
+    return pricing.courier_for(spec.pricing_spec(eff), mk["data"] if mk else None, None,
+                               eff.get("product_dims") or None)
 
 
 def save_images(images, bid):
@@ -853,13 +1150,32 @@ def h_maker_create(_, body):
     data = pricing.deep_merge({}, body.get("data") or {})
     data.setdefault("profile", {}).setdefault("name", body.get("name") or "New factory")
     data.setdefault("materials", {}).setdefault("wastage", {"mode": "dynamic"})   # new factories: per-job wastage
+    cap_ = data.get("capability") or {}
+    if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
+        cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked
+    new_card_grades(data)                     # new factories: 5/7-ply middle liners = each grade's flute paper
     mid = db.maker_insert(data)
-    return {"id": mid, "slug": db.maker_get(mid).get("slug"), "data": pricing.full_rate_card(data)}
+    return {"id": mid, "slug": db.maker_get(mid).get("slug"), "data": pricing.card_for_form(data)}
+
+
+def new_card_grades(data):
+    """A new factory's four base grades get their own 5/7-ply middle liners: the grade's flute paper (founder's
+    answer, research/structure/DECISION.md). Saved cards without them keep the inner liner (today's prices)."""
+    grades = data["materials"].setdefault("grades", {})
+    for k, base in pricing.DEFAULT_RATE_CARD["materials"]["grades"].items():
+        g = grades.setdefault(k, {}) if isinstance(grades.get(k, {}), dict) else None
+        if g is None:
+            continue
+        full = {**base, **{x: v for x, v in g.items() if v is not None}}
+        for layer in ("middle", "middle2"):
+            g.setdefault(f"{layer}_gsm", full["medium_gsm"])
+            g.setdefault(f"{layer}_bf", full["medium_bf"])
 
 
 def h_maker_get(m, _):
     r = get_maker(m[0])
-    return {"id": r["id"], "active": r["active"], "slug": r.get("slug"), "data": pricing.full_rate_card(r["data"]),
+    # the workspace edits this: an old card's wall construction and paper stock written out (same offered set, same prices)
+    return {"id": r["id"], "active": r["active"], "slug": r.get("slug"), "data": pricing.card_for_form(r["data"]),
             "updated": r["updated"]}
 
 
@@ -889,10 +1205,137 @@ def h_maker_put(m, body):
     return h_maker_get(m, None)
 
 
-def h_maker_calibrate(m, body):
+# ---------------------------------------------------------------- Test and calibrate (factory workspace)
+# The test builds a brand brief from the factory's form (design, size, board, print, finish, extras, quantity), fills
+# anything left out the way the brand studio does (spec.effective, with this factory's print routes and box types)
+# and prices it with the same spec the brand's instant quote uses (spec.pricing_spec), so a test price is the price a
+# brand would see for that brief, on the draft rate card the factory is editing.
+
+def _rigid_closure_ok(code, c):
+    return c != "magnet" or code == "R-BOOK"
+
+
+def _grade_name(rc, k):
+    g = rc["materials"]["grades"].get(k) or {}
+    return spec.ENUMS["strength"].get(k) or str(g.get("label") or k.replace("_", " ").capitalize())
+
+
+def test_options(rc):
+    """What the Test and calibrate form offers per box type at this factory: the designs it makes in that material and
+    the boards, prints, finishes and extras it runs (the same lists the brand studio offers)."""
+    rc = pricing.full_rate_card(rc)
+    cap = rc["capability"]
+    makes = pricing.maker_designs(rc)
+    prints = [m for m in cap.get("print_methods") or ["none"] if m in spec.ENUMS["print_method"]]
+    finishes = [f for f in cap.get("finishes") or ["none"] if f in spec.ENUMS["finish"]] or ["none"]
+    if "none" not in finishes:
+        finishes = ["none"] + finishes
+    extras = [x for x in cap.get("extras") or [] if x in pricing.EXTRAS]
+    folded_inserts = [k for k in spec.ENUMS["insert"] if k != "satin"] if cap.get("inserts") else ["none"]
+    grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}"} for k in pricing.grades_offered(rc)]
+    colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
+    out = {"types": [], "max_colours": cap.get("max_colours") or 4, "finishes": finishes, "extras": extras,
+           "factor": float(rc["calibration"].get("factor") or 1.0)}
+    for mat in pricing.materials_offered(rc):
+        codes = [c for c in makes if design_in_material(c, rc, mat)]
+        t = {"designs": [{"code": c, "name": designs.get(c)["name"], "family": designs.get(c)["family"],
+                          "base": designs.get(c)["base"], "routes": designs.materials_of(designs.get(c))} for c in codes]}
+        if mat == "rigid":
+            t.update(greyboards=[float(g) for g in pricing.greyboards_offered(rc)], wraps=pricing.wraps_offered(rc),
+                     closures=["none"] + pricing.rigid_closures(rc), inserts=["none"] + pricing.rigid_inserts(rc),
+                     prints=["none"] + [m for m in prints if m in ("offset", "digital", "screen")])
+        else:
+            styles = sorted({d["base"] for d in t["designs"]} | ({"mailer", "rsc", "tuck_end"} if not codes else set()))
+            t["boards"] = {st: pricing.board_options(rc, st) for st in styles}
+            t["grades"], t["colours"], t["inserts"] = grades, colours, folded_inserts
+            if mat == "corrugated":
+                t["prints"] = [m for m in prints if m != "offset"] or ["none"]
+            else:
+                bks = pricing.backings_offered(rc)
+                allb = rc.get("carton", {}).get("boards") or {}
+                t["backings"] = bks
+                t["carton_boards"] = [{"key": k, "label": spec.ENUMS["carton_board"].get(k, k),
+                                       "gsm": sorted(g for g in allb[k].get("gsm") or [] if pricing._isnum(g))}
+                                      for k in pricing.carton_boards(rc)]
+                t["prints_by_backing"] = {"card": [m for m in prints if m in ("offset", "digital")] or ["offset"],
+                                          "flute": ["offset"]}
+        out["types"].append(mat)
+        out[mat] = t
+    return out
+
+
+def _field_ok(k, v):
+    try:
+        return k in spec.FIELDS and spec.clean(k, v) is not None
+    except (ValueError, TypeError):
+        return False
+
+
+def test_brief(fields, rc):
+    """(pricing spec, assumed) for a test brief: the fields as a brand brief at this factory, gaps filled by the brand
+    studio's own rules. assumed: [{key, label, value, why}] for what the factory left out."""
+    if not isinstance(fields, dict):
+        raise ApiError(400, "fields must be an object")
+    fields = {k: v for k, v in fields.items() if v is not None and v != ""}
+    bad = [k for k, v in fields.items() if not _field_ok(k, v)]
+    if bad:
+        raise ApiError(400, "Check " + ", ".join(spec.FIELDS.get(k, k).lower() for k in bad) +
+                       ": that value isn't valid", {"fields": bad})
+    full = pricing.full_rate_card(rc)
+    b = {"fields": {}, "maker_prints": [m for m in full["capability"]["print_methods"] if m != "none"],
+         "maker_routes": pricing.routes_offered(full)}
+    spec.set_fields(b, fields, "user")
+    eff, sug = spec.effective(b)
+    sp = spec.pricing_spec(eff)
+    try:
+        route = pricing.norm_spec(sp, full)["route"]
+    except (ValueError, KeyError, TypeError):
+        route = None
+    skip = {"quantity_breaks", "design_status"} | ({"ply", "flute", "strength", "board_colour"} if route == "rigid" else
+                                                   {"ply", "flute", "strength", "board_colour"} if route == "card" else
+                                                   {"board_colour"} if route == "litholam" else set())
+    assumed = [{"key": k, "label": spec.FIELDS.get(k, k), "value": spec.describe(k, v), "why": why}
+               for k, (v, why) in sug.items() if k in sp and k not in skip]
+    return sp, assumed
+
+
+def _with_factor(rc, f):
+    return pricing.deep_merge(pricing.full_rate_card(rc), {"calibration": {"factor": f}})
+
+
+def h_maker_test_options(m, body):
+    r = get_maker(m[0])
+    return test_options((body or {}).get("data") or r["data"])
+
+
+def h_maker_test(m, body):
+    """Price a test brief with the factory's draft rate card: the quote (same shape as POST /api/price) plus `test`:
+    the spec priced, what was assumed, the calibration factor in use and the price without it."""
     r = get_maker(m[0])
     rc = body.get("data") or r["data"]
-    if not isinstance(body.get("spec"), dict):
+    sp, assumed = test_brief(body.get("fields"), rc)
+    try:
+        q = pricing.quote(sp, rc, maker_meta(r))
+    except (ValueError, KeyError, TypeError) as e:
+        raise ApiError(400, f"Cannot price this: {e}")
+    f = float(pricing.full_rate_card(rc)["calibration"].get("factor") or 1.0)
+    q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None}
+    if q["can_make"]:
+        q["test"]["uncalibrated_per_box"] = q["selected"]["per_box"] if abs(f - 1) < 1e-9 else \
+            pricing.quote(sp, _with_factor(rc, 1.0), breaks=[sp["quantity"]])["selected"]["per_box"]
+    return q
+
+
+def h_maker_calibrate(m, body):
+    """The factor that makes the model's box price match a real quote. Takes the test brief (`fields`, built as in
+    POST …/test) or a raw `spec`. Also returns the price now (current factor) and after the new factor."""
+    r = get_maker(m[0])
+    rc = body.get("data") or r["data"]
+    if isinstance(body.get("fields"), dict):
+        sp, _ = test_brief(body["fields"], rc)
+    elif isinstance(body.get("spec"), dict):
+        sp = body["spec"]
+    else:
         raise ApiError(400, "spec is required")
     try:
         actual = float(body.get("actual_per_box"))
@@ -900,12 +1343,20 @@ def h_maker_calibrate(m, body):
         raise ApiError(400, "actual_per_box must be a number")
     if actual <= 0:
         raise ApiError(400, "actual_per_box must be more than zero")
-    res = pricing.calibrate(body["spec"], rc, actual, body.get("qty"))
+    res = pricing.calibrate(sp, rc, actual, body.get("qty"))
+    if res.get("ok"):
+        qty = body.get("qty") or sp.get("quantity") or 1000
+        sp_q = {**sp, "quantity": qty}
+        cur = float(pricing.full_rate_card(rc)["calibration"].get("factor") or 1.0)
+        now = pricing.quote(sp_q, rc, breaks=[qty])["selected"]
+        after = pricing.quote(sp_q, _with_factor(rc, res["factor"]), breaks=[qty])["selected"]
+        res.update(current_factor=cur, current_per_box=now["per_box"], after_per_box=after["per_box"],
+                   after_cost_split=after.get("cost_split"), qty=qty)
     if res.get("ok") and body.get("save"):
         d = r["data"]
         d.setdefault("calibration", {})["factor"] = res["factor"]
         d["calibration"].setdefault("references", []).append(
-            {"spec": body["spec"], "actual_per_box": body["actual_per_box"], "model_per_box": res["model_per_box"],
+            {"spec": sp, "actual_per_box": body["actual_per_box"], "model_per_box": res["model_per_box"],
              "at": db.now()})
         db.maker_put(m[0], d)
     return res
@@ -941,6 +1392,11 @@ def h_price(_, body):
 
 def h_dieline(_, body):
     s = pricing.norm_spec(body.get("spec") or {})
+    if s["route"] == "rigid":                      # dielines/rigid.py: the wrap sheet, board sheet and parts under "rigid"
+        try:
+            return pricing.rigid_dieline(s, pricing.full_rate_card(body.get("rate_card") or {}))
+        except ValueError as e:
+            raise ApiError(400, f"Cannot draw this: {e}")
     return pricing.apply_design(dieline.generate(s["style"], s["inner_dims"], s["flute"],
                                 pricing.ply_caliper(s["ply"]), s["features"], s["form"],
                                 design=s.get("design")), s)
@@ -1004,6 +1460,7 @@ def h_brief_patch(m, body):
         if body["maker_id"] and not db.maker_get(body["maker_id"]):
             raise ApiError(400, "Unknown factory")
         set_scope(b, body["maker_id"])
+        changed += fit_to_maker(b)
         continue_flow(b, row["id"], f"You're now talking to **{b.get('maker_name')}**." if b.get("maker_id") else "")
     if "logo" in body:
         logo = body["logo"]
@@ -1107,8 +1564,10 @@ def h_brief_submit(m, body=None):
     if contact:
         db.contact_add(row["id"], *contact)
         track.log("contact_submitted", row["id"], {})
+    if body.get("sample"):                            # "Get a sample first": the same path, flagged, kept apart
+        return sample_request(row, b, eff)
     for q in db.quotes_for_brief(row["id"]):
-        if q["status"] != "superseded":
+        if q["status"] != "superseded" and not q["data"].get("sample_request"):   # a sample request stays open
             q["data"]["superseded_at"] = db.now()
             db.quote_put(q["id"], row["id"], q["maker_id"], "superseded", q["data"])
     b["version"] = b.get("version", 0) + 1
@@ -1133,6 +1592,7 @@ def h_brief_submit(m, body=None):
         unmet = [u.get("text") or u.get("tag") for u in (b.get("unmet") or []) if isinstance(u, dict)]
         if unmet:                                     # asked for something we couldn't show: the factory looks first
             qd["review"] = list(qd["review"]) + [f"Brand also asked for: {t}" for t in unmet[:5] if t]
+        attach_shipper(qd, eff, r)
         auto = r["data"].get("commercial", {}).get("auto_approve") and not qd["review"]
         status = "confirmed" if auto else ("needs_review" if qd["review"] else "estimate")
         qd["brief_version"] = b["version"]
@@ -1167,6 +1627,47 @@ def h_brief_submit(m, body=None):
     return brief_view(db.brief_get(row["id"]))
 
 
+def attach_shipper(qd, eff, mrow):
+    """The outer shipper the brand added (mono cartons by courier) rides on the quote: its own line, in the totals."""
+    sh = shipper_quote(eff, mrow, eff.get("outer_shipper")) if eff.get("outer_shipper") else None
+    if not sh:
+        return
+    qd["shipper"] = sh
+    t = qd["terms"]
+    order = t["total_before_gst"] + sh["total"]
+    t.update(total_before_gst=round(order), gst=round(order * t["gst_pct"] / 100),
+             total_with_gst=round(order * (1 + t["gst_pct"] / 100)))
+
+
+def sample_request(row, b, eff):
+    """A sample request: priced like the order (so the factory sees the box), flagged sample_request with the
+    factory's sample price and days, stored as its own quote row (never superseding the order's quotes)."""
+    scoped = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
+    if not scoped:
+        raise ApiError(400, "Pick a factory first")
+    sp = spec.pricing_spec(eff)
+    qd = pricing.quote(sp, scoped["data"], maker_meta(scoped))
+    smp = (qd.get("terms") or {}).get("sample") if qd["can_make"] else None
+    if not smp:
+        raise ApiError(400, f"{maker_meta(scoped)['name']} doesn't offer samples for this box")
+    for q in db.quotes_for_brief(row["id"]):            # one open sample request at a time
+        if q["status"] != "superseded" and q["data"].get("sample_request"):
+            q["data"]["superseded_at"] = db.now()
+            db.quote_put(q["id"], row["id"], q["maker_id"], "superseded", q["data"])
+    bv = brief_view(row, with_messages=False)
+    qd["brief_snapshot"] = {"fields": bv["fields"], "assets": bv["assets"], "effective": bv["effective"],
+                            "brand_colour": bv["brand_colour"], "box_colour": bv["box_colour"]}
+    qd["sample_request"] = {**smp, "requested_at": db.now()}
+    qd["review"] = ["Sample requested before the order"] + list(qd["review"])
+    qd["brief_version"] = b.get("version", 0)
+    attach_shipper(qd, eff, scoped)
+    db.quote_insert(row["id"], scoped["id"], "needs_review", qd)
+    b["sample_requested_at"] = db.now()
+    db.brief_put(row["id"], b, row["status"])
+    track.log("sample_request", row["id"], {"maker": scoped["id"], "inr": smp["inr"], "days": smp["days"]}, step="review")
+    return brief_view(db.brief_get(row["id"]))
+
+
 def h_quote_action(m, body):
     qrow = db.quote_get(m[0])
     if not qrow:
@@ -1193,7 +1694,7 @@ def h_quote_action(m, body):
             if b["qty"] == sel["qty"]:
                 b.update({k: sel[k] for k in ("per_box", "one_time_total", "landed_per_box", "order_value", "lines", "one_time")})
         t = d["terms"]
-        order = sel["order_value"] + sel["one_time_total"] + (t.get("freight") or 0)
+        order = sel["order_value"] + sel["one_time_total"] + (t.get("freight") or 0) + ((d.get("shipper") or {}).get("total") or 0)
         t.update({"total_before_gst": round(order), "gst": round(order * t["gst_pct"] / 100),
                   "total_with_gst": round(order * (1 + t["gst_pct"] / 100))})
         if body.get("lead_days"):
@@ -1247,6 +1748,7 @@ from types import SimpleNamespace  # noqa: E402
 H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, pricing=pricing, designs=designs, dieline=dieline, llm=llm,
                     get_brief=get_brief, get_maker=get_maker, brief_view=brief_view, estimate=estimate,
                     cheapest=cheapest, config=config, apply_set=apply_set, geometry=geometry, maker_meta=maker_meta,
+                    shipper_offer=shipper_offer, material_swap=material_swap,
                     rate_card=lambda b: pricing.full_rate_card(db.maker_get(b["maker_id"])["data"])
                     if b.get("maker_id") and db.maker_get(b["maker_id"]) else None)
 
@@ -1268,6 +1770,8 @@ ROUTES = [
     ("GET", r"/api/makers", h_makers), ("POST", r"/api/makers", h_maker_create),
     ("GET", r"/api/makers/([\w-]+)", h_maker_get), ("PUT", r"/api/makers/([\w-]+)", h_maker_put),
     ("POST", r"/api/makers/([\w-]+)/calibrate", h_maker_calibrate),
+    ("POST", r"/api/makers/([\w-]+)/test", h_maker_test),
+    ("POST", r"/api/makers/([\w-]+)/test/options", h_maker_test_options),
     ("GET", r"/api/makers/([\w-]+)/quotes", h_maker_quotes),
     ("POST", r"/api/price", h_price), ("POST", r"/api/dieline", h_dieline),
     ("POST", r"/api/briefs", h_brief_create), ("GET", r"/api/briefs/([\w-]+)", h_brief_get),
@@ -1294,6 +1798,58 @@ MAX_EVENTS_BODY = 256 * 1024
 STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/index.html",
           "/console/": "console/index.html"}
 
+# ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
+# The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
+# an import map that versions each ES module, so a module imported by a relative path ('../shared/util.js') is
+# versioned too. Versioned URLs are cached for a year (immutable); everything else static revalidates with an ETag
+# (304); /api stays no-store. Text responses over 1 KB are gzipped when the browser accepts it.
+_FILE_VER = {}
+_GZ_CACHE = {}
+COMPRESSIBLE = ("text/", "application/json", "application/javascript", "image/svg+xml")
+IMMUTABLE = "public, max-age=31536000, immutable"
+_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared)/[^"?#]+\.(?:js|css))(")')
+
+
+def file_version(path):
+    """Short content hash of a file under web/, memoised on (mtime, size)."""
+    st = path.stat()
+    key = (st.st_mtime_ns, st.st_size)
+    hit = _FILE_VER.get(path)
+    if not hit or hit[0] != key:
+        hit = (key, hashlib.sha1(path.read_bytes()).hexdigest()[:10])
+        _FILE_VER[path] = hit
+    return hit[1]
+
+
+def versioned_url(url):
+    p = WEB / url.lstrip("/")
+    return f"{url}?v={file_version(p)}" if p.is_file() else url
+
+
+def brand_html(text):
+    """The brand page with versioned asset URLs and an import map for its modules."""
+    text = _ASSET_RX.sub(lambda m: m.group(1) + versioned_url(m.group(2)) + m.group(3), text)
+    imports = {}
+    for d in ("brand", "shared"):
+        for f in sorted((WEB / d).glob("*.js")):
+            url = f"/{d}/{f.name}"
+            imports[url] = versioned_url(url)
+    tag = '<script type="importmap">' + json.dumps({"imports": imports}).replace("</", "<\\/") + "</script>"
+    return text.replace("</head>", tag + "\n</head>", 1)          # after <meta charset>, before any module script
+
+
+def gzip_bytes(data, key=None):
+    if key is not None:
+        hit = _GZ_CACHE.get(key)
+        if hit is not None:
+            return hit
+    out = gzip.compress(data, compresslevel=6, mtime=0)
+    if key is not None:
+        if len(_GZ_CACHE) > 256:
+            _GZ_CACHE.clear()
+        _GZ_CACHE[key] = out
+    return out
+
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "SnaplogoQuoteStudio/1.0"
@@ -1303,13 +1859,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         sys.stderr.write("%s %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
 
-    def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
+    def _accepts_gzip(self):
+        return "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
+
+    def _send(self, code, body, ctype="application/json; charset=utf-8", extra=None, cache="no-store", gz_key=None):
         data = b"" if code == 204 else body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        compressible = code not in (204, 304) and len(data) > 1024 and ctype.startswith(COMPRESSIBLE)
+        gz = compressible and self._accepts_gzip()
+        if gz:
+            data = gzip_bytes(data, gz_key)
         self.send_response(code)
         if code != 204:
             self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+        if compressible:
+            self.send_header("Vary", "Accept-Encoding")
         self.send_header("X-Content-Type-Options", "nosniff")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
@@ -1410,7 +1977,7 @@ class Handler(BaseHTTPRequestHandler):
         script = ("<script>window.QS_LINK=" + boot + ";(function(){try{var u=new URL(location.href);"
                   "if(!u.searchParams.get('maker')){u.searchParams.set('maker',window.QS_LINK.maker);"
                   "history.replaceState(history.state,'',u.pathname+u.search+u.hash);}}catch(e){}})();</script>")
-        page = (WEB / "brand" / "index.html").read_text()
+        page = brand_html((WEB / "brand" / "index.html").read_text())
         page = page.replace("<head>", "<head>\n" + script, 1).replace(
             "<html", f'<html data-maker="{html.escape(row["id"])}" data-maker-slug="{html.escape(row["slug"])}"', 1)
         extra = self._html_headers(True)
@@ -1418,7 +1985,7 @@ class Handler(BaseHTTPRequestHandler):
             https = (self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
             extra["Set-Cookie"] = (f"qs_vid={vid}; Path=/; Max-Age=31536000; HttpOnly; "
                                    + ("SameSite=None; Secure; Partitioned" if https else "SameSite=Lax"))
-        return self._send(200, page.encode(), "text/html; charset=utf-8", extra)
+        return self._send(200, page.encode(), "text/html; charset=utf-8", extra, cache="no-cache")
 
     def _static(self):
         path = urlparse(self.path).path
@@ -1427,6 +1994,12 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/b/([A-Za-z0-9-]{1,40})/?", path)
         if m:
             return self._brand_link(m.group(1).lower())
+        m = re.fullmatch(r"/q/([A-Za-z0-9_-]{20,64})/?", path)      # a factory's shared quote (maker_jobs.py)
+        if m:
+            import maker_jobs
+            code, page = maker_jobs.share_page(m.group(1))
+            return self._send(code, page, "text/html; charset=utf-8", {
+                **self._html_headers(False), "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"})
         if path.startswith("/uploads/"):
             base, rel = db.UPLOADS, path[len("/uploads/"):]
         else:
@@ -1439,8 +2012,18 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
-        extra = self._html_headers(path.startswith("/brand/")) if target.suffix == ".html" else None
-        self._send(200, target.read_bytes(), ctype, extra)
+        extra = dict(self._html_headers(path.startswith("/brand/"))) if target.suffix == ".html" else {}
+        data = target.read_bytes()
+        if target.suffix == ".html" and base == WEB and rel == "brand/index.html":
+            data = brand_html(data.decode()).encode()
+        gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()
+        etag = f'"{hashlib.sha1(data).hexdigest()[:16]}{"-gz" if gz else ""}"'
+        extra["ETag"] = etag
+        versioned = "v" in self._query() and target.suffix in (".js", ".css")
+        cache = IMMUTABLE if versioned else "no-cache"
+        if etag in [t.strip() for t in (self.headers.get("If-None-Match") or "").split(",")]:
+            return self._send(304, b"", ctype, extra, cache=cache)
+        self._send(200, data, ctype, extra, cache=cache, gz_key=etag)
 
     def do_GET(self):
         if self.path.startswith("/api/"):

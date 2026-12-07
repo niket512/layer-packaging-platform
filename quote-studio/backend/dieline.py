@@ -5,11 +5,37 @@ generate() returns the blank size, rule lengths by kind, the net board area, and
 cutting and joining operations need: cut-outs to strip, glue joints, lock bottoms, window film.
 Sheet layout (ups) is worked out separately.
 """
+import contextvars
 import math
 
+# Factory settings for one generate() call (set by generate, read by the generators): blank allowance and
+# glue flap. A ContextVar keeps concurrent requests on the threaded server apart.
+_OPTS = contextvars.ContextVar("dieline_opts", default={})
+GLUE_FLAP_MM = 35.0         # default glue flap width; a rate card can override it (geometry.glue_flap_mm)
+
+
+def glue_flap():
+    """Glue flap width for the box being drawn: the factory's setting, else 35 mm."""
+    v = _OPTS.get().get("glue_flap")
+    return GLUE_FLAP_MM if v is None else float(v)
+
+
+def carton_glue_flap(default=15.0):
+    """Glue flap on carton board (t <= 0.6 mm): the factory's carton setting, else 15 mm."""
+    v = _OPTS.get().get("carton_glue_flap")
+    return default if v is None else float(v)
+
+
+def allow_per_side(t):
+    """What each panel (and each flap edge) adds to the inside size on a slotted box. Today's rule is the board
+    thickness t, so the blank grows by 4t both ways; a factory's blank allowance (mm, both dimensions) replaces
+    4t when set."""
+    a = _OPTS.get().get("allowance")
+    return t if a is None else float(a) / 4
+
 # Board caliper by flute (mm). "none" is a single board (duplex/carton).
-CALIPER = {"E": 1.5, "B": 3.0, "C": 4.0, "A": 4.8, "F": 1.0, "BC": 7.0, "EB": 4.5, "BE": 4.5, "AC": 8.5,
-           "none": 0.5}
+CALIPER = {"E": 1.5, "B": 3.0, "C": 4.0, "A": 4.8, "F": 1.0, "BC": 7.0, "EB": 4.5, "BE": 4.5, "AC": 8.5, "BB": 6.0, "CC": 8.0, "EE": 3.0,
+           "AB": 7.5, "ABC": 12.0, "BBC": 10.0, "none": 0.5}
 
 STYLES = {
     "rsc": "Shipping box (RSC, FEFCO 0201)",
@@ -144,16 +170,21 @@ def _outer(L, W, H, t):
 def _slotted(style, L, W, H, t, top_flap, bottom_flap, names=("Side", "End", "Side", "End")):
     """Four panels and a glue flap, with flaps of the given heights top and bottom (0 = none)."""
     g = Geometry(style)
-    PL, PW, BH = L + t, W + t, H + 2 * t
-    gl = 35.0
+    ta = allow_per_side(t)                  # t by default: panels L + t, body H + 2t
+    PL, PW, BH = L + ta, W + ta, H + 2 * ta
+    gl = glue_flap()
     s = max(6.0, 2 * t + 2)                 # slot width
     xs = [gl, gl + PL, gl + PL + PW, gl + 2 * PL + PW, gl + 2 * PL + 2 * PW]
     X = xs[-1]
     y0, y1 = top_flap, top_flap + BH        # body top and bottom
     Y = y1 + bottom_flap
 
-    g.poly([(gl, y0), (0, y0 + 10), (0, y1 - 10), (gl, y1)], ["cut", "cut", "cut"])
-    g.line(gl, y0, gl, y1, "crease")
+    if gl > 0:
+        tp = 10.0
+        g.poly([(gl, y0), (0, y0 + tp), (0, y1 - tp), (gl, y1)], ["cut", "cut", "cut"])
+        g.line(gl, y0, gl, y1, "crease")
+    else:                                   # no glue flap (taped or stitched edge to edge)
+        g.line(0, y0, 0, y1, "cut")
     for i in range(4):
         a, b = xs[i], xs[i + 1]
         li = s / 2 if i > 0 else 0
@@ -179,26 +210,27 @@ def _slotted(style, L, W, H, t, top_flap, bottom_flap, names=("Side", "End", "Si
 
 
 def rsc(L, W, H, t):
-    f = (W + 2 * t) / 2                                         # flaps meet in the middle
+    f = (W + 2 * allow_per_side(t)) / 2                                        # flaps meet in the middle
     return _slotted("rsc", L, W, H, t, f, f), [L, W, H], _outer(L, W, H, t), t
 
 
 def hsc(L, W, H, t):
-    f = (W + 2 * t) / 2
+    f = (W + 2 * allow_per_side(t)) / 2
     return _slotted("hsc", L, W, H, t, 0, f), [L, W, H], _outer(L, W, H, t), t
 
 
 def fol(L, W, H, t):
-    f = W + t                                                   # outer flaps cover the full width
+    f = W + allow_per_side(t)                                   # outer flaps cover the full width
     return _slotted("fol", L, W, H, t, f, f), [L, W, H], _outer(L, W, H, t), t
 
 
 def telescope(L, W, H, t):
     """Two open trays: the base, and a shallower lid that slides over it (FEFCO 0320)."""
-    base = _slotted("telescope", L, W, H, t, 0, (W + 2 * t) / 2)
+    ta = allow_per_side(t)
+    base = _slotted("telescope", L, W, H, t, 0, (W + 2 * ta) / 2)
     lid_h = max(30.0, min(0.4 * H, 80.0))
     Lo, Wo = L + 2 * t + 2, W + 2 * t + 2                        # lid fits over the base
-    lid = _slotted("telescope", Lo, Wo, lid_h, t, (Wo + 2 * t) / 2, 0,
+    lid = _slotted("telescope", Lo, Wo, lid_h, t, (Wo + 2 * ta) / 2, 0,
                    names=("Lid side", "Lid end", "Lid side", "Lid end"))
     _, _, _, by = base.bounds()
     base.merge(lid, 0, by + 20)                                  # lid blank laid out below the base
@@ -299,7 +331,7 @@ def tray(L, W, H, t):
 def _tuck(style, L, W, H, t, bottom):
     g = Geometry(style)
     PL, PW, BH = L + t, W + t, H + t
-    gl = 15.0 if t <= 0.6 else 20.0 + t
+    gl = carton_glue_flap() if t <= 0.6 else 20.0 + t
     T = 15.0 + 2 * t
     Dh = min(PW * 0.7, PL * 0.6)
     xs = [gl, gl + PL, gl + PL + PW, gl + 2 * PL + PW, gl + 2 * PL + 2 * PW]
@@ -367,7 +399,7 @@ def crash_lock(L, W, H, t):
 def sleeve(L, W, H, t):
     g = Geometry("sleeve")
     PL, PW, BH = L + t, W + t, H
-    gl = 15.0 if t <= 0.6 else 20.0 + t
+    gl = carton_glue_flap() if t <= 0.6 else 20.0 + t
     xs = [gl, gl + PL, gl + PL + PW, gl + 2 * PL + PW, gl + 2 * PL + 2 * PW]
     g.poly([(gl, 0), (0, 8), (0, BH - 8), (gl, BH)], ["cut", "cut", "cut"])
     g.line(gl, 0, gl, BH, "crease")
@@ -468,7 +500,19 @@ def register(code, base):
     return wrap
 
 
-def generate(style, inner_mm, flute="E", caliper=None, features=(), form=None, design=None):
+def generate(style, inner_mm, flute="E", caliper=None, features=(), form=None, design=None,
+             allowance=None, glue_flap=None, carton_glue_flap=None):
+    """allowance: mm added to both blank dimensions of a slotted box (None: 4 × board thickness, as drawn);
+    glue_flap: glue flap width in mm (None: 35). Other styles keep their drawn allowances.
+    carton_glue_flap: glue flap on carton board (None: 15 mm)."""
+    token = _OPTS.set({"allowance": allowance, "glue_flap": glue_flap, "carton_glue_flap": carton_glue_flap})
+    try:
+        return _generate(style, inner_mm, flute, caliper, features, form, design)
+    finally:
+        _OPTS.reset(token)
+
+
+def _generate(style, inner_mm, flute, caliper, features, form, design):
     if style not in GENERATORS:
         raise ValueError(f"unknown box style {style!r}")
     L, W, H = (float(v) for v in inner_mm)
@@ -476,7 +520,7 @@ def generate(style, inner_mm, flute="E", caliper=None, features=(), form=None, d
         raise ValueError("dimensions must be positive")
     if W > L:                                    # keep L as the longer footprint side
         L, W = W, L
-    t = caliper or CALIPER.get(flute or "none", 1.5)
+    t = caliper if caliper is not None else CALIPER.get(flute or "none", 1.5)
     if design in DESIGN_GENERATORS:
         g, inner, outer, t = DESIGN_GENERATORS[design](L, W, H, t, form=form)
     else:

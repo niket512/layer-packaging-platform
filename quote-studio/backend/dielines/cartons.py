@@ -10,7 +10,7 @@ into the Front.
 """
 import math
 
-from dieline import Geometry, register, _outer
+from dieline import Geometry, register, _outer, carton_glue_flap
 
 
 def _clamp(v, lo, hi):
@@ -19,7 +19,7 @@ def _clamp(v, lo, hi):
 
 def _gl(t):
     """Glue flap width: 15 mm on carton board, 26-32 mm on corrugated."""
-    return 15.0 if t <= 0.6 else min(35.0, 25.0 + t)
+    return carton_glue_flap() if t <= 0.6 else min(35.0, 25.0 + t)
 
 
 def _arc(cx, cy, r, a0, a1, n=4):

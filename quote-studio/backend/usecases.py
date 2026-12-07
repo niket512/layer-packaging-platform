@@ -149,6 +149,14 @@ def inner_dims(entry, answers=None):
     return [round(x) for x in sorted(dims[:2], reverse=True)] + [round(dims[2])]
 
 
+def fit_dims(entry, answers=None):
+    """The smallest inside that still clears the items: as inner_dims, with half the clearance on every side.
+    A courier trim hint never goes below it."""
+    a = {k: v for k, v in resolve(entry, answers).items() if k != "box_inner"}
+    c = spec.CLEARANCE[entry.get("clearance") or "medium"]
+    return [x - c for x in inner_dims(entry, a)]
+
+
 def total_weight_g(entry, answers=None):
     """Packed product weight in the box (the items, not the box). The brand's own number, or its band, wins."""
     a = resolve(entry, answers)
@@ -200,7 +208,7 @@ def board(entry, design_code, kg, fragility):
     ply, flute = entry["ply"], entry["flute"]
     d = designs.get(design_code)
     kind = pricing.BOARD_KIND.get(d["base"], "shipping") if d else "shipping"
-    ok = pricing.DESIGN_BOARD.get(kind, [])
+    ok = [x for x in pricing.DESIGN_BOARD.get(kind, []) if x[1] not in pricing.SAME_FLUTE]   # mixed pairs first
 
     def best(p):
         pairs = [x for x in ok if x[0] == p]

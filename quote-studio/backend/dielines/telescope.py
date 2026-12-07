@@ -8,6 +8,7 @@ construction and are marked as die-cut trays; 0320's slotted halves become two c
 import copy
 import math
 
+import dieline
 from dieline import Geometry, _slotted, register
 
 GAP = 20.0          # between pieces
@@ -367,7 +368,7 @@ def d0330(L, W, H, t, form=None):
 def _band(PA, PB, length, t, names):
     """Four panels PA, PB, PA, PB wide, `length` long, glue flap on the left, open at both ends."""
     g = Geometry("sleeve")
-    gl = 15.0 if t <= 0.6 else 20.0 + t
+    gl = dieline.carton_glue_flap() if t <= 0.6 else 20.0 + t
     xs = [gl, gl + PA, gl + PA + PB, gl + 2 * PA + PB, gl + 2 * PA + 2 * PB]
     tp = min(8.0, length / 4)
     g.poly([(gl, 0), (0, tp), (0, length - tp), (gl, length)], ["cut", "cut", "cut"])

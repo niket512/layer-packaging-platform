@@ -33,7 +33,8 @@ LEVEL_NAME = {"L1": "Box family", "L2": "Design", "L3": "Material & size", "L4":
 LEVEL_FIELDS = {
     "L1": ["family"],
     "L2": ["design", "family", "style", "usage", "shape", "weight_band", "items_per_box", "fragility", "category"],
-    "L3": ["inner_dims", "product_dims", "ply", "flute", "strength", "board_colour", "stacking"],
+    "L3": ["inner_dims", "product_dims", "ply", "flute", "strength", "board_colour", "stacking",
+           "greyboard_mm", "wrap", "closure"],
     "L4": ["print_look", "print_colours", "print_sides", "coverage", "finish", "extras", "features", "insert",
            "quantity", "design_status", "needed_in_days", "pincode", "city", "artwork", "sample", "order_frequency"],
 }
@@ -100,6 +101,38 @@ L3_ALIASES = {
     "strength:heavy": ["heavy duty", "heavy board", "sturdy"], "strength:extra_heavy": ["extra heavy", "extra strong"],
     "board_colour:kraft": ["kraft", "brown", "natural", "eco"], "board_colour:white": ["white", "white top", "bleached"],
 }
+# made of: brand words → material + backing (founder, 6 Dec: Corrugated · Mono carton · Rigid; litho-lam is a mono
+# carton on flute). "laminated" alone stays the film finish.
+# rigid (RIGID_SPEC §4): words that always mean a rigid box, and ones that do only at a factory that makes them
+# ("book box", "hamper box" are products elsewhere: books, gift hampers)
+RIGID_WORDS = ["rigid", "rigid box", "rigid boxes", "kappa box", "greyboard", "grey board box", "chipboard box",
+               "hard box", "magnetic box", "magnetic gift box", "magnet box", "set-up box", "setup box", "luxury box",
+               "rigid drawer box", "rigid book box", "rigid hamper box", "shoulder neck box", "shoulder box"]
+RIGID_WORDS_MAKER = ["book box", "hamper box", "drawer box rigid", "premium gift box"]
+RIGID_ROW_ALIASES = {
+    "wrap:art": ["printed wrap", "art paper", "printed paper"], "wrap:kraft": ["kraft", "kraft paper", "brown", "eco"],
+    "wrap:texture": ["textured", "texture paper", "textured paper", "linen", "premium paper"],
+    "wrap:velvet": ["velvet", "soft touch", "fabric wrap"],
+    "closure:magnet": ["magnet", "magnetic", "magnetic closure", "magnetic flap"],
+    "closure:ribbon": ["ribbon", "ribbon pull", "ribbon tie", "bow"], "closure:none": ["no closure", "no magnet"],
+    "insert:eva": ["eva", "eva foam", "eva insert", "eva foam insert", "cut out foam insert"],
+    "insert:foam": ["foam", "sponge", "foam insert", "cushion insert"],
+    "insert:paperboard": ["paperboard insert", "card insert", "holder"], "insert:satin": ["satin", "satin lining"],
+    "insert:none": ["no insert", "empty"],
+    "greyboard_mm:1.5": ["1.5 mm", "thin board"], "greyboard_mm:2.0": ["2 mm"], "greyboard_mm:2.5": ["2.5 mm"],
+    "greyboard_mm:3.0": ["3 mm", "thick board"],
+}
+MATERIAL_OPTS = [
+    ("material:carton_card", "Mono carton", {"material": "carton", "backing": "card"}, "card",
+     ["mono carton", "monocarton", "mono cartons", "duplex box", "duplex carton", "folding carton", "paperboard box",
+      "card box", "card only"]),
+    ("material:carton_flute", "Mono carton on flute", {"material": "carton", "backing": "flute"}, "litholam",
+     ["laminated box", "printed e-flute", "printed e flute", "litho", "litho lam", "litholam", "litho-lam",
+      "micro flute", "microflute", "on flute"]),
+    ("material:corrugated", "Corrugated", {"material": "corrugated"}, "corrugated",
+     ["corrugated", "corrugated box", "corrugated board"]),
+    ("material:rigid", "Rigid box", {"material": "rigid"}, "rigid", RIGID_WORDS + RIGID_WORDS_MAKER),
+]
 STRONGER = re.compile(r"\b(strong(er)?|sturd(y|ier)|tough(er)?|more robust|robust|thicker|sturdier|"
                       r"won'?t (crush|bend|collapse)|doesn'?t (crush|bend)|crush|more strength)\b")
 WEAKER = re.compile(r"\b(lighter|thinner|less strong|cheaper board|weaker|lightweight)\b")
@@ -159,12 +192,37 @@ def _styles(b, H):
 
 def _makeable_designs(b, H):
     st = _styles(b, H)
+    rigid = "rigid" in _routes(b, H)
     out, no = [], []
     for d in H.designs.DESIGNS.values():
         if d.get("family") not in H.designs.FAMILIES:
             continue
+        if H.designs.rigid_only(d):                  # rigid designs: only where the factory makes rigid boxes; elsewhere
+            if rigid:                                # they stay unseen (the rigid ask keeps its own reply)
+                out.append(d)
+            continue
         (out if st is None or d["base"] in st else no).append(d)
     return out, no
+
+
+def _routes(b, H):
+    """Engine routes of the factory in scope (the brief's copy, else its rate card); none without a factory."""
+    r = b.get("maker_routes")
+    if r is None and b.get("maker_id"):
+        rc = H.rate_card(b)
+        r = H.pricing.routes_offered(rc) if rc else None
+    return r or []
+
+
+def _route_now(b, H):
+    """The engine route the brief prices on now (rigid, card ...), None before a box is chosen."""
+    try:
+        eff, _ = H.spec.effective(b)
+        if not eff.get("style") and not eff.get("design"):
+            return None
+        return H.pricing.norm_spec(H.spec.pricing_spec(eff), H.rate_card(b) if b.get("maker_id") else None)["route"]
+    except Exception:
+        return None
 
 
 def _design_aliases(d):
@@ -250,6 +308,13 @@ def _board_shown(b, H, eff, name):
                               "set": {"ply": c["ply"], "flute": c["flute"], "strength": c["strength"]},
                               "aliases": [f"{c['ply']} ply", c.get("grade") or "", c.get("label") or ""], "rank": c["metrics"]["holds_kg"],
                               "current": c.get("current")})
+            for row in (v.get("rigid") or {}).get("rows") or []:      # a rigid box: board, wrap, closure, insert
+                for c in row["options"]:
+                    i = f"{row['key']}:{c['value']:.1f}" if row["key"] == "greyboard_mm" else f"{row['key']}:{c['value']}"
+                    shown.append({"id": i, "label": f"{c['label']} {row['label'].lower()}" if row["key"] == "greyboard_mm"
+                                  else f"{c['label']} {row['label'].lower()}", "field": row["key"], "set": c["set"],
+                                  "group": row["key"], "aliases": RIGID_ROW_ALIASES.get(i, []),
+                                  "current": c.get("current")})
             for c in v.get("colour") or []:
                 shown.append({"id": f"board_colour:{c['value']}", "label": c["label"], "field": "board_colour",
                               "set": {"board_colour": c["value"]}, "group": "colour",
@@ -275,6 +340,30 @@ def _board_shown(b, H, eff, name):
         for c, lab in H.spec.ENUMS["board_colour"].items():
             shown.append({"id": f"board_colour:{c}", "label": lab, "field": "board_colour",
                           "set": {"board_colour": c}, "group": "colour", "aliases": L3_ALIASES[f"board_colour:{c}"]})
+    if b.get("maker_id"):                          # made of: offered routes for this design, the rest declined
+        try:
+            rc = H.rate_card(b)
+            d = H.designs.get(eff.get("design"))
+            allowed = H.designs.materials_of(d) if d else list(H.pricing.ROUTES)   # no design yet: any
+            routes = H.pricing.routes_offered(rc)
+            for oid, label, sets, route, aliases in MATERIAL_OPTS:
+                o = {"id": oid, "label": label, "field": "material", "set": dict(sets), "group": "material",
+                     "aliases": aliases}
+                if route == "rigid":                # the brief moves to the rigid twin (server.material_swap)
+                    if "rigid" in routes:
+                        shown.append(o)
+                    else:
+                        no.append({**o, "aliases": RIGID_WORDS, "why": f"{name} doesn't make rigid boxes"})
+                    continue
+                if route in routes and route in allowed:
+                    shown.append(o)
+                else:
+                    why = (f"{name} doesn't make mono cartons" if route == "card" and route not in routes else
+                           f"{name} doesn't laminate onto flute" if route == "litholam" and route not in routes else
+                           f"Not made as {label.lower()}")
+                    no.append({**o, "why": why})
+        except Exception:
+            pass
     ids = {o["id"] for o in shown}
     for p in (3, 5, 7, 9):
         if f"ply:{p}" not in ids and not any(o.get("set", {}).get("ply") == p for o in shown):
@@ -478,9 +567,10 @@ def rules(text, level, b, H, shown, no):
         up.pop("finish")                            # parse_text's matte rule is loose ("mat")
     if up.get("usage") == "courier" and not re.search(r"courier|e-?commerce|d2c|online|deliver|customer|amazon|flipkart", t):
         up.pop("usage")                             # "shipping carton" names a box, not how it ships
-    if "product_dims" in up and re.search(r"\b(size|box|carton|inside|make it)\b", t) and \
+    if "product_dims" in up and (re.search(r"\b(size|box|carton|inside|make it)\b", t) or b.get("usecase")) and \
             not re.search(r"\b(product|item|jar|bottle|my \w+ is)\b", t):
-        up["inner_dims"] = up.pop("product_dims")   # "change the size to 20x15x8 cm" means the box
+        up["inner_dims"] = up.pop("product_dims")   # "change the size to 20x15x8 cm" means the box; so does a bare
+        #                                             "25x18x8 cm" on Your box, which asks the box size (QA B5)
     code, exact = _alias_code(H, t)
     if code:
         up.pop("style", None)                       # the design says more than parse_text's style word
@@ -529,6 +619,10 @@ def rules(text, level, b, H, shown, no):
         s = _score(t, o)
         if s >= SUGGEST_AT:
             match(o["id"], s)
+    if any(_score(t, o) >= APPLY_AT for o in shown + no if o.get("field") == "material"):
+        for i in [i for i, c in matches.items() if ids[i]["field"] in DESIGN_FIELDS and c < 0.9
+                  and not (i.startswith("design:R-") and matches.get("material:rigid", 0) >= APPLY_AT)]:
+            matches.pop(i)                          # "mono carton" names the material, not the product carton family
     best_shown = max(matches.values(), default=0)
     for o in no:
         s = _score(t, o)
@@ -537,6 +631,20 @@ def rules(text, level, b, H, shown, no):
     for name, rx in UNSUPPORTED:
         if rx.search(t) and not any(name in (u.get("tag") or "") for u in unmet):
             unmet.append({"text": text, "tag": name, "kind": "not_in_catalogue"})
+    if "rigid" in _routes(b, H):                    # a factory that makes rigid boxes: rigid, magnet, ribbon are ours
+        named = [i for i, c in matches.items() if c >= APPLY_AT and i.startswith("design:")]
+        rigid_box = matches.get("material:rigid", 0) >= APPLY_AT or any(
+            H.designs.rigid_only(H.designs.get(i[7:]) or {}) for i in named) or _route_now(b, H) == "rigid"
+        if rigid_box:
+            if re.search(r"\bmagnet", t) and "design:R-BOOK" in ids and all(i == "design:R-BOOK" for i in named):
+                match("design:R-BOOK", 0.92)        # "magnetic" means the book box (magnets sit in its flap)
+            book = "design:R-BOOK" in matches and matches["design:R-BOOK"] >= APPLY_AT or (
+                not named and eff.get("design") == "R-BOOK")
+            if re.search(r"\bribbon|\bbow\b", t) and not book:
+                sets["closure"] = "ribbon"
+            handled = {"rigid box"} | ({"magnetic closure"} if book else set()) | (
+                {"ribbon"} if "closure" in sets else set())
+            unmet = [u for u in unmet if u.get("tag") not in handled]
 
     # "candles in glass jars": what they pack, when it isn't really a change to a look or board option
     product = None
@@ -583,7 +691,7 @@ def _llm(text, level, focus, b, H, shown, no, screen, images):
     fields = sorted(ALL_FIELDS | {"product_name"})
     enums = {k: list(H.spec.ENUMS[k]) for k in fields if k in H.spec.ENUMS}
     enums["features"] = list(H.spec.FEATURES)
-    enums["extras"] = ["spot_uv", "foil"]
+    enums["extras"] = list(H.pricing.EXTRAS) if hasattr(H, "pricing") else ["spot_uv", "foil"]
     by_level = {}
     for o in shown:
         by_level.setdefault(o.get("level", level), []).append(
@@ -740,6 +848,8 @@ def resolve(raw, level, b, H, shown, no, screen, P):
     for k, v in sets.items():
         if k not in ALL_FIELDS | {"product_name"} or k in applied:
             continue
+        if k in DESIGN_FIELDS and not any(o.get("set", {}).get(k) == v for o in shown):
+            continue                                # a box this factory doesn't make (QA: "Box family Rigid box")
         try:
             cv = H.spec.clean(k, v)
         except (ValueError, TypeError):
@@ -820,9 +930,23 @@ def _reply(res, b, engine_reply):
 BOXY = re.compile(r"\b(box|carton|mailer|tray|sleeve|bag|pouch|tube|tin|crate)\b")
 
 
+def _is_rigid(u):
+    words = f"{u.get('tag') or ''} {u.get('text') or ''}".lower()      # the AI's tag may be "rigid magnetic box"
+    return u.get("tag") == "rigid box" or bool(re.search(r"\brigid\b", words)) or bool(
+        u.get("tag") in ("magnetic closure", "magnetic box") and re.search(r"magnet(ic)?\s+(gift\s+)?box", words))
+
+
 def _not_made(unmet, b, level):
     """'Kaveri Litho Cartons doesn't make pillow boxes.' / short form for a mixed answer: 'No window here'."""
     name = b.get("maker_name") or "This factory"
+    isrigid = _is_rigid
+    rigid = [u for u in unmet if isrigid(u)]
+    if rigid:                                      # a factory without rigid boxes: say so, then the closest boxes
+        rest = [u for u in unmet if not isrigid(u)
+                and not re.search(r"magnet", f"{u.get('tag') or ''} {u.get('text') or ''}".lower())]   # part of it
+        lg, sh = _not_made(rest, b, level) if rest else (None, None)
+        return f"{name} doesn't make rigid boxes." + (" " + lg if lg else ""), "No rigid boxes here" + (
+            "; " + sh if sh else "")
     things = []
     for u in unmet:
         t = (u.get("text") or "").strip(" .,!?").lower()
@@ -835,7 +959,7 @@ def _not_made(unmet, b, level):
     boxes = [t for t in things if BOXY.search(t)]
     other = [t for t in things if t not in boxes]
     plural = lambda t: re.sub(r"\b(box)\b(?!.*\bbox\b)", "boxes", t) if re.search(r"\bbox\b", t) else \
-        (t if t.endswith("s") else t + "s")
+        re.sub(r"\bcarton\b", "cartons", t) if re.search(r"\bcarton\b", t) else (t if t.endswith("s") else t + "s")
     parts = ([f"make {_and([plural(t) for t in boxes])}"] if boxes else []) + ([f"offer {_and(other)}"] if other else [])
     long = f"{name} doesn't {' or '.join(parts)}."
     short = "No " + _and(things) + " here"
@@ -923,6 +1047,40 @@ def closest_for(text, b, H, P):
     return out[:3]
 
 
+def closest_boxes(text, b, H):
+    """The closest boxes this factory makes for a rigid / magnetic ask, each priced at its typical size (or the
+    product's size on Your box). Rules only, never the AI; up to 3."""
+    import copy
+    t = (text or "").lower()
+    cands = []
+    for rx, opts in CLOSEST[:2]:                     # magnetic, then rigid / luxury
+        if rx.search(t) or rx is CLOSEST[1][0]:
+            cands += [o["design"] for o in opts if o["design"] not in cands]
+    cands += [c for c in ("0509", "0503", "0427") if c not in cands]   # then drawer and mailer boxes, which feel premium
+    ok = {d["code"] for d in _makeable_designs(b, H)[0]}
+    out = []
+    for code in cands:
+        d = H.designs.get(code)
+        if not d or code not in ok:
+            continue
+        b2 = copy.deepcopy(b)
+        try:
+            H.apply_set(b2, {"design": code, "family": d["family"]}, "preset")
+        except H.ApiError:
+            continue
+        e2 = H.spec.effective(b2)[0]
+        typ = {k: v for k, v in (("quantity", 1000), ("print_look", "logo")) if not e2.get(k)}   # typical, as on L1
+        if typ:
+            H.spec.set_fields(b2, typ, "preset")
+        p = H.cheapest(H.spec.effective(b2)[0], b.get("maker_id"))
+        if p is None:
+            continue
+        out.append({"id": f"design:{code}", "label": re.sub(r"\s*\(FEFCO[^)]*\)", "", d["name"]),
+                    "set": {"design": code, "family": d["family"]}, "level": "L2", "field": "design",
+                    "confidence": 0.7, "delta": None, "price": round(p, 2)})
+    return out[:3]
+
+
 CHEAPER = re.compile(r"\b(cheaper|cheap|lower (the )?(price|cost)|less expensive|budget|save money|reduce (the )?cost|"
                      r"cost less|economical|affordable|(bring|get) (the )?price down|too (expensive|costly)|lower cost)\b")
 
@@ -976,6 +1134,91 @@ def cheaper_options(b, H, P):
                     "level": lvl, "field": fld, "price": round(p, 2), "saving": round(base - p, 2)})
     out.sort(key=lambda o: -o["saving"])
     return out[:4]
+
+
+COLOUR_NAMES = {"orange": "#E8792B", "red": "#C8102E", "blue": "#1F4E9C", "navy": "#1B2A4A", "green": "#2E7D4F",
+                "yellow": "#F2C230", "black": "#111111", "white": "#FFFFFF", "pink": "#E26C9A", "purple": "#6B3FA0",
+                "brown": "#7A4E2D", "grey": "#8A8D91", "gray": "#8A8D91", "maroon": "#7A1F3D", "gold": "#C9A227",
+                "silver": "#B8BCC2", "teal": "#1F7A7A"}
+_HEX = re.compile(r"(?:#|\bcode\s*[:#]?\s*|\(\s*)([0-9a-f]{6})\b|\b([0-9a-f]{6})\s*(?:code|hex)\b|#([0-9a-f]{6})\b", re.I)
+_INCH = re.compile(r"\d\s*(?:in|inch|inches|\")(?![a-z])", re.I)
+
+
+def _colour_of(text):
+    """('orange', '#B94508') from 'orange colour (b94508 code)'; a hex alone or a name alone also works."""
+    low = (text or "").lower()
+    m = _HEX.search(low)
+    hexv = ("#" + next(g for g in m.groups() if g).upper()) if m else None
+    hits = [(mm.start(), n) for n in COLOUR_NAMES for mm in [re.search(rf"\b{n}\b", low)] if mm]
+    name = min(hits)[1] if hits else None               # "navy blue" → navy (the first colour word)
+    if not (hexv or (name and re.search(r"\b(colou?r|print|printed|box(es)?)\b", low))):
+        return None, None
+    return name, hexv or COLOUR_NAMES.get(name)
+
+
+def _spec_on_l1(b, H, level, text, res, reply):
+    """A spec typed on Box type ("3 ply corrugated boxes in orange (b94508) 11 by 11 by 8 in") used to stop there:
+    sizes and ply applied, no box type, colour dropped. Now: keep the colour as a one-colour print (and a factory
+    note), and when no box is chosen yet pick one by rules (flat and wide: mailer; else the standard shipping box;
+    a mono carton: tuck-end) and go to Design with it chosen. Sizes typed in inches are echoed in cm (in)."""
+    if level != "L1" or not text:
+        return reply
+    f = b.setdefault("fields", {})
+    extra = []
+    name, hexv = _colour_of(text)
+    if hexv:
+        look = (f.get("print_look") or {}).get("value")
+        if look != "full":
+            try:
+                H.apply_set(b, {"print_look": "logo", "print_colours": 1, "coverage": "full"}, "chat")
+                res["applied"].update({"print_look": "logo", "print_colours": 1, "coverage": "full"})
+            except H.ApiError:
+                pass
+        label = f"{(name or 'Colour').capitalize()} {hexv}"
+        b.setdefault("unmet", []).append({"text": f"Box colour {label}", "tag": f"box colour {hexv.lower()}",
+                                          "kind": "note", "level": level, "verbatim": text, "at": int(time.time())})
+        extra.append(f"{label} · one colour, full surface · noted for the factory")
+    has_box = bool((f.get("design") or {}).get("value") or (f.get("family") or {}).get("value"))
+    dims = (f.get("inner_dims") or {}).get("value")
+    spec_given = bool(dims or {"ply", "material", "flute", "strength"} & set(res["applied"]))
+    if not has_box and spec_given and not b.get("usecase"):
+        allowed = set()
+        try:
+            import level_product
+            allowed = set(level_product._allowed(b, H))
+        except Exception:
+            pass
+        mat = (f.get("material") or {}).get("value")
+        if mat == "carton":
+            prefs = ["TUCK", "0215", "0713"]
+        elif dims and len(dims) == 3 and dims[2] < 0.35 * min(dims[0], dims[1]):
+            prefs = ["0427", "0471", "0201"]
+        else:
+            prefs = ["0201", "0711", "0427"]
+        code = next((c for c in prefs if not allowed or c in allowed), None)
+        if code:
+            H.apply_set(b, {"design": code}, "suggested")
+            res["applied"]["design"] = code
+            d = H.designs.get(code) or {}
+            nm = re.sub(r"\s*\(FEFCO[^)]*\)", "", d.get("name", code))
+            fam = (H.designs.FAMILIES.get(d.get("family")) or {}).get("label", "")
+            extra.insert(0, (nm if not fam or fam == nm else f"{fam} · {nm}") + " ★ picked for you")
+            res["go"] = {"level": "L2", "focus": None}
+            res["suggestions"] = []
+    if dims and not res.get("go") and "design" in res["applied"] and not b.get("usecase"):
+        res["go"] = {"level": "L2", "focus": None}      # a box named with its size: on to Design
+    if dims and any(re.match(r"\s*inside size", l or "", re.I) for l in res.get("labels") or []):
+        cm = " × ".join(f"{round(v / 10, 1):g}" for v in dims)
+        inch = " × ".join(f"{round(v / 25.4, 1):g}" for v in dims)
+        sized = f"Inside {cm} cm" + (f" ({inch} in)" if _INCH.search(text) else "")
+        labs = res.get("labels") or []
+        res["labels"] = [sized if re.match(r"\s*inside size", l or "", re.I) else l for l in labs]
+        if sized not in res["labels"]:
+            extra.append(sized)
+    if not extra:
+        return reply
+    res["labels"] = [*extra[:1], *(res.get("labels") or []), *extra[1:]] if extra else res.get("labels")
+    return " · ".join([reply] + extra) if reply else " · ".join(extra)
 
 
 def h_ask(m, body, H):
@@ -1051,13 +1294,38 @@ def h_ask(m, body, H):
         except Exception as e:                       # never let the AI break the studio
             err = f"{type(e).__name__}: {e}"[:200]
     res = resolve(raw, level, b, H, shown, no, screen, P)
+    if "rigid" not in _routes(b, H):                 # QA (6 Dec): no rigid-only fields where rigid isn't made
+        dropped = [k for k in ("closure", "wrap", "greyboard_mm") if k in res["applied"]]
+        if res["applied"].get("insert") == "satin":
+            dropped.append("insert")
+        for k in dropped:
+            res["applied"].pop(k, None)
+        if dropped:
+            res["labels"] = [l for l in res.get("labels") or []
+                             if not re.search(r"\b(closure|magnet|ribbon|wrap|greyboard|satin)\b", l or "", re.I)]
+    if "rigid" in _routes(b, H) and H.designs.rigid_only(H.designs.get(res["applied"].get("design")) or {}) \
+            and res["applied"].get("material") != "rigid":
+        res["applied"]["material"] = "rigid"         # an R-* design (the AI's pick, "shoulder neck box") is made of rigid
+    rigid_now = "rigid" in _routes(b, H) and (_route_now(b, H) == "rigid" or res["applied"].get("material") == "rigid"
+                                               or H.designs.rigid_only(H.designs.get(res["applied"].get("design")) or {}))
     for k in ("insert", "items_per_box"):                # inserts are not offered in the brand flows
+        if k == "insert" and rigid_now and res["applied"].get(k) in H.pricing.RIGID_INSERTS + ("none",):
+            continue                                     # (a rigid box has its own Insert row)
         if k in res["applied"]:
             res["applied"].pop(k)
             res["labels"] = [l for l in res["labels"] if "insert" not in l.lower() and "holder" not in l.lower()
                              and "partition" not in l.lower()]
             if k == "insert" and not any(u.get("tag") == "insert" for u in res["unmet"]):
                 res["unmet"].append({"text": "inserts", "tag": "insert", "kind": "not_offered"})
+    if res["applied"].get("print_look") == "logo" and _keeps_full(text, b, H):   # "add my logo" on full colour (QA B9)
+        for k in ("print_look", "print_colours", "coverage", "print_method"):
+            res["applied"].pop(k, None)
+        res["labels"] = [l for l in res["labels"] if l != H.spec.describe("print_look", "logo")
+                         and not l.lower().startswith("logo")]
+        res["already"] = ["Full colour, with your logo,"] + list(res.get("already") or [])
+        res["logo"] = True
+    if res["applied"].get("material") == "rigid" and H.designs.rigid_only(H.designs.get(res["applied"].get("design")) or {}):
+        res["labels"] = [l for l in res["labels"] if l != "Rigid box"]     # "Rigid magnetic book box" says it
     cheap = None
     cheap_asked = bool(text and CHEAPER.search(_norm(text)) and P and P.base is not None and not res["applied"])
     if cheap_asked:
@@ -1069,6 +1337,8 @@ def h_ask(m, body, H):
     alternatives = []
     if not res["applied"] and res["unmet"] and not cheap:
         res = {**res, "suggestions": [], "go": None}  # we don't have it: say so plainly, change nothing
+        if any(_is_rigid(u) for u in res["unmet"]):    # "rigid magnetic box": coming soon, and the closest boxes we
+            res["suggestions"] = closest_boxes(text, b, H)   # make, priced (QA B12)
     if res.get("product"):
         if text and PROTECT.search(text.lower()) and P is not None:    # "my candles keep breaking": protect it
             extra = {"fragility": "high"}             # (inserts are not offered in the brand flows)
@@ -1089,24 +1359,43 @@ def h_ask(m, body, H):
     touched = set(res["applied"]) | set(res["assume"])
     if "family" in res["applied"] and "design" not in res["applied"] and "design" not in res["assume"]:
         touched.add("design")                         # a new family: the old design no longer applies
-    before = {k: (json.loads(json.dumps(f[k])) if k in f else None) for k in touched}
+    # Undo puts back every field the change touched, also the ones it moved on the side (a typed box size drops the
+    # product size; QA B1), and the product path's answers when they changed
+    snap_f = json.loads(json.dumps(f))
+    snap_uc = json.loads(json.dumps(b.get("usecase"))) if b.get("usecase") else None
+    before = {}
     if res["applied"] or res["assume"]:
         try:
             if "design" in touched and "design" not in res["applied"]:
                 f.pop("design", None)
             if res["applied"]:
                 H.apply_set(b, res["applied"], "chat")
+                if b.get("usecase") and "inner_dims" in res["applied"]:   # Your box: a typed box size is the brand's
+                    uc = b["usecase"]                                     # own answer (QA B4), so later answer taps keep it
+                    uc["answers"] = {**(uc.get("answers") or {}), "box_inner": f["inner_dims"]["value"]}
+                    uc["own"] = sorted(set(uc.get("own") or ()) | {"box_inner"})
+                    uc["photo"] = [k for k in uc.get("photo") or [] if k != "box_inner"]
             if res["assume"]:
                 H.spec.set_fields(b, {k: v for k, v in res["assume"].items()
                                       if k not in f or f[k].get("source") in ("preset", "suggested")}, "preset")
+            before = {k: snap_f.get(k) for k in set(snap_f) | set(f) | touched if snap_f.get(k) != f.get(k)}
+            if (b.get("usecase") or None) != snap_uc:
+                before["__usecase"] = snap_uc
         except H.ApiError as e:
-            for k, old in before.items():             # all or nothing
-                if old is None:
-                    f.pop(k, None)
-                else:
-                    f[k] = old
+            f.clear()                                 # all or nothing
+            f.update(snap_f)
+            if snap_uc:
+                b["usecase"] = snap_uc
             res["unmet"].append({"text": text, "tag": tag_of(text), "kind": "not_offered"})
             res["applied"], res["assume"], before, reply, res["go"] = {}, {}, {}, e.msg, None
+    try:                                              # founder (6 Dec): a full spec typed on Box type moves the brand on
+        reply = _spec_on_l1(b, H, level, text, res, reply)
+    except H.ApiError:
+        pass
+    if res["applied"].get("material") == "rigid" and level == "L1" and not res.get("go") \
+            and (f.get("family") or {}).get("value") == "rigid" and not (f.get("design") or {}).get("value"):
+        res["go"] = {"level": "L2", "focus": None}  # "rigid": the Rigid box designs next
+        res["suggestions"] = []
     if res["applied"]:
         outcome = "applied"
     elif res["suggestions"] or res["already"] or res["go"]:
@@ -1134,7 +1423,22 @@ def h_ask(m, body, H):
             "alternatives": alternatives,
             "jump": res["jump"], "go": res["go"], "unmet": res["unmet"], "reply": reply,
             "suggest_label": "Ways to save" if cheap else None, "noted": noted and bool(res["unmet"]),
+            "logo_pick": bool(text and re.search(r"\blogo\b", text.lower()) and not (b.get("assets") or {}).get("logo")
+                              and (res.get("logo") or res["applied"].get("print_look") in ("logo", "full"))),
             "not_made": not_made, "not_made_short": not_made_short, "factory": b.get("maker_name"), "brief": H.brief_view(H.db.brief_get(row["id"]), with_messages=False)}
+
+
+LOGO_ONLY = re.compile(r"\b(logo (print|only)|(just|only) (the |my |our )?logo|logo,? (in )?(1|2|one|two)|(1|2|one|two)[- ]colou?r|"
+                       r"cheaper|simple|plain|instead)\b")
+
+
+def _keeps_full(text, b, H):
+    """'Add my logo' on a full-colour box: the logo prints in the full colour, so keep it (not a 1-2 colour logo).
+    Asking for a logo print by name ('logo only', 'one colour', 'cheaper') still changes it."""
+    t = (text or "").lower()
+    if not re.search(r"\blogo\b", t) or LOGO_ONLY.search(t):
+        return False
+    return H.spec.effective(b)[0].get("print_look") == "full"
 
 
 FOR_PRODUCT = re.compile(r"\b(box(es)?|carton(s)?|packaging|mailer(s)?)\s+(for|of)\s+(?!(a |an |the )?(courier|shipping|shelf|retail|gift|bulk|delivery)\b)\w")
@@ -1153,6 +1457,17 @@ def _product_path(row, b, H, level, text, images, raw, now, focus):
     import level_product as LP
     if not text or CHEAPER.search(_norm(text)):
         return None                                 # (photos were read by vision.py before this)
+    mat = next((m for m in raw.get("matches") or [] if m["id"].startswith("material:") and m["confidence"] >= APPLY_AT),
+               None)
+    mat_set = next((o[2] for o in MATERIAL_OPTS if mat and o[0] == mat["id"]), None)
+    if mat_set:                                     # "mono carton for my soap": the product on the rest of the words
+        rest = text
+        for o in MATERIAL_OPTS:
+            for a in sorted(o[4], key=len, reverse=True):
+                rest = re.sub(r"(?i)\b" + re.escape(a) + r"s?\b", " ", rest)
+        if not LP.match(rest)[0] and not PRODUCT_TEXT.search(rest.lower()):
+            return None                             # only the material: the box path sets it
+        text = rest
     mid = level in ("L3", "L4", "review")            # mid-funnel: only a clear "what I ship", and the brand stays put
     cur = H_usecases().get((b.get("usecase") or {}).get("id"))
     m0 = LP.match(text)[0]
@@ -1162,7 +1477,10 @@ def _product_path(row, b, H, level, text, images, raw, now, focus):
         if not (PRODUCT_TEXT.search(text.lower()) or FOR_PRODUCT.search(text.lower()) or (m0 and LP.strong(text, m0))
                 or (m0 and cur and cur["id"] == m0["id"])):
             return None
-    if any(x["confidence"] >= APPLY_AT and x["id"].startswith(("design:", "family:")) for x in raw["matches"]):
+    rigid_d = next((x["id"][7:] for x in raw["matches"] if x["confidence"] >= APPLY_AT and x["id"].startswith("design:R-")),
+                   None) if mat_set and mat_set.get("material") == "rigid" else None
+    if any(x["confidence"] >= APPLY_AT and x["id"].startswith(("design:", "family:")) and not (rigid_d and x["id"].startswith(
+            "design:R-")) for x in raw["matches"]):
         return None                                 # "mailer for candles": they named the box, stay on that path
     e, close = LP.match(text)
     if same:
@@ -1215,20 +1533,25 @@ def _product_path(row, b, H, level, text, images, raw, now, focus):
     said = LP.answers_from_text(e, text)            # what the brand said is theirs; the AI's estimates are ours
     old = b.get("usecase") or {}
     keep = dict(old.get("answers") or {}) if old.get("id") == e["id"] else {}    # same product: a new size keeps the rest
+    if mat_set:                                     # pinned first, so the product's box is one made that way
+        H.spec.set_fields(b, mat_set, "chat")
     LP.apply(b, H, e["id"], {**keep, **answers, **said}, close=[x["id"] for x in close],
-             estimated=estimated, name=name, overrides=overrides, own=list(said))
+             estimated=estimated, name=name, overrides=overrides, own=list(said), design=rigid_d)
     qty = H.spec.parse_text(text).get("quantity")
     if qty:                                         # "500 boxes for chocolates": their number, not the typical one
         H.spec.set_fields(b, {"quantity": qty}, "chat")
     label = name or (e["label"] if not estimated else f"Closest to {e['label'].lower()}")
+    gone = [u for u in raw.get("unmet") or [] if _is_rigid(u)]     # "rigid box for my jewellery" where rigid isn't made
+    nm_long, nm_short = _not_made(gone, b, level) if gone else (None, None)
     result = {"applied": {"usecase": e["id"]}, "labels": [label], "before": before, "reply": label,
-              "go": None if mid else {"level": "P", "focus": None}, "unmet": [], "suggestions": []}
+              "go": None if mid else {"level": "P", "focus": None}, "unmet": gone, "suggestions": []}
     aid = H.db.ask_add(row["id"], b.get("maker_id"), level, focus, text, [], [], result, "rules" if not estimated
                        else "llm", None, "applied", None, None)
     H.db.brief_put(row["id"], b)
     return {"ask_id": aid, "engine": "rules", "outcome": "applied", "applied": {"usecase": e["id"]}, "assumed": {},
             "labels": [label], "before": before, "suggestions": [], "alternatives": [], "jump": [],
-            "go": None if mid else {"level": "P", "focus": None}, "unmet": [], "reply": label, "usecase": e["id"],
+            "go": None if mid else {"level": "P", "focus": None}, "unmet": gone, "reply": label, "usecase": e["id"],
+            "not_made": nm_long, "not_made_short": nm_short,
             "factory": b.get("maker_name"), "brief": H.brief_view(H.db.brief_get(row["id"]), with_messages=False)}
 
 

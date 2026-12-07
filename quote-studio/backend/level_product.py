@@ -151,6 +151,20 @@ def _price(b, H, sets):
     return H.cheapest(eff, b.get("maker_id")), eff
 
 
+def _pinned_rigid(f):
+    """The brand asked for a rigid box (a tap, its words or its photo): the product's boxes are rigid ones."""
+    m = f.get("material") or {}
+    return m.get("value") == "rigid" and m.get("source") in ("user", "chat", "photo")
+
+
+def _rigid_codes(e, allowed, H):
+    """Rigid boxes this factory makes for this product, best first: the rigid twins of the product's own boxes, then
+    the rest (lid and base first). Empty where the factory doesn't make rigid boxes."""
+    rigid = [c for c in allowed if H.designs.rigid_only(H.designs.get(c) or {})]
+    twins = [H.designs.rigid_twin(d["code"]) for d in e.get("designs") or []]
+    return list(dict.fromkeys([c for c in twins if c in rigid] + rigid))
+
+
 RELAX = ({}, {"print_look": "logo"}, {"print_look": "logo", "insert": "none"}, {"print_look": "none", "insert": "none"})
 
 
@@ -170,6 +184,12 @@ def _own(f, k):
     return (f.get(k) or {}).get("source") == "user"
 
 
+def _mine(f, k):
+    """Set by the brand: a tap (user) or its words in the chat ("5 ply", "standard shipping box"). Our product
+    picks never overwrite these, and the cards are priced with them (QA B3)."""
+    return (f.get(k) or {}).get("source") in ("user", "chat")
+
+
 def _photo(f, k):
     """Set from the brand's photo (vision.py): above our presets, below the brand's own words and taps."""
     return (f.get(k) or {}).get("source") == "photo"
@@ -186,11 +206,13 @@ def _brand_keys(e, own):
 
 
 def apply(b, H, uid, answers=None, design=None, close=None, estimated=None, name=None, overrides=None, own=None,
-          photo=None, photo_product=None, photo_design=None):
+          photo=None, photo_product=None, photo_design=None, photo_style=None):
     """Set the product path on the brief: the answers' fields (theirs, source chat), the product facts we
     assumed (preset, Typical) and our box picks (preset, Recommended). `own`: the answer keys the brand gave.
     From a photo (vision.py): `photo` the answer keys read from it, `photo_product` the product itself came from the
-    photo, `photo_design` the box pinned to look like the photo; all stored as source "photo" (None keeps them)."""
+    photo, `photo_design` the box pinned to look like the photo; all stored as source "photo" (None keeps them).
+    `photo_style`: the photo's box when it is one we wouldn't pick for this product (an inspiration or competitor
+    photo): not pinned, shown as an extra card first, "Like your photo" (None keeps it, "" clears it)."""
     e = usecases.get(uid)
     if not e:
         raise H.ApiError(404, "Unknown product")
@@ -209,12 +231,20 @@ def apply(b, H, uid, answers=None, design=None, close=None, estimated=None, name
     if photo_product is None:
         photo_product = bool(old.get("photo_product")) if same else False
     f0 = b.get("fields") or {}
+    new_photo = bool(photo_design)                  # this call carries a box read from a photo just now
     if photo_design is None:
         photo_design = old.get("photo_design") if same else None
         if not photo_design and _photo(f0, "design"):   # a box photo came first, then what goes in it
             photo_design = f0["design"]["value"]
-    if photo_design not in allowed:
-        photo_design = None
+        cur_d = f0.get("design") or {}
+        if photo_design and _mine(f0, "design") and cur_d.get("value") != photo_design:
+            photo_design = None                     # the brand chose another box since the photo
+    if photo_design not in allowed or (design and design != photo_design):
+        photo_design = None                         # a card tap replaces the photo's box
+    if photo_style is None:
+        photo_style = old.get("photo_style") if same else None
+    if photo_style not in allowed or photo_style == photo_design:
+        photo_style = None
     if design and design in allowed:
         allowed_for = [design]
     elif old.get("picked") and old.get("id") == e["id"] and old.get("design") in allowed:
@@ -223,21 +253,31 @@ def apply(b, H, uid, answers=None, design=None, close=None, estimated=None, name
         allowed_for = [photo_design]                # like their photo
     else:
         allowed_for = allowed
+    card = [c for c in allowed_for if "card" in H.designs.materials_of(H.designs.get(c))]
+    pinned_card = all(((f0.get(k) or {}).get("value"), (f0.get(k) or {}).get("source")) in ((v, "user"), (v, "chat"))
+                      for k, v in (("material", "carton"), ("backing", "card")))
+    if pinned_card and card:                        # "mono carton for my soap": a box made in card
+        allowed_for = card
+    rigid = _rigid_codes(e, allowed, H) if _pinned_rigid(f0) else []
+    if rigid and not design and not photo_design and not (old.get("picked") and old.get("design") in rigid):
+        allowed_for = rigid                         # "rigid box for my jewellery": the product's rigid boxes
     fx = usecases.fields(e, a, allowed=allowed_for)
+    if rigid and allowed_for[0] in rigid and fx.get("design") not in rigid:
+        fx["design"], fx["family"] = allowed_for[0], "rigid"
     if photo_design and not design and fx.get("design") != photo_design:   # not one of the product's listed boxes
         d = H.designs.get(photo_design)
         fx["design"], fx["family"] = photo_design, d["family"]
         fx["ply"], fx["flute"], fx["strength"] = usecases.board(e, photo_design, usecases.total_weight_g(e, a) / 1000,
                                                                 fx.get("fragility"))
     if "design" not in fx:                          # none of the listed designs here: the best fitting one we make
-        fx.update(_fallback(b, H, e, fx, allowed))
+        fx.update(_fallback(b, H, e, fx, allowed_for if pinned_card and card else allowed))
     f = b.setdefault("fields", {})
     old_name = old.get("name") if old.get("id") == e["id"] else None
     name = name or old_name
     if name:
         fx["product_name"] = name
     prod = {k: fx[k] for k in PRODUCT_KEYS if k in fx}
-    box = {k: fx[k] for k in BOX_KEYS if k in fx and not _own(f, k) and not (_photo(f, k) and k != "design")}
+    box = {k: fx[k] for k in BOX_KEYS if k in fx and not _mine(f, k) and not (_photo(f, k) and k != "design")}
     if design:
         box["design"], box["family"] = design, H.designs.get(design)["family"]
     if _own(f, "inner_dims"):
@@ -251,9 +291,11 @@ def apply(b, H, uid, answers=None, design=None, close=None, estimated=None, name
     H.spec.set_fields(b, {k: v for k, v in prod.items() if k in seen}, "photo")
     H.spec.set_fields(b, {k: v for k, v in prod.items() if k not in theirs and k not in seen}, "preset")
     box["insert"] = "none"                          # inserts are not offered in the brand flows
-    pin = photo_design if photo_design and not design and box.get("design") == photo_design else None
+    # the photo's box is pinned like a typed box name (QA B2): also over a design the brand confirmed before the photo
+    pin = photo_design if photo_design and not design and (new_photo or box.get("design") == photo_design) else None
     if pin:
-        box.pop("design")
+        box.pop("design", None)
+        box.pop("family", None)
     H.apply_set(b, box, "preset")
     if pin:
         import vision
@@ -275,11 +317,11 @@ def apply(b, H, uid, answers=None, design=None, close=None, estimated=None, name
         note = ("Logo print: full colour doesn't fit this size at " + maker) if relax["print_look"] == "logo" \
             else ("No print: " + maker + " can't print this size")
     b["usecase"] = {"id": e["id"], "answers": a, "design": design or fx.get("design"),
-                    "picked": bool(design) or (old.get("picked") and old.get("id") == e["id"]),
+                    "picked": bool(design) or bool(old.get("picked") and old.get("id") == e["id"] and not new_photo),
                     "close": close if close is not None else (old.get("close") if old.get("id") == e["id"] else []),
                     "estimated": estimated if estimated is not None else bool(old.get("estimated") and old.get("id") == e["id"]),
                     "name": name, "print_note": note, "own": own, "photo": photo,
-                    "photo_product": photo_product, "photo_design": photo_design}
+                    "photo_product": photo_product, "photo_design": photo_design, "photo_style": photo_style}
     return b
 
 
@@ -317,26 +359,37 @@ def view(b, H):
     eff, _ = H.spec.effective(b)
     cur = eff.get("design")
     codes = [d["code"] for d in e["designs"] if d["code"] in allowed]
-    if cur and cur not in codes:
-        codes = [cur] + codes
+    if _pinned_rigid(b.get("fields") or {}) and _rigid_codes(e, allowed, H):
+        codes = _rigid_codes(e, allowed, H)         # a rigid box asked for: the rigid boxes for this product
+    if cur:                                          # the selected box is the first card (QA B11)
+        codes = [cur] + [c for c in codes if c != cur]
+    codes = codes[:3]
+    style = uc.get("photo_style")
+    if style and style in allowed and style not in codes:  # the photo's box, not one we'd pick: an extra card, first
+        codes = [style] + codes
     cards = []
-    for c in codes[:3]:
+    for c in codes:
         d = H.designs.get(c)
         if not d:
             continue
         fx = usecases.fields(e, a, allowed=[c])
-        sets = {k: fx[k] for k in ("ply", "flute", "strength") if k in fx and not _own(b.get("fields") or {}, k)}
-        price, _r = _makeable(b, H, {"design": c, "family": d["family"], **sets})
+        if c == cur:                                 # the selected card: the brief as it is, the bar's price (QA B3)
+            sets = {}
+        else:                                        # another box: its board, unless the brand set the board
+            sets = {"design": c, "family": d["family"],
+                    **{k: fx[k] for k in ("ply", "flute", "strength") if k in fx and not _mine(b.get("fields") or {}, k)}}
+        price, _r = _makeable(b, H, sets)
         if price is None:
             continue
         cards.append({"code": c, "name": d["name"], "why": usecases.why(e, c) or d.get("summary", ""),
                       "price": round(price, 2), "art": d.get("art_recipe") or {"r": "slotted"},
-                      "art_dims": d.get("art_dims"), "current": c == cur, "photo": c == uc.get("photo_design")})
+                      "art_dims": d.get("art_dims"), "current": c == cur, "photo": c == uc.get("photo_design"),
+                      "style": c == style})
     qs = []
     ph = set(uc.get("photo") or [])                  # answers read from the brand's photo: "From your photo"
     for q in e.get("questions", []):
-        if q.get("ask") is False or q["key"] == "count":   # the box size and weight carry how many go in
-            continue
+        if q.get("ask") is False or q["key"] in ("count", "variant"):
+            continue      # brands know their box size: we ask it directly (Box size), not the pack or product size
         if q["key"] == "count":
             ns = [int(o) for o in q["options"]]
             if a["count"] not in ns:
@@ -355,7 +408,8 @@ def view(b, H):
     est = {k: v for k, v in a.items() if k not in ("box_inner", "weight", "packed_g")}
     qs.append({"key": "box_inner", "label": "Box size (inside)", "kind": "dims",
                "value": [round(x) for x in (eff.get("inner_dims") or usecases.inner_dims(e, a))],
-               "typical": [round(x) for x in usecases.inner_dims(e, est)], "own": bool(a.get("box_inner")),
+               "typical": [round(x) for x in usecases.inner_dims(e, est)],
+               "own": bool(a.get("box_inner")) or _mine(b.get("fields") or {}, "inner_dims"),   # typed in the chat too
                "reason": None if a.get("box_inner") else reasons.size_reason(eff, uc)})     # T10: "fits 1 jar"
     typ = usecases.band_of(usecases.total_weight_g(e, est))
     qs.append({"key": "weight", "label": "Packed weight", "typical": typ,
@@ -364,10 +418,11 @@ def view(b, H):
                "options": [{"id": k, "label": lab} for k, lab, _g in usecases.WEIGHT_BANDS]})
     inner = eff.get("inner_dims") or usecases.inner_dims(e, a)
     g = usecases.total_weight_g(e, a)
-    outer = [x + 6 for x in inner]
-    vol = outer[0] * outer[1] * outer[2] / 1000 / 5000          # courier volumetric kg (L×W×H cm / 5000)
+    # courier slab on the real outside (inside + 2 × board thickness) and the product + box weight, rounded up
+    courier = H.pricing.courier_for({**H.spec.pricing_spec(eff), "inner_dims": inner}, H.rate_card(b), g,
+                                    usecases.fit_dims(e, a)) or {"kg": 0.5, "trim": None}
     facts = {"inner": [round(x) for x in inner], "packed_g": round(g), "fragile": (eff.get("fragility") or e["fragility"]) == "high",
-             "courier_kg": round(max(g / 1000, vol) * 2) / 2 or 0.5,
+             "courier_kg": courier["kg"], "courier": courier,
              "own": {"box": bool(a.get("box_inner")), "weight": bool(a.get("packed_g") or a.get("weight")),
                      "fragile": bool(a.get("fragility"))},
              "print_note": uc.get("print_note")}
@@ -383,7 +438,8 @@ def view(b, H):
             "my_dims": a.get("my_dims"),
             "summary": summ,
             "photo": {"product": bool(uc.get("photo_product")), "count": "count" in ph,
-                      "size": bool(ph & {"variant", "my_dims"}), "design": uc.get("photo_design")},
+                      "size": bool(ph & {"variant", "my_dims", "box_inner"}), "design": uc.get("photo_design"),
+                      "style": uc.get("photo_style")},
             "packed_for": f"{uc.get('name') or e['label']}: {_items(e, a, uc.get('name'))} per box",
             "quantity": {"value": eff.get("quantity"), "typical": e.get("quantity"),
                          "own": _own(b.get("fields") or {}, "quantity")}}

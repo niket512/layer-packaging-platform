@@ -111,7 +111,7 @@ class Product(unittest.TestCase):
             self.assertEqual(src(bid, k), "photo", k)
         v = LP.view(data(bid), H)
         self.assertTrue(v["photo"]["product"] and v["photo"]["size"] and v["photo"]["count"])
-        self.assertTrue(next(q for q in v["questions"] if q["key"] == "variant")["photo"])
+        self.assertIn("variant", uc["photo"])           # the read size, though the row is no longer shown
         self.assertTrue(v["summary"].startswith("From your photo: "))
         self.assertEqual(r["photo"]["change"], {"level": "P", "focus": "product_dims"})
 
@@ -125,7 +125,7 @@ class Product(unittest.TestCase):
         self.assertEqual(src(bid, "product_name"), "photo")
         self.assertNotIn("variant", uc["photo"])
         v = LP.view(data(bid), H)
-        self.assertFalse(next(q for q in v["questions"] if q["key"] == "variant")["photo"])
+        self.assertNotIn("variant", uc["photo"])
 
     def test_screenshot_reads_the_listing(self):
         bid = brief()
@@ -198,7 +198,8 @@ class Boxes(unittest.TestCase):
         self.assertNotIn("usecase", r)
         self.assertIsNone(r["go"])                                     # no trip to box types: it waits for the product
         self.assertEqual(r["photo"]["line"], "Mailer box · full colour, matte · like your photo")
-        self.assertEqual(r["photo"]["tail"], "What goes in it?")
+        self.assertEqual(r["photo"]["lead"], "What goes in it?")                  # tap chips, never a dead end
+        self.assertEqual(r["photo"]["choices"][-1], {"label": "Something else", "other": True})
         self.assertEqual(src(bid, "design"), "photo")
         self.assertEqual(data(bid)["fields"]["finish"]["value"], "matte_lam")
         # they type what goes in it: the product path keeps the box from their photo
@@ -252,7 +253,7 @@ class Boxes(unittest.TestCase):
         bid = brief()
         r = photo(bid, {"images": [img(kind="box", box=box(print_look="full", finish="none", board_colour="white"))]})
         self.assertEqual(r["photo"]["line"], "Full colour, white board · like your photo")
-        self.assertEqual(r["photo"]["tail"], "What goes in it?")
+        self.assertEqual(r["photo"]["lead"], "What goes in it?")
         self.assertIsNone(r["go"])
         self.assertEqual(src(bid, "print_look"), "photo")
         ask._last.clear()
@@ -377,7 +378,7 @@ class Clean(unittest.TestCase):
                                                                       "finish": "chrome", "not_made": ["ribbon bow"]},
                                         "colour_hex": "orange"}]})
         im = out[0]
-        self.assertEqual(im["kind"], "other")
+        self.assertEqual(im["kind"], "box")                          # an unknown kind with a box is a box photo
         self.assertIsNone(im["usecase_id"])                          # the generic entry is never a model answer
         self.assertIsNone(im["count"])
         self.assertIsNone(im["material"])

@@ -31,7 +31,7 @@ export function quoteBreakdown(q, opts = {}) {
     const ot = one.filter(o => !o.included).reduce((a, o) => a + Number(o.inr || 0), 0);
     totalEl.textContent = inr(pb, 2);
     otEl.textContent = inr(ot, 0);
-    landedEl.textContent = `${inr(pb + ot / q.qty, 2)} a box with tooling · order ${inr(pb * q.qty, 0)}`;
+    landedEl.textContent = `${inr(pb + ot / q.qty, 2)} a box with tooling · ${inr(pb * q.qty, 0)} before die & plates`;
     opts.onChange && opts.onChange(Object.fromEntries(lines.map(l => [l.key, Number(l.per_box)])),
       Object.fromEntries(one.map(o => [o.key, Number(o.inr)])), pb, ot);
   }

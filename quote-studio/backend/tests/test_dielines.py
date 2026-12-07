@@ -27,7 +27,8 @@ def _dims_ok(w, h, a, b, tol):
 
 class ExactDielines(unittest.TestCase):
     def test_every_catalogue_design_has_an_exact_dieline(self):
-        self.assertEqual(sorted(set(designs.DESIGNS) - set(dieline.DESIGN_GENERATORS)), [])
+        folded = {c for c, d in designs.DESIGNS.items() if not designs.rigid_only(d)}   # rigid: dielines/rigid.py
+        self.assertEqual(sorted(folded - set(dieline.DESIGN_GENERATORS)), [])
 
     def test_registered_codes_are_catalogue_designs(self):
         for code, fn in dieline.DESIGN_GENERATORS.items():

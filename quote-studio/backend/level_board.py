@@ -90,6 +90,170 @@ def _board(H, rc, eff, ply, flute, strength, colour):
     return s, board, geo
 
 
+CARTON_DESC = {"gd2": "Grey inside, budget", "wb": "White inside", "fbb": "Bright white, premium",
+               "sbs": "Smoothest, finest print", "kraft": "Natural brown"}
+BACKING_DESC = {"card": "Thin printed card", "flute": "Card on E-flute"}
+MATERIAL_DESC = {"corrugated": "Fluted board", "carton": "Printed card box", "rigid": "Hard gift box"}
+
+
+def made_of(b0, H, rc, eff, base):
+    """The "Made of" row (Corrugated / Mono carton / Rigid soon), the mono carton's Backing row (Card only / On
+    flute) and, for card, its Board and Thickness rows. Each option priced on this factory; the recommended one
+    from rules (spec.suggest over the factory's routes), never the AI."""
+    P, spec = H.pricing, H.spec
+    cur = P.norm_spec(spec.pricing_spec(eff), rc)
+    d = H.designs.get(eff.get("design"))
+    d_alt = d                                     # a rigid design is offered as Corrugated / Mono carton via its twin
+    if d and H.designs.rigid_only(d):
+        swaps = [H.material_swap(d["code"], m, rc) for m in ("corrugated", "carton")]
+        d_alt = H.designs.get(next((c for c in swaps if c), None))
+    allowed = H.designs.materials_of(d_alt) if d_alt else ([] if d else list(H.designs.DEFAULT_MATERIALS))
+    routes = [r for r in P.routes_offered(rc) if r in allowed]
+    fams = [m for m in ("corrugated", "carton") if any(P.MATERIAL_OF[r][0] == m for r in routes)]
+    v = {k: x for k, x in spec.values(b0).items() if k not in ("material", "backing")}
+    if d:
+        v["style"], v["family"] = d["base"], d["family"]
+    sug = spec.suggest(v, b0.get("maker_prints"), P.routes_offered(rc))
+    rec_mat = (sug.get("material") or (None,))[0] or ("carton" if cur["route"] == "litholam" and not
+                                                       (b0.get("fields") or {}).get("material") else None)
+    if rec_mat is None:
+        rec_mat = "carton" if (sug.get("print_method") or (None,))[0] == "offset" and "carton" in fams else "corrugated"
+    own = lambda k: ((b0.get("fields") or {}).get(k) or {}).get("source") in ("user", "chat", "rules", "image", "photo")
+    prices = {}
+    opts = []
+    for m in fams:
+        p = base if m == cur["material"] else _price(b0, H, {"material": m})
+        prices[m] = p
+        if p is None:
+            continue
+        o = {"value": m, "label": P.MATERIAL_LABEL[m], "desc": MATERIAL_DESC[m], "price": p, "set": {"material": m},
+             "current": m == cur["material"], "delta": round(p - base, 2) if base is not None else None,
+             "recommended": m == rec_mat}
+        if o["recommended"]:
+            o["reason"] = reasons.material_reason({**eff, "material": m, "backing": None if m != cur["material"]
+                                                     else cur.get("backing")}, m)
+        opts.append(o)
+    if "rigid" in P.routes_offered(rc):            # a real option where rigid is made (RIGID_SPEC §4)
+        is_rigid = cur["route"] == "rigid"
+        p = base if is_rigid else (_price(b0, H, {"material": "rigid"})
+                                   if not d or H.material_swap(d["code"], "rigid", rc) else None)
+        if p is not None:
+            twin = None if is_rigid or not d else H.designs.get(H.material_swap(d["code"], "rigid", rc))
+            opts.append({"value": "rigid", "label": P.MATERIAL_LABEL["rigid"], "desc": MATERIAL_DESC["rigid"],
+                         "price": p, "set": {"material": "rigid"}, "current": is_rigid,
+                         "delta": round(p - base, 2) if base is not None else None, "recommended": False,
+                         "twin": twin["code"] if twin else None, "twin_name": twin["name"] if twin else None})
+            if is_rigid:                           # the brand's pick (or a rigid box): never our recommendation
+                for o in opts:
+                    o["recommended"] = False
+                    o.pop("reason", None)
+    elif opts:
+        opts.append({"value": "rigid", "label": "Rigid", "desc": "Coming soon", "soon": True, "price": None,
+                     "line": "Rigid boxes coming soon."})
+    real = [o for o in opts if not o.get("soon")]
+    out = {"options": opts, "single": real[0]["label"] if len(real) == 1 else None, "current": cur["material"]}
+    if cur["material"] == "carton":
+        bks = [bk for bk, r in (("card", "card"), ("flute", "litholam")) if r in routes]
+        vb = {k: x for k, x in spec.values(b0).items() if k != "backing"}
+        if d:
+            vb["style"], vb["family"] = d["base"], d["family"]
+        rec_bk = (spec.suggest({**vb, "material": "carton"}, b0.get("maker_prints"), P.routes_offered(rc))
+                  .get("backing") or (cur.get("backing"),))[0]
+        bo = []
+        for bk in bks:
+            p = base if bk == cur.get("backing") else _price(b0, H, {"material": "carton", "backing": bk})
+            if p is None:
+                continue
+            o = {"value": bk, "label": "Card only" if bk == "card" else "On flute", "desc": BACKING_DESC[bk],
+                 "price": p, "set": {"material": "carton", "backing": bk}, "current": bk == cur.get("backing"),
+                 "delta": round(p - base, 2) if base is not None else None, "recommended": bk == rec_bk}
+            if o["recommended"]:
+                o["reason"] = reasons.backing_reason(eff, bk)
+            bo.append(o)
+        out["backing"] = bo
+        out["backing_single"] = bo[0]["label"] if len(bo) == 1 else None
+    if cur["route"] == "card":
+        boards = P.carton_boards(rc)
+        default_board = boards[0] if boards else None
+        bopts = []
+        for k in boards:
+            p = base if k == cur["carton_board"] else _price(b0, H, {"carton_board": k})
+            if p is None:
+                continue
+            o = {"value": k, "label": rc["carton"]["boards"][k].get("label") or k, "desc": CARTON_DESC.get(k, ""),
+                 "price": p, "set": {"carton_board": k}, "current": k == cur["carton_board"],
+                 "delta": round(p - base, 2) if base is not None else None,
+                 "recommended": k == default_board and not own("carton_board")}
+            if o["recommended"]:
+                o["reason"] = reasons.carton_board_reason(k)
+            bopts.append(o)
+        gsms = sorted(rc["carton"]["boards"][cur["carton_board"]].get("gsm") or [])
+        rec_g = P.carton_gsm_default(gsms, cur["inner_dims"])
+        gopts = []
+        for g in gsms:
+            p = base if g == cur["carton_gsm"] else _price(b0, H, {"carton_gsm": g})
+            if p is None:
+                continue
+            cal = P.carton_caliper({**cur, "carton_gsm": g}, rc)
+            o = {"value": g, "label": f"{g} GSM", "desc": f"{cal:g} mm", "price": p, "set": {"carton_gsm": g},
+                 "current": g == cur["carton_gsm"], "delta": round(p - base, 2) if base is not None else None,
+                 "recommended": g == rec_g and not own("carton_gsm")}
+            if o["recommended"]:
+                o["reason"] = reasons.carton_gsm_reason(eff, g)
+            gopts.append(o)
+        out["carton"] = {"boards": bopts, "gsm": gopts, "board": cur["carton_board"], "gsm_now": cur["carton_gsm"],
+                         "caliper_mm": P.carton_caliper(cur, rc)}
+        if eff.get("usage") == "courier":
+            out["note"] = "Needs an outer shipper by courier"
+    return out, cur
+
+
+RIGID_ROW = {"greyboard_mm": "Board thickness", "wrap": "Wrap", "closure": "Closure", "insert": "Insert"}
+WRAP_CHIP = {"art": ("Printed", "Art paper, full colour"), "kraft": ("Kraft", "Natural brown paper"),
+             "texture": ("Textured", "Linen feel, takes foil"), "velvet": ("Velvet", "Soft-touch fabric")}
+CLOSURE_CHIP = {"none": ("None", "Lid lifts off"), "magnet": ("Magnet", "Hidden magnets in the flap"),
+                "ribbon": ("Ribbon", "Ribbon pull or tie")}
+INSERT_CHIP = {"none": ("None", "Empty box"), "eva": ("EVA", "Cut-out foam, snug fit"), "foam": ("Foam", "Soft cushion"),
+               "paperboard": ("Paperboard", "Card holder, keeps items apart"), "satin": ("Satin", "Satin lining")}
+
+
+def rigid_rows(b0, H, rc, eff, cur, base, offered):
+    """The rigid board rows on Board (step 3): thickness, wrap, closure (valid for this design) and insert, each
+    option priced by a trial on this factory's rigid route, the rules' pick tagged ★ Recommended with a 2-3 word
+    reason (reasons.rigid_picks). Options the factory can't make here (price None) are left out."""
+    f = b0.get("fields") or {}
+    own = lambda k: (f.get(k) or {}).get("source") in reasons.OWN        # noqa: E731
+    picks = reasons.rigid_picks({**eff, "design": cur.get("design"), "inner_dims": cur.get("inner_dims")}, f, offered)
+    design = cur.get("design")
+    values = {"greyboard_mm": offered["greyboard"], "wrap": offered["wraps"],
+              "closure": ([c for c in offered["closures"] if c == "magnet"] if design == "R-BOOK" and "magnet" in
+                          offered["closures"] else [c for c in offered["closures"] if c != "magnet"]),
+              "insert": offered["inserts"]}
+    rows = []
+    for k, vals in values.items():
+        opts = []
+        for v in vals:
+            now = cur.get(k) == v or (k == "greyboard_mm" and float(cur.get(k) or 0) == float(v))
+            p = base if now else _price(b0, H, {k: v})
+            if p is None:
+                continue
+            if k == "greyboard_mm":
+                lab, desc = f"{float(v):g} mm", {1.5: "Light, small boxes", 2.0: "Standard", 2.5: "Stiffer",
+                                                 3.0: "Heavy, large boxes"}.get(float(v), "")
+            else:
+                lab, desc = {"wrap": WRAP_CHIP, "closure": CLOSURE_CHIP, "insert": INSERT_CHIP}[k].get(v, (v, ""))
+            pv, why = picks.get(k, (None, None))
+            rec = pv is not None and (float(v) == float(pv) if k == "greyboard_mm" else v == pv)
+            o = {"value": v, "label": lab, "desc": desc, "price": p, "set": {k: v}, "current": now,
+                 "delta": round(p - base, 2) if base is not None else None, "recommended": rec}
+            if rec and why and not own(k):
+                o["reason"] = why
+            opts.append(o)
+        if opts:                                   # the book box's magnet is fixed: one chip, shown as a fact
+            rows.append({"key": k, "label": RIGID_ROW[k], "options": opts, "fixed": len(opts) == 1})
+    return rows, {k: v[0] for k, v in picks.items()}
+
+
 def board_view(b, H):
     rc = H.rate_card(b)
     if rc is None:
@@ -107,12 +271,32 @@ def board_view(b, H):
     cur = (cur_s["ply"], cur_s["flute"], cur_s["strength"])
     base = H.cheapest(eff, b.get("maker_id"))
     opts = P.board_options(rc, style)
+    mo, mcur = made_of(b0, H, rc, eff, base)
+    if mcur["route"] == "rigid":                  # rigid: board, wrap, closure and insert rows; no corrugated cards
+        cur_r = {k: mcur.get(k) for k in ("greyboard_mm", "wrap", "closure", "insert")}
+        offered = {"greyboard": [float(k) for k in P.greyboards_offered(rc)], "wraps": P.wraps_offered(rc),
+                   "closures": ["none"] + P.rigid_closures(rc), "inserts": ["none"] + P.rigid_inserts(rc)}
+        rows, rec = rigid_rows(b0, H, rc, eff, mcur, base, offered)
+        return {"made_of": mo, "ladder": [], "colour": [], "finetune": {"plies": [], "flutes": [], "grades": []},
+                "board": {"material": "rigid", **cur_r}, "current": {"material": "rigid", **cur_r},
+                "rigid": {**offered, "rows": rows, "design": mcur.get("design"), "twin_of": mcur.get("twin_of"),
+                          "text": H.spec.rigid_text(mcur)},
+                "recommend": rec, "product_kg": kg, "product_kg_set": bool(kg_set), "stack_need": need, "price": base,
+                "litholam": False, "notes": notes, "moq": (rc.get("rigid") or {}).get("min_qty") or 0}
+    if mcur["route"] == "card":                   # a card carton: no corrugated cards (ply, strength, colour, flute)
+        return {"made_of": mo, "ladder": [], "colour": [], "finetune": {"plies": [], "flutes": [], "grades": []},
+                "board": {"material": "carton", "carton_board": mcur["carton_board"], "carton_gsm": mcur["carton_gsm"]},
+                "recommend": {}, "product_kg": kg, "product_kg_set": bool(kg_set), "stack_need": need, "price": base,
+                "current": {"material": "carton", "backing": "card", "carton_board": mcur["carton_board"],
+                            "carton_gsm": mcur["carton_gsm"]},
+                "litholam": False, "notes": notes, "moq": max((rc.get("capability") or {}).get("min_qty") or 0,
+                                                              (rc.get("carton") or {}).get("min_qty") or 0)}
 
     def card(rid, label, ply, flute, strength, price):
         s, board, geo = _board(H, rc, eff, ply, flute, strength, colour)
         m = P.board_metrics(board, geo, kg)
         return {"id": rid, "label": label, "ply": ply, "flute": flute, "strength": strength,
-                "grade": P.grade_label(rc, strength), "price": price,
+                "grade": P.grade_label(rc, strength, ply), "price": price,
                 "delta": round(price - base, 2) if price is not None and base is not None else None,
                 "recommended": False, "current": (ply, flute, strength) == cur,
                 "layers": P.board_layers(board), "caliper_mm": m["caliper_mm"],
@@ -184,8 +368,8 @@ def board_view(b, H):
     flutes = [chip({"ply": cur[0], "flute": f, "strength": cur[2]}, f, FLUTE_LABEL.get(f, f"{f} flute"),
                    {"caliper_mm": P.board_caliper(cur[0], f), "hint": FLUTE_HINT.get(f, "")})
               for f in opts["flutes"].get(cur[0], [])]
-    grades = [chip({"ply": cur[0], "flute": cur[1], "strength": g}, g, P.grade_label(rc, g),
-                   {**info(cur[0], cur[1], g), "gsm_text": P.grade_text(P.grade_of(rc, g))})
+    grades = [chip({"ply": cur[0], "flute": cur[1], "strength": g}, g, P.grade_label(rc, g, cur[0]),
+                   {**info(cur[0], cur[1], g), "gsm_text": P.grade_text(P.grade_of(rc, g), cur[0])})
               for g in opts["grades"]]
     finetune = {"plies": [x for x in plies if x], "flutes": [x for x in flutes if x], "grades": [x for x in grades if x]}
 
@@ -213,7 +397,7 @@ def board_view(b, H):
         gd = P.grade_of(rc, o["value"])
         hk = o.get("holds_kg")
         o["desc"] = ((f"Printed top {rc['materials'].get('top_sheet_gsm', 280):g} GSM · " if litholam else "")
-                     + P.grade_bf(gd) + (f" · up to {_round_kg(hk):g} kg" if hk else ""))
+                     + P.grade_bf(gd, cur[0]) + (f" · up to {_round_kg(hk):g} kg" if hk else ""))
         if o["recommended"]:
             o["reason"] = reasons.strength_reason(rsn, o["value"])
     for o in finetune["flutes"]:
@@ -234,9 +418,9 @@ def board_view(b, H):
     if not ladder:
         notes.append("This factory can't make a board for this box at the current size")
     sel = info(*cur)
-    return {"ladder": ladder, "colour": colours, "board": {**sel, "ply": cur[0], "flute": cur[1], "strength": cur[2],
-                                                           "wall": WALL.get(cur[0]), "grade": P.grade_label(rc, cur[2]),
-                                                           "gsm_text": _gsm_text(sel["layers"])},
+    return {"made_of": mo, "ladder": ladder, "colour": colours, "board": {**sel, "ply": cur[0], "flute": cur[1], "strength": cur[2],
+                                                           "wall": WALL.get(cur[0]), "grade": P.grade_label(rc, cur[2], cur[0]),
+                                                           "gsm_text": _gsm_text(sel["layers"], cur[0])},
             "finetune": finetune, "recommend": {**({"ply": rc_board["ply"], "flute": rc_board["flute"],
                                                     "strength": rc_board["strength"]} if rc_board else {}),
                                                  "board_colour": rec_colour[0]},
@@ -251,8 +435,15 @@ def _round_kg(k):
     return int(round(k)) if k >= 3 else round(k, 1)
 
 
-def _gsm_text(layers):
-    """'Liners 150 GSM · flute 120 GSM · BF 18', or 'Top 200 GSM · inner 150 GSM · ...' when the top liner differs."""
+def _gsm_text(layers, ply=3):
+    """'Liners 150 GSM · flute 120 GSM · BF 18', or 'Top 200 GSM · inner 150 GSM · ...' when the top liner differs.
+    5-ply and up: the whole layup, '5-ply · 150/120/120/120/150 GSM · BF 22/18' (a printed top sheet first)."""
+    if int(ply or 3) > 3:
+        paper = [l for l in layers]
+        bfs = list(dict.fromkeys(l["bf"] for l in paper if l["colour"] != "printed"))
+        return (f"{int(ply)}-ply · " + "/".join(f"{l['gsm']:g}" for l in paper) + " GSM"
+                + (" (printed top)" if paper and paper[0]["colour"] == "printed" else "")
+                + " · BF " + "/".join(f"{x:g}" for x in bfs))
     liners = [l for l in layers if l["role"] == "liner" and l["colour"] != "printed"]
     meds = [l for l in layers if l["role"] == "medium"]
     top = next((l for l in layers if l["colour"] == "printed"), None)
