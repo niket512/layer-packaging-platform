@@ -209,6 +209,8 @@ DEFAULT_RATE_CARD = {
             "sbs": {"label": "SBS", "gsm": [300, 350], "per_kg": 82, "caliper_per_100gsm": 0.125, "offered": False},
             "kraft": {"label": "Kraft board", "gsm": [250, 300, 350], "per_kg": 55, "caliper_per_100gsm": 0.135,
                       "offered": False},
+            "art": {"label": "Art card (C1S/C2S)", "gsm": [210, 250, 300, 350], "per_kg": 85, "caliper_per_100gsm": 0.1,
+                    "offered": False},       # coated both sides or one: thinner for its GSM than FBB
         },
         "glue_flap_mm": 15,               # carton glue flap (corrugated keeps geometry.glue_flap_mm)
         "folder_gluer": {"setup": 800, "per_1000": 250, "lock_per_1000": 150},   # straight-line; crash-lock extra
@@ -472,6 +474,15 @@ def validate_rate_card(rc):
                 continue
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi:
                 bad.append(f"{p}.{f}")
+        p5 = g.get("ply5")
+        if p5 is not None and not isinstance(p5, dict):
+            bad.append(f"{p}.ply5")
+        for f, x in (p5.items() if isinstance(p5, dict) else []):    # 5-ply's own papers: optional, each blank = 3-ply's
+            lo, hi = GSM_RANGE if f.endswith("gsm") else BF_RANGE
+            if f not in GRADE_LAYERS + GRADE_MIDDLE:
+                bad.append(f"{p}.ply5.{f}")
+            elif x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi):
+                bad.append(f"{p}.ply5.{f}")
     return bad
 
 
@@ -739,7 +750,7 @@ CARTON_STYLES = {"tuck_end", "crash_lock", "sleeve", "tray", "mailer", "telescop
 def norm_grade(raw, base):
     """One board grade in the per-layer form. Old cards' liner_gsm / liner_bf mean both the top and the
     inner liner (so their prices do not move); top_/inner_ keys win when both are present."""
-    g = {k: v for k, v in base.items() if k not in GRADE_MIDDLE}     # a grade never inherits another's middle liner
+    g = {k: v for k, v in base.items() if k not in GRADE_MIDDLE and k != "ply5"}   # never another grade's middle / 5-ply
     raw = raw if isinstance(raw, dict) else {}
     for k in ("liner_gsm", "liner_bf"):
         if raw.get(k) is not None:
@@ -767,11 +778,25 @@ def grades_offered(rc):
             if isinstance(g, dict) and (k == "standard" or g.get("offered", True) is not False)]
 
 
+def grade_at(g, ply=3):
+    """A grade's papers at this ply. 5-ply and up may have their own papers (`ply5`: any of the layer fields; a
+    blank one is the 3-ply paper), so a factory can run a lighter flute or liner on 5-ply. Cards without `ply5`
+    price as before. Applying it twice changes nothing."""
+    p5 = g.get("ply5") if isinstance(g, dict) else None
+    if "ply5" not in (g or {}):
+        return g
+    out = {k: v for k, v in g.items() if k != "ply5"}
+    if int(ply or 3) >= 5 and isinstance(p5, dict):
+        out.update({k: v for k, v in p5.items() if v is not None and k in GRADE_LAYERS + GRADE_MIDDLE})
+    return out
+
+
 def grade_layers(g, ply=3):
     """The flat liners of a grade at this ply, top to inner, as (gsm, bf). The one place the fallback lives:
     3-ply top + inner; 5-ply adds the middle liner (missing: the inner liner, so old cards price as before);
     7-ply adds the 2nd middle liner (missing: the middle liner); 9-ply uses the 2nd middle liner twice."""
     ply = int(ply or 3)
+    g = grade_at(g, ply)
     top, inner = (g["top_gsm"], g["top_bf"]), (g["inner_gsm"], g["inner_bf"])
     pick = lambda k, d: g.get(k) if g.get(k) is not None else d
     mid = (pick("middle_gsm", inner[0]), pick("middle_bf", inner[1]))
@@ -783,6 +808,7 @@ def grade_layers(g, ply=3):
 def grade_layup(g, ply=3, what="gsm"):
     """GSM (or BF) of every paper, outside to inside: liners and the flute paper between them."""
     i = 0 if what == "gsm" else 1
+    g = grade_at(g, ply)
     out = []
     for n, l in enumerate(grade_layers(g, ply)):
         if n:
@@ -797,6 +823,7 @@ def grade_label(rc, key, ply=3):
     g = rc["materials"]["grades"].get(key)
     if not isinstance(g, dict) or g.get("top_gsm") is None:
         return key.replace("_", " ").capitalize()
+    g = grade_at(g, ply)
     paper = "" if g.get("top_paper", "kraft") == "kraft" else TOP_PAPERS.get(g["top_paper"], g["top_paper"]) + " top "
     if int(ply or 3) > 3:
         return f"{int(ply)}-ply · {paper}" + "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM"
@@ -804,6 +831,7 @@ def grade_label(rc, key, ply=3):
 
 
 def grade_bf(g, ply=3):
+    g = grade_at(g, ply)
     if int(ply or 3) > 3:
         bfs = list(dict.fromkeys(grade_layup(g, ply, "bf")))
         return "BF " + "/".join(f"{x:g}" for x in bfs)
@@ -814,6 +842,7 @@ def grade_bf(g, ply=3):
 def grade_text(g, ply=3):
     """'150/120/150 GSM · BF 22/18/18', or with a white top: 'White-top 150 / 120 / 150 GSM ...'; at 5-ply and up
     the whole layup: '150/120/120/120/150 GSM · BF 22/18'."""
+    g = grade_at(g, ply)
     if int(ply or 3) > 3:
         gs = "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM"
         bf = grade_bf(g, ply)
@@ -832,13 +861,15 @@ def _grade_papers(g, plies, white):
     (white-top too when the factory offers white board), the flute paper and the liners as kraft by BF."""
     out = []
     top = g.get("top_paper", "kraft")
-    out.append(("duplex" if top == "duplex" else "white_top" if top == "white_top" else "kraft",
-                g["top_bf"], g["top_gsm"], "Top liner"))
-    if white and top == "kraft":
-        out.append(("white_top", g["top_bf"], g["top_gsm"], "Top liner (white board)"))
-    out.append(("kraft", g["medium_bf"], g["medium_gsm"], "Flute paper"))
-    out.append(("kraft", g["inner_bf"], g["inner_gsm"], "Inner liner"))
     ply = max([p for p in plies if p in PLIES] or [3])
+    for at, tag in ((3, ""), (ply, " (5-ply)")) if ply >= 5 and isinstance(g.get("ply5"), dict) else ((3, ""),):
+        h = grade_at(g, at)
+        rows = [("duplex" if top == "duplex" else "white_top" if top == "white_top" else "kraft", h["top_bf"], h["top_gsm"], "Top liner")]
+        if white and top == "kraft":
+            rows.append(("white_top", h["top_bf"], h["top_gsm"], "Top liner (white board)"))
+        rows += [("kraft", h["medium_bf"], h["medium_gsm"], "Flute paper"), ("kraft", h["inner_bf"], h["inner_gsm"], "Inner liner")]
+        have = {r[:3] for r in out}
+        out += [(pp, bf, gsm, layer + tag) for pp, bf, gsm, layer in rows if (pp, bf, gsm) not in have]
     names = ["Middle liner", "2nd middle liner"]
     for i, (gsm, bf) in enumerate(grade_layers(g, ply)[1:-1][:2]):
         out.append(("kraft", bf, gsm, names[i]))
@@ -1181,8 +1212,8 @@ def board_build(s, rc):
     if _card(s):
         return carton_board(s, rc)
     m = rc["materials"]
-    grade = grade_of(rc, s["strength"])
     ply, flute = s["ply"], s["flute"]
+    grade = grade_at(grade_of(rc, s["strength"]), ply)
     litholam = s["print_method"] == "offset"
     flutes = _flutes(ply, flute)
     paper = grade.get("top_paper", "kraft")
@@ -1219,7 +1250,7 @@ def board_build(s, rc):
                    "corrugated": True})
     gsm = sum(l["gsm"] for l in layers)
     corr_gsm = sum(l["gsm"] for l in layers if l["corrugated"])
-    std = grade_of(rc, "standard")
+    std = grade_at(grade_of(rc, "standard"), ply)
     std_gsm = (sum(x[0] for x in grade_layers(std, ply))
                + sum(std["medium_gsm"] * m["takeup"].get(f, 1.3) for f in flutes))
     paper_gsm = sum(l["gsm"] for l in layers if l["role"] != "Starch" and l["corrugated"])
@@ -1392,6 +1423,46 @@ def board_metrics(board, geo, kg):
     return {"ect": round(ect, 2), "bct_kg": round(bct), "burst": round(burst, 1), "holds_kg": round(holds, 1),
             "stacks": stacks, "packed_kg": round(packed, 2), "caliper_mm": cal, "print": pr,
             "brighter": top["colour"] == "white"}
+
+
+CHECK_BOX_MM = [300, 200, 200]                   # the grade check's reference box: a 300 × 200 × 200 mm carton
+CHECK_FLUTE = {3: "B", 5: "BC", 7: "BC", 9: "BC"}
+
+
+def grade_check(rc):
+    """Each grade at each ply the factory makes, as the grade table shows it beside the row: board GSM, kg/m²,
+    ₹/m² of paper, burst (kg/cm², trade rule), what a box of it holds inside, and its stacking strength for a
+    300 × 200 × 200 mm box. `order` lists named grades weaker than the one before them (Standard should be the
+    weakest, then Medium, Heavy-duty, Extra heavy-duty), per ply. A grade that can't be built is left out."""
+    rc = full_rate_card(rc)
+    plies = sorted({int(p) for p in rc["capability"].get("plies") or [3] if int(p) in PLIES}) or [3]
+    out, order = {}, {}
+    for key, g in rc["materials"]["grades"].items():
+        if not isinstance(g, dict):
+            continue
+        for ply in plies:
+            spec = {"route": "corrugated", "strength": key, "ply": ply, "flute": CHECK_FLUTE.get(ply, "B"),
+                    "print_method": "none", "board_colour": "kraft"}
+            try:
+                b = board_build(spec, {**rc, "materials": {**rc["materials"], "grades": {**rc["materials"]["grades"],
+                                                                                    key: {**g, "offered": True}}}})
+                mt = board_metrics(b, {"outer_mm": CHECK_BOX_MM}, 0)
+            except (KeyError, TypeError, ValueError, ZeroDivisionError):
+                continue
+            out.setdefault(key, {})[str(ply)] = {
+                "gsm": round(b["gsm"]), "kg_m2": b["kg_m2"], "inr_m2": round(b["inr_m2"], 2), "burst": mt["burst"],
+                "holds_kg": mt["holds_kg"], "bct_kg": mt["bct_kg"], "layup": "/".join(f"{x:g}" for x in grade_layup(g, ply))}
+    named = [k for k in ("standard", "medium", "heavy", "extra_heavy") if k in out]
+    for ply in plies:
+        p, prev = str(ply), None
+        for k in named:
+            r = out[k].get(p)
+            if r is None:
+                continue
+            if prev and r["burst"] < out[prev][p]["burst"]:
+                order.setdefault(p, []).append({"grade": k, "weaker_than": prev})
+            prev = k
+    return {"grades": out, "order": order, "box_mm": CHECK_BOX_MM, "plies": plies}
 
 
 def board_flutes(rc, style, ply):

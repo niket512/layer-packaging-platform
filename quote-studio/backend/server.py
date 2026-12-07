@@ -1411,6 +1411,17 @@ def h_maker_test_options(m, body):
     return test_options((body or {}).get("data") or r["data"])
 
 
+def h_maker_grades_check(m, body):
+    """The grade table's live check: each grade's board GSM, burst, what it holds and ₹/m² at each ply, priced
+    from the draft card the factory is typing (or the saved one)."""
+    r = get_maker(m[0])
+    rc = (body or {}).get("data") or r["data"]
+    try:
+        return pricing.grade_check(rc)
+    except (KeyError, TypeError, ValueError) as e:
+        raise ApiError(400, f"Cannot check these grades: {e}")
+
+
 def h_maker_test(m, body):
     """Price a test brief with the factory's draft rate card: the quote (same shape as POST /api/price) plus `test`:
     the spec priced, what was assumed, the calibration factor in use and the price without it."""
@@ -2089,6 +2100,7 @@ ROUTES = [
     ("POST", r"/api/makers/([\w-]+)/calibrate", h_maker_calibrate),
     ("POST", r"/api/makers/([\w-]+)/test", h_maker_test),
     ("POST", r"/api/makers/([\w-]+)/test/options", h_maker_test_options),
+    ("POST", r"/api/makers/([\w-]+)/grades/check", h_maker_grades_check),
     ("GET", r"/api/makers/([\w-]+)/quotes", h_maker_quotes),
     ("POST", r"/api/price", h_price), ("POST", r"/api/dieline", h_dieline),
     ("POST", r"/api/briefs", h_brief_create), ("GET", r"/api/briefs/([\w-]+)", h_brief_get),

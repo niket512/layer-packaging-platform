@@ -294,7 +294,7 @@ class A10SaveBar(unittest.TestCase):
         self.assertIn(".savebar .dtext { display: none; }", css)          # phone: Discard as an icon
         js = (WEB / "maker" / "maker.js").read_text()
         self.assertIn("!unit.startsWith('table:') && S.errPaths.some", js)
-        self.assertIn("cellBad(`${path}.${key}.${layer}_${what}`)", js)
+        self.assertIn("cellBad(`${path}.${key}.${f}`)", js)
 
 
 class FreightOn(unittest.TestCase):

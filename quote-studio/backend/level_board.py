@@ -91,7 +91,8 @@ def _board(H, rc, eff, ply, flute, strength, colour):
 
 
 CARTON_DESC = {"gd2": "Grey inside, budget", "wb": "White inside", "fbb": "Bright white, premium",
-               "sbs": "Smoothest, finest print", "kraft": "Natural brown"}
+               "sbs": "Smoothest, finest print", "kraft": "Natural brown",
+               "art": "Coated, glossy print"}
 BACKING_DESC = {"card": "Thin printed card", "flute": "Card on E-flute"}
 MATERIAL_DESC = {"corrugated": "Fluted board", "carton": "Printed card box", "rigid": "Hard gift box"}
 

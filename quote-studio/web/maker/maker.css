@@ -1046,3 +1046,34 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .calib, .wexample, .readiness, .effect { background: #F6F6F4; border-color: var(--ink-200); color: var(--ink-700); }
 .famcard.on, .opcard.on, .dcard.on { background: var(--sheet, #fff); }
 .stnext { color: var(--ink-700); background: var(--ink-100); }
+
+/* ---- mono carton boards (8 Dec): a block per board, a line per GSM with its own ₹/kg and ₹ a sheet */
+.cboards .cbtop { margin-bottom: 2px; }
+.cbboard { border: 1px solid var(--line, #e4e4e7); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
+.cbboard.off { opacity: .65; }
+.cbboard.bad { border-color: var(--bad, #c0392b); }
+.cbhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.cbhead > b { flex: 1 1 140px; }
+.cbrate { display: flex; align-items: center; gap: 6px; }
+.cbrate .unit input, .cbgsm .unit input { width: 124px; }
+.cbgsm { display: grid; grid-template-columns: 80px 132px 1fr 32px; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.cbgsm.head { font-size: 12px; }
+.cbgsm input::placeholder { color: var(--ink-500, #667); opacity: .8; }
+.cbsheet { color: var(--ink-700, #445); }
+.cbboard .gaddbtn { justify-self: start; }
+@media (max-width: 560px) {
+  .cbgsm { grid-template-columns: 64px 124px 1fr 28px; gap: 6px; }
+  .cbgsm.head span:nth-child(3) { font-size: 11px; }
+}
+
+/* ---- board grades (8 Dec): a table per ply, shared flute paper, the board each row makes */
+.gply { margin: 8px 0 14px; }
+.gplyhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.gopts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
+.gflute { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.gflute .unit input { width: 120px; }
+.gsheet .gtable td.gchk { padding-left: 8px; font-size: 12px; line-height: 1.35; min-width: 150px; color: var(--ink-700, #445); }
+.gsheet .gtable td.gchk span { display: block; white-space: nowrap; }
+.gsheet .gtable td.gchk b { color: var(--ink-900, #222); font-weight: 600; }
+details.advfield > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+details.advfield[open] > summary { margin-bottom: 6px; }

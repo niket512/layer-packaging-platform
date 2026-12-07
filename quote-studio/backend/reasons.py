@@ -226,7 +226,8 @@ def backing_reason(eff, backing=None):
 
 
 CARTON_BOARD_REASON = {"gd2": "budget, prints well", "wb": "white inside", "fbb": "bright, premium",
-                       "sbs": "finest print", "kraft": "natural look"}
+                       "sbs": "finest print", "kraft": "natural look",
+                       "art": "coated, glossy print"}
 
 
 def carton_board_reason(key):

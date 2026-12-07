@@ -52,7 +52,7 @@ ENUMS = {
     "closure": {"none": "No closure", "magnet": "Magnet", "ribbon": "Ribbon"},
     "backing": {"card": "Card only", "flute": "On flute"},
     "carton_board": {"gd2": "Grey-back duplex", "wb": "White-back duplex", "fbb": "FBB", "sbs": "SBS",
-                     "kraft": "Kraft board"},
+                     "kraft": "Kraft board", "art": "Art card"},
     "shape": dict(designs.SHAPES),
     "family": {k: f["label"] for k, f in designs.FAMILIES.items()},
 }

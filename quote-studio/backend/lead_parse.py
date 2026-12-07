@@ -16,7 +16,7 @@ FIELDS (exactly the names the test form sends to POST /api/makers/<id>/test, mak
   strength        the factory's grade nearest the board's GSM/BF (only with a rate card and a GSM or BF in the lead)
   board_colour    kraft | white
   backing         card | flute (mono carton; flute = litho-lam)
-  carton_board    gd2 | wb | fbb | sbs | kraft
+  carton_board    gd2 | wb | fbb | sbs | kraft | art
   carton_gsm      200-500 (a mono carton's board)
   greyboard_mm    rigid board thickness
   wrap            art | kraft | texture | velvet (rigid)
@@ -341,7 +341,7 @@ class _Lead:
         if design and designs.get(design):
             self.f["design"] = design
         if mat == "carton" and self.f.get("backing") == "card":
-            for rx, k in ((r"\bfbb\b|\bivory\b", "fbb"), (r"\bsbs\b|art\s*card", "sbs"), (r"white\s*back", "wb"),
+            for rx, k in ((r"\bfbb\b|\bivory\b", "fbb"), (r"art\s*card|\bc[12]s\b", "art"), (r"\bsbs\b", "sbs"), (r"white\s*back", "wb"),
                           (r"grey\s*back|gray\s*back", "gd2"), (r"\bkraft\s*(board|card)\b", "kraft")):
                 if re.search(rx, self.raw):
                     self.f["carton_board"] = k
@@ -564,7 +564,7 @@ def nearest_grade(rc, board, ply=3):
     import pricing
     best = None
     for k in pricing.grades_offered(rc):
-        g = rc["materials"]["grades"].get(k) or {}
+        g = pricing.grade_at(rc["materials"]["grades"].get(k) or {}, ply)    # 5-ply's own papers at 5-ply
         d = 0.0
         for side in ("top", "medium", "inner"):
             if board.get(side + "_gsm") is not None and g.get(side + "_gsm") is not None:

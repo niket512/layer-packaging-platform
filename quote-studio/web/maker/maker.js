@@ -38,7 +38,7 @@ function infoKey(path) {
   if (INFO[path]) return path;
   let m;
   if ((m = path.match(/^materials\.grades\.[^.]+\.(top|medium|inner|middle|middle2)_(gsm|bf)$/))) return `materials.grades.*.${m[1]}_gsm/${m[1]}_bf`;
-  if ((m = path.match(/^materials\.grades\.[^.]+\.(top_paper|offered)$/))) return `materials.grades.*.${m[1]}`;
+  if ((m = path.match(/^materials\.grades\.[^.]+\.(top_paper|offered|check)$/))) return `materials.grades.*.${m[1]}`;
   if ((m = path.match(/^carton\.boards\.[^.]+\.(gsm|per_kg|offered)$/))) return `carton.boards.*.${m[1]}`;
   if ((m = path.match(/^other_charges\.\d+\.(name|basis|inr)$/))) return `other_charges[].${m[1]}`;
   if ((m = path.match(/^commercial\.margin_by_qty\.\d+\.(min_qty|margin_pct)$/))) return `commercial.margin_by_qty[].${m[1]}`;
@@ -695,7 +695,11 @@ function fieldInput(path, label, unit, help) {
   const head = lab(label, path);
   if (typical) head.append(typical);                    // one look for "Typical": a small tag beside the label
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
-  const node = el('div', { class: 'field' + (wide ? ' wide' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
+  // rarely changed: tucked under Advanced (open when it holds a value or a refused cell)
+  const adv = unit === 'table:gsm_extra';
+  const node = adv ? el('details', { class: 'field wide advfield', open: Object.values(val || {}).some(x => Number(x) > 0) || S.errPaths.some(b => hit(path, b)) || null },
+    el('summary', {}, el('span', { class: 'muted small' }, 'Advanced · '), label), input, help ? el('div', { class: 'help' }, help) : null)
+    : el('div', { class: 'field' + (wide ? ' wide' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
     head, input, help ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
@@ -765,30 +769,89 @@ function gsmChips({ gsms, prices = {}, base, quick, range, label, onChange, minO
 const CARTON_QUICK = [200, 230, 250, 280, 300, 350, 400];
 const KRAFT_QUICK = [100, 120, 140, 150, 180, 200];
 
-// ---------------------------------------------------------------- mono carton boards: GSM chips (own ₹/kg), ₹/kg, offered
+// ---------------------------------------------------------------- mono carton boards (8 Dec)
+// A row per board: its ₹/kg and Offered; under it a line per GSM stocked with that GSM's own ₹/kg in plain view
+// (blank shows and uses the board's rate) and ₹ a sheet as a check, then "+ Add GSM".
+const SHEET_IN = [28, 40], SHEET_M2 = SHEET_IN[0] * SHEET_IN[1] * 0.0254 * 0.0254;
 function cartonBoards(path) {
   const boards = get(S.draft, path) || {};
+  const host = el('div', { class: 'cboards' });
   const save = () => { saveDraft(); livePreview(); };
-  const head = (t, k) => el('span', { class: 'lrow' }, t, infoBtn(`${path}.*.${k}`, t === '₹/kg' ? 'board rate, ₹/kg' : t));
-  return el('div', { class: 'cboards' }, el('div', { class: 'cbrow head muted small' },
-    el('span', {}, 'Board'), head('GSM you stock', 'gsm'), head('₹/kg', 'per_kg'), head('Offered', 'offered')),
-  Object.entries(boards).map(([k, b]) => {
-    // a saved comma list (or a string) becomes chips
-    const listOf = v => (Array.isArray(v) ? v : String(v ?? '').split(/[,\s]+/)).map(Number).filter(x => x > 0);
-    const chips = gsmChips({ gsms: listOf(b.gsm), prices: b.gsm_prices || {}, base: b.per_kg, quick: CARTON_QUICK, range: [150, 600],
-      label: b.label || k, minOne: true, onChange: (gsms, prices) => {
-        setp(S.draft, `${path}.${k}.gsm`, gsms);
-        if (Object.keys(prices).length || b.gsm_prices) setp(S.draft, `${path}.${k}.gsm_prices`, prices);
-        save();
+  const listOf = v => [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[,\s]+/)).map(Number).filter(x => x > 0))].sort((a, b) => a - b);
+  const open = S.cbAdd = S.cbAdd || {};
+  const board = (k, b) => {
+    const lab = b.label || k;
+    const gsms = listOf(b.gsm), own = { ...(b.gsm_prices || {}) };
+    const setGsms = (list, prices) => {
+      setp(S.draft, `${path}.${k}.gsm`, list);
+      const p = Object.fromEntries(Object.entries(prices).filter(([g, v]) => v != null && list.includes(Number(g))));
+      if (Object.keys(p).length || b.gsm_prices) setp(S.draft, `${path}.${k}.gsm_prices`, p);
+      save();
+    };
+    const sheetOf = (g, rate) => (rate > 0 ? `₹${(SHEET_M2 * g / 1000 * rate).toFixed(2)}` : '–');
+    const lines = gsms.map(g => {
+      const out = el('span', { class: 'cbsheet' }, sheetOf(g, own[String(g)] ?? b.per_kg));
+      return el('div', { class: 'cbgsm' },
+        el('b', {}, `${g} GSM`),
+        el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: own[String(g)] ?? '',
+          placeholder: b.per_kg != null ? String(b.per_kg) : '', class: cellBad(`${path}.${k}.gsm_prices`),
+          'aria-label': `${lab}, ${g} GSM, rupees per kg (blank: the board's rate)`,
+          oninput: e => {
+            const v = numOrNull(e.target.value);
+            if (v == null) delete own[String(g)]; else own[String(g)] = v;
+            out.textContent = sheetOf(g, v ?? b.per_kg);
+            setGsms(gsms, own);
+          } }), el('em', {}, '₹/kg')),
+        out,
+        el('button', { type: 'button', class: 'gx', 'aria-label': `Remove ${g} GSM from ${lab}`, onclick: () => {
+          if (gsms.length === 1) { open[k] = 'Keep at least one GSM, or untick the board.'; return draw(); }
+          delete own[String(g)]; setGsms(gsms.filter(x => x !== g), own); draw();
+        } }, '✕'));
+    });
+    const tryAdd = v => {
+      const g = Number(v);
+      if (!(g > 0)) open[k] = 'Type a GSM number.';
+      else if (g < 150 || g > 600) open[k] = 'GSM must be 150–600.';
+      else if (gsms.includes(g)) open[k] = `${g} GSM is already in the list.`;
+      else { setGsms([...gsms, g].sort((a, c) => a - c), own); open[k] = true; }
+      draw();
+      host.querySelector(`[data-cbadd="${k}"] input`)?.focus();
+    };
+    const other = el('input', { type: 'number', min: 150, max: 600, step: 1, 'aria-label': `Add a GSM to ${lab}`,
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); tryAdd(e.target.value); } } });
+    const adder = open[k] ? el('div', { class: 'gpanel gadd', 'data-cbadd': k },
+      el('div', { class: 'gquick' }, CARTON_QUICK.filter(q => !gsms.includes(q)).map(q => el('button', { type: 'button', class: 'gq', onclick: () => tryAdd(q) }, `${q}`))),
+      el('div', { class: 'grow' }, el('span', { class: 'muted small' }, 'Other'), el('div', { class: 'unit' }, other, el('em', {}, 'GSM')),
+        el('button', { type: 'button', class: 'btn sm', onclick: () => tryAdd(other.value) }, 'Add')),
+      typeof open[k] === 'string' ? el('div', { class: 'help gmsg', role: 'alert' }, open[k]) : null) : null;
+    const kg = el('input', { type: 'number', step: 'any', min: 0, value: b.per_kg ?? '', 'aria-label': `${lab}, rupees per kg`, class: cellBad(`${path}.${k}.per_kg`),
+      oninput: e => {
+        setp(S.draft, `${path}.${k}.per_kg`, numOrNull(e.target.value)); b.per_kg = numOrNull(e.target.value); save();
+        e.target.closest('.cbboard').querySelectorAll('.cbgsm').forEach((row, i) => {      // blank GSMs follow the board rate
+          const g = gsms[i], inp = row.querySelector('input');
+          inp.placeholder = b.per_kg ?? '';
+          if (own[String(g)] == null) row.querySelector('.cbsheet').textContent = sheetOf(g, b.per_kg);
+        });
       } });
-    if (S.errPaths.includes(`${path}.${k}.gsm`)) chips.classList.add('bad');
-    const kg = el('input', { type: 'number', step: 'any', min: 0, value: b.per_kg ?? '', 'aria-label': `${b.label || k}, rupees per kg`, class: cellBad(`${path}.${k}.per_kg`),
-      oninput: e => { setp(S.draft, `${path}.${k}.per_kg`, numOrNull(e.target.value)); save(); } });
-    const on = el('input', { type: 'checkbox', checked: b.offered !== false, 'aria-label': `Offer ${b.label || k}`,
-      onchange: e => { setp(S.draft, `${path}.${k}.offered`, e.target.checked); save(); } });
-    return el('div', { class: 'cbrow' }, el('b', {}, b.label || k), chips, el('div', { class: 'unit' }, kg, el('em', {}, '₹/kg')),
-      el('label', { class: 'toggle' }, on));
-  }), el('p', { class: 'muted small' }, 'Tap a GSM to give it its own ₹/kg; GSMs without one use the board\'s ₹/kg.', infoBtn(`${path}.*.gsm_prices`, 'GSM price')));
+    const on = el('input', { type: 'checkbox', checked: b.offered !== false, 'aria-label': `Offer ${lab}`,
+      onchange: e => { setp(S.draft, `${path}.${k}.offered`, e.target.checked); save(); e.target.closest('.cbboard').classList.toggle('off', !e.target.checked); } });
+    return el('div', { class: 'cbboard' + (b.offered === false ? ' off' : '') + (S.errPaths.includes(`${path}.${k}.gsm`) ? ' bad' : '') },
+      el('div', { class: 'cbhead' }, el('b', {}, lab),
+        el('label', { class: 'cbrate' }, el('span', { class: 'muted small' }, 'Board rate'), el('div', { class: 'unit' }, kg, el('em', {}, '₹/kg'))),
+        el('label', { class: 'toggle small' }, on, 'Offered')),
+      gsms.length ? el('div', { class: 'cbgsm head muted small' }, el('span', {}, 'GSM'), el('span', {}, '₹/kg (blank = board rate)'),
+        el('span', {}, `₹ a sheet, ${SHEET_IN[0]} × ${SHEET_IN[1]} in`), el('span', {})) : null,
+      ...lines,
+      el('button', { type: 'button', class: 'gaddbtn', 'aria-expanded': String(!!open[k]), onclick: () => { open[k] = open[k] ? false : true; draw(); } }, '+ Add GSM'),
+      adder);
+  };
+  function draw() {
+    host.replaceChildren(
+      el('div', { class: 'cbtop muted small' }, el('span', { class: 'lrow' }, 'GSM you stock, each at its own ₹/kg', infoBtn(`${path}.*.gsm_prices`, 'GSM price'))),
+      ...Object.entries(get(S.draft, path) || boards).map(([k, b]) => board(k, b)));
+  }
+  draw();
+  return host;
 }
 
 // ---------------------------------------------------------------- rigid: greyboard by thickness and wrap papers
@@ -1025,105 +1088,185 @@ function layup(g, ply, what = 'gsm') {
   return liners.map(lin).join(`/${g[`medium_${what}`] ?? '–'}/`);
 }
 const plyMade = () => (get(S.draft, 'capability.plies') || []).map(Number);
-const middleNote = () => { try { return localStorage.getItem(`snaplogo.maker.midnote.${S.id}`) === '1'; } catch { return false; } };
 
-// Board grades as one table the factory types into: a row per grade, GSM and BF of each layer in its own cells
-// (no Excel download or upload). Middle liners show only when the factory runs 5- or 7-ply.
+// Board grades (8 Dec): one table per ply the factory makes (3-ply; "5-ply and up"). A grade's 5-ply papers may
+// differ from its 3-ply ones (stored in the grade's `ply5`, blank = the 3-ply paper: pricing.grade_at). Each table
+// has one Liner column (top = inner) unless "Inner liner differs" is ticked, and its flute paper typed once unless
+// "Flute paper differs by grade" is ticked. Beside each row, the board it makes (POST …/grades/check).
+const G5 = ['top_gsm', 'top_bf', 'medium_gsm', 'medium_bf', 'inner_gsm', 'inner_bf'];
+function gradeAt(g, ply) {                                    // pricing.grade_at + the old liner_ fallback
+  const b = { ...g };
+  for (const w of ['gsm', 'bf']) for (const l of ['top', 'inner']) if (b[`${l}_${w}`] == null && b[`liner_${w}`] != null) b[`${l}_${w}`] = b[`liner_${w}`];
+  if (ply >= 5 && g.ply5) for (const k of G5) if (g.ply5[k] != null) b[k] = g.ply5[k];
+  return b;
+}
+const gradeCheck = debounce(async () => {
+  const sig = JSON.stringify([S.draft.materials, S.draft.capability?.plies]);
+  if (S.gradeCheckSig === sig) return;
+  try { S.gradeCheck = await req('POST', `/api/makers/${S.id}/grades/check`, { data: S.draft }); S.gradeCheckSig = sig; }
+  catch { return; }
+  paintGradeCheck();
+}, 300);
+function paintGradeCheck() {
+  const c = S.gradeCheck;
+  document.querySelectorAll('[data-gchk]').forEach(td => {
+    const [k, p] = td.dataset.gchk.split(' ');
+    const r = c?.grades?.[k]?.[p];
+    td.replaceChildren(...(r ? [el('b', {}, `${num(r.gsm)} GSM`), el('span', {}, `burst ${r.burst} · holds ~${num(Math.round(r.holds_kg))} kg`), el('span', {}, `₹${num(r.inr_m2)}/m² of paper`)]
+      : [el('span', { class: 'muted' }, '–')]));
+    td.title = r ? `Papers ${r.layup}. Burst in kg/cm² (trade rule); holds = product weight a 300 × 200 × 200 mm box of it carries; ₹/m² = paper and starch.` : '';
+  });
+  const host = document.getElementById('gorder');
+  if (host) host.replaceWith(gradeOrderNote());
+}
+// named grades should rise in strength: Standard the weakest, Extra heavy-duty the strongest
+function gradeOrderNote() {
+  const o = S.gradeCheck?.order || {};
+  const bad = Object.entries(o).flatMap(([p, l]) => l.map(x => ({ ...x, ply: p })));
+  if (!bad.length) return el('div', { id: 'gorder', hidden: true });
+  const nm = k => gradeName(k);
+  return el('div', { id: 'gorder', class: 'gnote warn', role: 'note' },
+    el('span', {}, bad.slice(0, 2).map(x => `${nm(x.grade)} is weaker than ${nm(x.weaker_than)} at ${x.ply}-ply.`).join(' '),
+      ' Brands pick by these names, so they should rise in strength.'),
+    el('button', { type: 'button', class: 'btn ghost sm', onclick: sortGrades }, 'Sort by strength'));
+}
+const gradeName = k => (get(S.draft, `materials.grades.${k}`) || {}).label
+  || (FIXED_GRADES.includes(k) ? k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : k);
+// swap the papers of the four named grades so they rise in burst (at the first ply that is out of order); names stay
+function sortGrades() {
+  const gr = get(S.draft, 'materials.grades') || {}, c = S.gradeCheck?.grades || {};
+  const p = Object.keys(S.gradeCheck?.order || {})[0] || '3';
+  const keys = FIXED_GRADES.filter(k => gr[k] && c[k]?.[p]);
+  const sorted = [...keys].sort((a, b) => c[a][p].burst - c[b][p].burst);
+  const papers = sorted.map(k => { const { label, offered, ...rest } = gr[k]; return rest; });
+  keys.forEach((k, i) => { const { label, offered } = gr[k]; gr[k] = { ...papers[i], ...(label != null ? { label } : {}), ...(offered != null ? { offered } : {}) }; });
+  S.gradeCheckSig = null; saveDraft(); livePreview(); render();
+}
+
 function gradesSheet(path) {
   const grades = get(S.draft, path) || {};
   const keys = [...FIXED_GRADES.filter(k => grades[k]), ...Object.keys(grades).filter(k => !FIXED_GRADES.includes(k))];
-  const val = (g, layer, legacy, what) => g[`${layer}_${what}`] ?? (legacy ? g[`${legacy}_${what}`] : null) ?? '';
   const plies = plyMade();
-  const mids = GRADE_MIDDLE.filter(([l]) => l === 'middle' ? plies.some(p => p >= 5) : plies.some(p => p >= 7));
-  const midTitle = (l, t) => l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t;
-  // columns, outside to inside: top liner, flute paper, the middle liners, inner liner
-  const cols = [GRADE_LAYERS[0], GRADE_LAYERS[1], ...mids.map(([l, t]) => [l, midTitle(l, t), null, true]), GRADE_LAYERS[2]];
-  const edit = (key, prop, v) => {
+  const tables = [...(plies.includes(3) || !plies.some(p => p >= 5) ? [3] : []), ...(plies.some(p => p >= 5) ? [5] : [])];
+  const big = Math.max(...plies, 3);
+  S.gradeUi = S.gradeUi || {};
+  const name = (key, i) => (grades[key] || {}).label || (FIXED_GRADES.includes(key)
+    ? key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : `Grade ${i + 1}`);
+  const stocked = (g, layer, bf) => {
+    const paper = layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft';
+    const ps = get(S.draft, 'materials.papers_stocked') || {};
+    return (paper === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paper]) || [];
+  };
+  const done = () => { saveDraft(); livePreview(); gradeCheck(); const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings()); };
+  // write one paper field of a grade at a ply: 3-ply on the grade, 5-ply in its ply5 (middle liners on the grade)
+  const write = (key, ply, field, v) => {
     const g = get(S.draft, `${path}.${key}`) || {};
-    for (const [layer, , legacy] of GRADE_LAYERS) for (const what of ['gsm', 'bf'])    // old cards: liner = top and inner
-      if (legacy && g[`${layer}_${what}`] == null && g[`${legacy}_${what}`] != null) g[`${layer}_${what}`] = g[`${legacy}_${what}`];
-    if (prop.startsWith('middle')) for (const [layer] of GRADE_MIDDLE) for (const what of ['gsm', 'bf'])   // shown values, written out
-      if (g[`${layer}_${what}`] == null && midVal(g, layer, what) !== '') g[`${layer}_${what}`] = Number(midVal(g, layer, what));
-    g[prop] = v;
+    for (const w of ['gsm', 'bf']) for (const l of ['top', 'inner'])        // an old card's liner_ written out
+      if (g[`${l}_${w}`] == null && g[`liner_${w}`] != null) g[`${l}_${w}`] = g[`liner_${w}`];
+    if (ply >= 5 && G5.includes(field)) {
+      g.ply5 = { ...(g.ply5 || {}) };
+      if (v == null || v === g[field]) delete g.ply5[field]; else g.ply5[field] = v;
+      if (!Object.keys(g.ply5).length) delete g.ply5;
+    } else g[field] = v;
     setp(S.draft, `${path}.${key}`, g);
-    saveDraft(); livePreview();
   };
   const addGrade = () => {
     let n = 1;
     while (grades[`custom_${n}`]) n++;
     const base = grades.standard || {};
     const g = { top_paper: base.top_paper || 'kraft' };
-    for (const [layer, , legacy] of GRADE_LAYERS) for (const what of ['gsm', 'bf']) g[`${layer}_${what}`] = Number(val(base, layer, legacy, what)) || null;
-    for (const [layer] of GRADE_MIDDLE) for (const what of ['gsm', 'bf'])        // Standard's own middle liners, if set
-      if (base[`${layer}_${what}`] != null) g[`${layer}_${what}`] = base[`${layer}_${what}`];
+    const b3 = gradeAt(base, 3);
+    for (const k of G5) g[k] = b3[k] ?? null;
+    for (const [layer] of GRADE_MIDDLE) for (const what of ['gsm', 'bf']) if (base[`${layer}_${what}`] != null) g[`${layer}_${what}`] = base[`${layer}_${what}`];
+    if (base.ply5) g.ply5 = { ...base.ply5 };
     setp(S.draft, `${path}.custom_${n}`, g);
-    saveDraft(); livePreview(); render();
+    done(); render();
   };
-  const remove = key => {
-    delete get(S.draft, path)[key];
-    saveDraft(); livePreview(); render();
-  };
-  const name = (key, i) => (grades[key] || {}).label || (FIXED_GRADES.includes(key)
-    ? key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : `Grade ${i + 1}`);
-  // each GSM picks from the papers stocked (a list to choose from; another GSM is allowed, with a warning)
-  const stocked = (g, layer, bf) => {
-    const paper = layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft';
-    const ps = get(S.draft, 'materials.papers_stocked') || {};
-    return (paper === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paper]) || [];
-  };
-  const rows = keys.map((key, i) => {
-    const g = grades[key] || {};
-    const fixed = FIXED_GRADES.includes(key);
-    const refresh = target => {                     // a middle liner not set yet follows its fallback
-      const gg = get(S.draft, `${path}.${key}`) || {};
-      target.closest('tr').querySelectorAll('input[data-mid]').forEach(x => {
-        const [l, w] = x.dataset.mid.split(' ');
-        if (x !== target && gg[`${l}_${w}`] == null) x.value = midVal(gg, l, w);
-      });
-    };
-    const cells = cols.flatMap(([layer, title, legacy, mid]) => {
-      const value = what => mid ? midVal(g, layer, what) : val(g, layer, legacy, what);
-      const dl = el('datalist', { id: `dl-${key}-${layer}` }, stocked(g, layer, value('bf')).map(x => el('option', { value: x })));
-      return ['gsm', 'bf'].map(what => el('td', { class: 'num' + (what === 'gsm' ? ' gfirst' : '') },
+  const remove = key => { delete get(S.draft, path)[key]; done(); render(); };
+
+  const sheet = ply => {
+    const at = key => gradeAt(grades[key] || {}, ply);
+    const ui = S.gradeUi[ply] = S.gradeUi[ply] || {
+      inner: keys.some(k => { const g = at(k); return g.top_gsm !== g.inner_gsm || g.top_bf !== g.inner_bf; }),
+      flute: keys.some(k => at(k).medium_gsm !== at(keys[0]).medium_gsm || at(k).medium_bf !== at(keys[0]).medium_bf) };
+    const mids = ply >= 5 ? GRADE_MIDDLE.filter(([l]) => l === 'middle' || big >= 7) : [];
+    const first = ply === tables[0];
+    // a paper cell: GSM or BF of one layer. `also` = fields written with it (the liner column: top and inner)
+    const cell = (key, i, layer, what, title, also = []) => {
+      const g = at(key), mid = layer.startsWith('middle');
+      const value = mid ? midVal(grades[key] || {}, layer, what) : g[`${layer}_${what}`] ?? '';
+      const dl = what === 'gsm' ? el('datalist', { id: `dl${ply}-${key}-${layer}` }, stocked(g, layer, g[`${layer}_bf`]).map(x => el('option', { value: x }))) : null;
+      const f = `${layer}_${what}`;
+      return el('td', { class: 'num' + (what === 'gsm' ? ' gfirst' : '') },
         el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45, inputmode: 'decimal',
-          value: value(what), placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(mid ? { 'data-mid': `${layer} ${what}` } : {}),
-          ...(what === 'gsm' ? { list: dl.id } : {}),
-          class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
-          'aria-label': `${name(key, i)}, ${title} ${what.toUpperCase()}`, oninput: e => {
-            edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
-            if (what === 'bf') dl.replaceChildren(...stocked(get(S.draft, `${path}.${key}`) || {}, layer, e.target.value).map(x => el('option', { value: x })));
-            const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
-          } }), what === 'gsm' ? dl : null));
+          value, placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(dl ? { list: dl.id } : {}),
+          class: cellBad(`${path}.${key}.${f}`) || cellBad(`${path}.${key}.ply5.${f}`) || cellBad(`${path}.${key}`),
+          'aria-label': `${name(key, i)}, ${ply === 3 ? '3-ply' : '5-ply'} ${title} ${what.toUpperCase()}`,
+          oninput: e => {
+            const v = numOrNull(e.target.value);
+            if (mid) {                                  // shown fallbacks written out so the others stay as seen
+              const gg = get(S.draft, `${path}.${key}`) || {};
+              for (const [l] of GRADE_MIDDLE) for (const w of ['gsm', 'bf']) if (gg[`${l}_${w}`] == null && midVal(gg, l, w) !== '') gg[`${l}_${w}`] = Number(midVal(gg, l, w));
+              gg[f] = v; setp(S.draft, `${path}.${key}`, gg);
+            } else for (const ff of [f, ...also.map(l => `${l}_${what}`)]) write(key, ply, ff, v);
+            done();
+          } }), dl);
+    };
+    const pair = (key, i, layer, title, also) => ['gsm', 'bf'].map(w => cell(key, i, layer, w, title, also));
+    const cols = [[ui.inner ? 'Top liner' : 'Liner', (k, i) => pair(k, i, 'top', ui.inner ? 'top liner' : 'liner', ui.inner ? [] : ['inner'])],
+      ...(ui.flute ? [['Flute paper', (k, i) => pair(k, i, 'medium', 'flute paper')]] : []),
+      ...mids.map(([l, t]) => [l === 'middle' && big >= 7 && !plies.includes(5) ? 'Middle liner (7-ply)' : t, (k, i) => pair(k, i, l, t.toLowerCase())]),
+      ...(ui.inner ? [['Inner liner', (k, i) => pair(k, i, 'inner', 'inner liner')]] : [])];
+    // the flute paper once for the table: typing it writes every grade's flute paper at this ply
+    const f0 = at(keys[0] || 'standard');
+    const shared = what => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
+      value: f0[`medium_${what}`] ?? '', 'aria-label': `${ply === 3 ? '3-ply' : '5-ply'} flute paper ${what.toUpperCase()}, every grade`,
+      class: keys.some(k => S.errPaths.includes(`${path}.${k}.medium_${what}`) || S.errPaths.includes(`${path}.${k}.ply5.medium_${what}`)) ? 'bad' : null,
+      oninput: e => { const v = numOrNull(e.target.value); keys.forEach(k => write(k, ply, `medium_${what}`, v)); done(); } }), el('em', {}, what.toUpperCase()));
+    const toggle = (k, t) => el('label', { class: 'toggle small' }, el('input', { type: 'checkbox', checked: ui[k],
+      onchange: e => {
+        ui[k] = e.target.checked;
+        if (!e.target.checked) for (const key of keys) {     // back to one value: the first grade's flute / top = inner
+          const g = at(key);
+          if (k === 'inner') for (const w of ['gsm', 'bf']) write(key, ply, `inner_${w}`, g[`top_${w}`]);
+          else for (const w of ['gsm', 'bf']) write(key, ply, `medium_${w}`, f0[`medium_${w}`]);
+        }
+        done(); render();
+      } }), t);
+    const rows = keys.map((key, i) => {
+      const g = grades[key] || {};
+      return el('tr', { class: g.offered === false ? 'off' : '' },
+        el('th', { scope: 'row', class: 'gname' }, name(key, i)),
+        first ? el('td', {}, el('select', { 'aria-label': `${name(key, i)}, top paper`,
+          onchange: e => { write(key, 3, 'top_paper', e.target.value); done(); } },
+          Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)))) : null,
+        ...cols.flatMap(([, f]) => f(key, i)),
+        el('td', { class: 'gchk', 'data-gchk': `${key} ${ply}` }),
+        first ? el('td', { class: 'gcheck' }, el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': `Offer ${name(key, i)} to brands`,
+          onchange: e => { write(key, 3, 'offered', e.target.checked); done(); render(); } })) : null,
+        first ? el('td', {}, FIXED_GRADES.includes(key) ? null : el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove ${name(key, i)}`, onclick: () => remove(key) }, 'Remove')) : null);
     });
-    return el('tr', { class: g.offered === false ? 'off' : '' },
-      el('th', { scope: 'row', class: 'gname' }, name(key, i)),
-      el('td', {}, el('select', { 'aria-label': `${name(key, i)}, top paper`, onchange: e => edit(key, 'top_paper', e.target.value) },
-        Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)))),
-      ...cells,
-      el('td', { class: 'gcheck' }, el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': `Offer ${name(key, i)} to brands`,
-        onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('tr').classList.toggle('off', !e.target.checked); } })),
-      el('td', {}, fixed ? null : el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove ${name(key, i)}`, onclick: () => remove(key) }, 'Remove')));
-  });
-  const table = el('div', { class: 'gtwrap' }, el('table', { class: 'gtable gedit-table' },
-    el('thead', {},
-      el('tr', {}, el('th', { rowspan: 2 }, 'Grade'), el('th', { rowspan: 2 }, 'Top paper'),
-        cols.map(([layer, title]) => el('th', { colspan: 2, class: 'gfirst' }, title, ' ',
-          infoBtn(`${path}.standard.${layer}_gsm`, `${title} GSM and BF`))),
-        el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2 })),
-      el('tr', {}, cols.flatMap(() => [el('th', { class: 'num gfirst' }, 'GSM'), el('th', { class: 'num' }, 'BF')]))),
-    el('tbody', {}, rows)));
-  // one-time note on a card saved before middle liners existed: they price as the inner liner until changed
-  const old = mids.length && !middleNote() && keys.some(k => (grades[k] || {}).middle_gsm == null);
-  const std = grades.standard || {};
-  const note = old ? el('div', { class: 'gnote', role: 'note' },
-    el('span', {}, `5-ply now has its own middle liner. We're using your inner liner (${std.inner_gsm ?? std.liner_gsm ?? 150} GSM) until you change it. Most factories use a lighter paper: check each grade.`),
-    el('button', { type: 'button', class: 'btn ghost sm', onclick: e => {
-      try { localStorage.setItem(`snaplogo.maker.midnote.${S.id}`, '1'); } catch { /* shows again next time */ }
-      e.target.closest('.gnote').remove();
-    } }, 'Got it')) : null;
-  return el('div', { class: 'gsheet' },
-    note, stockWarnings(), table,
+    const title = ply === 3 ? '3-ply' : big > 5 ? (plies.includes(5) ? '5-ply and up' : `${big}-ply`) : '5-ply';
+    return el('div', { class: 'gply' },
+      el('div', { class: 'gplyhead' }, el('b', {}, title),
+        ply >= 5 ? el('span', { class: 'muted small' }, ' Starts as your 3-ply papers; change any paper you run differently on 5-ply.') : null),
+      el('div', { class: 'gopts' },
+        ui.flute ? null : el('div', { class: 'gflute' }, el('span', {}, 'Flute paper, every grade'), shared('gsm'), shared('bf'),
+          infoBtn(`${path}.standard.medium_gsm`, 'Flute paper GSM and BF')),
+        toggle('flute', 'Flute paper differs by grade'), toggle('inner', 'Inner liner differs from top')),
+      el('div', { class: 'gtwrap' }, el('table', { class: 'gtable gedit-table' },
+        el('thead', {},
+          el('tr', {}, el('th', { rowspan: 2 }, 'Grade'), first ? el('th', { rowspan: 2 }, 'Top paper') : null,
+            cols.map(([t]) => el('th', { colspan: 2, class: 'gfirst' }, t)),
+            el('th', { rowspan: 2, class: 'gfirst' }, 'Board it makes', infoBtn(`${path}.standard.check`, 'Board it makes')),
+            first ? el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')) : null, first ? el('th', { rowspan: 2 }) : null),
+          el('tr', {}, cols.flatMap(() => [el('th', { class: 'num gfirst' }, 'GSM'), el('th', { class: 'num' }, 'BF')]))),
+        el('tbody', {}, rows))));
+  };
+  const node = el('div', { class: 'gsheet' }, gradeOrderNote(), stockWarnings(), ...tables.map(sheet),
     el('button', { type: 'button', class: 'btn line sm', onclick: addGrade }, '+ Add a grade'));
+  setTimeout(() => { paintGradeCheck(); gradeCheck(); }, 0);
+  return node;
 }
 
 // ---------------------------------------------------------------- operations
