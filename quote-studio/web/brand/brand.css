@@ -960,3 +960,27 @@ body.landing .askdock { position: static; border: 0; background: transparent; bo
 
 /* a box just opened, nothing entered yet: no price in the side panel or the phone bar (founder, 7 Dec) */
 body.blank #estimate, body.blank .mbar { display: none !important; }
+
+/* the describe box on the first page (founder, 7 Dec: better, nothing fancy): a plain card, full-width text,
+   the photo button and send on one row under it; quiet colours */
+.ld-ask .ak .ak-form, .ld-ask .ak .ak-form:focus-within { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "in in" "th th" "cam send";
+  height: auto; gap: 10px; padding: 14px 14px 12px; border: 1.5px solid var(--ink-200); border-radius: 14px; background: var(--sheet); box-shadow: none; animation: none; }
+.ld-ask .ak .ak-form:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(23,32,54,.08); }
+.ld-ask .ak .ak-spark { display: none; }
+.ld-ask .ak .ak-input { grid-area: in; height: 96px !important; font-size: 16px; line-height: 1.5; padding: 0; color: var(--ink); }
+.ld-ask .ak .ak-input::placeholder { color: var(--ink-400); }
+.ld-ask .ak .ak-thumbs { grid-area: th; }
+.ld-ask .ak .ak-thumbs:empty { display: none; }
+.ld-ask .ak .ak-cam { grid-area: cam; justify-self: start; align-self: center; height: 38px; min-height: 38px; padding: 0 12px; border-radius: 10px;
+  border: 1px solid var(--ink-200); background: var(--sheet); color: var(--ink-700); font-weight: 600; }
+.ld-ask .ak .ak-cam:hover { border-color: var(--ink-400); background: var(--sheet); color: var(--ink); }
+.ld-ask .ak .ak-cami svg { width: 18px; height: 18px; }
+.ld-ask .ak .ak-send { grid-area: send; align-self: center; width: 42px; height: 42px; min-width: 42px; border-radius: 10px; background: var(--ink); color: #fff; }
+.ld-ask .ak .ak-send svg { width: 18px; height: 18px; }
+.ld-ask .ak-answer { margin-top: 8px; }
+.ld-tip { margin: 8px 2px 0; font-size: 13px; color: var(--ink-500); }
+@media (max-width: 767px) {
+  .ld-ask .ak .ak-input { height: 84px !important; font-size: 16px; }
+  .ld-ask .ak .ak-camt { display: inline; }
+  .ld-ask .ak .ak-cam { width: auto; padding: 0 12px; }
+}

@@ -555,7 +555,7 @@ function renderAskRec() {
   const dims = S.brief.usecase ? eff.product_dims : eff.inner_dims;
   // [label, what we got (null: still to pick), the step it lives on]
   const rows = [
-    ['Material', chosenMaterial()?.label || null, 'L1'],
+    ['Material', chosenMaterial()?.label || null, S.brief.usecase ? 'L3' : 'L1'],   // product path: on Board
     ['Box', sure('design') ? (fieldText('design') || eff.design).replace(/ \(FEFCO [^)]*\)/, '')
       : sure('family') ? S.cat.enums.family?.[eff.family] || eff.family : null, S.brief.usecase ? 'P' : 'L2'],
     ['Size', dims && ownSize() ? inch(dims) : null, S.brief.usecase ? 'P' : 'L3'],
@@ -957,7 +957,8 @@ function landingView(fam) {
     el('p', { class: 'ld-sub' }, 'Any design, any dimension'),
     ...cards,
     asked ? null : el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
-    asked ? null : slot);
+    asked ? null : slot,
+    asked ? null : el('p', { class: 'ld-tip' }, 'Mention the size, quantity, what goes inside and the print, if you know them. Add a photo of a box you like or your artwork.'));
 }
 // after a description: the first step with something still to pick (our guesses don't count, as on Continue)
 function firstMissing() {

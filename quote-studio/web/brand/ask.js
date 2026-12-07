@@ -20,7 +20,7 @@ import { readImage } from '../shared/util.js';
 import { drawBox } from '../shared/boxart.js';
 
 const PLACEHOLDER = {   // founder (6 Dec): "I need …" framing, in the brand's own words
-  L1: 'I need 1,000 printed mailer boxes for my candles, about 8 × 6 × 4 in…',
+  L1: 'For example: 1,000 mailer boxes for candles, 8 × 6 × 4 in, logo on the lid',
   P: 'I need it stronger, or 2,000 boxes, or my logo in one colour…',
 };
 // the steps that show the chat (founder, 6 Dec round 2: step 1 of the box path, "Your box" on the product path)
