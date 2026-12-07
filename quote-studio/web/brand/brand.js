@@ -36,7 +36,7 @@ function syncFlow() {
   askLevel(S.level);
 }
 const S = { need: {}, changes: {}, reached: 0, brief: null, cat: null, health: null, level: 'L1', focus: null, tab: 'preview', fam: null, des: null,
-            showLess: false, sizeForm: false, live: false };
+            showLess: false, sizeForm: false, live: false, landing: false };
 const $ = id => document.getElementById(id);
 // What the page shows as chosen (founder, Dec: no default picks unless we are sure): a value the brand gave (a tap,
 // the chat, its photo, or a rule that follows from them), or the only option there is. Our guesses (preset,
@@ -167,6 +167,9 @@ const ctx = {
     const set = new Set(fields || []);
     if (set.size) chatFlash(set);
     const via = { via: 'chat_jump' };
+    // the first page: something was understood -> the steps open on the first one still waiting on the brand
+    // (nothing understood, or a photo still asking "Which one?": the page stays, with the answer under the box)
+    if (S.landing) return set.size || goTo?.level ? go(firstMissing(), null, { via: 'describe' }) : undefined;
     if (goTo?.level && goTo.level !== S.level) return go(goTo.level, goTo.focus, via);
     // step 1: the chat's material (or a box it named) moves on to step 2. On step 2 a design the chat picked stays
     // in view (no jump past it): the answer line and its Undo stay with the card it lit up.
@@ -286,6 +289,7 @@ async function init() {
   syncFlow();
   S.reached = Math.max(0, LEVELS.findIndex(l => l[0] === S.level));
   const code = qs.get('d') || (h[0] === 'd' ? h[1] : null);     // deep link to a design: ?d=0427
+  if (id || code) S.landing = false;                            // a link to a brief or a design skips the first page
   bind();
   setHash(S.level, null);
   S.booted = true;
@@ -299,6 +303,8 @@ async function newBrief() {
   S.brief = await call('/api/briefs', { method: 'POST', body: { session: T.ids.session, maker: S.maker,
     ...(LINK ? { link: LINK.slug, via: LINK.via } : {}) } });
   S.level = startLevel(); S.focus = null; S.tab = 'preview'; S.des = null; S.changes = {};
+  S.landing = true; S.l1Shut = false;             // a new box opens on the first page: describe it, or pick a material
+  try { sessionStorage.removeItem('snaplogo.asked'); } catch { /* private mode */ }
   S.reached = Math.max(0, BOX_LEVELS.findIndex(l => l[0] === S.level));
   remember(S.level);
 }
@@ -438,14 +444,16 @@ async function go(level, focus = null, opts = {}) {
   }
   syncFlow();
   if (!unlocked(level)) { toast(level === 'L2' ? 'Pick what it\'s made of first' : 'Pick a design first'); return; }
+  const fromLanding = S.landing;
+  if (fromLanding) { S.landing = false; S.l1Shut = true; T.track('view', { landing: opts?.via === 'describe' ? 'describe' : 'material' }); }
   const was = S.level;
   S.level = level; S.focus = focus;
   stepSeen(level, opts?.via || (opts?.from === 'review' ? 'review_value' : 'nav'));
   setHash(level, focus, true);
   closeDrawer();
   const idx = LEVELS.findIndex(l => l[0] === level);
-  const reopen = level === 'L1' && singleMaterial() && !document.querySelector('#sec-L1.open');   // one material: step 1 opens on a tap
-  if (idx > S.reached || reopen || (folding() && (was !== level || !document.querySelector(`#sec-${level}.open`)))) {
+  const reopen = level === 'L1' && (singleMaterial() || S.l1Shut) && !document.querySelector('#sec-L1.open');   // one material: step 1 opens on a tap
+  if (fromLanding || idx > S.reached || reopen || (folding() && (was !== level || !document.querySelector(`#sec-${level}.open`)))) {
     // a step not reached yet opens (earlier steps stay open); on a phone only the step in hand is open
     S.reached = Math.max(S.reached, idx);
     S.pendingScroll = { level, focus };
@@ -504,6 +512,7 @@ async function poll() {
 // ---------------------------------------------------------------- render
 function render() {
   syncFlow();
+  applyLanding();
   renderStepper();
   renderLevel();
   renderStudio();
@@ -518,15 +527,33 @@ function renderAskRec() {
   const host = $('askrec');
   let r = null;
   try { r = JSON.parse(sessionStorage.getItem('snaplogo.asked') || 'null'); } catch { /* private mode */ }
-  if (!r || r.brief !== S.brief?.id) { host.hidden = true; host.replaceChildren(); return; }
+  if (!r || r.brief !== S.brief?.id || S.landing) { host.hidden = true; host.replaceChildren(); return; }
   host.hidden = false;
   const said = r.text ? `“${r.text}”` : r.imgs?.length ? (r.imgs.length > 1 ? 'Your photos' : 'Your photo') : 'Your request';
+  const eff = S.brief.effective || {};
+  const inch = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ') + ' in';
+  const dims = S.brief.usecase ? eff.product_dims : eff.inner_dims;
+  // [label, what we got (null: still to pick), the step it lives on]
+  const rows = [
+    ['Material', chosenMaterial()?.label || null, 'L1'],
+    ['Box', sure('design') ? (fieldText('design') || eff.design).replace(/ \(FEFCO [^)]*\)/, '')
+      : sure('family') ? S.cat.enums.family?.[eff.family] || eff.family : null, S.brief.usecase ? 'P' : 'L2'],
+    ['Size', dims && ownSize() ? inch(dims) : null, S.brief.usecase ? 'P' : 'L3'],
+    ['Quantity', sure('quantity') && eff.quantity ? `${Number(eff.quantity).toLocaleString('en-IN')} boxes` : null, 'review'],
+    ['Print', sure('print_look') ? ({ none: 'Plain', logo: 'Logo print', full: 'Full colour' })[eff.print_look] || null : null, 'L4'],
+    ['Board', sure('ply') ? `${eff.ply}-ply` : null, 'L3'],
+  ].filter(([k]) => !(k === 'Board' && ['card', 'rigid'].includes(S.brief.made_of?.route)));
+  const chip = ([k, v, lv]) => el('button', { type: 'button', class: 'ar-chip' + (v ? ' got' : ' todo'),
+    title: v ? `Change ${k.toLowerCase()}` : `Pick ${k.toLowerCase()}`, onclick: () => go(lv, null, { via: 'asked_chip' }) },
+    v ? [el('i', { 'aria-hidden': 'true' }, '✓'), v] : [el('i', { 'aria-hidden': 'true' }, '•'), k]);
+  const got = rows.filter(x => x[1]), todo = rows.filter(x => !x[1]);
   host.replaceChildren(...[
     r.imgs?.length ? el('span', { class: 'ar-pics' }, r.imgs.map(src => el('img', { src, alt: 'Your photo' }))) : null,
     el('div', { class: 'ar-txt' },
-      el('span', { class: 'ar-k' }, 'You asked', el('em', {}, ' · fill in the rest below')),
+      el('span', { class: 'ar-k' }, 'Here\'s what we got from you'),
       el('b', { class: 'ar-said', title: r.text || null }, said),
-      r.line ? el('span', { class: 'ar-did' }, `✓ ${r.line.replace(/ \(FEFCO [^)]*\)/g, '')}`) : null)].filter(Boolean));
+      el('div', { class: 'ar-chips' }, ...got.map(chip),
+        todo.length ? el('span', { class: 'ar-left' }, 'Still to pick:') : null, ...todo.map(chip)))].filter(Boolean));
 }
 
 const fieldText = k => S.brief.fields[k]?.text;
@@ -754,12 +781,20 @@ async function renderLevel() {
   S.leave = null;
   const seq = ++levelSeq;
   S.famP = null;
+  if (S.landing) {
+    const fam = await families().catch(() => null);
+    if (seq !== levelSeq || !S.landing) return;
+    host.replaceChildren(landingView(fam));
+    host.scrollTop = 0;
+    return;
+  }
   const keep = host.scrollTop;
   const firstPaint = !host.querySelector('.sec');
   if (firstPaint) host.replaceChildren(skeleton(4));
   try {
     const fold = folding();
-    const shut = k => k === 'L1' && singleMaterial() && S.level !== 'L1';     // one material: step 1 shows done
+    // one material, or chosen on the first page: step 1 shows done (one line; a tap opens it)
+    const shut = k => k === 'L1' && (singleMaterial() || S.l1Shut) && S.level !== 'L1';
     const isOpen = (k, i) => i <= S.reached && unlocked(k) && (!fold || k === S.level) && !shut(k);
     const failed = e => retryBox(/import|module|fetch|load/i.test(e?.message || '') ? 'Couldn\'t load this step. Check your connection.' : (e?.message || 'Something went wrong'),
       () => { renderLevel(); });
@@ -865,7 +900,7 @@ function renderLevelStripOnly() { applyMarkers(); }
 const skeleton = n => el('div', { class: 'skel' }, Array.from({ length: n }, () => el('div', { class: 'skc' })));
 
 async function renderAsk() {
-  const host = $('askdock');
+  const host = dockEl();
   if (host.childElementCount) return;              // one bar for the whole page; its placeholder follows the step in view
   host.dataset.level = S.level;
   const m = await loadMod('ask');
@@ -877,6 +912,48 @@ async function describe(label) {
   const m = await loadMod('ask');
   if (m?.describeTile) return m.describeTile(ctx, S.level, label);
   return null;
+}
+
+// ---------------------------------------------------------------- the first page (founder, 7 Dec)
+// A new box opens on one page with no step bar and no preview: describe the box (the chat, with a photo), or pick
+// what it's made of. A material tap opens the steps on step 2; a description the chat understood opens them on the
+// first step still waiting on the brand, under a "what we got from you" line (renderAskRec).
+const dockEl = () => (S.dock ||= $('askdock'));
+function applyLanding() {
+  const on = !!S.landing;
+  if (on) S.level = 'L1';                          // the chat answers as on step 1
+  document.body.classList.toggle('landing', on);
+  const dock = dockEl();
+  if (!on && dock.parentElement !== $('level').parentElement) $('level').after(dock);   // back to the foot of the steps
+}
+const LANDING_EXAMPLES = ['Shipping box for 2 kg of coffee', 'Rigid gift box for a watch', 'Printed carton for a 50 ml cream'];
+function landingView(fam) {
+  const slot = el('div', { class: 'ld-ask' });
+  slot.append(dockEl());
+  const cards = fam ? madeOfView(fam).slice(1).filter(Boolean) : [];
+  return el('div', { class: 'landing-pg' },
+    el('h1', { class: 'ld-title' }, 'Let\'s make your box'),
+    el('p', { class: 'ld-sub' }, 'Describe it in your own words, or pick what it\'s made of'),
+    slot,
+    el('div', { class: 'ld-eg', 'aria-label': 'Examples' }, LANDING_EXAMPLES.map(t =>
+      el('button', { type: 'button', class: 'ld-chip', onclick: () => ctx.focusAsk(t, true) }, t))),
+    el('div', { class: 'ld-or' }, el('span', {}, 'or pick what it\'s made of')),
+    ...cards,
+    el('p', { class: 'ld-hint' }, 'Not sure? Describe it above and we\'ll suggest one.'));
+}
+// after a description: the first step with something still to pick (our guesses don't count, as on Continue)
+function firstMissing() {
+  syncFlow();
+  const route = S.brief?.made_of?.route;
+  const open = k => {
+    if (k === 'L1') return !unlocked('L2');
+    if (k === 'L2' || k === 'P') return !sure('design');
+    if (k === 'L4') return !['print_look', 'finish'].every(sure);
+    if (k === 'L3') return route !== 'card' && route !== 'rigid' && !sure('ply');
+    return true;                                   // Review: everything else is picked
+  };
+  const k = LEVELS.map(l => l[0]).find(open) || 'review';
+  return unlocked(k) ? k : LEVELS.map(l => l[0]).filter(unlocked).pop() || 'L1';
 }
 
 // ---------------------------------------------------------------- L1: made of

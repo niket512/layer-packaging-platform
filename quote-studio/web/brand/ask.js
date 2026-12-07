@@ -29,7 +29,7 @@ const CHAT_LEVELS = new Set(['L1', 'P']);
 // brand asked shows pinned on top (brand.js renderAskRec) and they fill the rest in the steps
 export const ASKED_KEY = 'snaplogo.asked';
 export const askedRecord = () => { try { return JSON.parse(sessionStorage.getItem(ASKED_KEY) || 'null'); } catch { return null; } };
-const chatOn = lvl => CHAT_LEVELS.has(lvl) && !askedRecord();
+const chatOn = (lvl, ctx) => CHAT_LEVELS.has(lvl) && askedRecord()?.brief !== ctx?.brief?.id;   // per box: a new box asks again
 // a small JPEG of a photo for the pinned request (session storage stays small)
 const thumbOf = src => new Promise(ok => {
   const im = new Image();
@@ -120,7 +120,7 @@ export function askBox(host, ctx, level, focus) {
   let at = null;                        // phone: the scroll position when the answer showed (see the scroll listener below)
   // shown on L1 / P only; the answer line lives inside the dock, so it hides and comes back with it
   const place = lvl => {
-    const on = chatOn(lvl);
+    const on = chatOn(lvl, ctx);
     host.classList.toggle('off', !on);
     host.hidden = !on;
     document.body.classList.toggle('chat-off', !on);
