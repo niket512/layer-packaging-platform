@@ -67,7 +67,8 @@ export function renderSheet(host, layout, blank) {
 // The brand's dieline (research/mobile DECISION): fits the width, one size in cm ("Flat 47.1 × 64.2 cm"), panel and
 // size text at least 12 px on screen (a panel label that won't fit is dropped), legend inline. opts.zoom adds pinch
 // and double-tap zoom (2.5×); touch-action is none only while zoomed in.
-export function renderBrandDieline(host, geo, { zoom = false, title = null } = {}) {
+// sizes: false while the size is our guess (the brand hasn't given one): the shape only, no measurements (founder, 7 Dec)
+export function renderBrandDieline(host, geo, { zoom = false, title = null, sizes = true } = {}) {
   host.replaceChildren();
   if (!geo) {
     host.append(el('div', { class: 'empty' }, 'The dieline appears once the box style and size are set.'));
@@ -75,7 +76,7 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null } = {
   }
   const [w, h] = geo.blank_mm;
   const inch = mm => `${+(mm / 25.4).toFixed(1)}`;           // inches for the brand (founder, Dec)
-  const flat = title || `Flat ${inch(w)} × ${inch(h)} in`;      // title: a rigid tab names its sheet; the sizes go under
+  const flat = title || (sizes ? `Flat ${inch(w)} × ${inch(h)} in` : 'Add your size to see the measurements');      // title: a rigid tab names its sheet; the sizes go under
   const wrap = el('div', { class: 'bdl' });
   const s = svg('svg', { class: 'dieline', role: 'img', 'aria-label': `Dieline, ${flat.toLowerCase()}`, preserveAspectRatio: 'xMidYMid meet' });
   wrap.append(s);
@@ -102,7 +103,7 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null } = {
       const tw = String(label).length * 6.9 * u;
       // inline size: the brand page's .plabel (product rows) must not restyle a panel label
       if (label && tw + 6 * u < pw && fs * 1.4 < ph) {
-        const size = `${inch(pw)} × ${inch(ph)}`, two = fs * 3 < ph && size.length * 6.2 * u + 6 * u < pw;
+        const size = `${inch(pw)} × ${inch(ph)}`, two = sizes && fs * 3 < ph && size.length * 6.2 * u + 6 * u < pw;
         s.append(svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * (two ? -0.2 : 0.35), style: `font-size:${fs}px`, class: 'dlabel', 'text-anchor': 'middle' }, label));
         if (two) s.append(svg('text', { x: x + pw / 2, y: y + ph / 2 + fs * 1.15, style: `font-size:${sfs}px`, class: 'dlsize', 'text-anchor': 'middle' }, size));
       }
@@ -135,7 +136,7 @@ export function renderBrandDieline(host, geo, { zoom = false, title = null } = {
       const end = along ? w : h;
       line(0, end, outer); tick(0, outer); tick(end, outer); txt(end / 2, outer, `${inch(end)} in`, fs);
     };
-    if (geo.panels?.length) { chain(edges(0, 2), true); chain(edges(1, 3), false); }
+    if (sizes && geo.panels?.length) { chain(edges(0, 2), true); chain(edges(1, 3), false); }
   };
   paint();
   if (typeof ResizeObserver === 'function') {

@@ -51,6 +51,7 @@ function mine(list, key) {
 // the choices each step asks, as drawn: {key: {label, picked, single, set}}; Continue waits until each is picked
 function need(step, key, label, list) {
   const n = (S.need[step] ||= {});
+  if (typeof list === 'function') { n[key] = { label, check: list, single: false, set: null }; return; }   // a typed value (the size)
   const live = (list || []).filter(o => !o.soon && !o.unavailable);
   if (!live.length) return;
   const cur = live.find(o => o.current);
@@ -78,6 +79,7 @@ function toast(msg) {
 const ctx = {
   onAsked: () => renderAskRec(),
   get brief() { return S.brief; },
+  sizeSure: () => ownSize(),                    // the size is the brand's own (dielines show measurements only then)
   get level() { return S.level; },
   get focus() { return null; },                   // the page scrolls to sections itself (modules don't)
   get viewer() { return viewer; },
@@ -170,7 +172,11 @@ const ctx = {
     // the first page: something was understood -> the steps open on the first one still waiting on the brand
     // (nothing understood, or a photo still asking "Which one?": the page stays, with the answer under the box)
     if (S.landing) return set.size || goTo?.level ? go(firstMissing(), null, { via: 'describe' }) : undefined;
-    if (goTo?.level && goTo.level !== S.level) return go(goTo.level, goTo.focus, via);
+    if (goTo?.level && goTo.level !== S.level) {
+      const order = LEVELS.map(l => l[0]), gap = firstMissing();
+      const far = order.indexOf(goTo.level) > order.indexOf(gap) && order.indexOf(gap) > order.indexOf(S.level);
+      return far ? go(gap, null, via) : go(goTo.level, goTo.focus, via);
+    }
     // step 1: the chat's material (or a box it named) moves on to step 2. On step 2 a design the chat picked stays
     // in view (no jump past it): the answer line and its Undo stay with the card it lit up.
     if (S.level === 'L1' && ['material', 'family', 'design'].some(k => set.has(k)) && unlocked('L2')) return go('L2', null, via);
@@ -457,6 +463,12 @@ async function go(level, focus = null, opts = {}) {
   }
   syncFlow();
   if (!unlocked(level)) { toast(level === 'L2' ? 'Pick what it\'s made of first' : 'Pick a design first'); return; }
+  // Review needs the brand's own size (box path): any way there (Continue, Next, Review and send, a chat or photo
+  // jump) stops on Material & size first (founder, 7 Dec: a photo without a size went straight to Review)
+  if (level === 'review' && !S.brief?.usecase && !ownSize()) {
+    toast('Add your box size first');
+    level = 'L3'; focus = 'size';
+  }
   if (level === 'L1' && !S.brief?.usecase) {      // step 1 is the first page (founder, 7 Dec): picks stay as they are
     if (S.landing) return;
     S.landing = true; S.focus = null; spy?.disconnect();
@@ -680,7 +692,8 @@ function secHead(k, i, state) {
 // "Continue": every choice this step shows must be the brand's (nothing is picked for them). A choice with one
 // option only is taken as it is. Until then the button says what is left and the first open choice is shown.
 function missingIn(k) {
-  return Object.entries(S.need[k] || {}).filter(([, n]) => !n.picked && !n.single);
+  return Object.entries(S.need[k] || {}).filter(([, n]) => !(n.check ? n.check() : n.picked) && !n.single)
+    .sort(([a], [b]) => (b === 'size') - (a === 'size'));          // the size is the step's first field: named and shown first
 }
 function showMissing(k) {
   const miss = missingIn(k);
@@ -966,9 +979,11 @@ function firstMissing() {
   const route = S.brief?.made_of?.route;
   const open = k => {
     if (k === 'L1') return !unlocked('L2');
-    if (k === 'L2' || k === 'P') return !sure('design');
+    if (k === 'L2') return !sure('design');
+    if (k === 'P') return !sure('design') || !ownSize();          // the product path asks the size here
     if (k === 'L4') return !['print_look', 'finish'].every(sure);
-    if (k === 'L3') return route !== 'card' && route !== 'rigid' && !sure('ply');
+    // Material & size: the size (a photo or words without one leave it to the brand), then the board
+    if (k === 'L3') return (!S.brief?.usecase && !ownSize()) || (route !== 'card' && route !== 'rigid' && !sure('ply'));
     return true;                                   // Review: everything else is picked
   };
   const k = LEVELS.map(l => l[0]).find(open) || 'review';
@@ -1280,19 +1295,21 @@ function renderDl(b) {
   const parts = g?.rigid?.board ? [['board', 'Board', g.rigid.board], ['wrap', 'Wrap', g]] : null;
   const part = parts ? (parts.find(p => p[0] === S.dlPart) || parts[1]) : null;
   const geo = part ? part[2] : g;
-  renderDieline($('dieline'), geo, { brand: true, zoom: true,       // cm, text at least 12 px, pinch-zoom
+  const sized = ownSize();                         // no measurements until the size is the brand's own
+  renderDieline($('dieline'), geo, { brand: true, zoom: true, sizes: sized,       // cm, text at least 12 px, pinch-zoom
     title: part ? (part[0] === 'board' ? `Board · ${g.rigid.greyboard_mm} mm greyboard` : 'Wrap · printed paper') : null });
   if (parts) {
-    const pl = rigidParts(g.rigid, part[0]);
+    const pl = sized && rigidParts(g.rigid, part[0]);
     if (pl) $('dieline').append(pl);
     $('dieline').prepend(el('div', { class: 'seg sm dltabs', role: 'tablist', 'aria-label': 'Dieline part' },
       parts.map(([k, label]) => el('button', { type: 'button', role: 'tab', class: k === part[0] ? 'on' : '', 'aria-selected': String(k === part[0]),
         onclick: () => { S.dlPart = k; renderDl(S.brief); } }, label))));
   }
-  $('dlStats').replaceChildren(dielineStats(geo));
+  $('dlStats').replaceChildren(sized ? dielineStats(geo) : el('p', { class: 'muted small' }, 'The flat size and sheet use show once you add your size.'));
   $('dlNote').textContent = !g ? ''
     : part?.[0] === 'wrap' ? `Printed wrap paper, turned in ${g.rigid.turn_in_mm || 15} mm over the board. Factory confirms the die.`
       : part?.[0] === 'board' ? `${g.rigid.greyboard_mm} mm greyboard pieces, cut on a guillotine and wrapped by hand.`
+        : !sized ? 'The shape of this design. Factory draws the exact die once you add your size.'
         : g.exact ? 'Dieline at your size. Factory confirms the die.'
           : 'Closest standard dieline. Factory draws the exact die.';
 }
@@ -1564,7 +1581,8 @@ function renderBar() {
       needQ ? el('button', { type: 'button', class: 'btn msend needq', 'aria-disabled': 'true', onclick: () => st.toQty?.() }, 'Pick a quantity')
         : el('button', { type: 'button', class: 'btn msend', disabled: st.disabled || !st.send ? true : null, onclick: () => st.send?.() },
           b.maker?.whatsapp && !st.busy && !st.sent ? el('span', { class: 'wa-i', html: WA_SVG }) : null,
-          st.busy ? 'Sending…' : st.sent ? `Sent to ${who} ✓` : st.update ? `Send the update to ${who} →` : `Send to ${who} →`)),
+          st.busy ? 'Sending…' : st.sent ? `Sent to ${who} ✓` : b.maker?.whatsapp ? (st.update ? `WhatsApp the update to ${who} →` : `WhatsApp ${who} →`)
+            : st.update ? `Send the update to ${who} →` : `Send to ${who} →`)),
       el('div', { class: 'mconf' }, st.sent ? `${who} confirms the price in 6 hrs · we'll show it here` : `${who} confirms the price in 6 hrs`));
     return;
   }

@@ -428,6 +428,7 @@
   .rv-contact input { font-size: 16px; }          /* no zoom on focus in iOS Safari */
 }
 @media (max-width: 420px) { .rv-cfields { grid-template-columns: 1fr; } }
+.rv-cfields.one { grid-template-columns: minmax(0, 320px); }
 .rv2 .rv-other { margin-top: 10px; }
 .rv2 .rv-addsize b { color: var(--accent, #0a7); }
 .lk .lk-cols { margin: 0 0 12px; }

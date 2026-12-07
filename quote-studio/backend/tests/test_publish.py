@@ -406,16 +406,21 @@ class SendAndContact(HttpCase):
         self.assertIsNotNone(db.brief_get(bid)["first_action_at"])            # a tap is a real action
         code, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {"contact": {"name": "Asha", "phone": "12345"}})
         self.assertEqual((code, out["field"]), (400, "phone"))
-        code, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {"contact": {"name": " ", "phone": "9876543210"}})
-        self.assertEqual((code, out["field"]), (400, "name"))
-        code, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {"contact": {"name": "Asha  R", "phone": "098765-43210"}})
+        # the box studio asks only the WhatsApp number (no name, founder 7 Dec); a name sent anyway is kept, tidied
+        code, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {"contact": {"phone": "098765-43210"}})
         self.assertEqual(code, 200)
-        self.assertEqual([(c["name"], c["phone"]) for c in db.contacts_for_brief(bid)], [("Asha R", "+919876543210")])
+        self.assertEqual([(c["name"], c["phone"]) for c in db.contacts_for_brief(bid)], [("", "+919876543210")])
         row = db.brief_get(bid)
         self.assertTrue(row["sent_at"])
         ev = db.rows("select props from events where name='quote_sent'")
         self.assertTrue(json.loads(ev[0]["props"])["contact_captured"])
         self.assertEqual(db.rows("select count(*) n from events where name='contact_submitted'")[0]["n"], 1)
+
+    def test_number_is_optional(self):
+        bid = self.ready()                             # an empty number: sent, nothing kept
+        code, _ = self.jreq("POST", f"/api/briefs/{bid}/submit", {"contact": {"phone": "  "}})
+        self.assertEqual(code, 200)
+        self.assertEqual(db.contacts_for_brief(bid), [])
 
     def test_require_contact_switch(self):
         os.environ["REQUIRE_CONTACT"] = "1"

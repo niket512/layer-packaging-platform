@@ -408,7 +408,7 @@ function watchWidth(host, ctx) {
   });
 }
 // the Send form: typed values survive re-renders (memory only: the phone is never stored in the browser)
-const draft = { name: '', phone: '' };
+const draft = { phone: '' };
 let contactEdit = false, contactShownFor = null;
 const PHONE_DIGITS = s => String(s || '').replace(/[\s()+.-]/g, '');
 // the server's rule (backend/server.py clean_contact): a 10-digit Indian mobile, with or without +91 or 0
@@ -495,8 +495,9 @@ export function renderReview(host, ctx) {
       } catch { /* the picture is a bonus; the text below carries everything */ }
       try {
         if (dlHost) {
-          renderDieline(dlHost, ctx.brief.geometry, { brand: true, title: rg ? 'Wrap · printed paper' : null });
-          const pl = rg && rigidParts(rg, 'wrap');
+          const sized = ctx.sizeSure ? ctx.sizeSure() : true;
+          renderDieline(dlHost, ctx.brief.geometry, { brand: true, title: rg ? 'Wrap · printed paper' : null, sizes: sized });
+          const pl = sized && rg && rigidParts(rg, 'wrap');
           if (pl) dlHost.append(pl);
         }
       } catch { /* */ }
@@ -666,9 +667,11 @@ export function renderReview(host, ctx) {
     const already = sent.length && !data.changed_since_submit;
     const needQty = ok && !picked && !already;          // no quantity is assumed for the brand: Send waits for a pick
     const canSend = ok && !needQty;
-    const label = () => already ? `Sent to ${who}` : needQty ? 'Pick a quantity' : sent.length ? `Send the update to ${who} →` : `Send to ${who} →`;
-    // a Send that opens WhatsApp carries its mark
-    const face = () => { const t = label(); return data.maker?.whatsapp && t.startsWith('Send') ? [el('span', { class: 'wa-i', html: WA_SVG }), t] : [t]; };
+    // a Send that opens WhatsApp says so and carries its mark: "WhatsApp Kaveri Litho Cartons →" (founder, 7 Dec)
+    const wa = !!data.maker?.whatsapp;
+    const label = () => already ? `Sent to ${who}` : needQty ? 'Pick a quantity'
+      : sent.length ? (wa ? `WhatsApp the update to ${who} →` : `Send the update to ${who} →`) : (wa ? `WhatsApp ${who} →` : `Send to ${who} →`);
+    const face = () => { const t = label(); return wa && !already && !needQty ? [el('span', { class: 'wa-i', html: WA_SVG }), t] : [t]; };
     const btn = el('button', { type: 'button', class: 'btn lg rv-send', disabled: !canSend || already ? true : null }, face());
     const toQty = () => {
       const q = root.querySelector('.rv-qty');
@@ -677,23 +680,20 @@ export function renderReview(host, ctx) {
       q.classList.remove('rv-pulse'); void q.offsetWidth; q.classList.add('rv-pulse');
     };
 
-    // name and phone: asked on the first Send; later sends reuse them ("Sending as … · Change")
+    // the WhatsApp number only, and not a must (founder, 7 Dec: no name): asked on the first Send; later sends reuse it
     const saved = data.contact || null;
-    const errName = el('p', { class: 'rv-err', id: 'rv-err-name', role: 'alert' });
     const errPhone = el('p', { class: 'rv-err', id: 'rv-err-phone', role: 'alert' });
-    const nameIn = el('input', { type: 'text', id: 'rv-name', name: 'name', autocomplete: 'name', maxlength: 80, value: draft.name,
-      placeholder: 'Your name', 'aria-describedby': 'rv-err-name', oninput: ev => { draft.name = ev.target.value; errName.textContent = ''; nameIn.removeAttribute('aria-invalid'); } });
     const phoneIn = el('input', { type: 'tel', id: 'rv-phone', name: 'phone', autocomplete: 'tel-national', inputmode: 'tel', maxlength: 20,
       value: draft.phone, placeholder: '98765 43210', 'aria-describedby': 'rv-err-phone',
       oninput: ev => { draft.phone = ev.target.value; errPhone.textContent = ''; phoneIn.removeAttribute('aria-invalid'); } });
     const form = el('div', { class: 'rv-contact', 'data-key': 'contact' },
-      el('div', { class: 'rv-cfields' },
-        el('div', { class: 'field' }, el('label', { for: 'rv-name' }, 'Your name'), nameIn, errName),
-        el('div', { class: 'field' }, el('label', { for: 'rv-phone' }, 'Mobile'), el('div', { class: 'rv-tel' }, el('span', { 'aria-hidden': 'true' }, '+91'), phoneIn), errPhone)),
-      el('p', { class: 'muted small rv-notice' }, `${name} uses these only to confirm your quote. Not shared with anyone else.`));
+      el('div', { class: 'rv-cfields one' },
+        el('div', { class: 'field' }, el('label', { for: 'rv-phone' }, 'Your WhatsApp number ', el('span', { class: 'muted' }, '(optional)')),
+          el('div', { class: 'rv-tel' }, el('span', { 'aria-hidden': 'true' }, '+91'), phoneIn), errPhone)),
+      el('p', { class: 'muted small rv-notice' }, `${name} uses it only to confirm your quote on WhatsApp. Not shared with anyone else.`));
     const asked = () => !saved || contactEdit;
-    const savedLine = saved ? el('p', { class: 'rv-as small' }, `Sending as ${saved.name} · mobile ending ${saved.phone_end} `,
-      el('button', { type: 'button', class: 'rv-link', onclick: () => { contactEdit = true; drawContact(); nameIn.focus(); } }, 'Change')) : null;
+    const savedLine = saved ? el('p', { class: 'rv-as small' }, `Sending with WhatsApp number ending ${saved.phone_end} `,
+      el('button', { type: 'button', class: 'rv-link', onclick: () => { contactEdit = true; drawContact(); phoneIn.focus(); } }, 'Change')) : null;
     const contactBox = el('div', { class: 'rv-cbox' });
     const drawContact = () => {
       contactBox.replaceChildren(...(asked() ? [form] : [savedLine]));
@@ -704,15 +704,14 @@ export function renderReview(host, ctx) {
       form.scrollIntoView({ block: 'nearest' }); input.focus({ preventScroll: true }); };
     const check = () => {
       if (!asked()) return true;
-      if (!draft.name.trim()) { bad(nameIn, errName, 'Add your name so the factory knows who to call'); return 'name'; }
-      if (!phoneOk(draft.phone)) { bad(phoneIn, errPhone, 'Enter a 10-digit mobile number'); return 'phone'; }
+      if (draft.phone.trim() && !phoneOk(draft.phone)) { bad(phoneIn, errPhone, 'Enter a 10-digit WhatsApp number, or leave it empty'); return 'phone'; }
       return true;
     };
-    // a Send the server refused for the name or phone: show it on that field
+    const contactBody = () => (asked() && draft.phone.trim() ? { contact: { phone: PHONE_DIGITS(draft.phone) } } : {});
+    // a Send the server refused for the number: show it on that field
     const contactError = err => {
-      const field = err.data?.field || (err.data?.missing?.includes?.('contact') ? 'name' : null);
-      if (field === 'phone') bad(phoneIn, errPhone, err.message);
-      else if (field === 'name') { if (!asked()) { contactEdit = true; drawContact(); } bad(nameIn, errName, err.message); }
+      const field = err.data?.field || (err.data?.missing?.includes?.('contact') ? 'phone' : null);
+      if (field === 'phone') { if (!asked()) { contactEdit = true; drawContact(); } bad(phoneIn, errPhone, err.message); }
       else ctx.toast(err.message);
     };
     // the phone's sticky bar sends with this same button (one Send, one code path)
@@ -727,7 +726,7 @@ export function renderReview(host, ctx) {
       btn.disabled = true; btn.textContent = 'Sending…'; share();
       const waWin = data.maker?.whatsapp ? waOpen() : null;
       try {
-        const body = asked() ? { contact: { name: draft.name.trim(), phone: PHONE_DIGITS(draft.phone) } } : {};
+        const body = contactBody();
         const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
         waGo(waWin, nb.whatsapp);
         drawStatus((nb.quotes || []).filter(x => x.status !== 'superseded'));      // the order's quotes and an open sample request
@@ -753,7 +752,7 @@ export function renderReview(host, ctx) {
       smpBtn.disabled = true;
       const waWin = data.maker?.whatsapp ? waOpen() : null;
       try {
-        const body = { sample: true, ...(asked() ? { contact: { name: draft.name.trim(), phone: PHONE_DIGITS(draft.phone) } } : {}) };
+        const body = { sample: true, ...contactBody() };
         const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
         waGo(waWin, nb.whatsapp);
         smpBtn.firstChild.textContent = 'Sample requested ✓';

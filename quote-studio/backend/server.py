@@ -1586,16 +1586,17 @@ PHONE_RX = re.compile(r"(?:\+?91|0)?([6-9]\d{9})")
 
 
 def clean_contact(c):
-    """{name, phone} from the Send form: a name and an Indian mobile number, stored as +91XXXXXXXXXX."""
+    """{phone, name?} from the Send form: an Indian WhatsApp number, stored as +91XXXXXXXXXX; the name is optional
+    (founder, 7 Dec: the box studio asks only the WhatsApp number, and not as a must). No number: None (nothing kept)."""
     if not isinstance(c, dict):
-        raise ApiError(400, "contact must be an object with name and phone")
+        raise ApiError(400, "contact must be an object with a phone")
     name = re.sub(r"\s+", " ", str(c.get("name") or "")).strip()[:80]
     digits = re.sub(r"[\s()+.-]", "", str(c.get("phone") or ""))
+    if not digits:
+        return None
     m = PHONE_RX.fullmatch(digits) if digits.isdigit() else None
-    if not name:
-        raise ApiError(400, "Add your name so the factory knows who to call", {"field": "name"})
     if not m:
-        raise ApiError(400, "Enter a 10-digit mobile number", {"field": "phone"})
+        raise ApiError(400, "Enter a 10-digit WhatsApp number", {"field": "phone"})
     return name, "+91" + m.group(1)
 
 
@@ -1765,7 +1766,7 @@ def h_brief_submit(m, body=None):
     if body.get("contact") is not None:
         contact = clean_contact(body["contact"])
     elif os.environ.get("REQUIRE_CONTACT") == "1" and not db.contacts_for_brief(row["id"]):
-        raise ApiError(400, "Add your name and phone to send", {"missing": ["contact"]})
+        raise ApiError(400, "Add your WhatsApp number to send", {"missing": ["contact"]})
     if contact:
         db.contact_add(row["id"], *contact)
         track.log("contact_submitted", row["id"], {})

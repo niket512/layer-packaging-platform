@@ -94,6 +94,8 @@ export async function renderBoard(host, ctx) {
     i.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveSize(); } });
   });
   ctx.onLeave?.(() => saveSize('leave'));
+  // Continue waits for the brand's own size (typed here, or given in their words); saved on the way out
+  ctx.need?.('L3', 'size', 'Your size', () => !sizeAssumed || ins.every(i => Number(i.value) > 0));
   const seg = (opts, cur, pick) => el('div', { class: 'seg sm' }, opts.map(([v, t]) => el('button', { type: 'button', class: v === cur ? 'on' : '', onclick: () => pick(v) }, t)));
   // worked out from the product: our pick, with its reason ("+20 mm a side"); a family's typical size: "Typical"
   const fromProduct = f.inner_dims?.source === 'suggested' && eff.product_dims;
@@ -103,7 +105,7 @@ export async function renderBoard(host, ctx) {
       el('span', { class: 'grow' }),
       seg([['product_dims', 'Product size'], ['inner_dims', 'Box inside']], mode, v => { mode = v; renderBoard(host, ctx); }),
       seg([['in', 'in'], ['cm', 'cm'], ['mm', 'mm']], unit, v => { unit = v; renderBoard(host, ctx); })),
-    el('div', { class: 'dims' }, ins, el('span', { class: 'muted small' }, unit)), sizeMsg,
+    el('div', { class: 'dims', 'data-key': 'size' }, ins, el('span', { class: 'muted small' }, unit)), sizeMsg,
     sizeAssumed ? el('div', { class: 'why plain' }, el('b', { class: 'nudge' }, 'Enter your size for an exact price')) : null,
     (() => {                           // say straight away when the size won't go through this factory's machines
       const e = ctx.brief.estimate || {};
