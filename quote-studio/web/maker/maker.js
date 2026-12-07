@@ -809,7 +809,7 @@ function cartonBoards(path) {
         } }, '✕'));
     });
     const tryAdd = v => {
-      const g = Number(v);
+      const g = Math.round(Number(v));                // whole GSMs only (a GSM's own price is keyed by it)
       if (!(g > 0)) open[k] = 'Type a GSM number.';
       else if (g < 150 || g > 600) open[k] = 'GSM must be 150–600.';
       else if (gsms.includes(g)) open[k] = `${g} GSM is already in the list.`;
@@ -1093,7 +1093,7 @@ const plyMade = () => (get(S.draft, 'capability.plies') || []).map(Number);
 // differ from its 3-ply ones (stored in the grade's `ply5`, blank = the 3-ply paper: pricing.grade_at). Each table
 // has one Liner column (top = inner) unless "Inner liner differs" is ticked, and its flute paper typed once unless
 // "Flute paper differs by grade" is ticked. Beside each row, the board it makes (POST …/grades/check).
-const G5 = ['top_gsm', 'top_bf', 'medium_gsm', 'medium_bf', 'inner_gsm', 'inner_bf'];
+const G5 = ['top_gsm', 'top_bf', 'medium_gsm', 'medium_bf', 'inner_gsm', 'inner_bf', 'medium2_gsm', 'medium2_bf'];   // + 2nd flute (5-ply up)
 function gradeAt(g, ply) {                                    // pricing.grade_at + the old liner_ fallback
   const b = { ...g };
   for (const w of ['gsm', 'bf']) for (const l of ['top', 'inner']) if (b[`${l}_${w}`] == null && b[`liner_${w}`] != null) b[`${l}_${w}`] = b[`liner_${w}`];
@@ -1188,14 +1188,16 @@ function gradesSheet(path) {
     const at = key => gradeAt(grades[key] || {}, ply);
     const ui = S.gradeUi[ply] = S.gradeUi[ply] || {
       inner: keys.some(k => { const g = at(k); return g.top_gsm !== g.inner_gsm || g.top_bf !== g.inner_bf; }),
-      flute: keys.some(k => at(k).medium_gsm !== at(keys[0]).medium_gsm || at(k).medium_bf !== at(keys[0]).medium_bf) };
+      flute: keys.some(k => at(k).medium_gsm !== at(keys[0]).medium_gsm || at(k).medium_bf !== at(keys[0]).medium_bf),
+      flute2: ply >= 5 && keys.some(k => at(k).medium2_gsm != null || at(k).medium2_bf != null) };
     const mids = ply >= 5 ? GRADE_MIDDLE.filter(([l]) => l === 'middle' || big >= 7) : [];
     const first = ply === tables[0];
     // a paper cell: GSM or BF of one layer. `also` = fields written with it (the liner column: top and inner)
     const cell = (key, i, layer, what, title, also = []) => {
       const g = at(key), mid = layer.startsWith('middle');
-      const value = mid ? midVal(grades[key] || {}, layer, what) : g[`${layer}_${what}`] ?? '';
-      const dl = what === 'gsm' ? el('datalist', { id: `dl${ply}-${key}-${layer}` }, stocked(g, layer, g[`${layer}_bf`]).map(x => el('option', { value: x }))) : null;
+      const own = (l, w) => g[`${l}_${w}`] ?? (l === 'medium2' ? g[`medium_${w}`] : null);   // 2nd flute blank = the flute paper
+      const value = mid ? midVal(grades[key] || {}, layer, what) : own(layer, what) ?? '';
+      const dl = what === 'gsm' ? el('datalist', { id: `dl${ply}-${key}-${layer}` }, stocked(g, layer, own(layer, 'bf')).map(x => el('option', { value: x }))) : null;
       const f = `${layer}_${what}`;
       return el('td', { class: 'num' + (what === 'gsm' ? ' gfirst' : '') },
         el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45, inputmode: 'decimal',
@@ -1213,9 +1215,13 @@ function gradesSheet(path) {
           } }), dl);
     };
     const pair = (key, i, layer, title, also) => ['gsm', 'bf'].map(w => cell(key, i, layer, w, title, also));
+    // outside to inside, as the board is built: liner, 1st flute, middle liner, 2nd flute, (2nd middle), inner liner
+    const midCols = mids.map(([l, t]) => [l === 'middle' && big >= 7 && !plies.includes(5) ? 'Middle liner (7-ply)' : t, (k, i) => pair(k, i, l, t.toLowerCase())]);
     const cols = [[ui.inner ? 'Top liner' : 'Liner', (k, i) => pair(k, i, 'top', ui.inner ? 'top liner' : 'liner', ui.inner ? [] : ['inner'])],
-      ...(ui.flute ? [['Flute paper', (k, i) => pair(k, i, 'medium', 'flute paper')]] : []),
-      ...mids.map(([l, t]) => [l === 'middle' && big >= 7 && !plies.includes(5) ? 'Middle liner (7-ply)' : t, (k, i) => pair(k, i, l, t.toLowerCase())]),
+      ...(ui.flute ? [[ui.flute2 ? '1st flute paper' : 'Flute paper', (k, i) => pair(k, i, 'medium', ui.flute2 ? '1st flute paper' : 'flute paper')]] : []),
+      ...midCols.slice(0, 1),
+      ...(ui.flute2 ? [['2nd flute paper', (k, i) => pair(k, i, 'medium2', '2nd flute paper')]] : []),
+      ...midCols.slice(1),
       ...(ui.inner ? [['Inner liner', (k, i) => pair(k, i, 'inner', 'inner liner')]] : [])];
     // the flute paper once for the table: typing it writes every grade's flute paper at this ply
     const f0 = at(keys[0] || 'standard');
@@ -1229,6 +1235,7 @@ function gradesSheet(path) {
         if (!e.target.checked) for (const key of keys) {     // back to one value: the first grade's flute / top = inner
           const g = at(key);
           if (k === 'inner') for (const w of ['gsm', 'bf']) write(key, ply, `inner_${w}`, g[`top_${w}`]);
+          else if (k === 'flute2') for (const w of ['gsm', 'bf']) write(key, ply, `medium2_${w}`, null);   // = the flute paper
           else for (const w of ['gsm', 'bf']) write(key, ply, `medium_${w}`, f0[`medium_${w}`]);
         }
         done(); render();
@@ -1251,9 +1258,10 @@ function gradesSheet(path) {
       el('div', { class: 'gplyhead' }, el('b', {}, title),
         ply >= 5 ? el('span', { class: 'muted small' }, ' Starts as your 3-ply papers; change any paper you run differently on 5-ply.') : null),
       el('div', { class: 'gopts' },
-        ui.flute ? null : el('div', { class: 'gflute' }, el('span', {}, 'Flute paper, every grade'), shared('gsm'), shared('bf'),
+        ui.flute ? null : el('div', { class: 'gflute' }, el('span', {}, ui.flute2 ? '1st flute paper, every grade' : 'Flute paper, every grade'), shared('gsm'), shared('bf'),
           infoBtn(`${path}.standard.medium_gsm`, 'Flute paper GSM and BF')),
-        toggle('flute', 'Flute paper differs by grade'), toggle('inner', 'Inner liner differs from top')),
+        toggle('flute', 'Flute paper differs by grade'), ply >= 5 ? toggle('flute2', '2nd flute runs a different paper') : null,
+        toggle('inner', 'Inner liner differs from top')),
       el('div', { class: 'gtwrap' }, el('table', { class: 'gtable gedit-table' },
         el('thead', {},
           el('tr', {}, el('th', { rowspan: 2 }, 'Grade'), first ? el('th', { rowspan: 2 }, 'Top paper') : null,

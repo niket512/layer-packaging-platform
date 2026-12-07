@@ -1062,7 +1062,8 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .cbsheet { color: var(--ink-700, #445); }
 .cbboard .gaddbtn { justify-self: start; }
 @media (max-width: 560px) {
-  .cbgsm { grid-template-columns: 64px 124px 1fr 28px; gap: 6px; }
+  .cbgsm { grid-template-columns: 72px 118px 1fr 28px; gap: 6px; }
+  .cbgsm > b { white-space: nowrap; font-size: 14px; }
   .cbgsm.head span:nth-child(3) { font-size: 11px; }
 }
 
@@ -1077,3 +1078,4 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .gsheet .gtable td.gchk b { color: var(--ink-900, #222); font-weight: 600; }
 details.advfield > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 details.advfield[open] > summary { margin-bottom: 6px; }
+.gply .gtable th.gname, .gply .gtable thead tr:first-child th:first-child { position: sticky; left: 0; z-index: 1; background: var(--sheet, #fff); }

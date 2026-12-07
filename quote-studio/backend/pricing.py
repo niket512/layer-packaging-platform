@@ -479,7 +479,7 @@ def validate_rate_card(rc):
             bad.append(f"{p}.ply5")
         for f, x in (p5.items() if isinstance(p5, dict) else []):    # 5-ply's own papers: optional, each blank = 3-ply's
             lo, hi = GSM_RANGE if f.endswith("gsm") else BF_RANGE
-            if f not in GRADE_LAYERS + GRADE_MIDDLE:
+            if f not in GRADE_LAYERS + GRADE_MIDDLE + GRADE_FLUTE2:
                 bad.append(f"{p}.ply5.{f}")
             elif x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi):
                 bad.append(f"{p}.ply5.{f}")
@@ -644,6 +644,7 @@ def _papers_ok(ps):
     return all(gsm_ok(ps.get(k, [])) for k in ("white_top", "duplex"))
 GRADE_LAYERS = ("top_gsm", "top_bf", "medium_gsm", "medium_bf", "inner_gsm", "inner_bf")
 GRADE_MIDDLE = ("middle_gsm", "middle_bf", "middle2_gsm", "middle2_bf")     # optional, 5/7/9-ply middle liners
+GRADE_FLUTE2 = ("medium2_gsm", "medium2_bf")     # optional, 5-ply and up (in ply5): the 2nd and later flutes' paper
 PLATE_UNITS = {"plate": "Per plate", "m2": "Per m² of sheet"}
 CUT_BASIS_OPS = ("slot_crease", "die_cut", "rotary_die", "digital_cut")
 CUT_BASIS = ("sheets", "kg")                      # the cutting run: per 1,000 sheets (digital: per sheet) or per kg
@@ -787,8 +788,18 @@ def grade_at(g, ply=3):
         return g
     out = {k: v for k, v in g.items() if k != "ply5"}
     if int(ply or 3) >= 5 and isinstance(p5, dict):
-        out.update({k: v for k, v in p5.items() if v is not None and k in GRADE_LAYERS + GRADE_MIDDLE})
+        out.update({k: v for k, v in p5.items() if v is not None and k in GRADE_LAYERS + GRADE_MIDDLE + GRADE_FLUTE2})
     return out
+
+
+def flute_paper(g, i):
+    """(gsm, bf) of the paper in a board's i-th flute (0 = the outer flute): the 2nd and later flutes may run their
+    own paper (medium2_, 5-ply and up), else every flute runs the flute paper."""
+    if i and g.get("medium2_gsm") is not None:
+        return g["medium2_gsm"], g.get("medium2_bf") if g.get("medium2_bf") is not None else g["medium_bf"]
+    if i and g.get("medium2_bf") is not None:
+        return g["medium_gsm"], g["medium2_bf"]
+    return g["medium_gsm"], g["medium_bf"]
 
 
 def grade_layers(g, ply=3):
@@ -812,7 +823,7 @@ def grade_layup(g, ply=3, what="gsm"):
     out = []
     for n, l in enumerate(grade_layers(g, ply)):
         if n:
-            out.append(g["medium_" + what])
+            out.append(flute_paper(g, n - 1)[i])
         out.append(l[i])
     return out
 
@@ -862,7 +873,9 @@ def _grade_papers(g, plies, white):
     out = []
     top = g.get("top_paper", "kraft")
     ply = max([p for p in plies if p in PLIES] or [3])
-    for at, tag in ((3, ""), (ply, " (5-ply)")) if ply >= 5 and isinstance(g.get("ply5"), dict) else ((3, ""),):
+    made3 = 3 in plies or ply < 5                      # a 5-ply-only factory: its 5-ply papers are its only ones
+    runs = ([(3, "")] if made3 else []) + ([(ply, " (5-ply)" if made3 else "")] if ply >= 5 and (not made3 or isinstance(g.get("ply5"), dict)) else [])
+    for at, tag in runs:
         h = grade_at(g, at)
         rows = [("duplex" if top == "duplex" else "white_top" if top == "white_top" else "kraft", h["top_bf"], h["top_gsm"], "Top liner")]
         if white and top == "kraft":
@@ -873,6 +886,10 @@ def _grade_papers(g, plies, white):
     names = ["Middle liner", "2nd middle liner"]
     for i, (gsm, bf) in enumerate(grade_layers(g, ply)[1:-1][:2]):
         out.append(("kraft", bf, gsm, names[i]))
+    if ply >= 5:
+        gsm, bf = flute_paper(grade_at(g, ply), 1)
+        if ("kraft", bf, gsm) not in {r[:3] for r in out}:
+            out.append(("kraft", bf, gsm, "2nd flute paper"))
     return out
 
 
@@ -919,7 +936,7 @@ def stock_warnings(rc):
             if gsm not in have:
                 what = f"{gsm:g} GSM {bf:g} BF kraft" if paper == "kraft" else f"{gsm:g} GSM {TOP_PAPERS[paper].lower()}"
                 out.append({"grade": key, "layer": layer, "paper": paper, "bf": bf, "gsm": gsm,
-                            "text": f"{grade_label(rc, key)}: {layer.lower()} {what} isn't in your stocked papers"})
+                            "text": f"{grade_label(rc, key, 3 if 3 in plies else max(plies))}: {layer.lower()} {what} isn't in your stocked papers"})
     return out
 
 
@@ -1217,12 +1234,13 @@ def board_build(s, rc):
     litholam = s["print_method"] == "offset"
     flutes = _flutes(ply, flute)
     paper = grade.get("top_paper", "kraft")
-    medium_rate = _bf_rate(m["paper_bf"], grade["medium_bf"])
+    flute_rate = {}
     extra = m.get("paper_gsm_extra") or {}
     light = lambda g_: _num(extra.get("lt120")) if g_ < 120 else _num(extra.get("lt140")) if g_ < 140 else 0
-    medium_rate += light(grade["medium_gsm"])               # the flute paper is priced on its flat GSM
     own = paper_price_of(m)                                  # a stocked paper's own ₹/kg replaces base + band
-    medium_rate = own("kraft", grade["medium_bf"], grade["medium_gsm"], medium_rate)
+    for i_ in range(len(flutes)):                            # the flute paper is priced on its flat GSM
+        fg, fb = flute_paper(grade, i_)
+        flute_rate[i_] = own("kraft", fb, fg, _bf_rate(m["paper_bf"], fb) + light(fg))
     layers = []
     liners = grade_layers(grade, ply)
     n_liners = len(liners)
@@ -1242,9 +1260,10 @@ def board_build(s, rc):
         if i < len(flutes):
             f = flutes[i]
             tk = m["takeup"].get(f, 1.3)
-            layers.append({"role": f"{f}-flute medium {grade['medium_bf']} BF",
-                           "gsm": round(grade["medium_gsm"] * tk, 1), "flat_gsm": grade["medium_gsm"],
-                           "bf": grade["medium_bf"], "per_kg": medium_rate, "corrugated": True, "takeup": tk})
+            fg, fb = flute_paper(grade, i)
+            layers.append({"role": f"{f}-flute medium {fb} BF",
+                           "gsm": round(fg * tk, 1), "flat_gsm": fg,
+                           "bf": fb, "per_kg": flute_rate[i], "corrugated": True, "takeup": tk})
     glue_lines = 2 * len(flutes) - (1 if litholam else 0)
     layers.append({"role": "Starch", "gsm": m["starch_gsm"] * glue_lines, "per_kg": m.get("starch_per_kg", STARCH_PER_KG),
                    "corrugated": True})
@@ -1252,7 +1271,7 @@ def board_build(s, rc):
     corr_gsm = sum(l["gsm"] for l in layers if l["corrugated"])
     std = grade_at(grade_of(rc, "standard"), ply)
     std_gsm = (sum(x[0] for x in grade_layers(std, ply))
-               + sum(std["medium_gsm"] * m["takeup"].get(f, 1.3) for f in flutes))
+               + sum(flute_paper(std, i_)[0] * m["takeup"].get(f, 1.3) for i_, f in enumerate(flutes)))
     paper_gsm = sum(l["gsm"] for l in layers if l["role"] != "Starch" and l["corrugated"])
     key = s["strength"] if s["strength"] in rc["materials"]["grades"] else "standard"
     name = key.replace("_", " ") if key in DEFAULT_RATE_CARD["materials"]["grades"] else grade_label(rc, key)
