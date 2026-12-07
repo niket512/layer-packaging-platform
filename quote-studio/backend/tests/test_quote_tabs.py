@@ -153,7 +153,7 @@ class Allocation(unittest.TestCase):
                            capture_output=True, text=True, cwd=str(SNAPSHOT), env={**os.environ, "QS_QUIET": "1"})
         old = {f[1]: f for f in json.loads(r.stdout)}
         new = {f[0]: f for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        self.assertEqual(set(new) - set(old), {"calibration.factor"} | STRUCTURE_FIELDS | FIXES_FIELDS | TAB3_FIELDS
+        self.assertEqual(set(new) - set(old), STRUCTURE_FIELDS | FIXES_FIELDS | TAB3_FIELDS
                          | RIGID_FIELDS)
         # never read by the engine or the brand side: no longer asked (values kept in saved cards and the defaults)
         self.assertEqual(set(old) - set(new), REMOVED_FIELDS | TAB3_REMOVED)

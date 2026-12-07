@@ -307,7 +307,6 @@ RATE_SECTIONS = [
          ("commercial.margin_pct", "Margin", "%", "Added on top of your costs"),
          ("commercial.margin_by_qty", "Margin by quantity", "table:margin_slabs",
           "Optional. A different margin from a quantity up, e.g. 10% from 5,000 boxes. Empty: your one margin"),
-         ("calibration.factor", "Calibration factor", "calibration", "Set in Quote a job. Scales your price to match a real quote you sent"),
          ("making.min_job_value", "Minimum job value", "₹", "Small orders are topped up to this"),
          ("making.packing_per_box", "Packing", "₹/box", ""),
          ("commercial.gst_pct", "GST", "%", "5% for corrugated boxes (HSN 4819) since 22 Sep 2025"),
