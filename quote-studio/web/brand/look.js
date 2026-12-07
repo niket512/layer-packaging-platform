@@ -462,7 +462,7 @@ export function renderReview(host, ctx) {
       : boardRows.map((r, i) => (i && ['strength', 'board_colour'].includes(r.key) ? r.phrase : r.text)).join(' · ');
     const printText = rPrint ? [rPrint.text, rSides?.value === 'both' ? 'inside too' : null, rExtras?.text].filter(Boolean).join(' · ') : null;
     const cm = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ');     // inches
-    const sentence = [rDesign?.text || art?.name, art && rSize?.tag !== 'typical' ? `${cm(art.inner).replace(/ × /g, ' by ')} in inside` : null,
+    const sentence = [rDesign?.text || art?.name, art?.inner && rSize?.tag !== 'typical' ? `${cm(art.inner).replace(/ × /g, ' by ')} in inside` : null,
       boardText, printText, rFinish && rFinish.value !== 'none' ? rFinish.text : null].filter(Boolean).join(', ');
     const hero = el('div', { class: 'rv-hero', role: 'img', 'aria-label': sentence || 'Your box' });
     const zoom = el('button', { type: 'button', class: 'rv-zoom', 'aria-label': 'Turn the box in 3D', onclick: () => ctx.openSheet?.('preview') },
@@ -476,11 +476,11 @@ export function renderReview(host, ctx) {
       el('div', { class: 'rv-pics' }, phone || !dlHost ? el('div', { class: 'rv-pic rv-pic3d' }, hero, zoom) : null,
         dlHost ? el('div', { class: 'rv-pic rv-picdl', role: phone ? null : 'img', 'aria-label': phone ? null : sentence || 'Your box' }, dlHost) : null), sum));
     // the box type and design name (edit: Box type & design) and the size caption (edit: Material & size)
-    const outside = rg && art?.outer ? el('span', { class: 'rv-out' }, keep(`${cm(art.outer)} in`), ' outside') : null;
+    const outside = rg && art?.outer && art.inner ? el('span', { class: 'rv-out' }, keep(`${cm(art.outer)} in`), ' outside') : null;
     sum.append(el('div', { class: 'rv-name' },
       rDesign ? el('button', { type: 'button', class: 'rv-namebtn', onclick: goRow(rDesign), 'aria-label': `Change the box: ${rDesign.text}` },
         el('b', {}, rDesign.text), el('span', { class: 'rv-pen', 'aria-hidden': 'true' }, '✎')) : null,
-      art && rSize?.tag === 'typical' ? el('button', { type: 'button', class: 'rv-cap2 rv-addsize', onclick: goRow(rSize) }, el('b', {}, '+ Add your size'))
+      art && (rSize?.tag === 'typical' || !art.inner) ? el('button', { type: 'button', class: 'rv-cap2 rv-addsize', onclick: rSize ? goRow(rSize) : null }, el('b', {}, '+ Add your size'))
       : art ? el('button', { type: 'button', class: 'rv-cap2', onclick: rSize ? goRow(rSize) : null, 'aria-label': `Change size: ${cm(art.inner)} in inside` },
         el('b', { class: 'num' }, keep(`${cm(art.inner)} in`)), ' inside') : null,
       outside));

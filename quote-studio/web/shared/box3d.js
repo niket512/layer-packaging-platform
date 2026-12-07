@@ -110,7 +110,7 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
       if (gloss && !inside) g.append(svg('polygon', { points: v.pts.map(p => `${p[0]},${p[1]}`).join(' '), fill: `url(#${gid})` }));
       root.append(g);
     }
-    if (labels && !st.ghost) dimLabels(V, L, W, H, hl, hw, px);
+    if (labels && !st.ghost && !st.hideLabels) dimLabels(V, L, W, H, hl, hw, px);   // hideLabels: the size is our guess
   }
 
   // Sizes on three edges, placed on the edges nearest the viewer so they never sit behind the box. Labels are a

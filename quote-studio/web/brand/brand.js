@@ -113,11 +113,12 @@ const ctx = {
     const b = S.brief, eff = b.effective, g = b.geometry, d = eff.design && S.designs?.[eff.design];
     if (!g) return null;
     const printed = eff.print_look && eff.print_look !== 'none', feats = eff.features || [];
-    return { name: d?.name || null, inner: g.inner_mm, outer: g.outer_mm, style: eff.style || 'mailer',
+    const sized = ownSize();                      // our guessed size: no measurements on the picture
+    return { name: d?.name || null, inner: sized ? g.inner_mm : null, outer: g.outer_mm, style: eff.style || 'mailer',
       art: d ? { ...d.art_recipe, closed: true, window: feats.includes('window') || d.art_recipe.window, handle: feats.includes('handle_holes') || d.art_recipe.handle } : null,
       opts: { colour: boxColour(b), logo: printed ? b.assets.logo : null, logoText: printed && !b.assets.logo ? 'YOUR LOGO' : null,
         finish: printed ? (eff.finish || 'none') : 'none', sw: 0.32 + (g.caliper_mm || 3) * 0.07, title: d?.name },
-      box3d: { style: eff.style || 'mailer', dims: g.outer_mm, labelDims: g.inner_mm, colour: boxColour(b), logo: b.assets.logo || null,
+      box3d: { style: eff.style || 'mailer', dims: g.outer_mm, labelDims: g.inner_mm, hideLabels: !sized, colour: boxColour(b), logo: b.assets.logo || null,
         look: eff.print_look || 'none', finish: eff.finish || 'none', features: feats, flute: eff.flute, caliper: g.caliper_mm } };
   },
   pickPhoto: () => loadMod('ask').then(m => m?.pickPhoto?.()),
@@ -1345,22 +1346,24 @@ function renderPreview(b) {
   }
   viewer.set({ style: eff.style || 'mailer', dims: g ? g.outer_mm : [300, 220, 90], labelDims: g ? g.inner_mm : null, colour: boxColour(b),
     logo: b.assets.logo || null, look: eff.print_look || 'none', finish: eff.finish || 'none', features: eff.features || [], ghost: !g,
+    hideLabels: !ownSize(),                       // no sizes on the box until they are the brand's own
     flute: eff.flute, caliper: g ? g.caliper_mm : null });
   const cap = $('stageCap');
   cap.replaceChildren();
   if (g) {
     const name = eff.design ? (S.designs?.[eff.design]?.name || eff.design) : S.cat.enums.style[eff.style];
     const cm = d => d.map(x => +(x / 25.4).toFixed(1)).join(' × ') + ' in';     // inches, as the brand types it
+    const sized = ownSize();                      // our guessed size is never shown as a measurement (founder, 7 Dec)
     cap.append(...[el('span', {}, el('b', {}, name)),
-      el('span', {}, 'Inside ', el('b', { class: 'num' }, cm(g.inner_mm))),
-      el('span', {}, 'Outside ', el('b', { class: 'num' }, cm(g.outer_mm))),
+      sized ? el('span', {}, 'Inside ', el('b', { class: 'num' }, cm(g.inner_mm))) : el('span', { class: 'muted' }, 'Add your size to see the measurements'),
+      sized ? el('span', {}, 'Outside ', el('b', { class: 'num' }, cm(g.outer_mm))) : null,
       b.made_of?.route === 'card' ? el('span', {}, el('b', {}, b.made_of.text.replace('Mono carton · ', ''))) :
       b.made_of?.route === 'litholam' ? el('span', {}, el('b', {}, `Mono carton on ${eff.flute ? eff.flute + '-flute' : 'flute'}`)) :
       b.made_of?.route === 'rigid' ? el('span', {}, el('b', {}, b.made_of.text.split(' · ').slice(0, 2).join(' · '))) :
       eff.ply ? el('span', {}, el('b', {}, `${eff.ply}-ply ${eff.flute || ''}`)) : null,
       b.live ? el('span', { class: 'livetag' }, previewTag) : null].filter(Boolean));
     const c = b.courier;                          // box path: the product's weight isn't known here, so "at least"
-    const cl = c && !b.usecase ? courierLine(c, g.inner_mm, true, mm => ctx.set({ inner_dims: mm }, 'Trimmed for the courier')) : null;
+    const cl = c && !b.usecase && sized ? courierLine(c, g.inner_mm, true, mm => ctx.set({ inner_dims: mm }, 'Trimmed for the courier')) : null;
     if (cl) cap.append(cl);
   }
   $('swatches').replaceChildren(b.assets.logo
@@ -1405,9 +1408,10 @@ function renderSpec(b) {
       if (!f || specSkip(k, b)) continue;
       const ours = ['suggested', 'preset'].includes(f.source);      // only our picks get a badge; no badge = yours
       const lv = LEVEL_OF[k] || 'L4';
+      const noSize = ours && ['inner_dims', 'product_dims'].includes(k);    // our guessed size is never shown as a size
       g.append(el('div', { class: 'specrow' }, el('span', { class: 'k' }, S.cat.fields[k] || k),
-        el('span', { class: 'v' }, f.text, ours && f.reason ? el('span', { class: 'why' }, f.reason) : null),
-        el('span', { class: 'acts' }, ours ? el('span', { class: 'badge suggested' }, f.tag === 'typical' ? 'Typical' : 'Recommended') : null,
+        el('span', { class: 'v' }, noSize ? el('span', { class: 'muted' }, 'Not given yet') : f.text, ours && f.reason && !noSize ? el('span', { class: 'why' }, f.reason) : null),
+        el('span', { class: 'acts' }, ours && !noSize ? el('span', { class: 'badge suggested' }, f.tag === 'typical' ? 'Typical' : 'Recommended') : null,
           k === 'style' ? null : el('button', { type: 'button', class: 'btn ghost sm', onclick: () => { closeSheet(); go(unlocked(lv) ? lv : 'L1', k); } }, 'Change'))));
     }
     if (g.childElementCount > 1) host.append(g);
