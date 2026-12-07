@@ -957,3 +957,6 @@ body.landing .askdock { position: static; border: 0; background: transparent; bo
 .ar-chip.got { background: var(--fit-bg); border-color: transparent; color: var(--fit); }
 .ar-chip.todo { border-style: dashed; color: var(--ask); }
 .ar-left { font-size: 12px; color: var(--ink-500); margin-left: 4px; }
+
+/* a box just opened, nothing entered yet: no price in the side panel or the phone bar (founder, 7 Dec) */
+body.blank #estimate, body.blank .mbar { display: none !important; }

@@ -941,7 +941,7 @@ async function describe(label) {
 const dockEl = () => (S.dock ||= $('askdock'));
 function applyLanding() {
   const on = !!S.landing;
-  if (on) S.level = 'L1';                          // the chat answers as on step 1
+  if (on) { S.level = 'L1'; if (location.hash.split('/')[0] !== '#L1') setHash('L1', null); }   // the chat answers as on step 1
   document.body.classList.toggle('landing', on);
   const dock = dockEl();
   if (!on && dock.parentElement !== $('level').parentElement) $('level').after(dock);   // back to the foot of the steps
@@ -1468,10 +1468,14 @@ function priceShown(b) {
     picks_left: rg ? rg.pending.length : (e.picks || []).length });
 }
 
+// nothing from the brand yet (a box just opened: no tap, words, photo or logo): no price anywhere (founder, 7 Dec)
+const entered = b => !!b?.assets?.logo || Object.values(b?.fields || {}).some(f => SURE.includes(f?.source));
 function renderEstimate(b = S.brief) {
+  document.body.classList.toggle('blank', !entered(b));
   renderBar();                                     // the phone bar: always the committed price (never a preview)
   const e = b.estimate, host = $('estimate');
   host.replaceChildren();
+  if (!entered(b)) return;
   if (!b.live) priceShown(b);
   if (!e.ready) {
     host.append(el('div', {}, el('div', { class: 'need' }, needText(b))));
