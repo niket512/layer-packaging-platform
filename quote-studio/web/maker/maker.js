@@ -9,7 +9,7 @@ import { renderDieline, dielineStats, renderSheet, rigidParts } from '../shared/
 import { quoteBreakdown, statusPill, routingTable } from '../shared/quote-view.js';
 import { drawBox, boxArtViewer } from '../shared/boxart.js';
 
-const S = { cat: null, makers: [], id: null, server: null, draft: null, view: 'inbox', inbox: [], jump: null,
+const S = { cat: null, makers: [], id: null, server: null, draft: null, view: 'factory', inbox: [], jump: null,
   filter: 'todo', open: null, test: null, testResult: null, edits: null,
   tab: null, samples: {}, commonFocus: false, essSkip: new Set(), errPaths: [], focusErr: false, steps: null, flowCache: null,
   monthlyOpen: null, anchor: null, scrollTo: null, liveNode: null, testType: null, tests: {}, testOpts: null, testOptsSig: null, testCal: null,
@@ -165,10 +165,8 @@ async function init() {
     return;
   }
   const cur = store('snaplogo.maker.current');
-  S.view = store('snaplogo.maker.view') || 'inbox';
+  S.view = 'factory';                                            // the portal always opens on Factory & capability; a #view or #q link still wins
   S.tab = store('snaplogo.maker.tab') || null;
-  if (S.view === 'ratecard') S.view = 'factory';
-  if (!VIEWS.includes(S.view)) S.view = 'inbox';
   const hash = readHash();
   if (OWN) {
     document.querySelector('.factory-pick')?.remove();
@@ -212,7 +210,6 @@ function readHash() {
 
 function go(view, jump) {
   S.view = view; S.open = null; S.jump = jump || null;
-  store('snaplogo.maker.view', view === 'designs' ? 'factory' : view);
   try { history.replaceState(null, '', `#view=${view}${jump ? '&sec=' + jump : ''}`); } catch { /* file:// */ }
   render();
   if (!jump) window.scrollTo(0, 0);
