@@ -146,8 +146,9 @@ DEFAULT_RATE_CARD = {
         "screen_per_1000": 400,           # per 1,000 impressions (sheets through the screen) per colour
     },
     "finishing": {
-        "gloss_lam_per_m2": 9,
-        "matte_lam_per_m2": 11,
+        "lam_unit": "sqin",               # lamination rates: sqin (₹ per sq inch of sheet) | m2 (₹ per m²; cards saved before)
+        "gloss_lam_per_m2": 0.006,        # the rate in lam_unit (the key keeps its old name so saved cards load)
+        "matte_lam_per_m2": 0.007,
         "varnish_per_m2": 4,
         "spot_uv_block": 2500,
         "spot_uv_per_m2": 30,
@@ -392,6 +393,8 @@ def validate_rate_card(rc):
         bad.append("commercial.sample_unit")
     if full["printing"].get("offset_plate_unit") not in PLATE_UNITS:
         bad.append("printing.offset_plate_unit")
+    if full["finishing"].get("lam_unit") not in LAM_UNITS:
+        bad.append("finishing.lam_unit")
     if full["finishing"].get("metallic_paper_unit") not in METALLIC_UNITS:
         bad.append("finishing.metallic_paper_unit")
     slabs = full["commercial"].get("margin_by_qty")
@@ -517,6 +520,12 @@ def full_rate_card(rc):
     converted from their old fields, so nothing published earlier changes its prices."""
     rc = rc or {}
     full = deep_merge(DEFAULT_RATE_CARD, rc)
+    old_fn = rc.get("finishing") or {}
+    if "lam_unit" not in old_fn and ("gloss_lam_per_m2" in old_fn or "matte_lam_per_m2" in old_fn):
+        full["finishing"]["lam_unit"] = "m2"         # saved before lamination was priced per sq inch: rates are per m²
+        for k_, v_ in LAM_M2_DEFAULTS.items():       # a rate the card left out: the per-m² default it had then
+            if k_ not in old_fn:
+                full["finishing"][k_] = v_
     old_mk, old_mat = rc.get("making") or {}, rc.get("materials") or {}
     if "operations" not in rc:
         styles = (rc.get("capability") or {}).get("styles") or full["capability"]["styles"]
@@ -579,6 +588,9 @@ def split_designs(codes):
 
 OTHER_BASIS = {"box": "per box", "sheet": "per sheet", "kg": "per kg of board", "m2": "per m² of sheet", "job": "per job",
                "pct": "% of cost"}     # pct: a % of the job's cost before margin (TAB3 item 9, misc extra)
+LAM_UNITS = {"sqin": "₹ per sq inch of sheet", "m2": "₹ per m² of sheet"}
+SQIN_PER_M2 = 1e6 / 645.16
+LAM_M2_DEFAULTS = {"gloss_lam_per_m2": 9, "matte_lam_per_m2": 11}   # the per-m² defaults before sq inch
 METALLIC_UNITS = {"m2": "₹ per m² of sheet", "kg": "₹ per kg of top paper"}
 
 
@@ -2803,6 +2815,12 @@ def _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr):
             "note": "no plates", "plates": None, "plate_label": None}
 
 
+def lam_rate_m2(fn, finish):
+    """Lamination rate per m² of sheet, from the card's rate in its unit (per sq inch or per m²)."""
+    r = _num(fn.get(finish + "_per_m2"))
+    return r * SQIN_PER_M2 if fn.get("lam_unit", "m2") == "sqin" else r
+
+
 def _finish_jobs(s, fn, psheets, parea, impressions, lsheets, larea):
     """Lamination or varnish, spot UV, foil and the finishing techniques of a spec, on psheets press sheets (parea m²);
     lamination on lsheets (larea m²); per-1,000 runs on `impressions` (boxes through the machine). Each item:
@@ -2813,7 +2831,7 @@ def _finish_jobs(s, fn, psheets, parea, impressions, lsheets, larea):
         out.append({"label": label, "machine": machine, "units": units, "setup": setup, "run": run, "tool": tool,
                     "waste_key": waste_key})
     if f in ("gloss_lam", "matte_lam"):
-        job(("Gloss" if f == "gloss_lam" else "Matte") + " lamination", "laminate", lsheets, larea * fn[f + "_per_m2"],
+        job(("Gloss" if f == "gloss_lam" else "Matte") + " lamination", "laminate", lsheets, larea * lam_rate_m2(fn, f),
             waste_key="lamination")
     elif f == "varnish":
         job("Varnish", "varnish", psheets, parea * fn["varnish_per_m2"])

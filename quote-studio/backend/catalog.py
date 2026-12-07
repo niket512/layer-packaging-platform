@@ -118,7 +118,7 @@ RATE_SECTIONS = [
          ("materials.papers_stocked", "Papers you stock", "table:papers",
           "The GSMs you keep for each paper. Grades pick from these; tap a GSM to give it its own ₹/kg", REELS),
          ("materials.grades", "Board grades", "table:grades",
-          "GSM and BF of each layer (GSM 60–500, BF 10–45). Set Offered to No to hide a grade from brands."),
+          "Type the GSM and BF of each layer (GSM 60–500, BF 10–45). Untick Offered to hide a grade from brands."),
          ("materials.starch_per_kg", "Starch price", "₹/kg", "", REELS),
          ("making.corrugation_per_kg", "Corrugation", "₹/kg", "Running the corrugator, per kg of board", REELS),
          ("board_rates.unit", "Bought sheets priced per", "board_unit", "", SHEETS),
@@ -271,10 +271,12 @@ RATE_SECTIONS = [
          ("printing.screen_setup", "Screen set-up", "₹/colour", "", "capability.print_methods~screen"),
          ("printing.screen_per_1000", "Screen run", "₹/1,000/colour", "", "capability.print_methods~screen"),
      ]},
-    {"id": "finishing", "view": "quote", "tab": "common", "title": "Finishing", "intro": "Per m² of sheet, which includes the trim around the box.",
+    {"id": "finishing", "view": "quote", "tab": "common", "title": "Finishing", "intro": "Per area of sheet, which includes the trim around the box.",
      "fields": [
-         ("finishing.gloss_lam_per_m2", "Gloss lamination", "₹/m²", "", "capability.finishes~gloss_lam"),
-         ("finishing.matte_lam_per_m2", "Matte lamination", "₹/m²", "", "capability.finishes~matte_lam"),
+         ("finishing.lam_unit", "Lamination priced", "lam_unit", "Per sq inch or per m² of sheet",
+          "capability.finishes~gloss_lam|capability.finishes~matte_lam"),
+         ("finishing.gloss_lam_per_m2", "Gloss lamination", "₹/lam_unit", "", "capability.finishes~gloss_lam"),
+         ("finishing.matte_lam_per_m2", "Matte lamination", "₹/lam_unit", "", "capability.finishes~matte_lam"),
          ("finishing.varnish_per_m2", "Varnish", "₹/m²", "", "capability.finishes~varnish"),
          ("finishing.spot_uv_block", "Spot UV screen", "₹", "One-time", "capability.extras~spot_uv"),
          ("finishing.spot_uv_per_m2", "Spot UV run", "₹/m²", "", "capability.extras~spot_uv"),
@@ -346,7 +348,7 @@ ESSENTIALS = [
     # For every box type
     "commercial.margin_pct", "making.min_job_value",
     "operations.die_cut.die_base", "operations.die_cut.cut_per_inch", "operations.die_cut.setup", "operations.die_cut.per_1000",
-    "printing.digital_per_m2", "finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2",
+    "printing.digital_per_m2", "finishing.lam_unit", "finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2",
     "printing.screen_setup", "printing.screen_per_1000",
 ]
 # The "Monthly price update" card a returning factory sees at the top of Quotation: only the mill prices (and the date
@@ -574,6 +576,7 @@ CHOICES = {
     "board_source": {"reels": "We make it from paper reels", "sheets": "We buy ready-made sheets", "both": "Both (use the cheaper)"},
     "board_unit": {"m2": "₹ per m²", "sqft": "₹ per sq ft", "kg": "₹ per kg"},
     "plate_unit": pricing.PLATE_UNITS,
+    "lam_unit": pricing.LAM_UNITS,
     "freight_unit": pricing.FREIGHT_UNITS,
     "sample_unit": {"box": "Per box", "set": "Per set"},
     "cut_basis": {"sheets": "Per 1,000 sheets", "kg": "Per kg of board"},

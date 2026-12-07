@@ -484,7 +484,7 @@ function shown(when) {
   }));
 }
 
-const SELECTS = ['method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make'];
+const SELECTS = ['method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'lam_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make'];
 // a cleared box is null (the server keeps the default); anything typed, 0 included, is kept as typed
 const numOrNull = v => (v === '' ? null : Number(v));
 // fields whose default depends on the box: an empty box means "the default", shown as a placeholder
@@ -495,11 +495,14 @@ const BLANK_MEANS = { 'geometry.blank_allowance_mm': '4 × thickness', 'material
   'commercial.freight.local': 'At actuals', 'commercial.freight.state': 'At actuals', 'commercial.freight.national': 'At actuals',
   'commercial.sample_inr': 'Not offered', 'commercial.sample_days': 'Days' };
 // a unit that follows another choice: the plate rate per plate or per m², freight per kg or per box
+const lamSqin = () => (get(S.draft, 'finishing.lam_unit') || 'm2') === 'sqin';
+const lamRs = v => lamSqin() ? `${rs(v, 4)}/sq in` : `${rs(v)}/m²`;
 function liveUnit(path, unit) {
   if (path === 'printing.offset_plate') return get(S.draft, 'printing.offset_plate_unit') === 'm2' ? '₹/m²' : '₹/colour';
   if (/^commercial\.freight\.(local|state|national)$/.test(path)) return get(S.draft, 'commercial.freight.unit') === 'box' ? '₹/box' : '₹/kg';
   if (path === 'commercial.sample_inr') return get(S.draft, 'commercial.sample_unit') === 'set' ? '₹/set' : '₹/box';
   if (unit === '₹/board_unit') return { m2: '₹/m²', sqft: '₹/sq ft', kg: '₹/kg' }[get(S.draft, 'board_rates.unit') || 'm2'] || '₹/m²';
+  if (unit === '₹/lam_unit') return lamSqin() ? '₹/sq in' : '₹/m²';
   if (path === 'finishing.metallic_paper_premium') return get(S.draft, 'finishing.metallic_paper_unit') === 'kg' ? '₹/kg' : '₹/m²';
   return unit;
 }
@@ -546,6 +549,13 @@ function fieldInput(path, label, unit, help) {
   const val = get(S.draft, path);
   // choices that can show or hide other fields re-draw the form; typed numbers don't (keeps focus)
   const change = (v, redraw) => {
+    if (path === 'finishing.lam_unit' && v !== (get(S.draft, path) || 'm2')) {       // the rates follow the unit
+      const k = 1e6 / 645.16 * (v === 'sqin' ? 1 : -1);                               // sq inches in a m²
+      for (const p of ['finishing.gloss_lam_per_m2', 'finishing.matte_lam_per_m2']) {
+        const r = get(S.draft, p);
+        if (typeof r === 'number') setp(S.draft, p, Number((k > 0 ? r / k : r * -k).toPrecision(3)));
+      }
+    }
     setp(S.draft, path, v);
     if (path.startsWith('commercial.freight.')) delete S.draft.commercial.freight.mode;   // an early shape, never priced
     saveDraft(); livePreview(); if (redraw) render();
@@ -1000,70 +1010,17 @@ function layup(g, ply, what = 'gsm') {
 const plyMade = () => (get(S.draft, 'capability.plies') || []).map(Number);
 const middleNote = () => { try { return localStorage.getItem(`snaplogo.maker.midnote.${S.id}`) === '1'; } catch { return false; } };
 
-// Board grades as an Excel sheet (founder, Dec 2026: the in-page editor was too cluttered). A short table of what is
-// set, Download / Upload, and the old editor folded under "Edit here instead".
+// Board grades as one table the factory types into: a row per grade, GSM and BF of each layer in its own cells
+// (no Excel download or upload). Middle liners show only when the factory runs 5- or 7-ply.
 function gradesSheet(path) {
-  const grades = get(S.draft, path) || {};
-  const keys = [...FIXED_GRADES.filter(k => grades[k]), ...Object.keys(grades).filter(k => !FIXED_GRADES.includes(k))];
-  const v = (g, l, w) => g[`${l}_${w}`] ?? g[`liner_${w}`] ?? '–';
-  const msg = el('div', { class: 'gsmsg', role: 'status' });
-  const download = async () => {
-    try {
-      const r = await api.gradesSheet(S.id, get(S.draft, path) || {});
-      const bin = atob(r.file), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      const a = el('a', { href: url, download: r.name });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch (e) { toast(e.message); }
-  };
-  const file = el('input', { type: 'file', hidden: true, accept: '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv',
-    onchange: async e => {
-      const f = e.target.files[0]; e.target.value = '';
-      if (!f) return;
-      msg.replaceChildren(el('span', { class: 'muted' }, 'Reading your sheet…'));
-      try {
-        const data = await new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => ok(fr.result); fr.onerror = () => no(new Error('Couldn\'t open that file')); fr.readAsDataURL(f); });
-        const r = await api.gradesRead(S.id, f.name, data, get(S.draft, path) || {});
-        if (r.count) { setp(S.draft, path, r.grades); saveDraft(); livePreview(); }
-        const errs = r.errors || [];
-        S.gradeMsg = { ok: r.count ? `${r.count} grade${r.count > 1 ? 's' : ''} loaded from ${f.name}. Publish to use them.` : null, errs };
-        render();
-      } catch (err) { msg.replaceChildren(el('span', { class: 'err' }, err.message)); }
-    } });
-  const last = S.gradeMsg; S.gradeMsg = null;
-  if (last) msg.append(last.ok ? el('div', { class: 'ok' }, '✓ ' + last.ok) : null,
-    ...(last.errs || []).map(t => el('div', { class: 'err' }, t)));
-  const table = el('table', { class: 'gtable' },
-    el('thead', {}, el('tr', {}, ['Grade', 'Top paper', 'GSM (top / flute / inner)', 'BF', 'Offered'].map(t => el('th', {}, t)))),
-    el('tbody', {}, keys.map(k => {
-      const g = grades[k] || {};
-      const bfs = [v(g, 'top', 'bf'), v(g, 'medium', 'bf'), v(g, 'inner', 'bf')];
-      return el('tr', { class: g.offered === false ? 'off' : '' },
-        el('td', {}, g.label || k.replace(/_/g, ' ')),
-        el('td', {}, S.cat.choices.top_paper?.[g.top_paper || 'kraft'] || 'Kraft'),
-        el('td', { class: 'num' }, `${v(g, 'top', 'gsm')} / ${v(g, 'medium', 'gsm')} / ${v(g, 'inner', 'gsm')}`),
-        el('td', { class: 'num' }, new Set(bfs).size === 1 ? String(bfs[0]) : bfs.join(' / ')),
-        el('td', {}, g.offered === false ? 'No' : 'Yes'));
-    })));
-  const more = el('details', { class: 'gedit', open: S.gradeEdit || null }, el('summary', {}, 'Edit here instead'));
-  more.addEventListener('toggle', () => { S.gradeEdit = more.open; if (more.open && more.children.length < 2) more.append(gradesEditor(path)); });
-  if (S.gradeEdit) more.append(gradesEditor(path));
-  return el('div', { class: 'gsheet' },
-    el('p', { class: 'muted small' }, 'Keep your grades in Excel: download the sheet, change the numbers or add rows, then upload it here.'),
-    el('div', { class: 'gsbar' },
-      el('button', { type: 'button', class: 'btn line sm', onclick: download }, '⬇ Download Excel sheet'),
-      el('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, '⬆ Upload filled sheet'), file),
-    msg, table, more);
-}
-
-function gradesEditor(path) {
   const grades = get(S.draft, path) || {};
   const keys = [...FIXED_GRADES.filter(k => grades[k]), ...Object.keys(grades).filter(k => !FIXED_GRADES.includes(k))];
   const val = (g, layer, legacy, what) => g[`${layer}_${what}`] ?? (legacy ? g[`${legacy}_${what}`] : null) ?? '';
   const plies = plyMade();
   const mids = GRADE_MIDDLE.filter(([l]) => l === 'middle' ? plies.some(p => p >= 5) : plies.some(p => p >= 7));
+  const midTitle = (l, t) => l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t;
+  // columns, outside to inside: top liner, flute paper, the middle liners, inner liner
+  const cols = [GRADE_LAYERS[0], GRADE_LAYERS[1], ...mids.map(([l, t]) => [l, midTitle(l, t), null, true]), GRADE_LAYERS[2]];
   const edit = (key, prop, v) => {
     const g = get(S.draft, `${path}.${key}`) || {};
     for (const [layer, , legacy] of GRADE_LAYERS) for (const what of ['gsm', 'bf'])    // old cards: liner = top and inner
@@ -1086,66 +1043,58 @@ function gradesEditor(path) {
     saveDraft(); livePreview(); render();
   };
   const remove = key => {
-    const g = get(S.draft, path);
-    delete g[key];
+    delete get(S.draft, path)[key];
     saveDraft(); livePreview(); render();
   };
-  // a grade is known by its papers, not a name: "150/120/150 GSM · BF 18"
-  const gradeTitle = g => {
-    const v = (layer, legacy, what) => val(g, layer, legacy, what);
-    const gsm = GRADE_LAYERS.map(([l, , lg]) => v(l, lg, 'gsm') || '–').join('/');
-    const bfs = GRADE_LAYERS.map(([l, , lg]) => v(l, lg, 'bf') || '–');
-    return `${gsm} GSM · BF ${new Set(bfs).size === 1 ? bfs[0] : bfs.join('/')}`;
+  const name = (key, i) => (grades[key] || {}).label || (FIXED_GRADES.includes(key)
+    ? key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : `Grade ${i + 1}`);
+  // each GSM picks from the papers stocked (a list to choose from; another GSM is allowed, with a warning)
+  const stocked = (g, layer, bf) => {
+    const paper = layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft';
+    const ps = get(S.draft, 'materials.papers_stocked') || {};
+    return (paper === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paper]) || [];
   };
-  const rows = keys.map(key => {
+  const rows = keys.map((key, i) => {
     const g = grades[key] || {};
     const fixed = FIXED_GRADES.includes(key);
-    const name = el('b', { class: 'gname' }, gradeTitle(g));
-    const paper = el('select', { 'aria-label': 'Top paper', onchange: e => edit(key, 'top_paper', e.target.value) },
-      Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)));
-    const offered = el('label', { class: 'toggle small goffered', title: 'Untick to hide this grade from brands' },
-      el('input', { type: 'checkbox', checked: g.offered !== false, onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('.grade').classList.toggle('off', !e.target.checked); } }),
-      'Offered', infoBtn(`${path}.${key}.offered`, 'Offered'));
-    const layupText = gg => [5, 7].filter(p => plies.includes(p)).map(p => `${p}-ply ${layup(gg, p)}`).join(' · ');
-    const refresh = target => {
-      const gg = get(S.draft, `${path}.${key}`) || {}, box = target.closest('.grade');
-      box.querySelector('.gname').textContent = gradeTitle(gg);
-      const lu = box.querySelector('.glayup'); if (lu) lu.textContent = layupText(gg);
-      box.querySelectorAll('input[data-mid]').forEach(i => {         // a middle liner not set yet follows its fallback
-        const [l, w] = i.dataset.mid.split(' ');
-        if (i !== target && gg[`${l}_${w}`] == null) i.value = midVal(gg, l, w);
+    const refresh = target => {                     // a middle liner not set yet follows its fallback
+      const gg = get(S.draft, `${path}.${key}`) || {};
+      target.closest('tr').querySelectorAll('input[data-mid]').forEach(x => {
+        const [l, w] = x.dataset.mid.split(' ');
+        if (x !== target && gg[`${l}_${w}`] == null) x.value = midVal(gg, l, w);
       });
     };
-    // each layer's GSM picks from the papers stocked (a list to choose from; another GSM is allowed, with a warning)
-    const paperOf = layer => (layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft');
-    const stocked = (layer, bf) => { const ps = get(S.draft, 'materials.papers_stocked') || {};
-      return (paperOf(layer) === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paperOf(layer)]) || []; };
-    const cell = (layer, title, value, extra) => {
-      const dl = el('datalist', { id: `dl-${key}-${layer}` }, stocked(layer, value('bf')).map(x => el('option', { value: x })));
-      return el('div', { class: 'glayer' },
-        el('span', { class: 'gl' }, title, el('span', { class: 'glu' }, ' GSM · BF'), infoBtn(`${path}.${key}.${layer}_gsm`, `${title} GSM and BF`)),
-        ['gsm', 'bf'].map(what => el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
-          value: value(what), placeholder: what === 'gsm' ? 'GSM 60–500' : 'BF 10–45', ...(extra ? { 'data-mid': `${layer} ${what}` } : {}),
+    const cells = cols.flatMap(([layer, title, legacy, mid]) => {
+      const value = what => mid ? midVal(g, layer, what) : val(g, layer, legacy, what);
+      const dl = el('datalist', { id: `dl-${key}-${layer}` }, stocked(g, layer, value('bf')).map(x => el('option', { value: x })));
+      return ['gsm', 'bf'].map(what => el('td', { class: 'num' + (what === 'gsm' ? ' gfirst' : '') },
+        el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45, inputmode: 'decimal',
+          value: value(what), placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(mid ? { 'data-mid': `${layer} ${what}` } : {}),
           ...(what === 'gsm' ? { list: dl.id } : {}),
           class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
-          'aria-label': `${title} ${what.toUpperCase()}`, oninput: e => {
+          'aria-label': `${name(key, i)}, ${title} ${what.toUpperCase()}`, oninput: e => {
             edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
-            if (what === 'bf') dl.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x })));
+            if (what === 'bf') dl.replaceChildren(...stocked(get(S.draft, `${path}.${key}`) || {}, layer, e.target.value).map(x => el('option', { value: x })));
             const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
-          } })), dl);
-    };
-    const layers = GRADE_LAYERS.map(([layer, title, legacy]) => cell(layer, title, what => val(g, layer, legacy, what)));
-    const midTitle = (l, t) => l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t;
-    const midRow = mids.length ? [el('div', { class: 'gsub muted small' }, plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply'),
-      el('div', { class: 'glayers gmid' }, mids.map(([l, t]) => cell(l, midTitle(l, t), what => midVal(g, l, what), true))),
-      el('div', { class: 'glayup muted small' }, layupText(g))] : [];
-    return el('div', { class: 'grade' + (g.offered === false ? ' off' : '') },
-      el('div', { class: 'ghead' }, name, offered,
-        el('label', { class: 'gpaper' }, el('span', { class: 'muted small' }, 'Top paper'), paper, infoBtn(`${path}.${key}.top_paper`, 'Top paper')),
-        fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base grade')
-          : el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, 'Remove')),
-      el('div', { class: 'glayers' }, layers), ...midRow);
+          } }), what === 'gsm' ? dl : null));
+    });
+    return el('tr', { class: g.offered === false ? 'off' : '' },
+      el('th', { scope: 'row', class: 'gname' }, name(key, i)),
+      el('td', {}, el('select', { 'aria-label': `${name(key, i)}, top paper`, onchange: e => edit(key, 'top_paper', e.target.value) },
+        Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)))),
+      ...cells,
+      el('td', { class: 'gcheck' }, el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': `Offer ${name(key, i)} to brands`,
+        onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('tr').classList.toggle('off', !e.target.checked); } })),
+      el('td', {}, fixed ? null : el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove ${name(key, i)}`, onclick: () => remove(key) }, 'Remove')));
   });
+  const table = el('div', { class: 'gtwrap' }, el('table', { class: 'gtable gedit-table' },
+    el('thead', {},
+      el('tr', {}, el('th', { rowspan: 2 }, 'Grade'), el('th', { rowspan: 2 }, 'Top paper'),
+        cols.map(([layer, title]) => el('th', { colspan: 2, class: 'gfirst' }, title, ' ',
+          infoBtn(`${path}.standard.${layer}_gsm`, `${title} GSM and BF`))),
+        el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2 })),
+      el('tr', {}, cols.flatMap(() => [el('th', { class: 'num gfirst' }, 'GSM'), el('th', { class: 'num' }, 'BF')]))),
+    el('tbody', {}, rows)));
   // one-time note on a card saved before middle liners existed: they price as the inner liner until changed
   const old = mids.length && !middleNote() && keys.some(k => (grades[k] || {}).middle_gsm == null);
   const std = grades.standard || {};
@@ -1155,7 +1104,8 @@ function gradesEditor(path) {
       try { localStorage.setItem(`snaplogo.maker.midnote.${S.id}`, '1'); } catch { /* shows again next time */ }
       e.target.closest('.gnote').remove();
     } }, 'Got it')) : null;
-  return el('div', { class: 'grades' }, note, stockWarnings(), rows,
+  return el('div', { class: 'gsheet' },
+    note, stockWarnings(), table,
     el('button', { type: 'button', class: 'btn line sm', onclick: addGrade }, '+ Add a grade'));
 }
 
@@ -1958,7 +1908,7 @@ const ESS_SHORT = {
   'printing.offset_plate': v => `offset plate ${rs(v)}`, 'printing.offset_per_1000': v => `run ${rs(v)}/1,000`,
   'carton.folder_gluer.per_1000': v => `folder-gluer ${rs(v)}/1,000`,
   'commercial.margin_pct': v => `Margin ${num(v)}%`, 'making.min_job_value': v => `min job ${rs(v)}`,
-  'operations.die_cut.per_1000': v => `die-cut ${rs(v)}/1,000`, 'finishing.gloss_lam_per_m2': v => `gloss ${rs(v)}/m²`,
+  'operations.die_cut.per_1000': v => `die-cut ${rs(v)}/1,000`, 'finishing.gloss_lam_per_m2': v => `gloss ${lamRs(v)}`,
   'printing.digital_per_m2': v => `digital ${rs(v)}/m²`,
   'rigid.greyboard': v => { const r = range(rigidTicked(v, 'greyboard').map(b => b?.per_kg), '/kg'); return r && `Greyboard ${r}`; },
   'rigid.wraps': v => { const w = rigidTicked(v, 'wraps').filter(Boolean); const k = range(w.filter(x => x.unit !== 'm2').map(x => x.rate), '/kg');
@@ -2012,9 +1962,11 @@ function secSummary(st) {
     case 'carton': { const b = Object.values(get(d, 'carton.boards') || {}).filter(x => x && x.offered !== false);
       return [`${b.length} board${b.length === 1 ? '' : 's'}`, range(b.map(x => x.per_kg), '/kg')].filter(Boolean).join(' · '); }
     case 'finishing': {
-      const fin = [['finishing.gloss_lam_per_m2', 'Gloss'], ['finishing.matte_lam_per_m2', 'matte'], ['finishing.varnish_per_m2', 'varnish'],
-        ['finishing.spot_uv_per_m2', 'spot UV']].filter(([p]) => has(p)).map(([p, n]) => `${n} ${rs(get(d, p))}`);
-      return fin.length ? `${fin.join(' · ')} /m²` : genericSummary(st);
+      const lam = [['finishing.gloss_lam_per_m2', 'Gloss'], ['finishing.matte_lam_per_m2', 'matte']]
+        .filter(([p]) => has(p)).map(([p, n]) => `${n} ${lamRs(get(d, p))}`);
+      const fin = [['finishing.varnish_per_m2', 'varnish'], ['finishing.spot_uv_per_m2', 'spot UV']]
+        .filter(([p]) => has(p)).map(([p, n]) => `${n} ${rs(get(d, p))}/m²`);
+      return lam.length || fin.length ? [...lam, ...fin].join(' · ') : genericSummary(st);
     }
     case 'rigid_board': return has('rigid.greyboard') ? ESS_SHORT['rigid.greyboard'](get(d, 'rigid.greyboard')) || genericSummary(st) : genericSummary(st);
     case 'rigid_wrap': return has('rigid.wraps') ? ESS_SHORT['rigid.wraps'](get(d, 'rigid.wraps')) || genericSummary(st) : genericSummary(st);
