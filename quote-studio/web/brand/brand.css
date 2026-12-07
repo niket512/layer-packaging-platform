@@ -913,3 +913,17 @@ html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; 
   .top .logo i { grid-row: span 2; }
   .top .logo small { font-size: 11px; white-space: nowrap; }
 }
+
+/* the brand's request, pinned under the steps once the chat has done its job (founder, Dec) */
+.askrec { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--ink-100); background: var(--words-bg); }
+.askrec[hidden] { display: none; }
+.askrec .ar-pics { display: flex; gap: 4px; flex: none; }
+.askrec .ar-pics img { width: 44px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--ink-200); background: #fff; }
+.askrec .ar-txt { display: grid; gap: 1px; min-width: 0; }
+.askrec .ar-k { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--words); }
+.askrec .ar-said { font-size: 14.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.askrec .ar-did { font-size: 12.5px; color: var(--ink-700); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.askrec .ar-did em { font-style: normal; font-weight: 600; color: var(--ink); }
+@media (max-width: 760px) { .askrec { padding: 8px 12px; gap: 10px; } .askrec .ar-pics img { width: 38px; height: 38px; } }
+.askrec .ar-did { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.askrec .ar-k em { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink-700); }

@@ -1210,7 +1210,7 @@ def _spec_on_l1(b, H, level, text, res, reply):
     if dims and any(re.match(r"\s*inside size", l or "", re.I) for l in res.get("labels") or []):
         cm = " × ".join(f"{round(v / 10, 1):g}" for v in dims)
         inch = " × ".join(f"{round(v / 25.4, 1):g}" for v in dims)
-        sized = f"Inside {cm} cm" + (f" ({inch} in)" if _INCH.search(text) else "")
+        sized = f"Inside {inch} in"                     # inches by default (founder, Dec)
         labs = res.get("labels") or []
         res["labels"] = [sized if re.match(r"\s*inside size", l or "", re.I) else l for l in labs]
         if sized not in res["labels"]:

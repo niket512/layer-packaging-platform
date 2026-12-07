@@ -30,7 +30,7 @@ ATTR_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_conten
 
 # what the browser may send (Phase 2 tracker; see README "Events")
 CLIENT_EVENTS = {
-    "session_start", "step_view", "step_complete", "path_switch", "choice", "ask_sent", "ask_suggestion_tap",
+    "session_start", "step_view", "step_complete", "path_switch", "choice", "ask_sent", "ask_done", "ask_suggestion_tap",
     "ask_undo", "photo_upload", "logo_upload", "price_shown", "cant_make", "view", "factory_switch", "error",
     "idle", "active", "page_hidden", "send_click", "contact_shown", "whatsapp_open",
 }

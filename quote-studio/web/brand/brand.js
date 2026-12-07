@@ -58,6 +58,7 @@ function toast(msg) {
 
 // ---------------------------------------------------------------- ctx: what the level modules get
 const ctx = {
+  onAsked: () => renderAskRec(),
   get brief() { return S.brief; },
   get level() { return S.level; },
   get focus() { return null; },                   // the page scrolls to sections itself (modules don't)
@@ -488,7 +489,25 @@ function render() {
   renderLevel();
   renderStudio();
   renderAsk();
+  renderAskRec();
   logoColour();
+}
+
+// what the brand typed or sent as a photo, pinned under the steps once it has gone through (founder, Dec): they see
+// what we took from it and fill the rest below; the chat bar is gone for the session (ask.js askedRecord)
+function renderAskRec() {
+  const host = $('askrec');
+  let r = null;
+  try { r = JSON.parse(sessionStorage.getItem('snaplogo.asked') || 'null'); } catch { /* private mode */ }
+  if (!r || r.brief !== S.brief?.id) { host.hidden = true; host.replaceChildren(); return; }
+  host.hidden = false;
+  const said = r.text ? `“${r.text}”` : r.imgs?.length ? (r.imgs.length > 1 ? 'Your photos' : 'Your photo') : 'Your request';
+  host.replaceChildren(...[
+    r.imgs?.length ? el('span', { class: 'ar-pics' }, r.imgs.map(src => el('img', { src, alt: 'Your photo' }))) : null,
+    el('div', { class: 'ar-txt' },
+      el('span', { class: 'ar-k' }, 'You asked', el('em', {}, ' · fill in the rest below')),
+      el('b', { class: 'ar-said', title: r.text || null }, said),
+      r.line ? el('span', { class: 'ar-did' }, `✓ ${r.line.replace(/ \(FEFCO [^)]*\)/g, '')}`) : null)].filter(Boolean));
 }
 
 const fieldText = k => S.brief.fields[k]?.text;

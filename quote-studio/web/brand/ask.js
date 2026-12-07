@@ -25,7 +25,23 @@ const PLACEHOLDER = {   // founder (6 Dec): "I need …" framing, in the brand's
 };
 // the steps that show the chat (founder, 6 Dec round 2: step 1 of the box path, "Your box" on the product path)
 const CHAT_LEVELS = new Set(['L1', 'P']);
-const chatOn = lvl => CHAT_LEVELS.has(lvl);
+// once a typed or photo request has gone through, the bar goes for the rest of the session (founder, Dec): what the
+// brand asked shows pinned on top (brand.js renderAskRec) and they fill the rest in the steps
+export const ASKED_KEY = 'snaplogo.asked';
+export const askedRecord = () => { try { return JSON.parse(sessionStorage.getItem(ASKED_KEY) || 'null'); } catch { return null; } };
+const chatOn = lvl => CHAT_LEVELS.has(lvl) && !askedRecord();
+// a small JPEG of a photo for the pinned request (session storage stays small)
+const thumbOf = src => new Promise(ok => {
+  const im = new Image();
+  im.onload = () => {
+    const k = Math.min(1, 160 / Math.max(im.width, im.height)), c = document.createElement('canvas');
+    c.width = Math.round(im.width * k); c.height = Math.round(im.height * k);
+    c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+    try { ok(c.toDataURL('image/jpeg', 0.7)); } catch { ok(null); }
+  };
+  im.onerror = () => ok(null);
+  im.src = src;
+});
 // per-box price before → after an ask (the brief's estimate), for "✓ 5-ply · +₹2.10 · Undo"
 const boxPrice = b => { const e = b?.estimate; return e?.ready && e.can_make && e.landed_min != null ? e.landed_min : null; };
 const priceDiff = (a, b) => { const x = boxPrice(a), y = boxPrice(b); return x == null || y == null ? null : y - x; };
@@ -321,6 +337,22 @@ export function askBox(host, ctx, level, focus) {
         show(lite);                                        // again, so the "Next:" hint reflects the new state
       } finally { ownSet = false; }
       if (r.photo && (r.photo.fail || r.photo.tail)) (ctx.focusAsk ? ctx.focusAsk() : input.focus());   // "What do you ship?" / "What goes in it?"
+      // done with the bar: something was set and nothing is waiting on the brand here (a photo we couldn't read,
+      // "Which is closest?", "What goes in it?" keep it)
+      const waiting = r.photo && (r.photo.fail || r.photo.tail || r.photo.choices?.length || r.photo.lead);
+      if (!extra.photo) state.lastSent = { text: extra.text || '', images: extra.images || [] };   // a photo pick answers this one
+      if (applied && !waiting) {
+        const sent = extra.photo ? (state.lastSent || {}) : extra;
+        const imgs = (await Promise.all((sent.images || []).map(im => thumbOf(im.data_url)))).filter(Boolean);
+        const ls = r.labels || [];
+        const line = r.photo?.line || (ls.length ? ls.filter(l => !ls.some(o => o !== l && o.includes(l))).join(', ') : '');
+        const rec = { text: sent.text || '', imgs, line, brief: ctx.brief.id, at: Date.now() };
+        try { sessionStorage.setItem(ASKED_KEY, JSON.stringify(rec)); }
+        catch { try { sessionStorage.setItem(ASKED_KEY, JSON.stringify({ ...rec, imgs: [] })); } catch { /* private mode */ } }
+        track('ask_done', { photos: imgs.length, chars: rec.text.length });
+        place(state.level);
+        ctx.onAsked?.(rec);
+      }
     } catch (err) {
       show({ reply: err.status === 429 ? 'One moment, then send it again.' : 'Couldn\'t reach us. Try again.' });
     } finally {

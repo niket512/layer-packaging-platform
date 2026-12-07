@@ -1,6 +1,6 @@
 """A spec typed on Box type (founder, 6 Dec 2026): "3 ply corrugated boxes in orange colour (b94508 code) 11 by 11
 by 8 in" used to apply ply and size and stop on Box type, dropping the colour. Now a box is picked by rules, the
-brand moves to Design, the colour becomes a one-colour print plus a factory note, and inch sizes echo in cm (in)."""
+brand moves to Design, the colour becomes a one-colour print plus a factory note, and sizes echo in inches."""
 import os
 import unittest
 
@@ -23,7 +23,7 @@ class SpecOnBoxType(unittest.TestCase):
         self.assertEqual(e["print_colours"], 1)
         self.assertEqual(e["coverage"], "full")
         labels = " | ".join(r["labels"])
-        self.assertIn("27.9 × 27.9 × 20.3 cm (11 × 11 × 8 in)", labels)
+        self.assertIn("Inside 11 × 11 × 8 in", labels)
         self.assertIn("#B94508", labels)
         self.assertNotIn("279.4", labels)
         self.assertTrue(any("B94508" in (u.get("text") or "") for u in data(bid).get("unmet", [])))
@@ -33,7 +33,7 @@ class SpecOnBoxType(unittest.TestCase):
         r = say(bid, "3 ply box 30x22x5 cm", "L1")
         self.assertEqual(eff(bid)["design"], "0427")
         self.assertEqual(r["go"]["level"], "L2")
-        self.assertIn("Inside 30 × 22 × 5 cm", r["labels"])
+        self.assertIn("Inside 11.8 × 8.7 × 2 in", r["labels"])
 
     def test_mono_carton_is_a_tuck_end(self):
         bid = brief()
