@@ -549,9 +549,8 @@ export function renderReview(host, ctx) {
     };
     if (ok && Q.chips?.length) {
       const otherIn = el('input', { type: 'number', min: Q.min || 10, max: Q.max || 1000000, step: 50, inputmode: 'numeric', class: 'rv-otherin',
-        placeholder: 'e.g. 1500', 'aria-label': 'Number of boxes', value: Q.custom ? Q.custom.qty : '' });
-      const otherRow = el('label', { class: 'rv-other' }, el('span', {}, 'Or type how many'), otherIn,
-        el('span', { class: 'muted small' }, `${fmtN(Q.min || 10)} to ${fmtN(Q.max || 1000000)}`));
+        placeholder: 'Type quantity, e.g. 1500', 'aria-label': 'Number of boxes', value: Q.custom ? Q.custom.qty : '' });
+      const otherRow = el('div', { class: 'rv-other' }, otherIn);          // a plain box (founder, Dec): no label, no range
       let done = false;
       const commit = () => {
         const n = Math.round(+otherIn.value);

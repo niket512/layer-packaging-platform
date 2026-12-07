@@ -431,3 +431,4 @@
 .rv2 .rv-other { margin-top: 10px; }
 .rv2 .rv-addsize b { color: var(--accent, #0a7); }
 .lk .lk-cols { margin: 0 0 12px; }
+.rv2 .rv-other .rv-otherin { width: 100% !important; max-width: 260px; text-align: left; }
