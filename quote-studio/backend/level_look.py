@@ -736,7 +736,20 @@ def h_review(m, _body, H):
             "recommended": any(r["tag"] == "rec" for c in cards for r in c["rows"]), "optional": optional,
             "unmet": unmet, "estimate": est, "missing": spec.missing_for_quote(eff),
             "submitted": bool(b.get("submitted")), "changed_since_submit": view.get("changed_since_submit"),
-            "quotes": view.get("quotes") or [], "status": row["status"]}
+            "quotes": view.get("quotes") or [], "status": row["status"], "contact": contact_view(H.db, row["id"])}
+
+
+def contact_view(db, brief_id):
+    """The latest name and phone given on Send for this brief, the phone masked to its last 4 digits (brief links
+    are bearer links, so the full number never goes back to the browser). None before the first Send."""
+    try:
+        cs = db.contacts_for_brief(brief_id)
+    except Exception:
+        return None
+    if not cs:
+        return None
+    c = cs[-1]
+    return {"name": c["name"], "phone_end": str(c["phone"] or "")[-4:]}
 
 
 ROUTES = [

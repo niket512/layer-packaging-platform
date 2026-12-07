@@ -6,6 +6,7 @@ import { drawBox, boxArtViewer } from '../shared/boxart.js';
 import { renderDieline, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill } from '../shared/quote-view.js';
 import { canHover } from '../shared/util.js';
+import { track, tellParent } from './track.js';
 
 const TINT = { kraft: '#C9A06C', white: '#F2F0EA' };
 const safe = fn => { try { return fn(); } catch { return null; } };
@@ -400,6 +401,12 @@ function watchWidth(host, ctx) {
     if (mqHost?.isConnected && mqCtx?.level === 'review') renderReview(mqHost, mqCtx);
   });
 }
+// the Send form: typed values survive re-renders (memory only: the phone is never stored in the browser)
+const draft = { name: '', phone: '' };
+let contactEdit = false, contactShownFor = null;
+const PHONE_DIGITS = s => String(s || '').replace(/[\s()+.-]/g, '');
+// the server's rule (backend/server.py clean_contact): a 10-digit Indian mobile, with or without +91 or 0
+export const phoneOk = s => /^(?:91|0)?[6-9]\d{9}$/.test(PHONE_DIGITS(s));
 
 export function renderReview(host, ctx) {
   const { el } = ctx;
@@ -603,6 +610,7 @@ export function renderReview(host, ctx) {
         if (!bd) return;
         bdOpen = toggle ? !bdOpen : true;
         bd.hidden = !bdOpen; bdBtn.setAttribute('aria-expanded', String(bdOpen));
+        if (bdOpen) track('view', { breakdown_open: true });
         if (bdOpen) bd.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       };
       bdBtn?.addEventListener('click', () => openBd(true));
@@ -654,34 +662,89 @@ export function renderReview(host, ctx) {
       q.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       q.classList.remove('rv-pulse'); void q.offsetWidth; q.classList.add('rv-pulse');
     };
+
+    // name and phone: asked on the first Send; later sends reuse them ("Sending as … · Change")
+    const saved = data.contact || null;
+    const errName = el('p', { class: 'rv-err', id: 'rv-err-name', role: 'alert' });
+    const errPhone = el('p', { class: 'rv-err', id: 'rv-err-phone', role: 'alert' });
+    const nameIn = el('input', { type: 'text', id: 'rv-name', name: 'name', autocomplete: 'name', maxlength: 80, value: draft.name,
+      placeholder: 'Your name', 'aria-describedby': 'rv-err-name', oninput: ev => { draft.name = ev.target.value; errName.textContent = ''; nameIn.removeAttribute('aria-invalid'); } });
+    const phoneIn = el('input', { type: 'tel', id: 'rv-phone', name: 'phone', autocomplete: 'tel-national', inputmode: 'tel', maxlength: 20,
+      value: draft.phone, placeholder: '98765 43210', 'aria-describedby': 'rv-err-phone',
+      oninput: ev => { draft.phone = ev.target.value; errPhone.textContent = ''; phoneIn.removeAttribute('aria-invalid'); } });
+    const form = el('div', { class: 'rv-contact', 'data-key': 'contact' },
+      el('div', { class: 'rv-cfields' },
+        el('div', { class: 'field' }, el('label', { for: 'rv-name' }, 'Your name'), nameIn, errName),
+        el('div', { class: 'field' }, el('label', { for: 'rv-phone' }, 'Mobile'), el('div', { class: 'rv-tel' }, el('span', { 'aria-hidden': 'true' }, '+91'), phoneIn), errPhone)),
+      el('p', { class: 'muted small rv-notice' }, `${name} uses these only to confirm your quote. Not shared with anyone else.`));
+    const asked = () => !saved || contactEdit;
+    const savedLine = saved ? el('p', { class: 'rv-as small' }, `Sending as ${saved.name} · mobile ending ${saved.phone_end} `,
+      el('button', { type: 'button', class: 'rv-link', onclick: () => { contactEdit = true; drawContact(); nameIn.focus(); } }, 'Change')) : null;
+    const contactBox = el('div', { class: 'rv-cbox' });
+    const drawContact = () => {
+      contactBox.replaceChildren(...(asked() ? [form] : [savedLine]));
+      if (asked() && contactShownFor !== id) { contactShownFor = id; track('contact_shown', { had_contact: !!saved }); }
+    };
+    if (!already && (canSend || (smp && !sampled))) drawContact();   // a sample request asks for them too
+    const bad = (input, err, msg) => { err.textContent = msg; input.setAttribute('aria-invalid', 'true');
+      form.scrollIntoView({ block: 'nearest' }); input.focus({ preventScroll: true }); };
+    const check = () => {
+      if (!asked()) return true;
+      if (!draft.name.trim()) { bad(nameIn, errName, 'Add your name so the factory knows who to call'); return 'name'; }
+      if (!phoneOk(draft.phone)) { bad(phoneIn, errPhone, 'Enter a 10-digit mobile number'); return 'phone'; }
+      return true;
+    };
+    // a Send the server refused for the name or phone: show it on that field
+    const contactError = err => {
+      const field = err.data?.field || (err.data?.missing?.includes?.('contact') ? 'name' : null);
+      if (field === 'phone') bad(phoneIn, errPhone, err.message);
+      else if (field === 'name') { if (!asked()) { contactEdit = true; drawContact(); } bad(nameIn, errName, err.message); }
+      else ctx.toast(err.message);
+    };
+    // the phone's sticky bar sends with this same button (one Send, one code path)
     const share = () => ctx.sendReady?.({ disabled: btn.disabled, sent: btn.textContent.startsWith('Sent'), busy: btn.textContent === 'Sending…',
       update: !!sent.length && !already, send: () => btn.click(), breakdown: () => root._openBd?.(false),
       needQty, toQty, from: Q.from ?? null });
     btn.addEventListener('click', async () => {
       if (btn.disabled) return;
+      const ok = check();
+      track('send_click', { asked_contact: asked(), update: !!sent.length, ...(ok === true ? {} : { blocked: ok }) });
+      if (ok !== true) return;
       btn.disabled = true; btn.textContent = 'Sending…'; share();
       try {
-        const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body: {} });
+        const body = asked() ? { contact: { name: draft.name.trim(), phone: PHONE_DIGITS(draft.phone) } } : {};
+        const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
         drawStatus((nb.quotes || []).filter(x => x.status !== 'superseded'));      // the order's quotes and an open sample request
         btn.textContent = `Sent to ${who}`; share();
+        draft.phone = ''; contactEdit = false;
+        tellParent('quote_sent');                   // the snaplogo.in page may count it as a conversion; nothing personal
         ctx.toast(`Sent. ${who} confirms the price in 6 hrs.`);
-        if (typeof ctx.refresh === 'function') ctx.refresh(nb);
-      } catch (err) { btn.disabled = false; btn.textContent = label(); share(); ctx.toast(err.message); }
+        if (typeof ctx.refresh === 'function') ctx.refresh(nb, undefined, 'send');
+      } catch (err) {
+        btn.disabled = false; btn.textContent = label(); share();
+        contactError(err);
+      }
     });
     // "Get a sample first" (FIXES B11): only when the factory prices samples; the same submit, flagged as a sample
     const smpBtn = smp ? el('button', { type: 'button', class: 'btn line lg rv-sample', disabled: sampled ? true : null },
       sampled ? 'Sample requested ✓' : 'Get a sample first', el('small', {}, smpText)) : null;
     smpBtn?.addEventListener('click', async () => {
       if (smpBtn.disabled) return;
+      const ok = check();
+      track('send_click', { asked_contact: asked(), sample: true, ...(ok === true ? {} : { blocked: ok }) });
+      if (ok !== true) return;
       smpBtn.disabled = true;
       try {
-        const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body: { sample: true } });
+        const body = { sample: true, ...(asked() ? { contact: { name: draft.name.trim(), phone: PHONE_DIGITS(draft.phone) } } : {}) };
+        const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
         smpBtn.firstChild.textContent = 'Sample requested ✓';
+        draft.phone = ''; contactEdit = false;
+        tellParent('quote_sent');
         ctx.toast(`Sample request sent. ${who} replies in 6 hrs.`);
-        if (typeof ctx.refresh === 'function') ctx.refresh(nb);
-      } catch (err) { smpBtn.disabled = false; ctx.toast(err.message); }
+        if (typeof ctx.refresh === 'function') ctx.refresh(nb, undefined, 'send');
+      } catch (err) { smpBtn.disabled = false; contactError(err); }
     });
-    root.append(el('div', { class: 'rv-sendbox' }, el('div', { class: 'rv-sendrow' }, btn, smpBtn), status));
+    root.append(el('div', { class: 'rv-sendbox' }, contactBox, el('div', { class: 'rv-sendrow' }, btn, smpBtn), status));
     host.replaceChildren(root);
     share();
     data.hint = 'Tap any value to change';

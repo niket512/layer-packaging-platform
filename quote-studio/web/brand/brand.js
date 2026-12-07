@@ -1,6 +1,7 @@
 // Brand Box Studio: a visual flow (L1 made of → L2 box type & design → L4 look & order → L3 material & size → review) on the left,
 // the live 3D / dieline / spec / quotes and the running price on the right. Typing is the fallback: the
 // "Describe it" box at the foot of every level (ask.js) handles what the tiles don't show.
+import * as T from './track.js';                  // first: wraps fetch so every API call carries the visitor and session ids
 import { api } from '../shared/api.js';
 import { el, svg, inr, num, dims, store, readImage, canHover, isPhone } from '../shared/util.js';
 import { createBoxViewer, PRINT_DEFAULT } from '../shared/box3d.js';
@@ -13,6 +14,10 @@ window.__qsBooted = true;                     // index.html's boot guard: the mo
 try { sessionStorage.removeItem('qs.boot.retry'); } catch { /* private mode */ }
 const MKEY = 'snaplogo.brand.factory';
 const BKEY = 'snaplogo.brand.brief.';          // old key (+ factory id) from when a reload restored the brief; cleared once
+// /b/<slug> (window.QS_LINK from the server): one factory, no picker, the logo stays on the link
+const LINK = window.QS_LINK || null;
+let FRAMED = false;
+try { FRAMED = window.top !== window.self; } catch { FRAMED = true; }
 // two paths: box-type (the brand knows the box) and product (it only knows what it ships: "Your box")
 // (founder, 6 Dec: Made of first, box type and design as one step, Look & order before Material & size)
 const BOX_LEVELS = [['L1', 'Made of'], ['L2', 'Box type & design'], ['L4', 'Look & order'], ['L3', 'Material & size'], ['review', 'Review']];
@@ -22,6 +27,8 @@ function syncFlow() {
   const want = S.brief?.usecase ? PROD_LEVELS : BOX_LEVELS;
   if (want === LEVELS) return;
   const was = LEVELS[S.reached]?.[0];
+  if (S.booted && S.trigger !== 'new_box') T.track('path_switch', { to: want === PROD_LEVELS ? 'product' : 'box', trigger: S.trigger || 'tap' },
+    { path: want === PROD_LEVELS ? 'product' : 'box' });
   LEVELS = want;
   if (!LEVELS.some(l => l[0] === S.level)) S.level = want === PROD_LEVELS ? 'P' : (unlocked('L2') ? 'L2' : 'L1');
   const at = LEVELS.findIndex(l => l[0] === S.level);
@@ -59,11 +66,13 @@ const ctx = {
   api: call, toast, inr, el, svg, courierLine, orderTotal: e => orderTotal(e),
   // the one tag for our picks: "★ Recommended · <reason>" (reason: 2-3 words from backend/reasons.py, or none)
   recTag: reason => el('span', { class: 'rec' }, el('span', { class: 'rl' }, '★ Recommended'), ...(reason ? [' ', el('span', { class: 'rr' }, '· ' + reason)] : [])),
-  async set(updates, label, extra = {}) {
+  async set(updates, label, { source, ...extra } = {}) {
+    const how = source || S.source || 'tap'; S.source = null;
     try {
       const r = await call(`/api/briefs/${S.brief.id}/config`, { method: 'POST', body: { set: updates || {}, lite: true, ...extra } });
       const prev = S.brief;
       S.brief = r.brief; S.live = false;
+      choices(prev, S.brief, how);
       track(prev, S.brief, false);
       render();
       document.dispatchEvent(new CustomEvent('snaplogo:set', { detail: { updates } }));   // the chat clears a stale answer
@@ -93,14 +102,18 @@ const ctx = {
   leaveProduct: async () => {                     // "Pick a box type instead": the answers stay on the brief
     try {
       const r = await call(`/api/briefs/${S.brief.id}/product`, { method: 'DELETE' });
+      const prev = S.brief;
       S.brief = r.brief; S.des = null;
-      syncFlow(); S.level = 'L2'; S.reached = 1;
+      S.trigger = 'box_instead'; choices(prev, S.brief, 'tap');
+      syncFlow(); S.trigger = null; S.level = 'L2'; S.reached = 1;
       render();
     } catch (e) { toast(e.message); }
   },
-  refresh: async (brief, why) => {                // the chat's way in: its changes get marked on the page
+  refresh: async (brief, why, how) => {           // how: 'undo', 'send'… when it isn't the chat                // the chat's way in: its changes get marked on the page
     const prev = S.brief;
     S.brief = brief || await api.brief(S.brief.id); S.des = null;
+    S.trigger = how || (why === 'from your photo' ? 'photo' : why === 'from your chat' ? 'text' : 'chat');
+    choices(prev, S.brief, S.trigger === 'photo' ? 'photo' : S.trigger === 'text' ? 'chat' : S.trigger);
     // a fresh setup (a new product or path) marks nothing — Your box shows "From your photo" tags itself;
     // an update to what is already on screen marks each changed control with its reason
     track(prev, S.brief, (prev?.usecase?.id || null) === (S.brief.usecase?.id || null), why);
@@ -114,10 +127,12 @@ const ctx = {
       } catch { /* the price waits for the next choice */ }
     }
     render();
+    S.trigger = null;
   },
   setBrief: brief => {                            // a tap that went through its own endpoint (e.g. "Your box")
     const prev = S.brief;
     S.brief = brief; S.des = null; S.live = false;
+    choices(prev, S.brief, 'tap');
     track(prev, S.brief, false);
     render();
     document.dispatchEvent(new CustomEvent('snaplogo:set', { detail: {} }));
@@ -131,15 +146,16 @@ const ctx = {
   afterChat: (fields, goTo) => {
     const set = new Set(fields || []);
     if (set.size) chatFlash(set);
-    if (goTo?.level && goTo.level !== S.level) return go(goTo.level, goTo.focus);
+    const via = { via: 'chat_jump' };
+    if (goTo?.level && goTo.level !== S.level) return go(goTo.level, goTo.focus, via);
     // step 1: the chat's material (or a box it named) moves on to step 2. On step 2 a design the chat picked stays
     // in view (no jump past it): the answer line and its Undo stay with the card it lit up.
-    if (S.level === 'L1' && ['material', 'family', 'design'].some(k => set.has(k)) && unlocked('L2')) return go('L2');
+    if (S.level === 'L1' && ['material', 'family', 'design'].some(k => set.has(k)) && unlocked('L2')) return go('L2', null, via);
     if (S.level === 'L2' && set.has('design')) return;
     const lv = [...new Set([...set].map(levelOf).filter(Boolean))];
     if (lv.length > 1) {
       const first = LEVELS.map(l => l[0]).find(k => lv.includes(k));
-      if (first) go(first);
+      if (first) go(first, null, via);
     }
   },
   // steps with changes the brand hasn't seen yet and that are off screen (for the answer line's "↓ Step")
@@ -219,11 +235,17 @@ async function init() {
   try { S.designs = Object.fromEntries((await call('/api/designs')).designs.map(d => [d.code, d])); } catch { S.designs = {}; }
   $('artToggle').querySelectorAll('button').forEach(x => x.addEventListener('click', () => {
     S.artOpen = x.dataset.v === 'open'; renderPreview(S.brief);
+    T.track('view', { art_open: S.artOpen });
   }));
   S.makers = await api.makers().catch(() => []);
   const qs = new URLSearchParams(location.search);
-  const want = qs.get('maker') || store(MKEY);
+  const want = LINK?.maker || qs.get('maker') || store(MKEY);
   S.maker = (S.makers.find(m => m.id === want) || S.makers[0] || {}).id || null;
+  if (LINK) {                                       // the factory picker hides (brand.css); its name shows instead
+    document.documentElement.classList.add('locked');
+    const nm = S.makers.find(m => m.id === LINK.maker)?.name || LINK.name;
+    if (nm) document.querySelector('.top .factory')?.after(el('span', { class: 'factoryname' }, nm));
+  }
   $('factory').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.maker }, m.name)));
   $('factory').addEventListener('change', switchFactory);
   // the brief: only an explicit ?brief=<id> link reopens one; a refresh (or #b= from older links) starts fresh
@@ -231,25 +253,31 @@ async function init() {
   const hp = parseHash();
   const id = qs.get('brief');
   if (id) { try { S.brief = await api.brief(id); } catch { S.brief = null; } }
+  if (S.brief?.maker && LINK && S.brief.maker.id !== LINK.maker) S.brief = null;   // a link stays on its own factory
   if (S.brief?.maker) { S.maker = S.brief.maker.id; $('factory').value = S.maker; }
   if (!S.brief) await newBrief();
   await loadMadeOf();                                           // which materials this factory makes (step 1)
   let h = id ? hp.path : (hp.path[0] === 'd' ? hp.path : []);   // a fresh box opens on step 1 (step 2 at a one-material factory)
   if (!id && S.level === 'L1') S.level = startLevel();
   syncFlow();
+  T.setContext(() => ({ brief_id: S.brief?.id, step: S.level, path: S.brief?.usecase ? 'product' : 'box' }));
+  T.sessionStart({ brief_id: S.brief.id });
   if (LEVELS.some(l => l[0] === h[0]) && unlocked(h[0])) { S.level = h[0]; S.focus = h[1] || null; }
   syncFlow();
   S.reached = Math.max(0, LEVELS.findIndex(l => l[0] === S.level));
   const code = qs.get('d') || (h[0] === 'd' ? h[1] : null);     // deep link to a design: ?d=0427
   bind();
   setHash(S.level, null);
+  S.booted = true;
   if (code) await chooseDesign(code, true);
   else render();
+  stepSeen(S.level, h[0] || code ? 'deeplink' : 'load');
   setInterval(poll, 6000);
 }
 
 async function newBrief() {
-  S.brief = await api.briefCreate(Math.random().toString(36).slice(2), S.maker);
+  S.brief = await call('/api/briefs', { method: 'POST', body: { session: T.ids.session, maker: S.maker,
+    ...(LINK ? { link: LINK.slug, via: LINK.via } : {}) } });
   S.level = startLevel(); S.focus = null; S.tab = 'preview'; S.des = null; S.changes = {};
   S.reached = Math.max(0, BOX_LEVELS.findIndex(l => l[0] === S.level));
   remember(S.level);
@@ -273,6 +301,7 @@ function chosenMaterial() {
 const MATERIAL_LABEL = { corrugated: 'Corrugated', carton: 'Mono carton', rigid: 'Rigid' };
 
 async function switchFactory(e) {
+  T.track('factory_switch', { from: S.maker, to: e.target.value });
   S.maker = e.target.value;
   store(MKEY, S.maker);
   // the server drops the material, box type and design this factory can't make (server.fit_to_maker); the product
@@ -294,10 +323,23 @@ async function switchFactory(e) {
 }
 
 function bind() {
-  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { S.tab = b.dataset.tab; renderStudio(); }));
-  $('newBrief').addEventListener('click', async () => {
-    if (!confirm('Start a new box? This one stays saved.')) return;
-    await newBrief(); setHash(S.level, null, true); render(); askLevel(S.level);
+  document.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => {
+    if (S.tab !== b.dataset.tab) T.track('view', { tab: b.dataset.tab });
+    S.tab = b.dataset.tab; renderStudio();
+  }));
+  // "New box": an in-page confirm (a native confirm() is blocked or looks foreign inside the snaplogo.in iframe)
+  $('newBrief').addEventListener('click', async e => {
+    if (!await confirmIn(e.currentTarget, 'Start a new box? This one stays saved.', 'Start a new box')) return;
+    try { await newBrief(); } catch (err) { toast(err.message); return; }
+    T.track('view', { new_box: true });
+    S.trigger = 'new_box'; syncFlow(); S.trigger = null;
+    setHash(S.level, null, true); render(); askLevel(S.level); stepSeen(S.level, 'new_box');
+  });
+  // the logo: inside the iframe or on a factory's link it never navigates away (that would drop the box); it goes to the top
+  document.querySelector('.top .logo')?.addEventListener('click', e => {
+    if (!LINK && !FRAMED) return;
+    e.preventDefault();
+    $('level').scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   });
   $('closeStudio').addEventListener('click', closeSheet);
   $('sheetBg').addEventListener('click', closeSheet);
@@ -307,12 +349,13 @@ function bind() {
     try {
       const img = await readImage(f, 800);
       S.brief = await api.briefPatch(S.brief.id, { logo: img.data_url });
+      T.track('logo_upload', { kb: Math.round((img.data_url?.length || 0) * 0.75 / 1024) });
       colourFor = null; render(); toast('Logo added to your box');
     } catch (err) { toast(err.message); }
   });
   addEventListener('popstate', e => {
     const lv = e.state?.level;
-    if (lv && unlocked(lv)) { S.level = lv; S.focus = null; render(); }
+    if (lv && unlocked(lv)) { S.level = lv; S.focus = null; render(); stepSeen(lv, 'back_button'); }
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { closeDrawer(); closeSheet(); } });
   bindKeyboard();
@@ -377,6 +420,7 @@ async function go(level, focus = null, opts = {}) {
   if (!unlocked(level)) { toast(level === 'L2' ? 'Pick what it\'s made of first' : 'Pick a design first'); return; }
   const was = S.level;
   S.level = level; S.focus = focus;
+  stepSeen(level, opts?.via || (opts?.from === 'review' ? 'review_value' : 'nav'));
   setHash(level, focus, true);
   closeDrawer();
   const idx = LEVELS.findIndex(l => l[0] === level);
@@ -399,7 +443,7 @@ function drawBackPill() {
   document.querySelectorAll('#level .backpill').forEach(n => n.remove());
   const sec = S.backTo && document.getElementById('sec-' + S.backTo);
   if (!sec || !sec.classList.contains('open')) return;
-  sec.prepend(el('button', { type: 'button', class: 'backpill', onclick: () => go('review') }, '↓ Back to review'));
+  sec.prepend(el('button', { type: 'button', class: 'backpill', onclick: () => { T.track('view', { back_to_review: true }); go('review', null, { via: 'back_to_review' }); } }, '↓ Back to review'));
 }
 function leftBackTo() {                            // the step the pill sits on has scrolled out of view
   const sec = S.backTo && document.getElementById('sec-' + S.backTo);
@@ -473,7 +517,7 @@ function renderStepper() {
     const ok = unlocked(k), pick = i < 4 ? stepPick(k) : null;
     const dot = Object.entries(S.changes || {}).some(([f, c]) => !c.seen && levelOf(f) === k);
     return el('button', { type: 'button', class: 'step' + (k === S.level ? ' on' : '') + (i < idx ? ' done' : '') + (dot ? ' dot' : ''),
-      disabled: !ok, 'aria-current': k === S.level ? 'step' : null, onclick: () => go(k) },
+      disabled: !ok, 'aria-current': k === S.level ? 'step' : null, onclick: () => go(k, null, { via: 'stepper' }) },
       el('span', { class: 'n' }, i < idx && ok ? '✓' : String(i + 1)), el('span', { class: 'lbl' }, label),
       pick ? el('span', { class: 'pick' }, pick) : null);
   }));
@@ -555,14 +599,57 @@ async function confirmAndGo(k, next) {
   for (const key of CONFIRM_KEYS[k] || []) {
     if (eff[key] != null && (!f[key] || ['suggested', 'preset'].includes(f[key].source))) set[key] = eff[key];
   }
-  if (Object.keys(set).length) { try { await ctx.set(set, 'Looks right'); } catch { return; } }
-  go(next);
+  const ms = T.msOnStep(), changed = changedOn(k);       // before the accept turns our picks into the brand's
+  if (Object.keys(set).length) { S.source = 'recommended_accepted'; try { await ctx.set(set, 'Looks right'); } catch { return; } }
+  stepDone(k, 'looks_right', Object.keys(set), ms, changed);
+  go(next, null, { via: 'next_button' });
+}
+
+// step_complete: which of the step's values were our picks the brand accepted, and which the brand changed
+function changedOn(k) {
+  const f = S.brief.fields;
+  return (SEC_KEYS[k] || []).filter(x => f[x] && !['suggested', 'preset'].includes(f[x].source));
+}
+function stepDone(k, button, accepted = [], ms = T.msOnStep(), changed = changedOn(k).filter(x => !accepted.includes(x))) {
+  T.track('step_complete', { button, keys_accepted: accepted, keys_changed: changed, ms_on_step: ms }, { step: k });
+}
+
+// scrolling past a step is not a visit: the spy's step counts once it has stayed in view for a second
+let dwell = 0;
+function seenAfterDwell(k) {
+  clearTimeout(dwell);
+  dwell = setTimeout(() => { if (S.level === k) stepSeen(k, 'scroll'); }, 1000);
+}
+// one step_view per step the brand arrives at (go, the scroll spy, load)
+function stepSeen(level, via) {
+  clearTimeout(dwell);
+  T.stepView(level, LEVELS.findIndex(l => l[0] === level), via);
+}
+
+// a choice event for each field that changed, with where it came from (tap, chat, photo, recommended_accepted,
+// filter, undo); our own assumptions (preset / suggested) are not the brand's choices
+const short = v => (v == null ? null : (typeof v === 'string' ? v : JSON.stringify(v)).slice(0, 80));
+function choices(prev, next, source) {
+  if (!prev || !next || prev.id !== next.id) return;
+  const pf = prev.fields || {}, nf = next.fields || {};
+  const before = prev.estimate?.landed_min ?? null, after = next.estimate?.landed_min ?? null;
+  for (const k of new Set([...Object.keys(pf), ...Object.keys(nf)])) {
+    const a = pf[k], b = nf[k];
+    if (JSON.stringify(a?.value) === JSON.stringify(b?.value) && a?.source === b?.source) continue;
+    if (b && ['suggested', 'preset'].includes(b.source)) continue;
+    let src = source;
+    if (b && ['photo', 'image'].includes(b.source)) src = 'photo';
+    const hide = k === 'pincode' || k === 'artwork';
+    T.track('choice', { field: k, value: hide ? '•' : short(b?.value), prev_value: hide ? '•' : short(a?.value),
+      prev_source: a?.source || 'none', source: src, field_source: b?.source || null,
+      price_before: before, price_after: after }, { step: levelOf(k) || S.level });
+  }
 }
 
 function secFoot(k) {
   const eff = S.brief.effective;
   const btn = (label, fn, on = true) => el('div', { class: 'secfoot' }, el('button', { type: 'button', class: 'btn', disabled: !on, onclick: fn }, label + ' →'));
-  if (k === 'L1') return unlocked('L2') ? btn('Next: box type & design', () => go('L2')) : null;
+  if (k === 'L1') return unlocked('L2') ? btn('Next: box type & design', () => { stepDone('L1', 'next'); go('L2', null, { via: 'next_button' }); }) : null;
   if (k === 'L2') return eff.design ? btn('Continue', () => confirmDesignAndGo()) : null;
   const after = LEVELS[LEVELS.findIndex(l => l[0] === k) + 1]?.[0];          // the next step in this path
   if (k === 'L3') return btn(after === 'review' ? 'Looks right, review' : 'Looks right, continue', () => confirmAndGo('L3', after), unlocked(after));
@@ -627,8 +714,8 @@ async function renderLevel() {
       // phone: a step already reached folds to one line with what was chosen; tap to change
       const st = shut(k) ? 'done' : unlocked(k) ? (fold && i <= Math.max(S.reached, atIdx) ? 'done' : 'later') : 'locked';
       return el('section', { class: `sec ${st}`, id: 'sec-' + k, 'data-step': k,
-        onclick: st === 'locked' ? null : () => go(k), role: st === 'locked' ? null : 'button', tabindex: st === 'locked' ? null : 0,
-        onkeydown: e => { if (st !== 'locked' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(k); } } },
+        onclick: st === 'locked' ? null : () => go(k, null, { via: 'section' }), role: st === 'locked' ? null : 'button', tabindex: st === 'locked' ? null : 0,
+        onkeydown: e => { if (st !== 'locked' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(k, null, { via: 'section' }); } } },
         secHead(k, i, st));
     });
     host.replaceChildren(...secs);                 // built off-screen, swapped in one go: no jump
@@ -708,7 +795,7 @@ function watchSections() {
       return r.top < hr.top + hr.height * 0.45 && r.bottom > hr.top + 60;
     });
     const k = vis.length ? vis[vis.length - 1].dataset.step : null;
-    if (k && k !== S.level && !folding()) { S.level = k; renderStepper(); renderEstimate(); askLevel(k); setHash(k, null); }
+    if (k && k !== S.level && !folding()) { S.level = k; seenAfterDwell(k); renderStepper(); renderEstimate(); askLevel(k); setHash(k, null); }
     if (S.backTo && k !== S.backTo && leftBackTo()) { S.backTo = null; drawBackPill(); }
   }, { root: $('level'), threshold: [0, 0.25, 0.5, 0.75, 1] });
   document.querySelectorAll('#level > .sec').forEach(x => spy.observe(x));
@@ -820,6 +907,7 @@ function filterRow(label, key, opts, kind = 'chip') {
 async function setFilter(key, v, text) {
   const cur = S.brief.fields[key];
   if (cur && cur.value === v && cur.source === 'user') return;
+  S.source = 'filter';
   await ctx.set({ [key]: v }, text);
 }
 
@@ -918,16 +1006,20 @@ function designsView(des, fam, key) {
 
 const stepAfter = k => LEVELS[LEVELS.findIndex(l => l[0] === k) + 1]?.[0];    // box path: L2 -> L4 (Look & order)
 async function confirmDesignAndGo() {
-  const f = S.brief.fields.design;
-  if (f && f.source !== 'user') await ctx.set({ design: f.value }, 'Design');
-  go(stepAfter('L2'));
+  const f = S.brief.fields.design, ms = T.msOnStep();
+  const accept = f && f.source !== 'user';
+  if (accept) { S.source = 'recommended_accepted'; await ctx.set({ design: f.value }, 'Design'); }
+  stepDone('L2', 'continue', accept ? ['design'] : [], ms);
+  go(stepAfter('L2'), null, { via: 'next_button' });
 }
 
 async function chooseDesign(code, deep = false) {
   try {
+    const ms = T.msOnStep();
     await ctx.set({ design: code }, code, { assume: typicalFill({ dims: [250, 180, 80] }, {}) });
     S.des = null;
-    go(deep ? 'L2' : stepAfter('L2'));
+    if (!deep) stepDone('L2', 'tile', [], ms);
+    go(deep ? 'L2' : stepAfter('L2'), null, { via: deep ? 'deeplink' : 'tile' });
   } catch { render(); }
 }
 
@@ -955,6 +1047,7 @@ function openDesign(c, des) {
     el('div', { class: 'dbuy' }, el('div', {}, el('b', { class: 'num big' }, inr(c.price, 2)), el('span', { class: 'muted small' }, ` a box, all-in · ${num(des.qty)} boxes`)),
       el('button', { type: 'button', class: 'btn lg', onclick: () => chooseDesign(c.code) }, c.current && S.brief.fields.design?.source === 'user' ? 'Keep this design →' : 'Use this design →'))));
   d.classList.remove('hidden');
+  T.track('view', { design_drawer: c.code });
   d.onclick = e => { if (e.target === d) closeDrawer(); };
   livePreview({ design: c.code }, 0, 'Preview');
   d.querySelector('.btn.lg').focus();
@@ -1227,10 +1320,31 @@ function orderTotal(e) {
 const needText = b => (b.usecase ? 'Pick a box to see the price' : 'Pick a design to see the price');   // step 2 lists every design (All)
 // the factory's own GST rate (commercial.gst_pct), never a fixed 5%
 const gstText = e => (e.gst_pct == null ? 'GST extra' : e.gst_pct ? `GST ${num(e.gst_pct)}% extra` : 'No GST');
+// price_shown when the price the brand sees changes (not hover previews); cant_make once per reason set
+function priceShown(b) {
+  const e = b.estimate || {};
+  if (!e.ready) return;
+  if (!e.can_make) {
+    const key = 'x' + (e.reasons || []).join('|');
+    if (S.shownKey !== key) { S.shownKey = key; T.track('cant_make', { reasons: (e.reasons || []).slice(0, 5) }); }
+    return;
+  }
+  const rg = e.range && !e.range.final && ['L1', 'L2'].includes(S.level) ? e.range : null;
+  const p = rg ? { kind: 'range', low: Math.floor(rg.low), high: Math.ceil(rg.high) }
+    : { kind: 'single', low: +(+e.landed_min).toFixed(2), high: +(+e.landed_min).toFixed(2) };
+  const key = [p.kind, p.low, p.high, e.qty].join('|');
+  if (S.shownKey === key) return;
+  S.shownKey = key;
+  T.track('price_shown', { ...p, unit: +(+e.landed_min).toFixed(2), total: Math.round(e.landed_min * e.qty), qty: e.qty,
+    one_time: e.one_time_min, can_make: true, final: !!(e.range?.final ?? true),
+    picks_left: rg ? rg.pending.length : (e.picks || []).length });
+}
+
 function renderEstimate(b = S.brief) {
   renderBar();                                     // the phone bar: always the committed price (never a preview)
   const e = b.estimate, host = $('estimate');
   host.replaceChildren();
+  if (!b.live) priceShown(b);
   if (!e.ready) {
     host.append(el('div', {}, el('div', { class: 'need' }, needText(b))));
     return;
@@ -1268,7 +1382,7 @@ function renderEstimate(b = S.brief) {
     onReview ? null : el('div', { class: 'sub' }, rg ? `Now ${inr(e.landed_min, 2)} with our picks · ${gstText(e)}`
       : `Incl. die & plates ${inr(e.one_time_min, 0)} · ${e.lead_min} days · ${gstText(e)}`)),     // the words Review uses
     ...(onReview ? [] : [has ? el('button', { class: 'btn line lg', onclick: () => { S.tab = 'quotes'; renderStudio(); } }, 'View quote')
-      : el('button', { class: 'btn lg', disabled: !unlocked('review'), onclick: () => { closeSheet(); go('review'); } }, 'Review and send')]));
+      : el('button', { class: 'btn lg', disabled: !unlocked('review'), onclick: () => { closeSheet(); go('review', null, { via: 'review_button' }); } }, 'Review and send')]));
 }
 
 // ---------------------------------------------------------------- the phone bar and the [3D | Dieline] sheet
@@ -1328,11 +1442,32 @@ function renderBar() {
   mbar.append(el('div', { class: 'mprice' }, el('b', { class: 'num' }, money), deltaChip(),
     el('span', { class: 'small muted' }, rg ? ' a box · narrowing' : shipperOf(e) ? ` + shipper · ${inr(orderTotal(e), 0)}` : ` a box · ${qtyPicked(b) ? '' : 'at '}${num(e.qty)}`)),
     mThumb(),
-    nxt && unlocked(nxt) ? el('button', { type: 'button', class: 'btn mnext', onclick: () => go(nxt) },
+    nxt && unlocked(nxt) ? el('button', { type: 'button', class: 'btn mnext', onclick: () => go(nxt, null, { via: 'phone_next' }) },
       nxt === 'review' ? 'Review →' : 'Next →') : null);
+}
+
+// an in-page confirm under its button: resolves true / false; Escape or a tap outside cancels
+function confirmIn(anchor, text, okLabel) {
+  document.querySelector('.qconfirm')?.remove();
+  return new Promise(resolve => {
+    const done = v => { box.remove(); removeEventListener('keydown', key, true); removeEventListener('pointerdown', out, true); anchor.focus?.(); resolve(v); };
+    const ok = el('button', { type: 'button', class: 'btn sm', onclick: () => done(true) }, okLabel);
+    const box = el('div', { class: 'qconfirm', role: 'alertdialog', 'aria-modal': 'false', 'aria-label': text },
+      el('p', {}, text), el('div', { class: 'qcbtns' }, el('button', { type: 'button', class: 'btn line sm', onclick: () => done(false) }, 'Keep this one'), ok));
+    const key = e => { if (e.key === 'Escape') { e.stopPropagation(); done(false); } };
+    const out = e => { if (!box.contains(e.target)) done(false); };
+    const r = anchor.getBoundingClientRect();
+    box.style.top = `${Math.round(r.bottom + 8)}px`;
+    box.style.right = `${Math.max(8, Math.round(innerWidth - r.right))}px`;
+    document.body.append(box);
+    addEventListener('keydown', key, true);
+    setTimeout(() => addEventListener('pointerdown', out, true));
+    ok.focus();
+  });
 }
 function openSheet(tab, full) {
   if (tab) S.tab = tab;
+  T.track('view', { tab: S.tab, phone_sheet: true });
   document.body.classList.add('show-studio');
   document.body.classList.toggle('sheet-full', !!full);
   renderStudio();

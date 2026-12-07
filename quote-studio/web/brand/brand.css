@@ -877,3 +877,15 @@
   .ak .ak-form, .ak .ak-form:focus-within { height: 132px; padding: 10px 8px 8px 14px; }
   .ak .ak-input { height: 110px !important; font-size: 17px; }
 }
+
+/* a factory's own link (/b/<slug>): one factory, so no picker; its name instead (data-maker-slug is set by the server,
+   so the picker never flashes) */
+html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; }
+.factoryname { font-size: 13px; font-weight: 600; color: var(--ink-500); margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 760px) { .factoryname { display: none; } }
+
+/* "New box": an in-page confirm under its button (brand.js confirmIn) */
+.qconfirm { position: fixed; z-index: 60; width: min(320px, calc(100vw - 16px)); padding: 14px; border-radius: 12px; background: var(--sheet);
+  border: 1px solid var(--ink-200); box-shadow: 0 18px 40px -16px rgba(23,32,54,.45); }
+.qconfirm p { margin: 0 0 12px; font-size: 14px; font-weight: 550; }
+.qcbtns { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }

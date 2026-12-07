@@ -1979,7 +1979,8 @@ class Handler(BaseHTTPRequestHandler):
                   "history.replaceState(history.state,'',u.pathname+u.search+u.hash);}}catch(e){}})();</script>")
         page = brand_html((WEB / "brand" / "index.html").read_text())
         page = page.replace("<head>", "<head>\n" + script, 1).replace(
-            "<html", f'<html data-maker="{html.escape(row["id"])}" data-maker-slug="{html.escape(row["slug"])}"', 1)
+            "<html", f'<html data-maker="{html.escape(row["id"])}" data-maker-slug="{html.escape(row["slug"])}"', 1).replace(
+            '<a class="logo" href="/">', f'<a class="logo" href="/b/{html.escape(row["slug"])}">', 1)   # stay on the link
         extra = self._html_headers(True)
         if fresh:
             https = (self.headers.get("X-Forwarded-Proto") or "").lower() == "https"
