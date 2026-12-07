@@ -4,7 +4,7 @@ import { captureAttribution } from "./attribution";
 import { addDesign, addJourney, JOURNEY_FIELDS, scrollDepth, trafficSource, type FunnelStep, type JourneyEvent, type VisitorSnapshot } from "./visitor-metrics";
 
 const KEY = "snaplogo.visitor.session";
-const trackedPath = (pathname: string) => ["/", "/request-form", "/sourcing", "/designs", "/designs/flexible-pouches", "/designs/corrugated-boxes", "/sourcing/corrugated-boxes", "/sourcing/flexible-pouches", "/sourcing/sachets", "/sourcing/mailer-boxes", "/sourcing/cosmetic-packaging"].includes(pathname);
+const trackedPath = (pathname: string) => ["/", "/about", "/request-form", "/sourcing", "/designs", "/designs/flexible-pouches", "/designs/corrugated-boxes", "/sourcing/corrugated-boxes", "/sourcing/flexible-pouches", "/sourcing/sachets", "/sourcing/mailer-boxes", "/sourcing/cosmetic-packaging"].includes(pathname);
 type Session = { id: string; token: string; last: number; snapshot: VisitorSnapshot };
 let session: Session | undefined;
 let timer: number | undefined;
@@ -85,7 +85,7 @@ export function useVisitorTracking() {
   useEffect(() => {
     if (!trackedPath(pathname) || /^(app|manufacturers|makers)\./.test(location.hostname)) return;
     trackJourney({ kind: "page" });
-    if (pathname === "/" || pathname === "/request-form" || pathname.startsWith("/sourcing")) trackFunnel("page_opened");
+    if (pathname === "/about" || pathname === "/request-form" || pathname.startsWith("/sourcing")) trackFunnel("page_opened");
     else changed();
     const onScroll = () => {
       const active = current();

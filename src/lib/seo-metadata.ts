@@ -23,8 +23,8 @@ const pages: Record<string, { title: string; description: string; noindex?: bool
   },
   ...Object.fromEntries(articles.map(article => [`/blog/${article.slug}`, { title: `${article.title} | Snaplogo`, description: article.description }])),
   "/": {
-    title: "Custom Box Manufacturers in Mumbai & Bangalore — Quotes in 6 Hours | Snaplogo",
-    description: "Get custom box quotes from 40+ vetted manufacturers — corrugated, mailer, product and rigid boxes. Compare multiple quotes on WhatsApp within 6 hours, no commission.",
+    title: "Snaplogo — Packaging Sourcing for Brands & Manufacturers",
+    description: "Discover Snaplogo, the packaging sourcing platform connecting Indian D2C brands with contract manufacturers for boxes, pouches, sachets and more.",
   },
   "/sourcing": {
     title: `Sourcing Request | ${SITE_TITLE}`,
@@ -56,8 +56,8 @@ const pages: Record<string, { title: string; description: string; noindex?: bool
     noindex: true,
   },
   "/about": {
-    title: `About | ${SITE_TITLE}`,
-    description: "About Snaplogo: a packaging sourcing platform connecting Indian D2C brands with contract packaging manufacturers.",
+    title: "Custom Box Manufacturers in Mumbai & Bangalore — Quotes in 6 Hours | Snaplogo",
+    description: "Get custom box quotes from 40+ vetted manufacturers — corrugated, mailer, product and rigid boxes. Compare multiple quotes on WhatsApp within 6 hours, no commission.",
   },
   "/manufacturer-network": {
     title: `Manufacturer Network | ${SITE_TITLE}`,
