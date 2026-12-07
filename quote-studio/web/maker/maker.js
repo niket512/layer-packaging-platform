@@ -1,5 +1,5 @@
 // Factory workspace: Factory & capability (slow-changing) and Quotation (fast-changing rates), both autosaved
-// in this browser and published to Snaplogo; box designs and dies the factory holds; quote a job (with calibration);
+// in this browser and published to Snaplogo; box designs and dies the factory holds; quote a job;
 // the quote-request inbox and review.
 import '../shared/admin.js';               // admin key on every API call (ADMIN_KEY)
 import { api } from '../shared/api.js';
@@ -629,13 +629,6 @@ function fieldInput(path, label, unit, help) {
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[k] ?? '', 'aria-label': `${k} board thickness, mm`, class: cellBad(`${path}.${k}`),
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
       el('em', {}, 'mm')))));
-  } else if (unit === 'calibration') {
-    // set in Quote a job (Compare with your quote); shown here so a factor never hides in the price (1 = none)
-    const f = Number(val ?? 1);
-    input = el('div', { class: 'calrow' }, el('b', { class: 'num' }, `×${(Number.isFinite(f) ? f : 1).toFixed(3)}`),
-      el('span', { class: 'muted small' }, f === 1 ? 'None applied' : `Your prices are ${f > 1 ? 'raised' : 'lowered'} ${Math.abs((f - 1) * 100).toFixed(1)}%`),
-      f === 1 ? null : el('button', { type: 'button', class: 'btn line sm', onclick: () => change(1, true) }, 'Reset to ×1'),
-      el('button', { type: 'button', class: 'linkish small', onclick: () => go('test') }, 'Quote a job'));
   } else if (unit === 'table:rigid_greyboard') {
     input = rigidGreyboard(path);
   } else if (unit === 'table:rigid_wraps') {
@@ -2577,16 +2570,14 @@ function saveDieButton(q) {
 // form (Box / Board / Print / Order) is the same brand brief the old test sent: POST …/test prices it on this page's
 // draft rates, exactly as a brand's instant quote. The right panel fills in order: 3D (as soon as there is a size),
 // dieline and sheet, price and breaks, cost split, quote text. Outputs and My jobs come from jobs.js (agent J).
-// "Compare with your quote" sits under the price: "This quote only" (adjust_pct, outputs only, never rates) or
-// "Apply as calibration" (the single calibration.factor, every box type, with a confirm). The form is kept per
-// factory in this browser; the lead text and photos stay in memory only.
+// "Compare with your quote" sits under the price: "This quote only" (adjust_pct, outputs only, never rates). The
+// form is kept per factory in this browser; the lead text and photos stay in memory only.
 const TEST_SIZE = { corrugated: [250, 180, 80, 1000], carton: [60, 60, 150, 2000], rigid: [200, 150, 60, 500] };
 const TEST_FIRST = { corrugated: ['0427', '0201'], carton: ['TUCK', '0427'], rigid: ['R-LID', 'R-BOOK'] };
 const TEST_STYLES = { corrugated: ['mailer', 'rsc', 'tuck_end', 'crash_lock', 'hsc', 'fol', 'telescope', 'tray', 'sleeve'],
   carton: ['tuck_end', 'crash_lock', 'sleeve', 'tray', 'mailer', 'telescope'] };
 const testKey = () => `snaplogo.maker.test.${S.id}`;
 const saveTests = () => store(testKey(), S.tests);
-const testFactor = () => { const f = Number(get(S.draft, 'calibration.factor') ?? 1); return Number.isFinite(f) && f > 0 ? f : 1; };
 const gapPct = (a, b) => (a - b) / b * 100;
 const signed = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}%`;
 const MM_IN = 25.4;
@@ -2824,11 +2815,7 @@ function testView() {
   if (!S.testOpts.types.length) return wrap.append(el('div', { class: 'panel-card empty' }, 'Tick the box types you make under Factory & capability first.')), wrap;
   const t = testState();
   head.append(el('div', { class: 'qjtools' }, jobsMenu(), el('button', { type: 'button', class: 'btn line sm', onclick: newJob }, '+ New')));
-  const f = testFactor();
   wrap.append(...[
-    f !== 1 ? el('div', { class: 'tcalband' }, el('span', {}, el('b', {}, `Calibration ×${f.toFixed(3)} is on. `),
-      `All your prices are ${f > 1 ? 'up' : 'down'} ${Math.abs((f - 1) * 100).toFixed(1)}%.`),
-      el('button', { type: 'button', class: 'btn line sm', onclick: () => resetFactor() }, 'Reset to ×1')) : null,
     leadBox(),
     el('div', { class: 'qjgrid' }, testForm(t), resultsPanel()),
     stickyBar()].filter(Boolean));
@@ -3166,7 +3153,6 @@ function priceCard(q) {
       el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'With die, plates'))),
       el('tbody', {}, q.breaks.map(b => el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
         el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(adj(b.per_box) + (spread ? 0 : b.one_time_total / b.qty), 2)))))) : null,
-    T.factor && T.factor !== 1 ? el('p', { class: 'small tp-cal' }, `Includes calibration ×${T.factor.toFixed(3)} (without: ${inr(T.uncalibrated_per_box, 2)}).`) : null,
     assumed,
     q.review.length ? el('div', { class: 'flags' }, q.review.map(r => el('div', { class: 'flag' }, r))) : null,
     el('p', { class: 'muted small' }, `${terms.freight != null ? `Freight ${inr(terms.freight, 0)}` : 'Ex-works'} · ${terms.payment} · valid ${terms.validity_days} days`),
@@ -3188,15 +3174,14 @@ function briefLine(q) {
   return `${box}, ${s.inner_dims.map(Math.round).join('×')} mm inner, ${board}, ${print}${extra.length ? ', ' + extra.join(', ') : ''}`;
 }
 
-// "Compare with your quote": your price → gap → This quote only | Apply as calibration; line by line folded inside
+// "Compare with your quote": your price → gap → This quote only; line by line folded inside
 function compareBox(q) {
-  const t = S.tests[S.testType], sel = q.selected, f = testFactor(), types = S.testOpts.types;
+  const t = S.tests[S.testType], sel = q.selected;
   const gap = el('span', { class: 'tgap' });
   const onlyBtn = el('button', { type: 'button', class: 'btn sm', onclick: () => thisQuoteOnly(q) }, 'This quote only');
-  const calBtn = el('button', { type: 'button', class: 'btn line sm', onclick: () => applyCalibration(q) }, 'Apply as calibration');
   const paint = () => {
     const v = Number(t.actual), ok = v > 0;
-    onlyBtn.disabled = !ok; calBtn.disabled = !ok;
+    onlyBtn.disabled = !ok;
     gap.className = 'tgap';
     if (!ok) { gap.textContent = ''; return; }
     const p = gapPct(sel.per_box, v);
@@ -3208,8 +3193,6 @@ function compareBox(q) {
   const status = [];
   if (Q.adjust) status.push(el('div', { class: 'qjok small' }, `This quote at ${inr(adj(sel.per_box), 2)} a box (${signed(Q.adjust)}). Your rates are unchanged. `,
     el('button', { type: 'button', class: 'linkish small', onclick: () => { Q.adjust = 0; fillResult(); } }, 'Clear')));
-  if (Q.applied) status.push(el('div', { class: 'tapplied small' }, el('b', {}, `Calibration ×${Q.applied.factor.toFixed(3)} applied. `), 'Publish to use it on brand quotes. ',
-    el('button', { type: 'button', class: 'linkish small', onclick: () => { const p = Q.applied.prev; Q.applied = null; setFactor(p, null); } }, `Undo (back to ×${Q.applied.prev.toFixed(3)})`)));
   const lines = el('details', { class: 'qjlines' }, el('summary', {}, 'Line by line'));
   lines.addEventListener('toggle', () => { if (lines.open && lines.children.length === 1) lines.append(compareCard(q, t)); });
   const d = el('details', { class: 'qjcmp', open: Q.cmpOpen || null },
@@ -3217,11 +3200,8 @@ function compareBox(q) {
     el('div', { class: 'qjcmpbody' },
       el('div', { class: 'qjyours' }, el('div', { class: 'lrow' }, el('label', {}, 'Your price a box'), infoBtn('test.actual', 'Your price')), yours, gap),
       el('div', { class: 'qjacts' },
-        el('span', { class: 'qjact' }, onlyBtn, infoBtn('test.adjust_pct', 'This quote only')),
-        el('span', { class: 'qjact' }, calBtn, infoBtn('calibration.factor', 'Apply as calibration'))),
-      el('p', { class: 'muted small' }, `"This quote only" changes this quote's price. "Apply as calibration" changes all your prices${types.length > 1 ? ', every box type' : ''}.`),
+        el('span', { class: 'qjact' }, onlyBtn, infoBtn('test.adjust_pct', 'This quote only'))),
       ...status,
-      f !== 1 ? el('div', { class: 'muted small' }, `Calibration now ×${f.toFixed(3)}. `, el('button', { type: 'button', class: 'linkish small', onclick: () => resetFactor() }, 'Reset to ×1')) : null,
       lines));
   d.addEventListener('toggle', () => { Q.cmpOpen = d.open; });
   return d;
@@ -3235,37 +3215,6 @@ function thisQuoteOnly(q) {
   toast(`This quote: ${inr(adj(q.selected.per_box), 2)} a box. Rates unchanged.`);
 }
 
-async function applyCalibration(q) {
-  const t = S.tests[S.testType], a = Number(t.actual);
-  if (!(a > 0)) return;
-  const types = S.testOpts.types.map(x => TAB_LABEL[x].toLowerCase());
-  const list = types.length > 1 ? `${types.slice(0, -1).join(', ')} and ${types[types.length - 1]}` : types[0];
-  if (!window.confirm(`This changes every price brands see from you: ${list}. Apply?`)) return;
-  try {
-    const r = await req('POST', `/api/makers/${S.id}/calibrate`, { fields: testFields(), actual_per_box: a, data: S.draft });
-    if (!r.ok) { toast((r.cannot || []).join(', ') || 'Cannot calibrate this box'); return; }
-    Q.adjust = 0;
-    Q.applied = { prev: testFactor(), factor: r.factor };
-    setFactor(r.factor, r);
-  } catch (e) { toast(e.message); }
-}
-
-function setFactor(f, r) {
-  setp(S.draft, 'calibration.factor', f);
-  if (r) {
-    const s = S.testResult?.spec || {}, d = (S.cat.designs || []).find(x => x.code === s.design);
-    const refs = (get(S.draft, 'calibration.references') || []).slice(-9);
-    refs.push({ note: `${d ? d.name : s.style}, ${(s.inner_dims || []).map(Math.round).join(' × ')} mm, ${num(r.qty)} boxes`,
-      actual_per_box: r.actual_per_box, model_per_box: r.model_per_box, factor: f, at: Math.round(Date.now() / 1000) });
-    setp(S.draft, 'calibration.references', refs);
-  }
-  saveDraft();
-  toast(r ? `Calibration ×${f.toFixed(3)} saved. Publish to use it.` : `Calibration back to ×${f.toFixed(3)}.`);
-  Q.cmpOpen = true;
-  S.testResult = null;
-  render();
-}
-function resetFactor() { Q.applied = null; setFactor(1, null); }
 
 function gapCell(ours, yours) {
   const c = el('td', { class: 'tgap' });

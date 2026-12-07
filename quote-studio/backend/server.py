@@ -1278,7 +1278,7 @@ def test_options(rc):
     grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}"} for k in pricing.grades_offered(rc)]
     colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
     out = {"types": [], "max_colours": cap.get("max_colours") or 4, "finishes": finishes, "extras": extras,
-           "factor": float(rc["calibration"].get("factor") or 1.0)}
+           "factor": pricing.calib_factor(rc)}
     for mat in pricing.materials_offered(rc):
         codes = [c for c in makes if design_in_material(c, rc, mat)]
         t = {"designs": [{"code": c, "name": designs.get(c)["name"], "family": designs.get(c)["family"],
@@ -1361,7 +1361,7 @@ def h_maker_test(m, body):
         q = pricing.quote(sp, rc, maker_meta(r))
     except (ValueError, KeyError, TypeError) as e:
         raise ApiError(400, f"Cannot price this: {e}")
-    f = float(pricing.full_rate_card(rc)["calibration"].get("factor") or 1.0)
+    f = pricing.calib_factor(pricing.full_rate_card(rc))
     q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None}
     if q["can_make"]:
         q["test"]["uncalibrated_per_box"] = q["selected"]["per_box"] if abs(f - 1) < 1e-9 else \
@@ -1390,7 +1390,7 @@ def h_maker_calibrate(m, body):
     if res.get("ok"):
         qty = body.get("qty") or sp.get("quantity") or 1000
         sp_q = {**sp, "quantity": qty}
-        cur = float(pricing.full_rate_card(rc)["calibration"].get("factor") or 1.0)
+        cur = pricing.calib_factor(pricing.full_rate_card(rc))
         now = pricing.quote(sp_q, rc, breaks=[qty])["selected"]
         after = pricing.quote(sp_q, _with_factor(rc, res["factor"]), breaks=[qty])["selected"]
         res.update(current_factor=cur, current_per_box=now["per_box"], after_per_box=after["per_box"],

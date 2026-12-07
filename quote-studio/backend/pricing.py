@@ -2741,7 +2741,7 @@ def _economics(q, s, rc, amounts, cost, other_rows, one_time):
     in one_time. Returns (lines, per_box, cost split, one-time total). Shared by every route."""
     cm, mk = rc["commercial"], rc["making"]
     margin = 1 + margin_for(cm, q) / 100
-    calib = float(rc["calibration"].get("factor") or 1.0)
+    calib = calib_factor(rc)
     disc = 1 - (cm.get("repeat_discount_pct", 0) / 100 if REPEAT_DISCOUNT_ON and s["design_status"] == "repeat" else 0)
     k = margin * calib * disc
     lines = [{"key": key, "label": label, "per_box": inr * k / q} for key, label, inr in amounts]
@@ -2889,7 +2889,7 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
            if sel.get("print_sheets") else ""),
         (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
          if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
-        + (f", calibration × {rc['calibration']['factor']:.2f}" if abs(float(rc['calibration'].get('factor') or 1) - 1) > 0.005 else "")
+        + (f", calibration × {calib_factor(rc):.2f}" if abs(calib_factor(rc) - 1) > 0.005 else "")
         + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else
                           "spread into the box price"
                           + (f" over {rc['commercial']['tooling_spread_boxes']:,.0f} boxes"
@@ -2903,6 +2903,14 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
         out.append("Reorder of an existing design: die and plates are not charged again"
                    + (f"; {rc['commercial']['repeat_discount_pct']}% repeat discount." if REPEAT_DISCOUNT_ON and rc['commercial'].get('repeat_discount_pct') else "."))
     return out
+
+
+CALIBRATION_ON = False   # the factory portal no longer offers calibration: a saved factor is kept but never applied
+
+
+def calib_factor(rc):
+    """The calibration factor prices use: 1 while calibration is off."""
+    return float(rc["calibration"].get("factor") or 1.0) if CALIBRATION_ON else 1.0
 
 
 def calibrate(spec, rate_card, actual_per_box, qty=None):

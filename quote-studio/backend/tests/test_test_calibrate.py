@@ -158,6 +158,8 @@ class TestOptions(unittest.TestCase):
 class TestCalibrate(unittest.TestCase):
     def setUp(self):
         fresh_db()
+        pricing.CALIBRATION_ON = True                 # off in the product; the engine path is kept and tested
+        self.addCleanup(setattr, pricing, "CALIBRATION_ON", False)
 
     def test_before_after(self):
         mid, fields = CASES[0]

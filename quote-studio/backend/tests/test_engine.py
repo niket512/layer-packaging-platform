@@ -144,11 +144,19 @@ class Pricing(unittest.TestCase):
         self.assertIn("Reorder: confirm you hold the die and plates", rep["review"])
 
     def test_calibration(self):
+        pricing.CALIBRATION_ON = True
+        self.addCleanup(setattr, pricing, "CALIBRATION_ON", False)
         r = pricing.calibrate(REF, LITHO, 30.0)
         self.assertTrue(r["ok"])
         rc = pricing.deep_merge(LITHO, {"calibration": {"factor": r["factor"]}})
         q = pricing.quote(REF, rc, breaks=[1000])
         self.assertAlmostEqual(q["selected"]["per_box"], 30.0, delta=0.15)
+
+
+    def test_saved_factor_ignored_while_calibration_off(self):
+        rc = pricing.deep_merge(LITHO, {"calibration": {"factor": 1.5}})
+        a, b = pricing.quote(REF, LITHO, breaks=[1000]), pricing.quote(REF, rc, breaks=[1000])
+        self.assertEqual(a["selected"]["per_box"], b["selected"]["per_box"])
 
 
 class Parser(unittest.TestCase):
