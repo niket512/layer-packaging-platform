@@ -265,6 +265,10 @@ def board_view(b, H):
     kg_set = H.spec.weight_kg(eff.get("weight_band"))
     kg = kg_set or 1.0
     need = P.STACK_NEED.get(eff.get("stacking") or "none", 3)
+    # the load the board must hold, from what the brand told us (founder, 7 Dec: picks follow their details):
+    # fragile items and courier handling get a margin over the bare weight
+    margin = 1.5 if eff.get("fragility") == "high" else 1.25 if eff.get("usage") == "courier" else 1.0
+    want_kg = kg * margin
     colour = eff.get("board_colour") or "kraft"
     litholam = eff.get("print_method") == "offset"
     cur_s = P.norm_spec(H.spec.pricing_spec(eff))
@@ -332,7 +336,7 @@ def board_view(b, H):
             ups = [c for c in ladder if c["metrics"]["holds_kg"] >= want - 0.05]
             rec = min(ups, key=lambda c: c["price"]) if ups else ladder[-1]
         i = ladder.index(rec)
-        while i < len(ladder) - 1 and (ladder[i]["metrics"]["holds_kg"] < kg or ladder[i]["metrics"]["stacks"] < need):
+        while i < len(ladder) - 1 and (ladder[i]["metrics"]["holds_kg"] < want_kg or ladder[i]["metrics"]["stacks"] < need):
             i += 1
         rec = ladder[i]
         rec["recommended"] = True
@@ -375,12 +379,42 @@ def board_view(b, H):
 
     # the recommended chip in each row carries a 2-3 word reason (backend/reasons.py, T4-T7)
     rc_board = rec or (ladder[0] if ladder else None)
+    fields = b.get("fields") or {}
+    own = lambda k: (fields.get(k) or {}).get("source") in reasons.OWN + (reasons.PHOTO,)   # noqa: E731
+
+    def lightest_safe(chips):
+        """The cheapest chip that holds the load and the stack; else the strongest there is."""
+        ok = [o for o in chips if o.get("holds_kg", 0) >= want_kg - 0.05 and o.get("stacks", 0) >= need]
+        if ok:
+            return min(ok, key=lambda o: (o["price"], o.get("holds_kg", 0)))
+        return max(chips, key=lambda o: (o.get("holds_kg", 0), o.get("stacks", 0))) if chips else None
+
+    # ply: our board pick, unless the brand chose the strength: then the lightest ply that is safe at that strength
+    rec_ply = rc_board["ply"] if rc_board else None
+    if own("strength") and not own("ply") and finetune["plies"]:
+        rec_ply = (lightest_safe(finetune["plies"]) or {}).get("value", rec_ply)
+    # strength: the grades row is shown at the current ply, so the pick is the lightest safe grade AT that ply (a brand
+    # who chose 3-ply for 12 kg sees the grade that carries it, not our 5-ply board's grade)
+    rec_grade = (lightest_safe(finetune["grades"]) or {}).get("value") if finetune["grades"] else None
+    if rec_grade is None and rc_board:
+        rec_grade = rc_board["strength"]
+    # flute: our board's flute at our ply; at a ply the brand chose, the rules' flute for that ply
+    have = [o["value"] for o in finetune["flutes"]]
+    rec_flute = rc_board["flute"] if rc_board and rc_board["ply"] == cur[0] else None
+    if rec_flute not in have and have:
+        v = H.spec.values(b0)
+        v.update(ply=cur[0])
+        v.pop("flute", None)
+        v.pop("strength", None)
+        sf = (H.spec.suggest(v).get("flute") or (None,))[0]
+        rec_flute = sf if sf in have else (have[-1] if eff.get("fragility") == "high" else have[0])
     rec_colour = (H.spec.suggest({k: v for k, v in H.spec.values(b0).items() if k != "board_colour"}).get("board_colour")
                   or ("kraft", ""))
     look = eff.get("print_look") or ("full" if eff.get("print_method") in ("offset", "digital") else
                                      "logo" if eff.get("print_method") == "flexo" else "none")
     if colours:
-        if look == "full":
+        # white-top only for a full-colour print the brand chose; a print we only guessed doesn't decide the board
+        if look == "full" and (own("print_look") or own("print_method")):
             rec_colour = ("white", "")
         elif rec_colour[0] == "white":
             rec_colour = ("kraft", "")
@@ -388,12 +422,12 @@ def board_view(b, H):
     if rc_board:
         rsn.update(ply=rc_board["ply"], flute=rc_board["flute"], strength=rc_board["strength"])
     for o in finetune["plies"]:
-        o["recommended"] = bool(rc_board) and o["value"] == rc_board["ply"]
+        o["recommended"] = o["value"] == rec_ply
         o["desc"] = f"Up to {_round_kg(o['holds_kg']):g} kg"
         if o["recommended"]:
             o["reason"] = reasons.ply_reason(rsn, o["value"])
     for o in finetune["grades"]:
-        o["recommended"] = bool(rc_board) and o["value"] == rc_board["strength"]
+        o["recommended"] = o["value"] == rec_grade
         gd = P.grade_of(rc, o["value"])
         hk = o.get("holds_kg")
         o["desc"] = ((f"Printed top {rc['materials'].get('top_sheet_gsm', 280):g} GSM · " if litholam else "")
@@ -401,7 +435,7 @@ def board_view(b, H):
         if o["recommended"]:
             o["reason"] = reasons.strength_reason(rsn, o["value"])
     for o in finetune["flutes"]:
-        o["recommended"] = bool(rc_board) and o["value"] == rc_board["flute"] and rc_board["ply"] == cur[0]
+        o["recommended"] = o["value"] == rec_flute
         o["desc"] = f"{o['caliper_mm']:g} mm · {o['hint']}"
         if o["recommended"]:
             o["reason"] = reasons.flute_reason(rsn, o["value"], cur[0], eff.get("inner_dims"))

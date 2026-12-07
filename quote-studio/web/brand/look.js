@@ -333,10 +333,6 @@ export function renderLook(host, ctx) {
     const pl = by.print_look;
     if (pl) {
       root.append(section(ctx, 'print_look', 'Print look', null,
-        // colours first (founder, Dec), then the look tiles
-        by.print_colours ? el('div', { class: 'lk-inline lk-cols', 'data-key': 'print_colours' }, el('span', { class: 'lk-inlab' }, 'Colours'),
-          el('div', { class: 'seg lk-seg' }, by.print_colours.options.map(o => bindOption(ctx,
-            el('button', { type: 'button', class: o.current ? 'on' : '' }, o.label, ' ', deltaTag(ctx, o, { included: '' })), o, 'Colours')))) : null,
         el('div', { class: 'lk-row lk-row3' }, pl.options.map(o => lookTile(ctx, o, data, logoTinted))),
         pl.note ? el('p', { class: 'muted small lk-note' }, pl.note) : null,
         // "Print with": only at a factory that ticks screen printing, each method with a 2-3 word reason
@@ -344,6 +340,13 @@ export function renderLook(host, ctx) {
           el('div', { class: 'seg lk-seg' }, by.print_method.options.map(o => bindOption(ctx,
             el('button', { type: 'button', class: o.current ? 'on' : '' }, el('b', {}, o.label), o.hint ? el('small', {}, ' · ', o.hint) : null,
               ' ', deltaTag(ctx, o, { included: '' })), o, 'Print with')))) : null));
+    }
+    // logo colours: its own row under the look, as clear as the other choices (founder, 7 Dec: it was hidden above the tiles)
+    if (by.print_colours) {
+      root.append(section(ctx, 'print_colours', 'Logo colours', 'Ink colours in your logo',
+        el('div', { class: 'lk-row lk-chips' }, by.print_colours.options.map(o => bindOption(ctx,
+          el('button', { type: 'button', class: 'lk-chip' + (o.current ? ' on' : ''), 'aria-pressed': String(!!o.current) },
+            el('span', { class: 'lk-tick' }), el('b', {}, o.label), deltaTag(ctx, o, { included: '' })), o, 'Colours')))));
     }
     if (by.print_sides) {
       const outHex = boardHex(data.look, b), ink = data.look === 'full' ? (b.brand_colour || PRINT_DEFAULT) : inkFor(b);

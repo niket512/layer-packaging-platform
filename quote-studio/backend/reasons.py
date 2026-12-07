@@ -133,6 +133,10 @@ def strength_reason(eff, grade=None):
         return fit("lightest safe grade")
     if (eff.get("stacking") or "none") == "heavy":
         return fit("for stacking")
+    if eff.get("fragility") == "high":
+        return fit(f"for {fragile_word(eff)}")
+    if eff.get("usage") == "courier" and not _band(eff):
+        return fit("for courier handling")
     if _band(eff):
         return fit(f"for {_band(eff)}")
     return None
