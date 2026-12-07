@@ -39,6 +39,8 @@
   .pwbox code { font-size: 15px; font-weight: 700; letter-spacing: .03em; }
   .pwnote { flex-basis: 100%; }
   .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
+  .flogo { width: 40px; height: 40px; border-radius: 9px; border: 1px solid var(--ink-200); background: #fff; object-fit: contain; flex: none; }
+  .flogo.none { display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--ink-500); background: var(--ink-100); }
   .empty { padding: 26px; text-align: center; color: var(--ink-500); background: var(--sheet); border: 1px dashed var(--ink-200); border-radius: 14px; }
   @media (max-width: 760px) {
     .add { grid-template-columns: 1fr; }
@@ -71,7 +73,7 @@
 </main>
 <script type="module">
 import { adminKey } from '/shared/admin.js';
-import { el } from '/shared/util.js';
+import { el, readImage } from '/shared/util.js';
 const $ = id => document.getElementById(id);
 let rows = [];
 const fresh = {};                 // factory id -> a password made in this visit (shown until the page is left; never stored)
@@ -106,9 +108,13 @@ function card(f) {
     url ? el('a', { class: 'u', href: url, target: '_blank', rel: 'noopener noreferrer' }, url.replace(/^https?:\/\//, '')) : el('span', { class: 'muted small' }, note),
     url ? el('div', { class: 'btns' }, btns) : null);
   return el('div', { class: 'fac' + (f.active ? '' : ' off') },
-    el('div', { class: 'head' }, el('b', {}, f.name), state,
+    el('div', { class: 'head' },
+      f.logo ? el('img', { class: 'flogo', src: f.logo, alt: `${f.name} logo` }) : el('span', { class: 'flogo none', 'aria-hidden': 'true' }, initials(f.name)),
+      el('b', {}, f.name), state,
       el('span', { class: 'meta' }, [f.phone, f.city, f.briefs_sent ? `${f.briefs_sent} quote request${f.briefs_sent === 1 ? '' : 's'}` : null, f.demo ? 'demo' : null].filter(Boolean).join(' · ')),
       el('span', { class: 'tools' },
+        el('button', { type: 'button', class: 'btn ghost sm', onclick: () => pickLogo(f) }, f.logo ? 'Change logo' : 'Upload logo'),
+        f.logo ? el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { logo: null }, 'Logo removed') }, 'Remove logo') : null,
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editPhone(f) }, 'Edit mobile'),
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { active: !f.active }, f.active ? 'Paused: its links stop working' : 'Active again') }, f.active ? 'Pause' : 'Activate'))),
     el('div', { class: 'links' },
@@ -144,6 +150,18 @@ async function update(f, body, msg) {
     if (r.new_password) fresh[r.id] = r.new_password;
     rows = rows.map(x => x.id === r.id ? r : x); draw(); if (msg) toast(msg);
   } catch (e) { toast(e.message); }
+}
+// the factory's logo: shown with its name at the top of its box studio
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+function pickLogo(f) {
+  const inp = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp' });
+  inp.addEventListener('change', async () => {
+    const file = inp.files[0];
+    if (!file) return;
+    try { const im = await readImage(file, 400); await update(f, { logo: im.data_url }, 'Logo saved. It shows on this factory\'s box studio.'); }
+    catch (e) { toast(e.message); }
+  });
+  inp.click();
 }
 function editPhone(f) {
   const v = prompt(`Mobile for ${f.name}`, (f.phone || '').replace(/^\+91/, ''));

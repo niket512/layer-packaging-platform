@@ -264,11 +264,8 @@ async function init() {
   const qs = new URLSearchParams(location.search);
   const want = LINK?.maker || qs.get('maker') || store(MKEY);
   S.maker = (S.makers.find(m => m.id === want) || S.makers[0] || {}).id || null;
-  if (LINK) {                                       // the factory picker hides (brand.css); its name shows instead
-    document.documentElement.classList.add('locked');
-    const nm = S.makers.find(m => m.id === LINK.maker)?.name || LINK.name;
-    if (nm) document.querySelector('.top .factory')?.after(el('span', { class: 'factoryname' }, nm));
-  }
+  if (LINK) document.documentElement.classList.add('locked');   // the factory picker hides (brand.css)
+  drawFactoryHead();
   $('factory').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.maker }, m.name)));
   $('factory').addEventListener('change', switchFactory);
   // the brief: only an explicit ?brief=<id> link reopens one; a refresh (or #b= from older links) starts fresh
@@ -326,10 +323,22 @@ function chosenMaterial() {
 }
 const MATERIAL_LABEL = { corrugated: 'Corrugated', carton: 'Mono carton', rigid: 'Rigid' };
 
+// the top bar is the factory's own: its logo (set in admin) and name; its initials where it has no logo yet
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+function drawFactoryHead() {
+  const m = S.makers.find(x => x.id === S.maker) || (LINK ? { name: LINK.name, logo: LINK.logo } : null);
+  const name = m?.name || '';
+  $('fmark').replaceChildren(m?.logo ? el('img', { src: m.logo, alt: '' }) : el('span', {}, initials(name)));
+  $('fmark').classList.toggle('img', !!m?.logo);
+  $('fname').textContent = name;
+  document.querySelector('.top .logo')?.setAttribute('aria-label', name ? `${name} box studio` : 'Box studio');
+}
+
 async function switchFactory(e) {
   T.track('factory_switch', { from: S.maker, to: e.target.value });
   S.maker = e.target.value;
   store(MKEY, S.maker);
+  drawFactoryHead();
   // the server drops the material, box type and design this factory can't make (server.fit_to_maker); the product
   // path re-picks its box for the new factory. The brand lands on the earliest step left to choose.
   try {
@@ -381,7 +390,11 @@ function bind() {
   });
   addEventListener('popstate', e => {
     const lv = e.state?.level;
-    if (lv && unlocked(lv)) { S.level = lv; S.focus = null; render(); stepSeen(lv, 'back_button'); }
+    if (lv && unlocked(lv)) {
+      S.landing = lv === 'L1' && !S.brief?.usecase;   // back to step 1: the first page
+      if (!S.landing && lv !== 'L1') S.l1Shut = true;
+      S.level = lv; S.focus = null; render(); askLevel(lv); stepSeen(lv, 'back_button');
+    }
   });
   addEventListener('keydown', e => { if (e.key === 'Escape') { closeDrawer(); closeSheet(); } });
   bindKeyboard();
@@ -444,6 +457,13 @@ async function go(level, focus = null, opts = {}) {
   }
   syncFlow();
   if (!unlocked(level)) { toast(level === 'L2' ? 'Pick what it\'s made of first' : 'Pick a design first'); return; }
+  if (level === 'L1' && !S.brief?.usecase) {      // step 1 is the first page (founder, 7 Dec): picks stay as they are
+    if (S.landing) return;
+    S.landing = true; S.focus = null; spy?.disconnect();
+    stepSeen('L1', opts?.via || 'nav');
+    setHash('L1', null, true); closeDrawer(); render(); askLevel('L1');   // the describe box shows again
+    return;
+  }
   const fromLanding = S.landing;
   if (fromLanding) { S.landing = false; S.l1Shut = true; T.track('view', { landing: opts?.via === 'describe' ? 'describe' : 'material' }); }
   const was = S.level;
@@ -882,7 +902,7 @@ let spy = null;
 function watchSections() {
   spy?.disconnect();
   spy = new IntersectionObserver(entries => {
-    if (S.pendingScroll || Date.now() - (S.lockActive || 0) < 900) return;   // a step we are on the way to wins
+    if (S.landing || S.pendingScroll || Date.now() - (S.lockActive || 0) < 900) return;   // a step we are on the way to wins
     const vis = [...document.querySelectorAll('#level > .sec.open')].filter(sec => {
       const r = sec.getBoundingClientRect(), hr = $('level').getBoundingClientRect();
       return r.top < hr.top + hr.height * 0.45 && r.bottom > hr.top + 60;
@@ -930,12 +950,14 @@ function landingView(fam) {
   const slot = el('div', { class: 'ld-ask' });
   slot.append(dockEl());
   const cards = fam ? madeOfView(fam).slice(1).filter(Boolean) : [];
+  let asked = false;
+  try { asked = JSON.parse(sessionStorage.getItem('snaplogo.asked') || 'null')?.brief === S.brief?.id; } catch { /* private mode */ }
   return el('div', { class: 'landing-pg' },
     el('h1', { class: 'ld-title' }, 'Get instant quotes for your custom box'),
     el('p', { class: 'ld-sub' }, 'Any design, any dimension'),
     ...cards,
-    el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
-    slot);
+    asked ? null : el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
+    asked ? null : slot);
 }
 // after a description: the first step with something still to pick (our guesses don't count, as on Continue)
 function firstMissing() {

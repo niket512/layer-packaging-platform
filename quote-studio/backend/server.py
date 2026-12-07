@@ -226,7 +226,7 @@ def recommend(b, limit=3):
 def maker_meta(row):
     p = row["data"].get("profile", {})
     return {"id": row["id"], "name": p.get("name") or row["id"], "city": p.get("city"), "pincode": p.get("pincode"),
-            "area": p.get("area"), "years": p.get("years"), "demo": bool(p.get("demo"))}
+            "area": p.get("area"), "years": p.get("years"), "demo": bool(p.get("demo")), "logo": p.get("logo")}
 
 
 def instant_quote(qd, row):
@@ -1243,6 +1243,11 @@ def h_maker_put(m, body):
         except ValueError as e:
             raise ApiError(400, str(e))
     data.setdefault("materials", {}).setdefault("wastage", {})["mode"] = "flat"   # the workspace offers simple % only
+    logo = ((db.maker_get(m[0])["data"].get("profile") or {}).get("logo"))
+    if logo and isinstance(data.get("profile"), dict) and "logo" not in data["profile"]:
+        data["profile"]["logo"] = logo               # set by admin; the workspace form doesn't carry it
+    elif logo and not isinstance(data.get("profile"), dict):
+        data["profile"] = {"logo": logo}
     db.maker_put(m[0], data, 1 if body.get("active", True) else 0)
     db.maker_mark_rates_set(m[0])                   # first save: its brand link opens and is shown in the workspace
     return h_maker_get(m, None)
@@ -1648,7 +1653,7 @@ def admin_maker_row(r):
     p = r["data"].get("profile") or {}
     sent = db.q("select count(distinct brief_id) n from quotes where maker_id=?", (r["id"],), one=True)
     return {"id": r["id"], "name": p.get("name") or r["id"], "phone": p.get("phone") or "", "city": p.get("city") or "",
-            "slug": r.get("slug"), "active": bool(r["active"]), "demo": bool(r["data"].get("_demo_version")),
+            "logo": p.get("logo"), "slug": r.get("slug"), "active": bool(r["active"]), "demo": bool(r["data"].get("_demo_version")),
             "workspace_link": f"/f/{r['slug']}" if r.get("slug") else None,
             "password": "changed by factory" if r.get("password_by_factory") else "starting" if r.get("password_hash") else "none",
             "brand_link": f"/b/{r['slug']}" if r.get("slug") else None,
@@ -1725,9 +1730,14 @@ def h_admin_maker_update(m, body):
         maker_auth.set_password(r["id"], pw, by_factory=False)
     if "active" in body:
         db.maker_put(r["id"], r["data"], 1 if body["active"] else 0)
-    if "phone" in body or "name" in body:
+    if "phone" in body or "name" in body or "logo" in body:
         data = db.maker_get(r["id"])["data"]
         prof = data.setdefault("profile", {})
+        if "logo" in body:                          # the factory's logo, shown on its box studio (admin uploads it)
+            if body["logo"]:
+                prof["logo"] = save_images([{"data_url": body["logo"], "name": "factory-logo"}], r["id"])[0]["url"]
+            else:
+                prof.pop("logo", None)
         if "name" in body:
             name = re.sub(r"\s+", " ", str(body.get("name") or "")).strip()[:80]
             if len(name) < 2:
@@ -2203,7 +2213,7 @@ class Handler(BaseHTTPRequestHandler):
             internal = c["internal"]
         finally:
             track.end()
-        link = {"slug": row["slug"], "maker": row["id"], "name": maker_meta(row)["name"], "visitor": vid,
+        link = {"slug": row["slug"], "maker": row["id"], "name": maker_meta(row)["name"], "logo": maker_meta(row)["logo"], "visitor": vid,
                 "via": attrs["via"], "internal": internal}
         boot = json.dumps(link).replace("</", "<\\/")
         script = ("<script>window.QS_LINK=" + boot + ";(function(){try{var u=new URL(location.href);"

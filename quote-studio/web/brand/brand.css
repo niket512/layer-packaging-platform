@@ -647,9 +647,10 @@
 /* 360: the header never pushes the page sideways (the factory picker shrinks to fit) */
 @media (max-width: 420px) {
   .top .grow { display: none; }
-  .top .factory { flex: 1 1 auto; min-width: 0; }
-  .top .factory select { width: 100%; max-width: none; min-width: 0; }
-  .top .logo, .top .btn { flex: none; }
+  .top .factory { flex: 0 1 auto; min-width: 0; }
+  .top .factory select { width: 100%; max-width: 110px; min-width: 0; }
+  .top .logo { flex: 1 1 auto; }
+  .top .btn { flex: none; }
 }
 
 /* ---------------------------------------------------------------- design review (research/design-review/REVIEW.md) */
@@ -881,8 +882,6 @@
 /* a factory's own link (/b/<slug>): one factory, so no picker; its name instead (data-maker-slug is set by the server,
    so the picker never flashes) */
 html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; }
-.factoryname { font-size: 13px; font-weight: 600; color: var(--ink-500); margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-@media (max-width: 760px) { .factoryname { display: none; } }
 
 /* "New box": an in-page confirm under its button (brand.js confirmIn) */
 .qconfirm { position: fixed; z-index: 60; width: min(320px, calc(100vw - 16px)); padding: 14px; border-radius: 12px; background: var(--sheet);
@@ -907,12 +906,14 @@ html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; 
 .wa-i { display: inline-grid; place-items: center; margin-right: 6px; vertical-align: -3px; }
 .wa-i svg { width: 18px; height: 18px; }
 
-/* the tagline (founder, Dec): beside the name on desktop, a small second line on a phone */
-@media (max-width: 760px) {
-  .top .logo { display: grid; grid-template-columns: 28px auto; column-gap: 9px; row-gap: 0; line-height: 1.1; }
-  .top .logo i { grid-row: span 2; }
-  .top .logo small { font-size: 11px; white-space: nowrap; }
-}
+/* the top bar is the factory's (founder, 7 Dec): its logo (set in admin) and name; initials until it has a logo */
+.top .logo { min-width: 0; gap: 10px; }
+.fmark { width: 36px; height: 36px; flex: none; border-radius: 9px; display: grid; place-items: center; overflow: hidden;
+  background: var(--ink); color: #fff; font-size: 14px; font-weight: 700; letter-spacing: .02em; }
+.fmark.img { background: #fff; border: 1px solid var(--ink-200); }
+.fmark img { width: 100%; height: 100%; object-fit: contain; }
+.fname { font-size: 18px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@media (max-width: 760px) { .fmark { width: 30px; height: 30px; font-size: 12px; } .fname { font-size: 16px; } }
 
 /* the brand's request, pinned under the steps once the chat has done its job (founder, Dec) */
 .askrec { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--ink-100); background: var(--words-bg); }
