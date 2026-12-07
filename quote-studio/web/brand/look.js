@@ -323,19 +323,24 @@ export function renderLook(host, ctx) {
     const b = ctx.brief;
     const logoTinted = data.logo ? await tintLogo(data.logo, inkFor(b)) : null;
     const root = el('div', { class: 'lk-root' });
-    const by = Object.fromEntries(data.groups.map(g => [g.key, g]));
+    // only the brand's own picks show selected (or a choice with one option); our guess carries "★ Recommended"
+    const ASK = { print_look: 'Print look', print_colours: 'Colours', print_method: 'Print with', print_sides: 'Print sides', finish: 'Finish' };
+    ctx.resetNeed?.('L4');
+    const groups = data.groups.map(g => (ASK[g.key] && ctx.mine ? { ...g, options: ctx.mine(g.options, g.key) } : g));
+    groups.forEach(g => { if (ASK[g.key]) ctx.need?.('L4', g.key, ASK[g.key], g.options); });
+    const by = Object.fromEntries(groups.map(g => [g.key, g]));
 
     const pl = by.print_look;
     if (pl) {
       root.append(section(ctx, 'print_look', 'Print look', null,
         // colours first (founder, Dec), then the look tiles
-        by.print_colours ? el('div', { class: 'lk-inline lk-cols' }, el('span', { class: 'lk-inlab' }, 'Colours'),
+        by.print_colours ? el('div', { class: 'lk-inline lk-cols', 'data-key': 'print_colours' }, el('span', { class: 'lk-inlab' }, 'Colours'),
           el('div', { class: 'seg lk-seg' }, by.print_colours.options.map(o => bindOption(ctx,
             el('button', { type: 'button', class: o.current ? 'on' : '' }, o.label, ' ', deltaTag(ctx, o, { included: '' })), o, 'Colours')))) : null,
         el('div', { class: 'lk-row lk-row3' }, pl.options.map(o => lookTile(ctx, o, data, logoTinted))),
         pl.note ? el('p', { class: 'muted small lk-note' }, pl.note) : null,
         // "Print with": only at a factory that ticks screen printing, each method with a 2-3 word reason
-        by.print_method ? el('div', { class: 'lk-inline lk-pmeth' }, el('span', { class: 'lk-inlab' }, 'Print with'),
+        by.print_method ? el('div', { class: 'lk-inline lk-pmeth', 'data-key': 'print_method' }, el('span', { class: 'lk-inlab' }, 'Print with'),
           el('div', { class: 'seg lk-seg' }, by.print_method.options.map(o => bindOption(ctx,
             el('button', { type: 'button', class: o.current ? 'on' : '' }, el('b', {}, o.label), o.hint ? el('small', {}, ' · ', o.hint) : null,
               ' ', deltaTag(ctx, o, { included: '' })), o, 'Print with')))) : null));
@@ -639,7 +644,8 @@ export function renderReview(host, ctx) {
 
     // every choice in words, for screen readers (the pictures and the table above say it visually)
     root.append(el('div', { class: 'rv-sr' }, el('h3', {}, 'Your box, in words'),
-      el('ul', {}, rows.map(r => el('li', {}, `${r.label}: ${r.text}`)),
+      el('ul', {}, rows.map(r => el('li', {}, `${r.label}: ${['suggested', 'preset'].includes(r.source)        // our guess is not the brand's
+        ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || 'not chosen yet' : r.text}`)),
         ok ? el('li', {}, picked ? `Price: ${ctx.inr(e.landed_min, 2)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
           : `Price: from ${ctx.inr(Q.from ?? e.landed_min, 2)} a box; pick a quantity`) : null)));
 

@@ -927,3 +927,7 @@ html[data-maker-slug] .top .factory, html.locked .top .factory { display: none; 
 @media (max-width: 760px) { .askrec { padding: 8px 12px; gap: 10px; } .askrec .ar-pics img { width: 38px; height: 38px; } }
 .askrec .ar-did { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .askrec .ar-k em { font-style: normal; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink-700); }
+
+/* Continue with a choice still open (no default picks, Dec): the choice flashes once */
+@keyframes needpick { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px rgba(198, 40, 40, .35); } }
+.needpick { animation: needpick 1.2s ease 2; border-radius: 12px; }

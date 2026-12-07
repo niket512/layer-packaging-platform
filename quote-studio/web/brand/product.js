@@ -28,10 +28,11 @@ export async function renderProduct(host, ctx) {
   const PHOTO = 'From your photo';
   // design review: "Typical" has one look — a dashed outline on the assumed choice and one small tag beside the
   // row's label, never inside the chip ("≈ 45 g" and "From your photo" stay: they are data, not a guess)
-  const chip = (label, on, typical, onclick) => el('button', { type: 'button', class: 'chip' + (on ? ' on' : '') + (typical === true && on ? ' dash' : ''), 'aria-pressed': on ? 'true' : 'false', 'data-typical': typical === true ? '1' : null, onclick },
-    label, typical && typical !== true ? el('em', { class: 'typ' + (typical === PHOTO ? ' photo' : ' sum') }, typical) : null);
+  // founder (Dec): no default picks unless we are sure, so our typical guess is not shown selected
+  const chip = (label, on0, typical, onclick) => { const on = on0 && typical !== true; return el('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': on ? 'true' : 'false', 'data-typical': typical === true ? '1' : null, onclick },
+    label, typical && typical !== true ? el('em', { class: 'typ' + (typical === PHOTO ? ' photo' : ' sum') }, typical) : null); };
   const row = (label, key, kids, tag) => {
-    const typ = tag ?? (kids.some(k => k?.dataset?.typical === '1' && k.classList.contains('on')) ? el('em', { class: 'typ' }, 'Typical') : null);
+    const typ = tag ?? null;
     return el('div', { class: 'prow', 'data-key': key }, el('span', { class: 'plabel' }, label, typ ? ' ' : null, typ), el('div', { class: 'popts' }, ...kids));
   };
 
@@ -54,18 +55,17 @@ export async function renderProduct(host, ctx) {
   };
   for (const q of v.questions) {
     if (q.kind === 'dims') {                      // the box's inside size: prefilled, saved as soon as it changes
-      const ins = q.value.map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: cm(x),
-        'aria-label': ['Length', 'Width', 'Height'][i] + ' in inches', class: 'pnum' }));
+      const ins = q.value.map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: q.own ? cm(x) : '',
+        placeholder: q.own ? null : ['Length', 'Width', 'Height'][i], 'aria-label': ['Length', 'Width', 'Height'][i] + ' in inches', class: 'pnum' }));
       const save = () => {
         const mm = ins.map(i => Math.round(parseFloat(i.value) * 25.4));
         if (mm.some(x => !(x >= 10 && x <= 2000))) return;
-        if (mm.every((x, i) => Math.abs(x - q.value[i]) < 1)) return;
+        if (q.own && mm.every((x, i) => Math.abs(x - q.value[i]) < 1)) return;
         post({ answers: { box_inner: mm } });
       };
       ins.forEach(i => { i.addEventListener('change', save); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
-      rows.push(row(q.label, 'size', [el('span', { class: 'pform' + (q.own ? '' : ' dash') }, ins[0], '×', ins[1], '×', ins[2], ' in'),
-        q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Use typical') : null],
-        q.own ? null : el('em', { class: 'typ' }, 'Typical')));   // brands know their box size: ask it first
+      rows.push(row(q.label, 'size', [el('span', { class: 'pform' }, ins[0], '×', ins[1], '×', ins[2], ' in'),
+        q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Clear') : null]));   // brands know their box size: ask it first
       continue;
     }
     const clear = q.key === 'variant' || q.key === 'count' ? { box_inner: null, my_dims: null } : q.key === 'weight' ? { packed_g: null } : {};
@@ -99,12 +99,15 @@ export async function renderProduct(host, ctx) {
   if (f.inner) drawFacts();
 
   const picked = ctx.brief.usecase?.picked;
-  const cards = v.cards.map((c, i) => el('button', { type: 'button', class: 'dcard pcard' + (c.current ? ' on' : ''),
-    'aria-label': `Choose ${c.name}, ${inr(c.price, 2)} a box`, onclick: () => !c.current && post({ design: c.code }),
+  const isOn = c => c.current && (picked || c.photo || v.cards.length === 1);     // our recommended box is not picked
+  ctx.resetNeed?.('P');
+  ctx.need?.('P', 'design', 'A box', v.cards.map(c => ({ value: c.code, set: { design: c.code }, current: isOn(c) })));
+  const cards = v.cards.map((c, i) => el('button', { type: 'button', class: 'dcard pcard' + (isOn(c) ? ' on' : ''),
+    'aria-label': `Choose ${c.name}, ${inr(c.price, 2)} a box`, onclick: () => !isOn(c) && post({ design: c.code }),
     onmouseenter: ctx.canHover?.() ? () => { try { ctx.preview({ design: c.code }); } catch { /* preview is optional */ } } : null,
     onmouseleave: ctx.canHover?.() ? () => { try { ctx.endPreview(); } catch { /* */ } } : null },
     el('div', { class: 'art' }, drawBox(c.art, (v.facts?.inner) || c.art_dims, { title: c.name })),
-    c.current && picked ? el('em', { class: 'tag' }, 'Your pick')
+    isOn(c) && picked ? el('em', { class: 'tag' }, 'Your pick')
       : c.style && !c.current ? el('em', { class: 'tag photo' }, 'Like your photo') : null,   // their photo's box, not our pick
     el('b', {}, c.name),
     c.current && !picked ? ctx.recTag(c.photo ? 'like your photo' : null) : null,   // else the why line below is the reason

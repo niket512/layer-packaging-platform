@@ -18,6 +18,25 @@ export async function renderBoard(host, ctx) {
   let d;
   try { d = await ctx.api(`/api/briefs/${b.id}/board`); } catch (e) { host.replaceChildren(el('div', { class: 'error-box' }, e.message)); return; }
   if (ctx.brief.id !== b.id) return;
+  // only the brand's own picks show selected (or a choice with one option); our guess carries "★ Recommended", and
+  // Continue waits until each choice shown here is picked
+  const M = (list, key, label) => {
+    const l = ctx.mine ? ctx.mine(list, key) : list;
+    if (label) ctx.need?.('L3', key, label, l);
+    return l;
+  };
+  ctx.resetNeed?.('L3');
+  if (d.finetune) d.finetune = { ...d.finetune, plies: M(d.finetune.plies, 'ply', 'Material (ply)'), grades: M(d.finetune.grades, 'strength', 'Strength'),
+    flutes: M(d.finetune.flutes, 'flute', d.finetune.flutes?.length > 1 ? 'Flute' : null) };
+  if (d.colour && !['card', 'litholam'].includes(ctx.brief.made_of?.route)) d.colour = M(d.colour, 'board_colour', 'Board colour');
+  if (d.made_of) {
+    const mo0 = d.made_of;
+    d.made_of = { ...mo0, options: mo0.single ? mo0.options : M(mo0.options, 'material', 'Made of'),
+      backing: !mo0.single && mo0.backing?.length > 1 ? M(mo0.backing, 'backing', 'Backing') : mo0.backing,
+      carton: mo0.carton ? { ...mo0.carton, boards: M(mo0.carton.boards, 'carton_board', 'Board'), gsm: M(mo0.carton.gsm, 'carton_gsm', 'Thickness') } : mo0.carton };
+  }
+  if (d.rigid?.rows) d.rigid = { ...d.rigid, rows: d.rigid.rows.map(r => (r.fixed && r.options.length === 1 ? r
+    : { ...r, options: M(r.options, r.key, r.label) })) };
 
   const own = k => f[k] && !['suggested', 'preset'].includes(f[k].source);
   const delta = x => x == null ? null : Math.abs(x) < 0.005 ? null : el('span', { class: 'dl' }, `${x > 0 ? '+' : '−'}${inr(Math.abs(x), 2)}`);

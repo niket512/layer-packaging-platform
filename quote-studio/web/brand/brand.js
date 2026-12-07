@@ -35,9 +35,27 @@ function syncFlow() {
   S.reached = Math.max(at, LEVELS.findIndex(l => l[0] === was), 0);
   askLevel(S.level);
 }
-const S = { changes: {}, reached: 0, brief: null, cat: null, health: null, level: 'L1', focus: null, tab: 'preview', fam: null, des: null,
+const S = { need: {}, changes: {}, reached: 0, brief: null, cat: null, health: null, level: 'L1', focus: null, tab: 'preview', fam: null, des: null,
             showLess: false, sizeForm: false, live: false };
 const $ = id => document.getElementById(id);
+// What the page shows as chosen (founder, Dec: no default picks unless we are sure): a value the brand gave (a tap,
+// the chat, its photo, or a rule that follows from them), or the only option there is. Our guesses (preset,
+// suggested) still price the box behind the scenes and carry "★ Recommended", but nothing shows selected for them.
+const SURE = ['user', 'chat', 'rules', 'image', 'photo'];
+const sure = k => SURE.includes(S.brief?.fields?.[k]?.source);
+function mine(list, key) {
+  if (!Array.isArray(list)) return list;
+  const one = list.filter(o => !o.soon && !o.unavailable).length === 1;
+  return list.map(o => ({ ...o, current: !!o.current && (one || Object.keys(o.set || { [key]: 1 }).every(sure)) }));
+}
+// the choices each step asks, as drawn: {key: {label, picked, single, set}}; Continue waits until each is picked
+function need(step, key, label, list) {
+  const n = (S.need[step] ||= {});
+  const live = (list || []).filter(o => !o.soon && !o.unavailable);
+  if (!live.length) return;
+  const cur = live.find(o => o.current);
+  n[key] = { label, picked: !!cur, single: live.length === 1, set: live.length === 1 ? (live[0].set || { [key]: live[0].value }) : null };
+}
 let viewer, levelSeq = 0;
 const mods = {};
 
@@ -66,6 +84,7 @@ const ctx = {
   get design() { return S.designs?.[S.brief?.effective?.design] || null; },   // catalogue record: art_recipe, art_dims, name
   api: call, toast, inr, el, svg, courierLine, orderTotal: e => orderTotal(e),
   // the one tag for our picks: "★ Recommended · <reason>" (reason: 2-3 words from backend/reasons.py, or none)
+  sure, mine, need, resetNeed: step => { S.need[step] = {}; },
   recTag: reason => el('span', { class: 'rec' }, el('span', { class: 'rl' }, '★ Recommended'), ...(reason ? [' ', el('span', { class: 'rr' }, '· ' + reason)] : [])),
   async set(updates, label, { source, ...extra } = {}) {
     const how = source || S.source || 'tap'; S.source = null;
@@ -515,17 +534,17 @@ function stepPick(level) {
   const eff = S.brief.effective;
   if (!unlocked(level)) return null;
   if (level === 'L1') return chosenMaterial()?.label || null;
-  if (level === 'L2') return eff.design ? (fieldText('design') || eff.design).replace(/ \(FEFCO .*\)/, '')
-    : eff.family ? S.cat.enums.family?.[eff.family] || eff.family : null;
+  if (level === 'L2') return eff.design && sure('design') ? (fieldText('design') || eff.design).replace(/ \(FEFCO .*\)/, '')
+    : eff.family && sure('family') ? S.cat.enums.family?.[eff.family] || eff.family : null;
   if (level === 'L3' && S.brief?.made_of?.route === 'card') return S.brief.made_of.text;
   if (level === 'L3' && S.brief?.made_of?.route === 'rigid') return S.brief.made_of.text.split(' · ').slice(0, 2).join(' · ');
-  if (level === 'L3' && S.brief?.usecase) return eff.ply ? `${eff.ply}-ply ${eff.flute || ''}`.trim() : null;   // Board, on the product path
+  if (level === 'L3' && S.brief?.usecase) return eff.ply && sure('ply') ? `${eff.ply}-ply ${eff.flute || ''}`.trim() : null;   // Board, on the product path
   if (level === 'L3') {                            // the size, then the board (quantity is on Review now)
     const d = eff.inner_dims && ownSize() ? eff.inner_dims.map(x => +(x / 25.4).toFixed(1)).join('×') + ' in' : null;
-    return [d, S.brief?.made_of?.route === 'card' ? 'Mono carton' : eff.ply ? `${eff.ply}-ply` : null].filter(Boolean).join(' · ') || null;
+    return [d, S.brief?.made_of?.route === 'card' ? 'Mono carton' : eff.ply && sure('ply') ? `${eff.ply}-ply` : null].filter(Boolean).join(' · ') || null;
   }
   if (level === 'P') return secSummary('P') || null;
-  if (level === 'L4') return ({ none: 'Plain', logo: 'Logo print', full: 'Full colour' })[eff.print_look] || null;
+  if (level === 'L4') return sure('print_look') ? ({ none: 'Plain', logo: 'Logo print', full: 'Full colour' })[eff.print_look] || null : null;
   return null;
 }
 
@@ -607,20 +626,35 @@ function secHead(k, i, state) {
     el('span', { class: 'sect' }, secTitle(k)),
     k === 'review' && state === 'open' && S.rvHint ? el('span', { class: 'sechint' }, S.rvHint) : null,   // "★ Recommended · tap any value to change"
     state === 'open' ? null : el('span', { class: 'secs' + (guess ? ' guess' : '') },
-      state === 'locked' ? lock : (guess ? 'Recommended: ' : '') + (secSummary(k) || 'Not chosen yet')),
+      state === 'locked' ? lock : (guess ? 'Not chosen yet' : secSummary(k) || 'Not chosen yet')),
     state === 'done' ? el('span', { class: 'secgo' }, 'Change') : null);
 }
 
-// "Looks right, continue": the brand accepts what we recommended in this step, so the quote firms up
-const CONFIRM_KEYS = { P: ['design'], L3: ['material', 'backing', 'carton_board', 'carton_gsm', 'ply', 'flute', 'strength', 'board_colour'], L4: ['print_look', 'print_colours', 'print_sides', 'finish'] };
-async function confirmAndGo(k, next) {
-  const f = S.brief.fields, eff = S.brief.effective, set = {};
-  for (const key of CONFIRM_KEYS[k] || []) {
-    if (eff[key] != null && (!f[key] || ['suggested', 'preset'].includes(f[key].source))) set[key] = eff[key];
+// "Continue": every choice this step shows must be the brand's (nothing is picked for them). A choice with one
+// option only is taken as it is. Until then the button says what is left and the first open choice is shown.
+function missingIn(k) {
+  return Object.entries(S.need[k] || {}).filter(([, n]) => !n.picked && !n.single);
+}
+function showMissing(k) {
+  const miss = missingIn(k);
+  if (!miss.length) return false;
+  const names = miss.map(([, n]) => n.label.toLowerCase());
+  toast(`Pick ${names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : names[0]} to continue`);
+  const g = document.querySelector(`#level [data-key="${miss[0][0]}"]`);
+  if (g) {
+    g.closest('details')?.setAttribute('open', '');
+    g.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    g.classList.remove('needpick'); void g.offsetWidth; g.classList.add('needpick');
   }
-  const ms = T.msOnStep(), changed = changedOn(k);       // before the accept turns our picks into the brand's
-  if (Object.keys(set).length) { S.source = 'recommended_accepted'; try { await ctx.set(set, 'Looks right'); } catch { return; } }
-  stepDone(k, 'looks_right', Object.keys(set), ms, changed);
+  return true;
+}
+async function confirmAndGo(k, next) {
+  if (showMissing(k)) return;
+  const set = {};
+  for (const [key, n] of Object.entries(S.need[k] || {})) if (n.single && !n.picked && n.set) Object.assign(set, n.set);
+  const ms = T.msOnStep(), changed = changedOn(k);
+  if (Object.keys(set).length) { S.source = 'recommended_accepted'; try { await ctx.set(set, 'Continue'); } catch { return; } }
+  stepDone(k, 'continue', Object.keys(set), ms, changed);
   go(next, null, { via: 'next_button' });
 }
 
@@ -669,11 +703,11 @@ function secFoot(k) {
   const eff = S.brief.effective;
   const btn = (label, fn, on = true) => el('div', { class: 'secfoot' }, el('button', { type: 'button', class: 'btn', disabled: !on, onclick: fn }, label + ' →'));
   if (k === 'L1') return unlocked('L2') ? btn('Next: box type & design', () => { stepDone('L1', 'next'); go('L2', null, { via: 'next_button' }); }) : null;
-  if (k === 'L2') return eff.design ? btn('Continue', () => confirmDesignAndGo()) : null;
+  if (k === 'L2') return eff.design ? btn('Continue', () => confirmDesignAndGo()) : null;      // asks for a design first
   const after = LEVELS[LEVELS.findIndex(l => l[0] === k) + 1]?.[0];          // the next step in this path
-  if (k === 'L3') return btn(after === 'review' ? 'Looks right, review' : 'Looks right, continue', () => confirmAndGo('L3', after), unlocked(after));
-  if (k === 'P') return eff.design ? btn('Looks right, continue', () => confirmAndGo('P', 'L4')) : null;
-  if (k === 'L4') return btn(after === 'review' ? 'Looks right, review' : 'Looks right, continue', () => confirmAndGo('L4', after), unlocked(after));
+  if (k === 'L3') return btn(after === 'review' ? 'Review' : 'Continue', () => confirmAndGo('L3', after), unlocked(after));
+  if (k === 'P') return eff.design ? btn('Continue', () => confirmAndGo('P', 'L4')) : null;
+  if (k === 'L4') return btn(after === 'review' ? 'Review' : 'Continue', () => confirmAndGo('L4', after), unlocked(after));
   return null;
 }
 
@@ -901,7 +935,7 @@ function typicalFill(f, extra) {
 // the box-type filter on step 2: a box type sets the brief's family (with its typical design assumed, as the old
 // Box type step did, so the price and its range keep working)
 async function chooseFamily(f) {
-  if (S.brief.effective.family === f.key && S.brief.fields.family?.source === 'user') { S.des = null; return renderLevel(); }
+  if (S.brief.effective.family === f.key && sure('family')) { S.des = null; return renderLevel(); }
   await ctx.set({ family: f.key }, f.label, { assume: typicalFill(f, { design: f.best || f.start }) }).catch(() => {});
   S.des = null;
 }
@@ -917,20 +951,18 @@ const icon = (d, size = 22) => svg('svg', { viewBox: '0 0 24 24', width: size, h
   'stroke-width': 1.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }, svg('path', { d }));
 
 function filterRow(label, key, opts, kind = 'chip') {
-  const f = S.brief.fields[key], cur = S.brief.effective[key];
-  const assumed = f && f.source !== 'user';
-  const ours = f && ['suggested', 'preset'].includes(f.source);     // our guess from the product: "typical for candles"
+  const cur = sure(key) ? S.brief.effective[key] : null;         // our guess for it shows nothing picked
   return el('div', { class: 'frow', 'data-key': key },
-    el('span', { class: 'flabel' }, label, ours && cur && f.reason ? el('em', { class: 'assumed' }, f.reason) : null),
+    el('span', { class: 'flabel' }, label),
     el('div', { class: 'fopts scrollrow' }, opts.map(([v, text, ic]) => el('button', {
-      type: 'button', class: (kind === 'tile' ? 'ftile' : 'chip') + (cur === v ? ' on' : '') + (cur === v && assumed ? ' dash' : ''),
+      type: 'button', class: (kind === 'tile' ? 'ftile' : 'chip') + (cur === v ? ' on' : ''),
       'aria-pressed': cur === v, onclick: () => setFilter(key, v, text),
     }, ic ? icon(ic, kind === 'tile' ? 26 : 18) : null, el('span', {}, text)))));
 }
 
 async function setFilter(key, v, text) {
   const cur = S.brief.fields[key];
-  if (cur && cur.value === v && cur.source === 'user') return;
+  if (cur && cur.value === v && sure(key)) return;
   S.source = 'filter';
   await ctx.set({ [key]: v }, text);
 }
@@ -941,7 +973,8 @@ const ownSize = () => ['product_dims', 'inner_dims'].some(k => ['user', 'chat', 
 // one is always selected; one line, sideways scroll on a phone), "Used for" and "Packed weight" always in view under
 // it (they rank the designs; shape and fragility come from the use-case preset), then the design grid.
 function typeRow(fam, key) {
-  const chip = (k, label, art, onclick) => el('button', { type: 'button', class: 'tchip' + (k === key ? ' on' : ''), 'aria-pressed': k === key ? 'true' : 'false', onclick },
+  const on = k => k === key && (sure('family') || sure('design') || fam.families.length === 1);   // not our guess
+  const chip = (k, label, art, onclick) => el('button', { type: 'button', class: 'tchip' + (on(k) ? ' on' : ''), 'aria-pressed': on(k) ? 'true' : 'false', onclick },
     el('span', { class: 'art' }, art), el('span', { class: 'tl' }, label));
   // the change marker sits on the wrapper: the scrolling row would clip its tag
   return el('div', { class: 'typewrap', 'data-key': 'family' }, el('div', { class: 'typerow', role: 'group', 'aria-label': 'Box type' },
@@ -956,13 +989,17 @@ function typeRow(fam, key) {
 
 function designsView(des, fam, key) {
   const b = S.brief, eff = b.effective;
+  const all = [...des.fits, ...des.less];
+  const picked = c => c.current && (sure('design') || all.length === 1);      // our recommended design is not picked
+  S.need.L2 = {};
+  need('L2', 'design', 'A design', all.map(c => ({ value: c.code, set: { design: c.code }, current: picked(c) })));
   const filters = el('div', { class: 'pfilters' },
     filterRow('Used for', 'usage', [['courier', 'Courier', USE_ICON.courier], ['retail', 'Shelf', USE_ICON.retail], ['gift', 'Gift', USE_ICON.gift], ['bulk', 'Bulk', USE_ICON.bulk]]),
     filterRow('Packed weight', 'weight_band', Object.entries(S.cat.enums.weight_band)));
   const card = c => {
     const ad = c.art_dims;                       // the design's own proportions; the 3D preview shows your real size
-    const mine = c.current && b.fields.design?.source === 'user';
-    const n = el('button', { type: 'button', class: 'dcard' + (c.current ? ' on' : '') + (c.why_not ? ' less' : ''), onclick: () => chooseDesign(c.code),
+    const mine = picked(c) && b.fields.design?.source === 'user';
+    const n = el('button', { type: 'button', class: 'dcard' + (picked(c) ? ' on' : '') + (c.why_not ? ' less' : ''), onclick: () => chooseDesign(c.code),
       'aria-label': `Choose ${c.name}, ${inr(c.price, 2)} a box` },
       el('div', { class: 'art' }, drawBox(c.art, ad, { title: c.name })),
       c.badge ? el('em', { class: 'badge-cheap' }, c.badge) : null,
@@ -999,7 +1036,8 @@ function designsView(des, fam, key) {
 const stepAfter = k => LEVELS[LEVELS.findIndex(l => l[0] === k) + 1]?.[0];    // box path: L2 -> L4 (Look & order)
 async function confirmDesignAndGo() {
   const f = S.brief.fields.design, ms = T.msOnStep();
-  const accept = f && f.source !== 'user';
+  if (showMissing('L2')) return;                   // no design is picked for the brand
+  const accept = f && !sure('design');             // the only design there is
   if (accept) { S.source = 'recommended_accepted'; await ctx.set({ design: f.value }, 'Design'); }
   stepDone('L2', 'continue', accept ? ['design'] : [], ms);
   go(stepAfter('L2'), null, { via: 'next_button' });

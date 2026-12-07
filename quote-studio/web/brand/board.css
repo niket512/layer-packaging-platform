@@ -18,8 +18,7 @@
 .bopt .dl { font-size: 12px; font-weight: 650; color: var(--ink-700); font-variant-numeric: tabular-nums; }
 .bopt .dl.cur { color: var(--fit); }
 .bopt.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
-.bopt.isrec { border-color: var(--kraft); }
-.bopt.isrec.on { border-color: var(--ink); }
+/* our recommendation carries only its ★ tag, never a selected-looking outline (no default picks, Dec) */
 .bsec .why { font-size: 12.5px; color: var(--kraft-700); }
 .bsec .why.plain { color: var(--ink-700); }
 .bsec .why .nudge { color: var(--ask); }
