@@ -147,7 +147,18 @@ def new_token():
     return secrets.token_urlsafe(24)
 
 
-MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3), (4, _m4)]          # append only; never edit a step that has shipped
+def _m5(c):
+    """Factory sign-in (maker_auth.py): the workspace /f/<name> asks for a password. Hash only; sessions keep the
+    SHA-256 of their cookie. A factory with no password yet signs in once the admin page gives it one."""
+    _add_col(c, "makers", "password_hash", "text")
+    _add_col(c, "makers", "password_set_at", "int")
+    _add_col(c, "makers", "password_by_factory", "int default 0")
+    c.execute("""create table if not exists maker_sessions (
+        id text primary key, maker_id text not null, created int, expires int)""")
+    c.execute("create index if not exists ix_msess_maker on maker_sessions(maker_id)")
+
+
+MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3), (4, _m4), (5, _m5)]          # append only; never edit a step that has shipped
 VERSION = MIGRATIONS[-1][0]
 
 
@@ -265,20 +276,6 @@ def _maker_insert(mid, data, active, t):
 def maker_insert(data, active=1):
     """A new factory under a fresh id (never overwrites)."""
     return _insert_new("MK", lambda mid: _maker_insert(mid, data, active, now()))
-
-
-def maker_by_token(token):
-    token = str(token or "").strip()
-    if not re.fullmatch(r"[A-Za-z0-9_-]{20,64}", token):
-        return None
-    return q("select * from makers where access_token=?", (token,), one=True)
-
-
-def maker_rotate_token(mid):
-    """A new private link; the old one stops working at once."""
-    tok = new_token()
-    ex("update makers set access_token=? where id=?", (tok, mid))
-    return tok
 
 
 def maker_mark_rates_set(mid):

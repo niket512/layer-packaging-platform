@@ -158,7 +158,7 @@ function readFile(file, max = 15) {
   });
 }
 
-// a factory's own link (/f/<token>): this factory only, no picker, no "New factory"
+// a factory's own workspace (/f/<name>, signed in with its password): this factory only, no picker, no "New factory"
 const OWN = window.QS_MAKER || null;
 
 // ---------------------------------------------------------------- boot
@@ -178,6 +178,9 @@ async function init() {
   if (OWN) {
     document.querySelector('.factory-pick')?.remove();
     $('newMaker')?.remove();
+    document.querySelector('.top').append(
+      el('button', { type: 'button', class: 'btn ghost sm', onclick: changePassword }, 'Change password'),
+      el('button', { type: 'button', class: 'btn ghost sm', onclick: signOut }, 'Sign out'));
     document.querySelector('.top .logo')?.setAttribute('href', location.pathname);
     await loadMaker(OWN.id);
   } else await loadMaker(hash.get('maker') || (S.makers.some(m => m.id === cur) ? cur : S.makers[0]?.id));
@@ -344,6 +347,45 @@ function discard() {
   S.draft = clone(S.server.data);
   syncServerOwned();
   renderHeader(); render();
+}
+
+// password: the factory changes its own (the admin page gives the starting one); every other device signs out
+function changePassword() {
+  const field = (id, label, auto) => el('div', { class: 'field' }, el('label', { for: id }, label),
+    el('input', { type: 'password', id, autocomplete: auto, required: true }));
+  const err = el('p', { class: 'pw-err', role: 'alert' });
+  const dlg = el('dialog', { class: 'pw-dlg', 'aria-labelledby': 'pwTitle' },
+    el('form', { method: 'dialog', novalidate: true },
+      el('h2', { id: 'pwTitle' }, 'Change password'),
+      field('pwCur', 'Current password', 'current-password'),
+      field('pwNew', 'New password (8+ characters)', 'new-password'),
+      field('pwNew2', 'New password again', 'new-password'),
+      err,
+      el('div', { class: 'pw-btns' },
+        el('button', { type: 'button', class: 'btn line', onclick: () => dlg.close() }, 'Cancel'),
+        el('button', { type: 'submit', class: 'btn', value: 'save' }, 'Save password'))));
+  dlg.querySelector('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const cur = $('pwCur').value, nw = $('pwNew').value, nw2 = $('pwNew2').value;
+    err.textContent = '';
+    if (!cur) { err.textContent = 'Enter your current password'; $('pwCur').focus(); return; }
+    if (nw.length < 8) { err.textContent = 'Use at least 8 characters'; $('pwNew').focus(); return; }
+    if (nw !== nw2) { err.textContent = 'The two new passwords are not the same'; $('pwNew2').focus(); return; }
+    try {
+      const r = await fetch('/api/f/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, new: nw }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { err.textContent = d.error || 'Could not change the password'; return; }
+      dlg.close(); toast('Password changed. Other devices are signed out.');
+    } catch { err.textContent = 'Cannot reach Snaplogo'; }
+  });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  $('pwCur').focus();
+}
+async function signOut() {
+  try { await fetch('/api/f/logout', { method: 'POST' }); } catch { /* the page reloads to sign-in anyway */ }
+  location.reload();
 }
 
 // the factory's box studio link for its brands: shown once its rates are published (server: rates_set)

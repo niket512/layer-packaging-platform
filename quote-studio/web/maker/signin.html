@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Sign in · {{NAME}} · Snaplogo</title>
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  body { display: grid; place-items: center; min-height: 100vh; padding: 20px; }
+  form { width: min(380px, 100%); background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 16px; padding: 24px; display: grid; gap: 14px; box-shadow: var(--shadow); }
+  .brand { font-weight: 650; font-size: 15px; color: var(--ink-500); }
+  h1 { font-size: 22px; }
+  .pw { display: flex; gap: 6px; }
+  .pw input { flex: 1; min-width: 0; }
+  .err { margin: 0; color: var(--below); font-size: 13.5px; font-weight: 600; }
+  .err:empty { display: none; }
+  .btn { width: 100%; }
+  input { font-size: 16px; }
+</style>
+</head>
+<body>
+<form id="f" novalidate>
+  <span class="brand">▣ snaplogo · factory workspace</span>
+  <h1>{{NAME}}</h1>
+  <div class="field">
+    <label for="pw">Password</label>
+    <div class="pw">
+      <input type="password" id="pw" name="password" autocomplete="current-password" required autofocus>
+      <button type="button" class="btn line sm" id="show" style="width:auto" aria-pressed="false">Show</button>
+    </div>
+  </div>
+  <p class="err" id="err" role="alert"></p>
+  <button class="btn" type="submit" id="go">Sign in</button>
+  <p class="muted small" style="margin:0">Forgot it? Ask Snaplogo to reset your password.</p>
+</form>
+<script>
+(function () {
+  var f = document.getElementById('f'), pw = document.getElementById('pw'), err = document.getElementById('err'), go = document.getElementById('go');
+  document.getElementById('show').addEventListener('click', function (e) {
+    var on = pw.type === 'password';
+    pw.type = on ? 'text' : 'password';
+    e.currentTarget.textContent = on ? 'Hide' : 'Show';
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+  });
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    err.textContent = '';
+    if (!pw.value) { err.textContent = 'Enter your password'; pw.focus(); return; }
+    go.disabled = true; go.textContent = 'Signing in…';
+    fetch('/api/f/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ slug: '{{SLUG}}', password: pw.value }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (d) { return { ok: r.ok, d: d }; }); })
+      .then(function (x) {
+        if (x.ok) { location.reload(); return; }
+        err.textContent = x.d.error || 'Could not sign in';
+        go.disabled = false; go.textContent = 'Sign in'; pw.select();
+      })
+      .catch(function () { err.textContent = 'Cannot reach Snaplogo. Check your connection.'; go.disabled = false; go.textContent = 'Sign in'; });
+  });
+})();
+</script>
+</body>
+</html>

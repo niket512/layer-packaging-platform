@@ -34,6 +34,10 @@
   .link .k { font-size: 12px; font-weight: 650; color: var(--ink-500); text-transform: uppercase; letter-spacing: .04em; }
   .link a.u { font-weight: 600; font-size: 13.5px; word-break: break-all; }
   .link .btns { display: flex; gap: 6px; flex-wrap: wrap; }
+  .pwbox { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 9px;
+    background: var(--ask-bg); }
+  .pwbox code { font-size: 15px; font-weight: 700; letter-spacing: .03em; }
+  .pwnote { flex-basis: 100%; }
   .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
   .empty { padding: 26px; text-align: center; color: var(--ink-500); background: var(--sheet); border: 1px dashed var(--ink-200); border-radius: 14px; }
   @media (max-width: 760px) {
@@ -53,7 +57,7 @@
 </header>
 <main>
   <h1>Factories</h1>
-  <p class="muted lead">Add a factory to get its private workspace link. Once it publishes its rates, its box studio link for brands appears here and in its workspace.</p>
+  <p class="muted lead">Add a factory to get its workspace link and a starting password. Once it publishes its rates, its box studio link for brands appears here and in its workspace.</p>
   <form class="add" id="add" novalidate>
     <div class="field"><label for="fName">Factory name</label><input type="text" id="fName" autocomplete="off" maxlength="80" placeholder="Kaveri Litho Cartons" required></div>
     <div class="field"><label for="fPhone">Mobile (WhatsApp)</label>
@@ -70,6 +74,7 @@ import { adminKey } from '/shared/admin.js';
 import { el } from '/shared/util.js';
 const $ = id => document.getElementById(id);
 let rows = [];
+const fresh = {};                 // factory id -> a password made in this visit (shown until the page is left; never stored)
 
 async function call(method, path, body) {
   const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -90,7 +95,11 @@ const waTo = (phone, text) => `https://wa.me/${String(phone || '').replace(/\D/g
 
 function card(f) {
   const ws = abs(f.workspace_link), studio = abs(f.brand_link);
-  const invite = `Hi ${f.name}, this is your Snaplogo factory workspace: ${ws}\nSet your rates once and publish. Brands then design boxes and see your price instantly, and you confirm each quote. Keep this link private.`;
+  const pw = fresh[f.id];
+  const invite = `Hi ${f.name}, this is your Snaplogo factory workspace: ${ws}\n`
+    + (pw ? `Password: ${pw}\nChange it after you sign in (Change password, top right).\n` : '')
+    + 'Set your rates once and publish. Brands then design boxes and see your price instantly, and you confirm each quote.';
+  const pwNote = { 'changed by factory': 'Password set by the factory', starting: 'Starting password (not changed yet)', none: 'No password yet: reset to make one' }[f.password] || '';
   const state = !f.active ? el('span', { class: 'pill off' }, 'Paused')
     : f.rates_set ? el('span', { class: 'pill ok' }, 'Rates set') : el('span', { class: 'pill wait' }, 'Waiting for rates');
   const linkBox = (k, url, btns, note) => el('div', { class: 'link' }, el('span', { class: 'k' }, k),
@@ -103,12 +112,16 @@ function card(f) {
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editPhone(f) }, 'Edit mobile'),
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { active: !f.active }, f.active ? 'Paused: its links stop working' : 'Active again') }, f.active ? 'Pause' : 'Activate'))),
     el('div', { class: 'links' },
-      linkBox('Factory workspace · private', ws, [
+      linkBox('Factory workspace · password', ws, [
         el('button', { type: 'button', class: 'btn line sm', onclick: () => copy(ws) }, 'Copy'),
         f.phone ? el('a', { class: 'btn sm', href: waTo(f.phone, invite), target: '_blank', rel: 'noopener noreferrer' }, 'Send on WhatsApp') : null,
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => {
-          if (confirm(`Make a new workspace link for ${f.name}? The old link stops working at once.`)) update(f, { rotate: true }, 'New link made. Send it to the factory.');
-        } }, 'New link')]),
+          if (confirm(`Reset ${f.name}'s password? It signs the factory out everywhere; send it the new one.`)) update(f, { reset_password: true }, 'New password made. Send it to the factory.');
+        } }, 'Reset password'),
+        pw ? el('div', { class: 'pwbox' }, el('span', {}, 'Password: ', el('code', {}, pw)),
+          el('button', { type: 'button', class: 'btn line sm', onclick: () => copy(pw) }, 'Copy'),
+          el('span', { class: 'muted small' }, 'Shown once. It is in the WhatsApp message.'))
+          : el('span', { class: 'muted small pwnote' }, pwNote)]),
       linkBox('Box studio · for brands', f.rates_set ? studio : null, [
         el('button', { type: 'button', class: 'btn line sm', onclick: () => copy(studio) }, 'Copy'),
         el('a', { class: 'btn line sm', href: studio + '?internal=1', target: '_blank', rel: 'noopener noreferrer' }, 'Open')],
@@ -128,6 +141,7 @@ async function load() {
 async function update(f, body, msg) {
   try {
     const r = await call('POST', `/api/admin/makers/${encodeURIComponent(f.id)}`, body);
+    if (r.new_password) fresh[r.id] = r.new_password;
     rows = rows.map(x => x.id === r.id ? r : x); draw(); if (msg) toast(msg);
   } catch (e) { toast(e.message); }
 }
@@ -145,8 +159,9 @@ $('add').addEventListener('submit', async e => {
   $('addBtn').disabled = true;
   try {
     const f = await call('POST', '/api/admin/makers', { name, phone });
+    fresh[f.id] = f.new_password;
     rows = [f, ...rows]; $('fName').value = ''; $('fPhone').value = ''; draw();
-    toast(`${f.name} added. Send it its workspace link.`);
+    toast(`${f.name} added. Send it its link and password on WhatsApp.`);
   } catch (err) { $('addErr').textContent = err.message; }
   finally { $('addBtn').disabled = false; }
 });

@@ -22,20 +22,29 @@ class FactoryLinks(HttpCase):
         self.assertEqual(code, 200, f)
         return f
 
-    def token_of(self, f):
-        return f["workspace_link"].rsplit("/", 1)[1]
+    def signin(self, f, pw=None):
+        code, h, body = self.req("POST", "/api/f/login", {"slug": f["slug"], "password": pw or f["new_password"]})
+        self.assertEqual(code, 200, body)
+        sc = h["Set-Cookie"]
+        self.assertIn("HttpOnly", sc)
+        self.assertIn("SameSite=Lax", sc)
+        return {"Cookie": sc.split(";", 1)[0]}
 
     def test_only_the_admin_key_lists_and_creates_factories(self):
         with Env(ADMIN_KEY=KEY):
             self.assertEqual(self.jreq("GET", "/api/admin/makers")[0], 401)
             self.assertEqual(self.jreq("POST", "/api/admin/makers", {"name": "X Packers", "phone": "9876543210"})[0], 401)
             f = self.make()
-            self.assertEqual((f["name"], f["phone"], f["rates_set"]), ("Shree Ganesh Packers", "+919876543210", False))
-            self.assertRegex(f["workspace_link"], r"^/f/[A-Za-z0-9_-]{20,}$")
+            self.assertEqual((f["name"], f["phone"], f["rates_set"], f["password"]),
+                             ("Shree Ganesh Packers", "+919876543210", False, "starting"))
+            self.assertEqual((f["workspace_link"], f["brand_link"]), ("/f/shree-ganesh-packers", "/b/shree-ganesh-packers"))
+            self.assertRegex(f["new_password"], r"^[a-z2-9]{5}-[a-z2-9]{5}$")
             code, rows = self.jreq("GET", "/api/admin/makers", headers=ADMIN)
             self.assertEqual(code, 200)
-            self.assertIn(f["id"], [r["id"] for r in rows])
+            row = next(r for r in rows if r["id"] == f["id"])
+            self.assertNotIn("new_password", row, "the password is shown once, on create")
             self.assertTrue(next(r for r in rows if r["id"] == "MK-KAVERI")["rates_set"], "demo factories ship priced")
+            self.assertNotIn(f["new_password"], str(db.maker_get(f["id"])), "only the hash is stored")
 
     def test_create_checks_name_phone_and_duplicates(self):
         with Env(ADMIN_KEY=KEY):
@@ -47,42 +56,84 @@ class FactoryLinks(HttpCase):
             code, out = self.jreq("POST", "/api/admin/makers", {"name": "Other", "phone": "09876543210"}, ADMIN)
             self.assertEqual(code, 409)
 
-    def test_the_private_link_opens_only_its_own_factory(self):
+    def test_the_link_asks_for_the_password_then_opens_only_its_factory(self):
         with Env(ADMIN_KEY=KEY):
             f = self.make()
-            tok = {"X-Maker-Token": self.token_of(f)}
             code, h, page = self.req("GET", f["workspace_link"])
             self.assertEqual(code, 200)
+            self.assertIn(b"Shree Ganesh Packers", page)
+            self.assertIn(b'type="password"', page)
+            self.assertNotIn(b"QS_MAKER", page)
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}")[0], 401)
+            code, out = self.jreq("POST", "/api/f/login", {"slug": f["slug"], "password": "wrong-pass"})
+            self.assertEqual((code, out["field"]), (401, "password"))
+            me = self.signin(f)
+            code, h, page = self.req("GET", f["workspace_link"], headers=me)
             self.assertIn(b"window.QS_MAKER=", page)
             self.assertEqual(h["Referrer-Policy"], "no-referrer")
-            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=tok)[0], 200)
-            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}/quotes", headers=tok)[0], 200)
-            self.assertEqual(self.jreq("GET", "/api/makers/MK-KAVERI", headers=tok)[0], 403)
-            self.assertEqual(self.jreq("PUT", "/api/makers/MK-KAVERI", {"data": {}}, tok)[0], 403)
-            self.assertEqual(self.jreq("GET", "/api/admin/makers", headers=tok)[0], 403)
-            self.assertEqual(self.jreq("GET", "/api/console", headers=tok)[0], 403)
-            self.assertEqual(self.jreq("POST", "/api/price", {"maker_id": "MK-KAVERI", "spec": {}}, tok)[0], 403)
-            _, mine = self.jreq("GET", "/api/makers", headers=tok)
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=me)[0], 200)
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}/quotes", headers=me)[0], 200)
+            self.assertEqual(self.jreq("GET", "/api/makers/MK-KAVERI", headers=me)[0], 403)
+            self.assertEqual(self.jreq("PUT", "/api/makers/MK-KAVERI", {"data": {}}, me)[0], 403)
+            self.assertEqual(self.jreq("GET", "/api/admin/makers", headers=me)[0], 403)
+            self.assertEqual(self.jreq("GET", "/api/console", headers=me)[0], 403)
+            self.assertEqual(self.jreq("POST", "/api/price", {"maker_id": "MK-KAVERI", "spec": {}}, me)[0], 403)
+            _, mine = self.jreq("GET", "/api/makers", headers=me)
             self.assertEqual([m["id"] for m in mine], [f["id"]])
-            self.assertEqual(self.jreq("GET", "/api/makers/MK-KAVERI", headers={"X-Maker-Token": "x" * 32})[0], 401)
-            self.assertEqual(self.req("GET", "/f/" + "x" * 32)[0], 404)
+            # Kaveri's page with Shree Ganesh's session: Kaveri's sign-in, not its workspace
+            code, _, page = self.req("GET", "/f/kaveri", headers=me)
+            self.assertNotIn(b"QS_MAKER", page)
+            self.assertEqual(self.req("GET", "/f/no-such-factory")[0], 404)
+            code, h, _ = self.req("POST", "/api/f/logout", {}, me)
+            self.assertIn("Max-Age=0", h["Set-Cookie"])
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=me)[0], 401)
 
-    def test_a_new_link_retires_the_old_one_and_pause_closes_it(self):
+    def test_the_factory_changes_its_password_and_other_devices_sign_out(self):
         with Env(ADMIN_KEY=KEY):
             f = self.make()
-            old = self.token_of(f)
-            _, g = self.jreq("POST", f"/api/admin/makers/{f['id']}", {"rotate": True}, ADMIN)
-            self.assertNotEqual(self.token_of(g), old)
-            self.assertEqual(self.req("GET", f"/f/{old}")[0], 404)
-            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers={"X-Maker-Token": old})[0], 401)
-            self.assertEqual(self.req("GET", g["workspace_link"])[0], 200)
+            phone, laptop = self.signin(f), self.signin(f)
+            code, out = self.jreq("POST", "/api/f/password", {"current": "nope-nope", "new": "brand-new-pass"}, phone)
+            self.assertEqual((code, out["field"]), (400, "current"))
+            code, out = self.jreq("POST", "/api/f/password", {"current": f["new_password"], "new": "short"}, phone)
+            self.assertEqual((code, out["field"]), (400, "new"))
+            code, h, _ = self.req("POST", "/api/f/password", {"current": f["new_password"], "new": "brand-new-pass"}, phone)
+            self.assertEqual(code, 200)
+            phone = {"Cookie": h["Set-Cookie"].split(";", 1)[0]}          # this device stays signed in
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=phone)[0], 200)
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=laptop)[0], 401)
+            self.assertEqual(self.jreq("POST", "/api/f/login", {"slug": f["slug"], "password": f["new_password"]})[0], 401)
+            self.signin(f, "brand-new-pass")
+            _, rows = self.jreq("GET", "/api/admin/makers", headers=ADMIN)
+            self.assertEqual(next(r for r in rows if r["id"] == f["id"])["password"], "changed by factory")
+            self.assertEqual(self.jreq("POST", "/api/f/password", {"current": "x", "new": "yyyyyyyy"})[0], 401)
+
+    def test_admin_reset_and_pause(self):
+        with Env(ADMIN_KEY=KEY):
+            f = self.make()
+            me = self.signin(f)
+            _, g = self.jreq("POST", f"/api/admin/makers/{f['id']}", {"reset_password": True}, ADMIN)
+            self.assertNotEqual(g["new_password"], f["new_password"])
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=me)[0], 401, "a reset signs out")
+            me = self.signin(f, g["new_password"])
             self.jreq("POST", f"/api/admin/makers/{f['id']}", {"active": False}, ADMIN)
-            self.assertEqual(self.req("GET", g["workspace_link"])[0], 404)
+            self.assertEqual(self.req("GET", f["workspace_link"], headers=me)[0], 404)
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=me)[0], 401)
+
+    def test_wrong_passwords_are_throttled(self):
+        with Env(ADMIN_KEY=KEY):
+            f = self.make()
+            for _ in range(8):
+                self.assertEqual(self.jreq("POST", "/api/f/login", {"slug": f["slug"], "password": "wrong-pass"})[0], 401)
+            self.assertEqual(self.jreq("POST", "/api/f/login", {"slug": f["slug"], "password": f["new_password"]})[0], 429)
+
+    def test_a_factory_with_no_password_cannot_sign_in(self):
+        code, out = self.jreq("POST", "/api/f/login", {"slug": "kaveri", "password": "anything1"})
+        self.assertEqual(code, 403)
 
     def test_the_brand_link_opens_after_the_first_publish(self):
         with Env(ADMIN_KEY=KEY):
             f = self.make()
-            tok = {"X-Maker-Token": self.token_of(f)}
+            tok = self.signin(f)
             self.assertEqual(self.req("GET", f["brand_link"])[0], 404)
             _, pub = self.jreq("GET", "/api/makers")
             self.assertNotIn(f["id"], [m["id"] for m in pub], "brands don't see a factory before its rates")
@@ -131,27 +182,15 @@ class FactoryLinks(HttpCase):
             self.assertEqual(server.wa_number(raw), want, raw)
 
 
-class Migration4(unittest.TestCase):
-    def test_existing_factories_get_tokens_and_count_as_priced(self):
-        import json
-        import sqlite3
-        import tempfile
-        d = Path(tempfile.mkdtemp())
-        path = d / "v3.db"
-        db.UPLOADS = d / "uploads"
-        db.init(path)
-        c = sqlite3.connect(path)
-        c.execute("pragma user_version=3")
-        c.execute("update makers set access_token=null, rates_set_at=null")
-        c.execute("insert into makers (id, data, active, created, updated, slug) values (?,?,?,?,?,?)",
-                  ("MK-OLD", json.dumps({"profile": {"name": "Old"}}), 1, 5, 9, "old"))
-        c.commit()
-        c.close()
-        db.init(path)
-        r = db.maker_get("MK-OLD")
-        self.assertRegex(r["access_token"], r"^[A-Za-z0-9_-]{20,}$")
-        self.assertEqual(r["rates_set_at"], 9)
-        self.assertEqual(db.maker_by_token(r["access_token"])["id"], "MK-OLD")
+class Passwords(unittest.TestCase):
+    def test_hash_and_check(self):
+        import maker_auth
+        h = maker_auth.hash_password("secret-pass")
+        self.assertTrue(h.startswith("pbkdf2_sha256$"))
+        self.assertTrue(maker_auth.check_password("secret-pass", h))
+        self.assertFalse(maker_auth.check_password("secret-pasS", h))
+        self.assertFalse(maker_auth.check_password("x", None))
+        self.assertNotEqual(maker_auth.hash_password("secret-pass"), h, "salted")
 
 
 if __name__ == "__main__":

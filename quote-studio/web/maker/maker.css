@@ -996,3 +996,13 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .studio-link .sl-url { font-weight: 600; word-break: break-all; }
 .studio-link .sl-btns { display: flex; gap: 8px; margin-left: auto; }
 @media (max-width: 760px) { .studio-link { padding: 10px 16px; } .studio-link .sl-why { display: none; } .studio-link .sl-btns { margin-left: 0; } }
+
+/* Change password (changePassword) */
+.pw-dlg { width: min(400px, calc(100vw - 24px)); border: 1px solid var(--ink-200); border-radius: 16px; padding: 22px; box-shadow: var(--shadow); }
+.pw-dlg::backdrop { background: rgba(23, 32, 54, .35); }
+.pw-dlg form { display: grid; gap: 12px; }
+.pw-dlg h2 { font-size: 19px; }
+.pw-dlg input { font-size: 16px; }
+.pw-err { margin: 0; color: var(--below); font-size: 13.5px; font-weight: 600; }
+.pw-err:empty { display: none; }
+.pw-btns { display: flex; justify-content: flex-end; gap: 8px; }

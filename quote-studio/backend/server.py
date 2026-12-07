@@ -29,6 +29,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog  # noqa: E402
 import chat  # noqa: E402
 import db  # noqa: E402
+import maker_auth  # noqa: E402
 import designs  # noqa: E402
 import dieline  # noqa: E402
 import llm  # noqa: E402
@@ -87,9 +88,8 @@ def admin_ok(headers, query):
 
 
 def maker_scope(headers):
-    """The factory a private workspace link (/f/<token>) opened: its id, or None. Sent as X-Maker-Token."""
-    row = db.maker_by_token(headers.get("X-Maker-Token")) if headers.get("X-Maker-Token") else None
-    return row["id"] if row and row["active"] else None
+    """The factory signed in on this browser (its workspace /f/<name>, maker_auth.py): its id, or None."""
+    return maker_auth.session_maker(track._cookie(headers.get("Cookie"), maker_auth.COOKIE))
 
 
 def scope_allows(path, mid):
@@ -1646,10 +1646,52 @@ def admin_maker_row(r):
     sent = db.q("select count(distinct brief_id) n from quotes where maker_id=?", (r["id"],), one=True)
     return {"id": r["id"], "name": p.get("name") or r["id"], "phone": p.get("phone") or "", "city": p.get("city") or "",
             "slug": r.get("slug"), "active": bool(r["active"]), "demo": bool(r["data"].get("_demo_version")),
-            "workspace_link": f"/f/{r['access_token']}" if r.get("access_token") else None,
+            "workspace_link": f"/f/{r['slug']}" if r.get("slug") else None,
+            "password": "changed by factory" if r.get("password_by_factory") else "starting" if r.get("password_hash") else "none",
             "brand_link": f"/b/{r['slug']}" if r.get("slug") else None,
             "rates_set": bool(r.get("rates_set_at")), "rates_set_at": r.get("rates_set_at"),
             "briefs_sent": (sent or {}).get("n") or 0, "created": r["created"], "updated": r["updated"]}
+
+
+def h_f_login(_, body):
+    row = db.maker_by_slug(str(body.get("slug") or "").lower())
+    if not row or not row["active"]:
+        raise ApiError(404, "No factory at this link")
+    key = (row["id"], (track.ctx() or {}).get("ip"))
+    if maker_auth.throttled(key):
+        raise ApiError(429, "Too many tries. Wait 15 minutes, or ask Snaplogo to reset your password.")
+    if not row.get("password_hash"):
+        raise ApiError(403, "No password yet. Ask Snaplogo for yours.")
+    if not maker_auth.check_password(body.get("password"), row["password_hash"]):
+        maker_auth.failed(key)
+        raise ApiError(401, "That password is not right", {"field": "password"})
+    maker_auth.cleared(key)
+    c = track.ctx()
+    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie(maker_auth.session_start(row["id"]), c.get("https"))}
+    return {"ok": True}
+
+
+def h_f_logout(_, __):
+    c = track.ctx()
+    maker_auth.session_end(c.get("maker_cookie"))
+    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie("", c.get("https"), clear=True)}
+    return {"ok": True}
+
+
+def h_f_password(_, body):
+    c = track.ctx()
+    mid = maker_auth.session_maker(c.get("maker_cookie"))
+    if not mid:
+        raise ApiError(401, "Sign in again")
+    row = db.maker_get(mid)
+    if not maker_auth.check_password(body.get("current"), row.get("password_hash")):
+        raise ApiError(400, "Your current password is not right", {"field": "current"})
+    bad = maker_auth.password_problem(body.get("new"))
+    if bad:
+        raise ApiError(400, bad, {"field": "new"})
+    maker_auth.set_password(mid, body["new"], by_factory=True)     # every other device is signed out
+    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie(maker_auth.session_start(mid), c.get("https"))}
+    return {"ok": True}
 
 
 def h_admin_makers(_, __):
@@ -1667,13 +1709,17 @@ def h_admin_maker_create(_, body):
     if any((r["data"].get("profile") or {}).get("phone") == phone for r in db.makers()):
         raise ApiError(409, "A factory with this mobile number already exists", {"field": "phone"})
     made = h_maker_create(None, {"name": name, "data": {"profile": {"name": name, "phone": phone}}})
-    return admin_maker_row(db.maker_get(made["id"]))
+    pw = maker_auth.new_password()
+    maker_auth.set_password(made["id"], pw, by_factory=False)
+    return {**admin_maker_row(db.maker_get(made["id"])), "new_password": pw}       # shown once
 
 
 def h_admin_maker_update(m, body):
     r = get_maker(m[0])
-    if body.get("rotate"):
-        db.maker_rotate_token(r["id"])
+    pw = None
+    if body.get("reset_password"):
+        pw = maker_auth.new_password()
+        maker_auth.set_password(r["id"], pw, by_factory=False)
     if "active" in body:
         db.maker_put(r["id"], r["data"], 1 if body["active"] else 0)
     if "phone" in body or "name" in body:
@@ -1690,7 +1736,8 @@ def h_admin_maker_update(m, body):
                 raise ApiError(400, "Enter a 10-digit mobile number", {"field": "phone"})
             prof["phone"] = "+" + num
         db.maker_put(r["id"], data, db.maker_get(r["id"])["active"])
-    return admin_maker_row(db.maker_get(r["id"]))
+    out = admin_maker_row(db.maker_get(r["id"]))
+    return {**out, "new_password": pw} if pw else out
 
 
 def h_brief_submit(m, body=None):
@@ -1938,6 +1985,8 @@ ROUTES = [
     ("GET", r"/api/admin/funnel", h_funnel),
     ("GET", r"/api/admin/makers", h_admin_makers), ("POST", r"/api/admin/makers", h_admin_maker_create),
     ("POST", r"/api/admin/makers/([\w-]+)", h_admin_maker_update),
+    ("POST", r"/api/f/login", h_f_login), ("POST", r"/api/f/logout", h_f_logout),
+    ("POST", r"/api/f/password", h_f_password),
 ] + _module_routes()
 
 # brand writes that count as a real action on the brief (page-load creation and read-only previews don't)
@@ -2042,7 +2091,8 @@ class Handler(BaseHTTPRequestHandler):
         admin = admin_ok(self.headers, self._query())
         scope = None if admin else maker_scope(self.headers)
         track.begin(self.headers, self.path, self.client_address[0] if self.client_address else None, admin)
-        track.ctx()["maker_scope"] = scope
+        track.ctx().update(maker_scope=scope, maker_cookie=track._cookie(self.headers.get("Cookie"), maker_auth.COOKIE),
+                           https=(self.headers.get("X-Forwarded-Proto") or "").lower() == "https")
         try:
             return self._route(method, path, admin, scope)
         finally:
@@ -2094,22 +2144,28 @@ class Handler(BaseHTTPRequestHandler):
                         break
                 if out is NO_CONTENT:
                     return self._send(204, b"", extra=track.ctx().get("reply_headers"))
-                return self._send(200, out)
+                return self._send(200, out, extra=track.ctx().get("reply_headers"))
         return self._send(404, {"error": "No such endpoint"})
 
     def _html_headers(self, brand):
         fa = (os.environ.get("FRAME_ANCESTORS") or DEFAULT_FRAME_ANCESTORS).strip() if brand else "'self'"
         return {"Content-Security-Policy": f"frame-ancestors {fa}", "Referrer-Policy": "strict-origin-when-cross-origin"}
 
-    def _maker_link(self, token):
-        """/f/<token>: one factory's own workspace. The page carries its token; the workspace sends it on every call."""
-        row = db.maker_by_token(token)
+    def _maker_link(self, slug):
+        """/f/<name>: one factory's workspace, behind its password (maker_auth.py). Signed in: the workspace, locked to
+        that factory. Otherwise: the sign-in page."""
+        row = db.maker_by_slug(slug)
         extra = {**self._html_headers(False), "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
         if not row or not row["active"]:
-            page = ("<!doctype html><meta charset=utf-8><title>Link not active</title><p>This workspace link is not active. "
-                    "Ask Snaplogo for a new one.</p>").encode()
+            page = ("<!doctype html><meta charset=utf-8><title>Not found</title><p style='font:16px system-ui;margin:40px'>"
+                    "No factory at this link. Ask Snaplogo for yours.</p>").encode()
             return self._send(404, page, "text/html; charset=utf-8", extra)
-        boot = json.dumps({"id": row["id"], "token": token, "name": maker_meta(row)["name"]}).replace("</", "<\\/")
+        name = maker_meta(row)["name"]
+        if maker_scope(self.headers) != row["id"]:
+            page = (WEB / "maker" / "signin.html").read_text()
+            page = page.replace("{{NAME}}", html.escape(name)).replace("{{SLUG}}", html.escape(row["slug"]))
+            return self._send(200, page.encode(), "text/html; charset=utf-8", extra, cache="no-store")
+        boot = json.dumps({"id": row["id"], "slug": row["slug"], "name": name}).replace("</", "<\\/")
         page = (WEB / "maker" / "index.html").read_text()
         page = page.replace("<head>", "<head>\n<script>window.QS_MAKER=" + boot + ";</script>", 1)
         return self._send(200, page.encode(), "text/html; charset=utf-8", extra, cache="no-store")
@@ -2168,9 +2224,9 @@ class Handler(BaseHTTPRequestHandler):
         m = re.fullmatch(r"/b/([A-Za-z0-9-]{1,40})/?", path)
         if m:
             return self._brand_link(m.group(1).lower())
-        m = re.fullmatch(r"/f/([A-Za-z0-9_-]{20,64})/?", path)
+        m = re.fullmatch(r"/f/([A-Za-z0-9-]{1,40})/?", path)
         if m:
-            return self._maker_link(m.group(1))
+            return self._maker_link(m.group(1).lower())
         m = re.fullmatch(r"/q/([A-Za-z0-9_-]{20,64})/?", path)      # a factory's shared quote (maker_jobs.py)
         if m:
             import maker_jobs
