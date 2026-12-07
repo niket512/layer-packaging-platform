@@ -322,13 +322,7 @@ RATE_SECTIONS = [
          ("commercial.lead.printed", "Lead time, printed", "days", ""),
          ("commercial.lead.new_die", "Extra for a new die", "days", ""),
      ]},
-    {"id": "delivery", "view": "quote", "tab": "common", "title": "Samples",
-     "intro": "Optional. Blank sample price means you don't offer samples. Quotes are ex-works: freight at actuals.",
-     "fields": [
-         ("commercial.sample_inr", "Sample price", "₹", "Blank: you don't offer samples. 0: free"),
-         ("commercial.sample_unit", "Sample priced", "sample_unit", "", "commercial.sample_inr!=null"),
-         ("commercial.sample_days", "Sample ready in", "days", "Working days", "commercial.sample_inr!=null"),
-     ]},
+    # no Samples section (founder, Dec 2026): a saved sample price still applies; new factories offer none
 ]
 QUOTE_TABS = [("corrugated", "Corrugated"), ("carton", "Mono carton"), ("rigid", "Rigid")]
 
