@@ -99,7 +99,8 @@ export function askBox(host, ctx, level, focus) {
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); input.form?.requestSubmit(); }
   });
-  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', capture: 'environment', hidden: true });
+  // no `capture`: phones offer camera, photo library or files; desktops open the file picker
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
   const thumbs = el('div', { class: 'ak-thumbs' });
   const sendBtn = el('button', { type: 'submit', class: 'ak-send', 'aria-label': 'Send', html: ICON.send });
   const camBtn = el('button', { type: 'button', class: 'ak-cam', 'aria-label': 'Add a photo of your product or a box you like',
