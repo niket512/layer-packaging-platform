@@ -161,10 +161,14 @@ class FactoryLinks(HttpCase):
         url = out["whatsapp"]["url"]
         self.assertTrue(url.startswith("https://wa.me/919000000001?text="), url)
         text = unquote(url.split("text=", 1)[1])
-        for bit in (f"Ref: {bid}", "Quantity: 1,000", "Studio price: Rs", "From: Asha R, +919876543210"):
+        for bit in (f"Ref: {bid}", "Quantity: 1,000", "Studio price: Rs", "Order: Rs", "Inside size:",
+                    "Box: Mailer box", "Print:", "From: Asha R"):
             self.assertIn(bit, text)
+        self.assertNotIn("9876543210", text)                    # sent from the brand's own WhatsApp: no need to repeat it
+        _, rv = self.jreq("GET", f"/api/briefs/{bid}/review")      # Review keeps the link to open WhatsApp again
+        self.assertEqual(rv["whatsapp"]["url"], url)
 
-    def test_no_phone_no_whatsapp(self):
+    def test_no_phone_still_opens_whatsapp(self):
         row = db.maker_get("MK-KAVERI")
         row["data"].setdefault("profile", {})["phone"] = ""
         db.maker_put("MK-KAVERI", row["data"])
@@ -172,9 +176,13 @@ class FactoryLinks(HttpCase):
         self.jreq("POST", f"/api/briefs/{b['id']}/config", {"set": {"style": "mailer", "inner_dims": [250, 180, 80],
                                                                    "quantity": 1000, "print_look": "logo"}, "lite": True})
         _, bv = self.jreq("GET", f"/api/briefs/{b['id']}")
-        self.assertFalse(bv["maker"]["whatsapp"])
+        self.assertTrue(bv["maker"]["whatsapp"])            # the button still reads "WhatsApp <factory>"
+        self.assertFalse(bv["maker"]["whatsapp_direct"])
         _, out = self.jreq("POST", f"/api/briefs/{b['id']}/submit", {})
-        self.assertIsNone(out["whatsapp"])
+        wa = out["whatsapp"]                                  # no number: WhatsApp opens with the message, the brand picks the chat
+        self.assertFalse(wa["direct"])
+        self.assertTrue(wa["url"].startswith("https://wa.me/?text="), wa["url"])
+        self.assertIn(f"Ref: {b['id']}", wa["text"])
 
     def test_wa_number(self):
         for raw, want in (("+91 98765 43210", "919876543210"), ("09876543210", "919876543210"), ("9876543210", "919876543210"),

@@ -736,7 +736,8 @@ def h_review(m, _body, H):
             "recommended": any(r["tag"] == "rec" for c in cards for r in c["rows"]), "optional": optional,
             "unmet": unmet, "estimate": est, "missing": spec.missing_for_quote(eff),
             "submitted": bool(b.get("submitted")), "changed_since_submit": view.get("changed_since_submit"),
-            "quotes": view.get("quotes") or [], "status": row["status"], "contact": contact_view(H.db, row["id"])}
+            "quotes": view.get("quotes") or [], "status": row["status"], "contact": contact_view(H.db, row["id"]),
+            "whatsapp": H.whatsapp_for(row["id"]) if b.get("submitted") and b.get("maker_id") else None}
 
 
 def contact_view(db, brief_id):

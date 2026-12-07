@@ -667,15 +667,16 @@ export function renderReview(host, ctx) {
       }
     };
     drawStatus(live);
-    const already = sent.length && !data.changed_since_submit;
+    let already = sent.length && !data.changed_since_submit;
+    let waUrl = data.whatsapp?.url || null;           // once sent, the same button opens the factory's WhatsApp again
     const needQty = ok && !picked && !already;          // no quantity is assumed for the brand: Send waits for a pick
     const canSend = ok && !needQty;
     // a Send that opens WhatsApp says so and carries its mark: "WhatsApp Kaveri Litho Cartons →" (founder, 7 Dec)
     const wa = !!data.maker?.whatsapp;
-    const label = () => already ? `Sent to ${who}` : needQty ? 'Pick a quantity'
+    const label = () => already ? (wa && waUrl ? `WhatsApp ${who} →` : `Sent to ${who}`) : needQty ? 'Pick a quantity'
       : sent.length ? (wa ? `WhatsApp the update to ${who} →` : `Send the update to ${who} →`) : (wa ? `WhatsApp ${who} →` : `Send to ${who} →`);
-    const face = () => { const t = label(); return wa && !already && !needQty ? [el('span', { class: 'wa-i', html: WA_SVG }), t] : [t]; };
-    const btn = el('button', { type: 'button', class: 'btn lg rv-send', disabled: !canSend || already ? true : null }, face());
+    const face = () => { const t = label(); return wa && (!already || waUrl) && !needQty ? [el('span', { class: 'wa-i', html: WA_SVG }), t] : [t]; };
+    const btn = el('button', { type: 'button', class: 'btn lg rv-send', disabled: already ? (waUrl ? null : true) : !canSend ? true : null }, face());
     const toQty = () => {
       const q = root.querySelector('.rv-qty');
       if (!q) return;
@@ -718,11 +719,15 @@ export function renderReview(host, ctx) {
       else ctx.toast(err.message);
     };
     // the phone's sticky bar sends with this same button (one Send, one code path)
-    const share = () => ctx.sendReady?.({ disabled: btn.disabled, sent: btn.textContent.startsWith('Sent'), busy: btn.textContent === 'Sending…',
+    const share = () => ctx.sendReady?.({ disabled: btn.disabled, sent: !!already, waAgain: !!(already && waUrl), busy: btn.textContent === 'Sending…',
       update: !!sent.length && !already, send: () => btn.click(), breakdown: () => root._openBd?.(false),
       needQty, toQty, from: Q.from ?? null });
     btn.addEventListener('click', async () => {
       if (btn.disabled) return;
+      if (already) {                                  // sent: open the factory's WhatsApp with the details again
+        if (waUrl) { window.open(waUrl, '_blank', 'noopener'); track('whatsapp_open', { to: 'factory', again: true }); }
+        return;
+      }
       const ok = check();
       track('send_click', { asked_contact: asked(), update: !!sent.length, ...(ok === true ? {} : { blocked: ok }) });
       if (ok !== true) return;
@@ -733,10 +738,12 @@ export function renderReview(host, ctx) {
         const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
         waGo(waWin, nb.whatsapp);
         drawStatus((nb.quotes || []).filter(x => x.status !== 'superseded'));      // the order's quotes and an open sample request
-        btn.textContent = `Sent to ${who}`; share();
+        already = true; waUrl = nb.whatsapp?.url || null;
+        btn.disabled = !waUrl; btn.replaceChildren(...face()); share();
         draft.phone = ''; contactEdit = false;
         tellParent('quote_sent');                   // the snaplogo.in page may count it as a conversion; nothing personal
-        ctx.toast(`Sent. ${who} confirms the price in 6 hrs.`);
+        ctx.toast(nb.whatsapp && !nb.whatsapp.direct ? `Sent. In WhatsApp, pick ${who}'s chat to send the details.`
+          : `Sent. ${who} confirms the price in 6 hrs.`);
         if (typeof ctx.refresh === 'function') ctx.refresh(nb, undefined, 'send');
       } catch (err) {
         try { waWin?.close(); } catch { /* gone */ }

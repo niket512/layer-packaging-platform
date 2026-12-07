@@ -1584,8 +1584,8 @@ function renderBar() {
       mThumb(),
       needQ ? el('button', { type: 'button', class: 'btn msend needq', 'aria-disabled': 'true', onclick: () => st.toQty?.() }, 'Pick a quantity')
         : el('button', { type: 'button', class: 'btn msend', disabled: st.disabled || !st.send ? true : null, onclick: () => st.send?.() },
-          b.maker?.whatsapp && !st.busy && !st.sent ? el('span', { class: 'wa-i', html: WA_SVG }) : null,
-          st.busy ? 'Sending…' : st.sent ? `Sent to ${who} ✓` : b.maker?.whatsapp ? (st.update ? `WhatsApp the update to ${who} →` : `WhatsApp ${who} →`)
+          b.maker?.whatsapp && !st.busy && (!st.sent || st.waAgain) ? el('span', { class: 'wa-i', html: WA_SVG }) : null,
+          st.busy ? 'Sending…' : st.sent ? (st.waAgain ? `WhatsApp ${who} →` : `Sent to ${who} ✓`) : b.maker?.whatsapp ? (st.update ? `WhatsApp the update to ${who} →` : `WhatsApp ${who} →`)
             : st.update ? `Send the update to ${who} →` : `Send to ${who} →`)),
       el('div', { class: 'mconf' }, st.sent ? `${who} confirms the price in 6 hrs · we'll show it here` : `${who} confirms the price in 6 hrs`));
     return;

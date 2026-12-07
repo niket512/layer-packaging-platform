@@ -1094,7 +1094,7 @@ def brief_view(row, with_messages=True):
     sm = scope_meta(b)
     if sm:
         mk = db.maker_get(b["maker_id"])
-        sm = {**sm, "whatsapp": bool(mk and wa_number((mk["data"].get("profile") or {}).get("phone")))}
+        sm = {**sm, "whatsapp": bool(mk), "whatsapp_direct": bool(mk and wa_number((mk["data"].get("profile") or {}).get("phone")))}
     out = {"id": row["id"], "status": row["status"], "maker": sm, "fields": fields, "effective": eff,
            "missing": spec.missing_for_quote(eff), "slot": b.get("pending_slot"), "assets": b.get("assets") or {},
            "brand_colour": b.get("brand_colour"), "box_colour": b.get("box_colour"), "geometry": geo,
@@ -1607,20 +1607,26 @@ def wa_number(phone):
     return "91" + m.group(1) if m else None
 
 
-WA_ROWS = [("design", "Box"), ("inner_dims", "Inside size"), ("material", "Made of"), ("ply", "Board"),
-           ("carton_board", "Board"), ("greyboard_mm", "Greyboard"), ("flute", "Flute"), ("board_colour", "Board colour"),
-           ("print_look", "Print"), ("finish", "Finish")]
+WA_ROWS = [("design", "Box"), ("style", "Box"), ("inner_dims", "Inside size"), ("product_dims", "Product size"),
+           ("items_per_box", "Items a box"), ("weight_band", "Product weight"), ("material", "Made of"),
+           ("carton_board", "Board"), ("greyboard_mm", "Greyboard"), ("ply", "Board"), ("strength", "Strength"),
+           ("flute", "Flute"), ("board_colour", "Board colour"), ("print_look", "Print"), ("print_method", "Print with"),
+           ("print_colours", "Colours"), ("print_sides", "Print sides"), ("finish", "Finish"), ("extras", "Extras"),
+           ("features", "Features"), ("insert", "Insert"), ("design_status", "Artwork"), ("pincode", "Deliver to")]
+WA_SKIP = {"nothing", "none", "no finish", "no extras"}
+WA_SURE = {"inner_dims", "product_dims"}           # sizes only when the brand gave them (no guessed size goes out)
 
 
 def whatsapp_for(brief_id, sample=False):
-    """The brand's Send opens WhatsApp to the factory: its number and a message with the box, the quantity and the
-    studio price, in the factory's trade words. None when the factory has no mobile number."""
+    """The brand's Send opens WhatsApp to the factory with every detail of the box: the spec, the quantity, the
+    price and the brand's number. A factory without a mobile number on file: WhatsApp opens with the same message
+    and the brand picks the chat ("direct": False)."""
     row = db.brief_get(brief_id)
     b = row["data"]
     mk = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
-    num = wa_number(((mk or {}).get("data") or {}).get("profile", {}).get("phone")) if mk else None
-    if not num:
+    if not mk:
         return None
+    num = wa_number(((mk.get("data") or {}).get("profile") or {}).get("phone"))
     name = maker_meta(mk)["name"]
     bv = brief_view(row, with_messages=False)
     f = bv["fields"]
@@ -1628,26 +1634,36 @@ def whatsapp_for(brief_id, sample=False):
              f"Ref: {row['id']}", ""]
     seen = set()
     for k, label in WA_ROWS:
-        t = (f.get(k) or {}).get("text")
-        if t and label not in seen:
-            seen.add(label)
-            lines.append(f"{label}: {t}")
+        fd = f.get(k) or {}
+        t = fd.get("text")
+        if not t or label in seen or str(t).strip().lower() in WA_SKIP:
+            continue
+        if k in WA_SURE and fd.get("source") not in reasons.OWN + (reasons.PHOTO,):
+            continue
+        seen.add(label)
+        lines.append(f"{label}: {t}")
     qs = [q for q in db.quotes_for_brief(row["id"]) if q["status"] != "superseded" and q["maker_id"] == mk["id"]
           and bool(q["data"].get("sample_request")) == bool(sample)]
-    sel = (qs[-1]["data"].get("selected") or {}) if qs else {}
+    qd = qs[-1]["data"] if qs else {}
+    sel = qd.get("selected") or {}
+    lines.append("")
     if sel.get("qty"):
-        lines.append(f"Quantity: {int(sel['qty']):,}")
+        lines.append(f"Quantity: {int(sel['qty']):,} boxes")
     if sel.get("landed_per_box") is not None:
-        price = f"Studio price: Rs {sel['landed_per_box']:,.2f} a box + GST"
+        lines.append(f"Studio price: Rs {sel['landed_per_box']:,.2f} a box + GST")
+        if sel.get("qty"):
+            lines.append(f"Order: Rs {sel['landed_per_box'] * int(sel['qty']):,.0f} + GST")
         if sel.get("one_time_total"):
-            price += f" (die & plates Rs {sel['one_time_total']:,.0f})"
-        lines.append(price)
-    who = db.contacts_for_brief(row["id"])
-    if who:
-        lines += ["", f"From: {who[-1]['name']}, {who[-1]['phone']}"]
+            lines.append(f"Die & plates (one time): Rs {sel['one_time_total']:,.0f}")
+    lead = (qd.get("terms") or {}).get("lead_days")
+    if lead:
+        lines.append(f"Ready in: {lead} days")
+    who = db.contacts_for_brief(row["id"])         # the brand sends from its own WhatsApp: the number shows already
+    if who and who[-1].get("name"):
+        lines += ["", f"From: {who[-1]['name']}"]
     lines += ["", "Please confirm the price."]
-    text = "\n".join(lines)[:1500]
-    return {"url": f"https://wa.me/{num}?text={quote(text)}", "name": name}
+    text = "\n".join(lines)[:1800]
+    return {"url": f"https://wa.me/{num or ''}?text={quote(text)}", "name": name, "direct": bool(num), "text": text}
 
 
 def admin_maker_row(r):
@@ -1956,7 +1972,7 @@ def h_funnel(_, __):
 from types import SimpleNamespace  # noqa: E402
 
 H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, pricing=pricing, designs=designs, dieline=dieline, llm=llm,
-                    get_brief=get_brief, get_maker=get_maker, brief_view=brief_view, estimate=estimate,
+                    get_brief=get_brief, get_maker=get_maker, brief_view=brief_view, whatsapp_for=whatsapp_for, estimate=estimate,
                     cheapest=cheapest, config=config, apply_set=apply_set, geometry=geometry, maker_meta=maker_meta,
                     shipper_offer=shipper_offer, material_swap=material_swap,
                     rate_card=lambda b: pricing.full_rate_card(db.maker_get(b["maker_id"])["data"])
