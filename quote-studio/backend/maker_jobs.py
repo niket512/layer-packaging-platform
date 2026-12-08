@@ -244,7 +244,10 @@ def quote_text(snap, adjust_pct=0, maker_name=None):
     sp, terms = snap.get("spec") or {}, snap.get("terms") or {}
     name = maker_name or (snap.get("maker") or {}).get("name") or "Our factory"
     size = _mm(sp.get("inner_dims") or (snap.get("geometry") or {}).get("inner_mm") or [])
+    outer = _mm((snap.get("geometry") or {}).get("outer_mm") or []) \
+        if any((a or {}).get("key") == "inner_dims" for a in snap.get("assumed") or []) else ""   # buyer gave the outside
     lines = [f"*Quote – {name}*",
+             f"{box_name(snap)}, {outer} outside ({size} inside)" if size and outer else
              f"{box_name(snap)}, {size} inside" if size else box_name(snap)]
     spec_line = " · ".join(t for t in (board_text(snap), print_text(snap), finish_text(snap)) if t)
     if spec_line:

@@ -2772,6 +2772,7 @@ function testState() {
   const t = S.tests[type] ||= { l, w, h, quantity: q, breaks: '', print_sides: 'outside', coverage: type === 'corrugated' ? 'logo' : 'full',
     finish: 'none', extras: [], insert: 'none', items_per_box: 1, features: [], design_status: 'new', actual: '', yours: {}, oneYours: {} };
   t.yours ||= {}; t.oneYours ||= {}; t.extras ||= []; t.features ||= []; t.unit = t.unit === 'in' ? 'in' : 'mm';
+  t.side = t.side === 'outside' ? 'outside' : 'inside';
   if (type === 'carton') t.backing = keep(t.backing, to.backings, to.backings[0] || 'flute');
   const ds = testDesigns(type, t), codes = ds.map(d => d.code);
   if (codes.length) t.design = keep(t.design, codes, TEST_FIRST[type].find(c => codes.includes(c)) || codes[0]);
@@ -2849,6 +2850,7 @@ function testFields() {
   const f = { material: type, inner_dims: [t.l, t.w, t.h].map(Number), quantity: Number(t.quantity), design_status: t.design_status,
     print_method: t.print_method, print_colours: t.print_method === 'none' ? 0 : t.print_colours,
     print_sides: t.print_sides, coverage: t.coverage, finish: t.finish, extras: t.extras };
+  if (t.side === 'outside') f.dims_side = 'outside';      // the server takes off this factory's board (8 Dec)
   if (t.design) f.design = t.design; else f.style = t.style;
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
@@ -2911,6 +2913,7 @@ function applyFields(f, { amber = true } = {}) {
   if (Array.isArray(f.inner_dims) && f.inner_dims.length === 3 && f.inner_dims.every(v => Number(v) > 0)) {
     [t.l, t.w, t.h] = f.inner_dims.map(v => Math.round(Number(v) * 10) / 10);
     if (f.dims_unit === 'in' || f.units === 'in') t.unit = 'in';
+    t.side = f.dims_side === 'outside' ? 'outside' : 'inside';
     set.add('size');
   }
   for (const k of FORM_KEYS) if (f[k] != null && f[k] !== '') { want[k] = f[k]; t[k] = Array.isArray(f[k]) ? f[k].slice() : f[k]; }
@@ -3097,11 +3100,14 @@ async function readLead(ai) {
   if (!ai || !Q.undo) Q.undo = { tests: clone(S.tests), type: S.testType };       // one Undo for the whole read (AI included)
   const flds = { ...(r.fields || {}) };
   if (r.size?.unit === 'in' && flds.inner_dims) flds.dims_unit = 'in';             // show the size the way the lead gave it
+  const outer = r.size?.side === 'outer' && Array.isArray(r.size.outer_mm) && flds.inner_dims;
+  if (outer) { flds.inner_dims = r.size.outer_mm; flds.dims_side = 'outside'; }   // priced on this factory's own board
   const { set, notes } = applyFields(flds);
   if (!ai) Q.amber = new Set();
   set.forEach(k => Q.amber.add(k));
   Q.amberType = S.testType;                       // "from lead" marks the box type the lead was read into
-  Q.read = { ...r, aiDone: !!ai || Q.read?.aiDone, notesAll: [...(r.notes || []), ...notes] };
+  Q.read = { ...r, aiDone: !!ai || Q.read?.aiDone, notesAll: [...(r.notes || []).filter(x => !(outer && /^Outside size /.test(x))),
+    ...(outer ? ['The lead gives the outside size. Priced on your own board, inside size shown under the price.'] : []), ...notes] };
   S.testResult = null;
   render();
 }
@@ -3160,14 +3166,17 @@ function testForm(t) {
     oninput: e => { const v = e.target.value; t[k] = v === '' ? '' : Math.round(Number(v) * (inch ? MM_IN : 1) * 10) / 10; changed('size'); } });
   const unitSeg = el('div', { class: 'seg qjunit', role: 'group', 'aria-label': 'Size unit' }, ['mm', 'in'].map(u => el('button', { type: 'button',
     class: t.unit === u ? 'on' : '', 'aria-pressed': t.unit === u ? 'true' : 'false', onclick: () => { if (t.unit !== u) { t.unit = u; changed(null, true); } } }, u)));
+  const sideSeg = el('div', { class: 'seg qjunit', role: 'group', 'aria-label': 'Inside or outside size' }, [['inside', 'Inside'], ['outside', 'Outside']].map(([v, l]) =>
+    el('button', { type: 'button', class: t.side === v ? 'on' : '', 'aria-pressed': t.side === v ? 'true' : 'false',
+      onclick: () => { if (t.side !== v) { t.side = v; changed('size', true); } } }, l)));
   const boxGroup = [
     type === 'carton' && to.backings.length ? fld('Made as', 'capability.carton_backings', sel('backing', labels(to.backings, { card: 'Card only', flute: 'On flute (litho-lam)' }), { redraw: true }), 'backing') : null,
     ds.length ? fld('Design', 'test.design', designSel, 'design')
       : el('div', {}, fld('Box style', 'test.style', sel('style', labels(TEST_STYLES[type] || ['telescope'], E.style), { redraw: true }), 'style'),
         el('p', { class: 'muted small' }, 'No designs ticked yet. ', el('button', { type: 'button', class: 'linkish small', onclick: () => go('designs') }, 'Tick your designs'))),
     el('div', { class: 'field' + (Q.amber.has('size') ? ' amber' : ''), 'data-k': 'size' },
-      el('div', { class: 'lrow' }, el('label', {}, 'Inside size'), infoBtn('test.inner_dims', 'Inside size'), tag('size'),
-        el('span', { class: 'grow' }), unitSeg, infoBtn('test.unit', 'Size unit')),
+      el('div', { class: 'lrow' }, el('label', {}, 'Size'), infoBtn('test.inner_dims', 'Size'), tag('size'),
+        el('span', { class: 'grow' }), sideSeg, unitSeg, infoBtn('test.unit', 'Size unit')),
       el('div', { class: 'row3' }, dimIn('l', 'Length'), dimIn('w', 'Width'), dimIn('h', 'Height')),
       inch ? el('div', { class: 'muted small' }, `${[t.l, t.w, t.h].map(v => Math.round(Number(v) || 0)).join(' × ')} mm`) : null),
   ];
@@ -3253,13 +3262,14 @@ function fill3d() {
   drawUnit();
   if (!t || ![t.l, t.w, t.h].every(v => Number(v) > 0)) { viewer3d = null; host.replaceChildren(ph('3D appears when the size is in')); return; }
   const q = S.testResult, outer = q?.can_make && q.geometry?.outer_mm ? q.geometry.outer_mm : [t.l, t.w, t.h].map(Number);
+  const inside = (t.side === 'outside' && q?.test?.spec?.inner_dims) || [t.l, t.w, t.h].map(Number);
   const d = t.design ? designByCode(t.design) : null;
   const colour = S.testType === 'corrugated' && t.board_colour !== 'white' ? 'kraft' : 'white';
   const key = JSON.stringify([d?.code || t.style, colour]);
   try {
     if (d?.art_recipe) {
-      if (viewer3d?.key === key && viewer3d.host === host && host.isConnected) viewer3d.v.set(null, outer, { inner: [t.l, t.w, t.h].map(Number) });
-      else { host.replaceChildren(); viewer3d = { key, host, v: boxArtViewer(host, d.art_recipe, outer, { colour, inner: [t.l, t.w, t.h].map(Number), yaw: -0.62, pitch: 0.42 }) }; }
+      if (viewer3d?.key === key && viewer3d.host === host && host.isConnected) viewer3d.v.set(null, outer, { inner: inside });
+      else { host.replaceChildren(); viewer3d = { key, host, v: boxArtViewer(host, d.art_recipe, outer, { colour, inner: inside, yaw: -0.62, pitch: 0.42 }) }; }
     } else {
       if (!(viewer3d?.key === key && viewer3d.host === host)) { host.replaceChildren(); viewer3d = { key, host, v: createBoxViewer(host, { autoRotate: false }) }; }
       viewer3d.v.set({ style: t.style || 'mailer', dims: outer, colour, look: t.print_method === 'none' ? 'none' : 'logo' });
@@ -3354,8 +3364,10 @@ function priceCard(q) {
   const sel = q.selected, T = q.test || {}, terms = q.terms;
   const pb = adj(sel.per_box), oneT = sel.one_time_total || 0;
   const order = pb * sel.qty, before = order + oneT;
-  const assumed = (T.assumed || []).length ? el('div', { class: 'tassumed small' }, el('b', {}, 'We assumed: '),
-    T.assumed.map((a, i) => el('span', { title: a.why }, `${i ? ' · ' : ''}${a.label.toLowerCase()} ${a.value}`))) : null;
+  const inSize = (T.assumed || []).find(a => a.key === 'inner_dims'), rest = (T.assumed || []).filter(a => a !== inSize);
+  const assumed = [inSize ? el('div', { class: 'tassumed small' }, el('b', {}, `Inside size ${inSize.value}. `), `${inSize.why}.`) : null,
+    rest.length ? el('div', { class: 'tassumed small' }, el('b', {}, 'We assumed: '),
+      rest.map((a, i) => el('span', { title: a.why }, `${i ? ' · ' : ''}${a.label.toLowerCase()} ${a.value}`))) : null];
   return el('div', { class: 'panel-card tprice qjpricecard' },
     el('div', { class: 'qjk' }, 'Price'),
     el('div', { class: 'tp-top' },
@@ -3388,7 +3400,9 @@ function briefLine(q) {
   const print = s.print_method === 'none' ? 'no print' : `${printLabels(s.route === 'rigid' ? 'rigid' : s.material, s.backing)[s.print_method] || s.print_method}, ${s.print_colours} colour${s.print_colours > 1 ? 's' : ''}`;
   const extra = [s.finish && s.finish !== 'none' ? E.finish[s.finish] : null, ...(s.extras || []).map(x => S.cat.choices?.extras?.[x] || x),
     s.closure && s.closure !== 'none' ? E.closure[s.closure] : null, s.insert && s.insert !== 'none' ? E.insert[s.insert] : null].filter(Boolean);
-  return `${box}, ${s.inner_dims.map(Math.round).join('×')} mm inner, ${board}, ${print}${extra.length ? ', ' + extra.join(', ') : ''}`;
+  const od = (q.test?.assumed || []).some(a => a.key === 'inner_dims') && q.geometry?.outer_mm;   // buyer gave the outside
+  const size = od ? `${od.map(Math.round).join('×')} mm outside (${s.inner_dims.map(Math.round).join('×')} inside)` : `${s.inner_dims.map(Math.round).join('×')} mm inner`;
+  return `${box}, ${size}, ${board}, ${print}${extra.length ? ', ' + extra.join(', ') : ''}`;
 }
 
 // "Compare with your quote": your price → gap → This quote only; line by line folded inside

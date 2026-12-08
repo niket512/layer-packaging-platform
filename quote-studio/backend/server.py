@@ -1447,6 +1447,11 @@ def test_brief(fields, rc):
     if not isinstance(fields, dict):
         raise ApiError(400, "fields must be an object")
     fields = {k: v for k, v in fields.items() if v is not None and v != ""}
+    side = fields.pop("dims_side", "inside")
+    if side not in ("inside", "outside"):
+        raise ApiError(400, "dims_side must be inside or outside")
+    if side == "outside":
+        return _test_brief_outside(fields, rc)
     bad = [k for k, v in fields.items() if not _field_ok(k, v)]
     if bad:
         raise ApiError(400, "Check " + ", ".join(spec.FIELDS.get(k, k).lower() for k in bad) +
@@ -1466,6 +1471,36 @@ def test_brief(fields, rc):
                                                    {"board_colour"} if route == "litholam" else set())
     assumed = [{"key": k, "label": spec.FIELDS.get(k, k), "value": spec.describe(k, v), "why": why}
                for k, (v, why) in sug.items() if k in sp and k not in skip]
+    return sp, assumed
+
+
+def _test_brief_outside(fields, rc):
+    """A test brief whose size is the box's outside (buyers often give it): the inside is the outside less what this
+    factory's board and box style add (its own board thickness, the tuck on a carton, the wrap and greyboard on a
+    rigid box). The inside used is shown first in `assumed`."""
+    outer = fields.get("inner_dims")
+    if not (isinstance(outer, list) and len(outer) == 3 and _field_ok("inner_dims", outer)):
+        return test_brief(fields, rc)                       # the size check names the problem
+    outer = [float(x) for x in outer]
+    full = pricing.full_rate_card(rc)
+    inner, add = outer, [0.0, 0.0, 0.0]
+    for _ in range(4):                                      # the flute is picked by size: settle it
+        sp, _a = test_brief({**fields, "inner_dims": inner}, rc)
+        try:
+            geo = pricing.geometry_for(pricing.norm_spec(sp, full), full)
+        except (ValueError, KeyError, TypeError):
+            return sp, _a
+        add = [round(float(o) - float(i), 1) for o, i in zip(geo["outer_mm"], geo["inner_mm"])]
+        nxt = [round(o - a, 1) for o, a in zip(outer, add)]
+        if min(nxt) < 20:
+            raise ApiError(400, "That outside size is too small for this board: the inside would be under 20 mm")
+        if nxt == inner:
+            break
+        inner = nxt
+    sp, assumed = test_brief({**fields, "inner_dims": inner}, rc)
+    assumed.insert(0, {"key": "inner_dims", "label": "Inside size", "value": " × ".join(f"{x:g}" for x in inner) + " mm",
+                       "why": f"Outside {' × '.join(f'{x:g}' for x in outer)} mm, less {' / '.join(f'{x:g}' for x in add)} mm "
+                              f"that your board adds to length / width / height"})
     return sp, assumed
 
 
