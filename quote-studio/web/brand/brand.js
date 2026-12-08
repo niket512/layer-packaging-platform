@@ -9,6 +9,7 @@ import { drawBox, boxArtViewer } from '../shared/boxart.js';
 let artViewer = null;
 import { renderDieline, dielineStats, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill } from '../shared/quote-view.js';
+import { notMadePill } from './ask.js';           // the same module the chat bar loads
 
 window.__qsBooted = true;                     // index.html's boot guard: the module graph loaded
 try { sessionStorage.removeItem('qs.boot.retry'); } catch { /* private mode */ }
@@ -627,7 +628,8 @@ function renderAskRec() {
       el('span', { class: 'ar-k' }, 'Here\'s what we got from you'),
       el('b', { class: 'ar-said', title: r.text || null }, said),
       el('div', { class: 'ar-chips' }, ...got.map(chip),
-        todo.length ? el('span', { class: 'ar-left' }, 'Still to pick:') : null, ...todo.map(chip)))].filter(Boolean));
+        todo.length ? el('span', { class: 'ar-left' }, 'Still to pick:') : null, ...todo.map(chip)),
+      r.no ? el('div', { class: 'ar-no' }, notMadePill(el, r.no)) : null)].filter(Boolean));   // what they asked for and this factory doesn't make
 }
 
 const fieldText = k => S.brief.fields[k]?.text;

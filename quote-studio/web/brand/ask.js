@@ -28,6 +28,14 @@ const CHAT_LEVELS = new Set(['L1', 'P']);
 // once a typed or photo request has gone through, the bar goes for the rest of the session (founder, Dec): what the
 // brand asked shows pinned on top (brand.js renderAskRec) and they fill the rest in the steps
 export const ASKED_KEY = 'snaplogo.asked';
+// "Risal Paper doesn't make rigid boxes.": what this factory can't do, as one amber pill so it isn't missed among the
+// green "done" pills and the suggestions (8 Dec). The "doesn't …" words are bold. Also used by brand.js on the steps.
+const NO_WORDS = /(\b(?:doesn't|does not|don't|only) (?:make|do|print|stock|cut|fit|offer|show|list)s?\b|\bprints up to\b|\bNo [a-z -]+ here\b|\bNot made here\b|\bNot available here\b)/i;
+export function notMadePill(el, text) {
+  const parts = String(text || '').split(NO_WORDS);
+  return el('span', { class: 'ak-no', role: 'note' }, el('span', { class: 'ak-i no', 'aria-hidden': 'true' }, '⊘'),
+    el('span', { class: 'ak-txt no' }, ...parts.map((x, i) => i % 2 ? el('b', {}, x) : x)));
+}
 export const askedRecord = () => { try { return JSON.parse(sessionStorage.getItem(ASKED_KEY) || 'null'); } catch { return null; } };
 const chatOn = (lvl, ctx) => CHAT_LEVELS.has(lvl) && askedRecord()?.brief !== ctx?.brief?.id;   // per box: a new box asks again
 // a small JPEG of a photo for the pinned request (session storage stays small)
@@ -220,7 +228,7 @@ export function askBox(host, ctx, level, focus) {
     } else if (p.line !== p.lead) {
       kids.push(el('span', { class: 'ak-txt' + (p.fail ? ' no' : '') }, p.line));
     }
-    if (p.not_made) kids.push(el('span', { class: 'ak-i no' }, '–'), el('span', { class: 'ak-txt no' }, p.not_made));
+    if (p.not_made) kids.push(noLine(p.not_made));
     if (p.lead && p.choices?.length && !r.undone) {
       const row = el('div', { class: 'ak-pick' }, el('span', { class: 'ak-txt lead' }, p.lead));
       const cards = p.choices.filter(c => c.design);
@@ -245,6 +253,10 @@ export function askBox(host, ctx, level, focus) {
     answer.classList.toggle('ok', !!applied && !pickOne && !p.lead);
   }
 
+  // "Risal Paper doesn't make rigid boxes.": what this factory can't do, as one amber pill so it isn't missed
+  // among the green "done" pills and the suggestions (8 Dec). The "doesn't …" words are bold.
+  const noLine = text => notMadePill(el, text);
+
   // one answer line (replaces the previous one)
   function show(r) {
     if (!r) { answer.replaceChildren(); answer.classList.remove('on', 'ok'); return; }
@@ -259,7 +271,7 @@ export function askBox(host, ctx, level, focus) {
       if (!r.undone) kids.push(undoBtn(r));
     } else if (r.suggestions?.length) {
       if (r.unmet?.length && !r.noted) {                  // "Rigid boxes coming soon." first, then the closest we make
-        kids.push(el('span', { class: 'ak-i no' }, '–'), el('span', { class: 'ak-txt no' }, r.not_made || r.reply));
+        kids.push(noLine(r.not_made || r.reply));
         r = { ...r, unmet: [] };
       }
       kids.push(el('span', { class: 'ak-txt lead' }, r.suggest_label === 'Ways to save' ? 'Ways to save:' : 'Closest we have:'));
@@ -283,8 +295,7 @@ export function askBox(host, ctx, level, focus) {
       kids.push(el('span', { class: 'ak-i note', html: ICON.note }),
         el('span', { class: 'ak-txt note' }, `Added as a note for ${r.factory || 'the factory'}`));
     } else if (r.unmet?.length) {                         // we don't have it: say so, change nothing
-      kids.push(el('span', { class: 'ak-i no' }, '–'),
-        el('span', { class: 'ak-txt no' }, applied ? (r.not_made_short || 'Not available here') : (r.not_made || r.reply)));
+      kids.push(noLine(applied ? (r.not_made_short || 'Not available here') : (r.not_made || r.reply)));
     }
     if (!kids.length) kids.push(el('span', { class: 'ak-txt' }, r.reply || 'Noted.'));
     if (r.logo_pick && ctx.pickLogo) kids.push(el('button', { type: 'button', class: 'ak-undo', onclick: () => ctx.pickLogo() }, 'Upload logo'));
@@ -360,7 +371,8 @@ export function askBox(host, ctx, level, focus) {
         const imgs = (await Promise.all((sent.images || []).map(im => thumbOf(im.data_url)))).filter(Boolean);
         const ls = r.labels || [];
         const line = r.photo?.line || (ls.length ? ls.filter(l => !ls.some(o => o !== l && o.includes(l))).join(', ') : '');
-        const rec = { text: sent.text || '', imgs, line, brief: ctx.brief.id, at: Date.now() };
+        const no = r.unmet?.length && !r.noted ? (r.not_made || r.not_made_short || '') : '';   // kept on the steps (8 Dec)
+        const rec = { text: sent.text || '', imgs, line, no, brief: ctx.brief.id, at: Date.now() };
         try { sessionStorage.setItem(ASKED_KEY, JSON.stringify(rec)); }
         catch { try { sessionStorage.setItem(ASKED_KEY, JSON.stringify({ ...rec, imgs: [] })); } catch { /* private mode */ } }
         track('ask_done', { photos: imgs.length, chars: rec.text.length });

@@ -2755,13 +2755,17 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     # printing
     if pm == "flexo":
-        print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups
+        # a slotted box is printed on the printer-slotter one blank at a time (8 Dec): the corrugator sheet is cut
+        # into blanks first, so passes are blanks and the plate is one blank's; die-cut boxes print the whole sheet
+        one = route == "slot_crease"
+        print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * (1 if one else ups)
+        fpass = psheets * ups if one else psheets
         mr = cols * sides * pr["flexo_makeready"]
-        run = psheets * cols * sides * pr["flexo_per_1000"] / 1000
+        run = fpass * cols * sides * pr["flexo_per_1000"] / 1000
         printing += mr + run
         tool("plates", f"Flexo plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else ""),
              cols * sides * print_area_cm2 * pr["flexo_plate_per_cm2"])
-        op("Flexo print", "flexo", psheets * sides, mr, run, f"{cols} colour", "flexo")
+        op("Flexo print", "flexo", fpass * sides, mr, run, f"{cols} colour", "flexo")
     elif pm in ("offset", "screen", "digital"):
         pj = _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr)
         printing += pj["setup"] + pj["run"]
@@ -2800,9 +2804,10 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     basis = o.get("basis")                             # per sheets or per kg; None (saved before the choice) = both
     per_kg = 0 if basis == "sheets" else board_kg * (o.get("per_kg") or 0)
     cut_sheets = 0 if basis == "kg" else sheets                  # sheets the per-sheet rate charges
-    if route == "slot_crease":
-        run = o["setup"] + cut_sheets * o["per_1000"] / 1000 + per_kg
-        op("Slot and crease", "slotter", sheets, o["setup"], run - o["setup"], "", route)
+    if route == "slot_crease":                         # the slotter takes one box blank at a time (8 Dec: was
+        blanks = sheets * ups                          # charged per corrugator sheet, 10 blanks a sheet = 1 pass)
+        run = o["setup"] + (0 if basis == "kg" else blanks) * o["per_1000"] / 1000 + per_kg
+        op("Slot and crease", "slotter", blanks, o["setup"], run - o["setup"], f"{ups} blanks a sheet" if ups > 1 else "", route)
     elif route == "die_cut":
         die = o["die_base"] + ups * (rule_in["cut"] * o["cut_per_inch"] + rule_in["crease"] * o["crease_per_inch"]
                                      + rule_in["perf"] * o["perf_per_inch"])

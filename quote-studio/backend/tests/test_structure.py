@@ -215,9 +215,10 @@ class Grades(unittest.TestCase):
         rc = with_middle_as({}, "medium")
         q = pricing.quote(TEST_BOX, rc)
         self.assertEqual(q["board"]["gsm"], 788)
-        self.assertEqual(q["selected"]["per_box"], 41.16)                 # 42.69 today (research/board-layers/5PLY.md)
-        self.assertEqual(pricing.quote(TEST_BOX, {})["selected"]["per_box"], 42.69)
-        self.assertEqual(pricing.quote({**TEST_BOX, "strength": "heavy"}, rc)["selected"]["per_box"], 56.58)
+        self.assertEqual(q["selected"]["per_box"], 41.43)                 # 42.69 → 42.96 on the default card (research/board-layers/5PLY.md);
+        #                                                       41.16 before slotting was counted per blank (8 Dec)
+        self.assertEqual(pricing.quote(TEST_BOX, {})["selected"]["per_box"], 42.96)
+        self.assertEqual(pricing.quote({**TEST_BOX, "strength": "heavy"}, rc)["selected"]["per_box"], 56.85)
         full = pricing.full_rate_card(rc)
         for ply in (3, 5, 7, 9):
             b = pricing.board_build(pricing.norm_spec({**TEST_BOX, "ply": ply}, full), full)
@@ -266,9 +267,9 @@ class NewCard(unittest.TestCase):
                 self.assertEqual(saved[k][f"{lay}_gsm"], base["medium_gsm"], k)
                 self.assertEqual(saved[k][f"{lay}_bf"], base["medium_bf"], k)
         # a new card prices with simple 5% wastage (7 Dec 2026; per-job wastage gave 40.39, before that 41.90)
-        self.assertEqual(pricing.quote(TEST_BOX, db.maker_get(r["id"])["data"])["selected"]["per_box"], 41.16)
+        self.assertEqual(pricing.quote(TEST_BOX, db.maker_get(r["id"])["data"])["selected"]["per_box"], 41.43)
         self.assertEqual(pricing.quote(TEST_BOX, {"materials": {"wastage": {"mode": "dynamic"}}})["selected"]["per_box"],
-                         41.9)
+                         42.16)
         self.assertEqual(pricing.validate_rate_card(db.maker_get(r["id"])["data"]), [])
 
     def test_create_keeps_a_given_flute_paper(self):
@@ -369,6 +370,8 @@ class OptionalFields(unittest.TestCase):
     def test_startup_metres(self):
         rc = copy.deepcopy(MAKERS["MK-VRISHABHA"])
         rc["materials"]["wastage"] = {"mode": "dynamic"}     # start-up metres apply with per-job wastage only
+        rc["capability"]["max_sheet_mm"] = [1100, 500]       # one blank a sheet both ways: start-up board on a wide
+        #                                                       sheet can tip the plan to a narrower one (8 Dec)
         sp = {"style": "rsc", "inner_dims": [300, 200, 150], "quantity": 1000}
         base = pricing.quote(sp, rc)
         rc["materials"]["startup_m"] = 25
