@@ -5,9 +5,7 @@
 // tappable, so a brand that knows its box types it; the brand's own numbers are never overwritten.
 // Backend: GET/POST/DELETE /api/briefs/<id>/product (backend/level_product.py, data in backend/usecases.json).
 import { drawBox } from '../shared/boxart.js';
-import { askedRecord } from './ask.js';
 
-const CAMERA = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/><path d="M19 3v4M17 5h4"/></svg>';
 
 export async function renderProduct(host, ctx) {
   const { el, inr, api } = ctx;
@@ -104,8 +102,6 @@ export async function renderProduct(host, ctx) {
   if (f.inner) drawFacts();
 
   const picked = ctx.brief.usecase?.picked;
-  const sent = askedRecord();                      // the photo they sent for this box: shown in its card, not asked for again
-  const sentPic = sent?.brief === id ? sent.imgs?.[0] : null;
   const isOn = c => c.current && (picked || c.photo || v.cards.length === 1);     // our recommended box is not picked
   ctx.resetNeed?.('P');
   ctx.need?.('P', 'design', 'A box', v.cards.map(c => ({ value: c.code, set: { design: c.code }, current: isOn(c) })));
@@ -128,11 +124,7 @@ export async function renderProduct(host, ctx) {
       v.summary ? el('p', { class: 'psum' }, v.summary) : null,          // the whole recommendation in one line
       v.estimated ? el('p', { class: 'muted' }, el('em', { class: 'typ' }, 'Estimated'), ' change to yours') : null),
     el('div', { class: 'pcard-q' }, ...rows),
-    cards.length ? el('div', { class: 'dgrid pgrid', 'data-key': 'design' }, ...cards,
-      el('button', { type: 'button', class: 'dcard pcard pupload' + (sentPic ? ' has' : ''), onclick: () => ctx.pickPhoto?.(),
-        'aria-label': sentPic ? 'Send another photo' : 'Upload a photo of your product or a box you like' },
-        sentPic ? el('img', { class: 'pupimg', src: sentPic, alt: 'Your photo' }) : el('span', { class: 'pupicon', html: CAMERA }),
-        el('b', {}, 'Your photo'), el('span', { class: 'why' }, sentPic ? 'Send another photo' : 'Product or a box you like')))
+    cards.length ? el('div', { class: 'dgrid pgrid', 'data-key': 'design' }, ...cards)
       : el('div', { class: 'empty' }, `${ctx.brief.maker?.name || 'This factory'} can't make this. Pick a box type instead.`),
     factsLine].filter(Boolean));
 }

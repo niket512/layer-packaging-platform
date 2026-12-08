@@ -318,12 +318,10 @@
 .seclocked { font-size: 13.5px; color: var(--ink-400); }
 .sec.locked .secbody { margin-top: 4px; }
 .sechead.isdone .secn { background: var(--fit-bg); color: var(--fit); }
-.chg { position: relative; outline: 2px solid var(--words); outline-offset: 4px; border-radius: 10px; animation: chgIn 1.4s ease-out; }
+.chg { position: relative; outline: 1.5px solid color-mix(in srgb, var(--words) 30%, transparent); outline-offset: 3px; border-radius: 10px; animation: chgIn 1.4s ease-out; }
 @keyframes chgIn { 0% { background: var(--words-bg); } 100% { } }
-.chgtag { position: absolute; top: -12px; right: 10px; z-index: 3; display: inline-flex; align-items: center; gap: 2px;
-  max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 1px 8px; border-radius: 6px;
-  background: var(--words-bg, #efedff); color: var(--ink-500); font-size: 11.5px; font-weight: 600; line-height: 18px;
-  box-shadow: 0 0 0 2px var(--sheet, #fff); pointer-events: none; }   /* floats on the corner: never takes a grid cell or a line */
+.chgtag { display: block; margin: 8px 2px 0; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  color: var(--ink-400); font-size: 12px; font-weight: 500; line-height: 16px; }
 .chgtag s { text-decoration-thickness: 1.5px; }
 .step.dot .n { box-shadow: 0 0 0 3px var(--words-bg); background: var(--words); color: #fff; }
 .pdelta { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700; vertical-align: middle; animation: chgIn 1.2s ease-out; }
@@ -392,9 +390,6 @@
 .lhead h2 .typ.photo { font-size: 11px; vertical-align: middle; margin-left: 8px; }
 .ak-txt.ask-more { color: var(--ink-500); font-weight: 600; }
 
-.pupload { border-style: dashed; align-items: center; justify-content: center; text-align: center; color: var(--words); min-height: 180px; }
-.pupload .pupicon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: rgba(107,79,187,.08); margin-bottom: 6px; }
-.pupload b { color: var(--ink); }
 .chgtag .chgwhy { font-style: normal; color: var(--words); font-weight: 600; }
 
 /* photo answers (vision.py v2): "What goes in it?" chips and "Which is closest?" 3D cards under the answer line */
@@ -1015,8 +1010,6 @@ body.blank #estimate, body.blank .mbar { display: none !important; }
 .ak.has-pic .ak-thumb button { width: 20px; height: 20px; line-height: 20px; font-size: 13px; }
 .ak.has-pic .ak-send { box-shadow: 0 0 0 4px rgba(107,79,187,.18); }
 
-.pupload.has { border-style: solid; }
-.pupload .pupimg { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid var(--ink-200); margin-bottom: 6px; }
 .prow .phint { flex-basis: 100%; font-size: 13px; color: var(--ink-500); line-height: 1.4; }
 .prow .phint .linkbtn { margin-left: 6px; }
 

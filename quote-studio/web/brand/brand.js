@@ -971,8 +971,9 @@ function applyMarkers() {
     const t = sec.querySelector(`[data-key="${FIELD_KEY[f] || f}"]`) || sec.querySelector('.sechead');
     if (!t || t.classList.contains('chg')) continue;
     t.classList.add('chg');
-    const was = c.from && c.from !== '—' && c.from !== c.to ? el('s', {}, c.from.replace(/ \(FEFCO .*\)/, '')) : null;
-    if (was) t.prepend(el('span', { class: 'chgtag' }, was));     // no "from your chat / photo" label (founder, Dec)
+    const was = c.from && c.from !== '—' && c.from !== c.to ? c.from.replace(/ \(FEFCO .*\)/, '') : null;
+    // a quiet line under the changed row, in the flow: never on the border, never over the "Change" link (founder, Dec 9)
+    if (was) t.after(el('div', { class: 'chgtag' }, 'Changed from ', el('s', {}, was)));
     if (!c.seen) seenWhenVisible(t, f);
   }
   renderStepper();
@@ -1691,14 +1692,14 @@ function renderBar() {
     return;
   }
   const order = LEVELS.map(l => l[0]), nxt = order[order.indexOf(S.level) + 1];
-  mbar.append(el('div', { class: 'mprice' }, el('b', { class: 'num' }, money), deltaChip(),
+  mbar.append(...[el('div', { class: 'mprice' }, el('b', { class: 'num' }, money), deltaChip(),
     // the quantity this price is for stays on the narrowest phones (QA 9 Dec: ₹5.47 here, "From ₹4.43" on Review)
     rg ? el('span', { class: 'mqty' }, 'a box')
       : shipperOf(e) ? el('span', { class: 'small muted' }, ` + shipper · ${inr(orderTotal(e), 0)}`)
         : el('span', { class: 'mqty' }, `a box ${qtyPicked(b) ? 'for' : 'at'} ${num(e.qty)}`)),
     mThumb(),
     nxt && unlocked(nxt) ? el('button', { type: 'button', class: 'btn mnext', onclick: () => go(nxt, null, { via: 'phone_next' }) },
-      nxt === 'review' ? 'Review →' : 'Next →') : null);
+      nxt === 'review' ? 'Review →' : 'Next →') : null].filter(Boolean));   // DOM append prints a null as "null"
 }
 
 // an in-page confirm under its button: resolves true / false; Escape or a tap outside cancels
