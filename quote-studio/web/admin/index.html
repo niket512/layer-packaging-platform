@@ -60,7 +60,7 @@
 </header>
 <main>
   <h1>Factories</h1>
-  <p class="muted lead">Add a factory to get its workspace link and a starting password. Once it publishes its rates, its box studio link for brands appears here and in its workspace.</p>
+  <p class="muted lead">Add a factory to get its workspace link and a starting password. Once it saves its rates, its box studio link for brands appears here and in its workspace.</p>
   <form class="add" id="add" novalidate>
     <div class="field"><label for="fName">Factory name</label><input type="text" id="fName" autocomplete="off" maxlength="80" placeholder="Kaveri Litho Cartons" required></div>
     <div class="field"><label for="fPhone">Mobile (WhatsApp)</label>
@@ -101,7 +101,7 @@ function card(f) {
   const pw = fresh[f.id];
   const invite = `Hi ${f.name}, this is your Snaplogo factory workspace: ${ws}\n`
     + (pw ? `Password: ${pw}\nChange it after you sign in (Change password, top right).\n` : '')
-    + 'Set your rates once and publish. Brands then design boxes and see your price instantly, and you confirm each quote.';
+    + 'Set your rates once and save. Brands then design boxes and see your price instantly, and you confirm each quote.';
   const pwNote = { 'changed by factory': 'Password set by the factory', starting: 'Starting password (not changed yet)', none: 'No password yet: reset to make one' }[f.password] || '';
   const state = !f.active ? el('span', { class: 'pill off' }, 'Paused')
     : f.rates_set ? el('span', { class: 'pill ok' }, 'Rates set') : el('span', { class: 'pill wait' }, 'Waiting for rates');
@@ -132,7 +132,7 @@ function card(f) {
       linkBox('Box studio · for brands', f.rates_set ? studio : null, [
         el('button', { type: 'button', class: 'btn line sm', onclick: () => copy(studio) }, 'Copy'),
         el('a', { class: 'btn line sm', href: studio + '?internal=1', target: '_blank', rel: 'noopener noreferrer' }, 'Open')],
-        'Appears once the factory publishes its rates.')));
+        'Appears once the factory saves its rates.')));
 }
 
 function draw() {

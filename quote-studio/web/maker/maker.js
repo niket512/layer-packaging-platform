@@ -268,7 +268,7 @@ async function newMaker() {
   S.makers = await api.makers();
   S.view = 'factory';
   await loadMaker(m.id);
-  toast('Factory created. Fill in your factory and rates, then publish.');
+  toast('Factory created. Fill in your factory and rates, then save.');
 }
 
 function isDirty() { return JSON.stringify(S.draft) !== JSON.stringify(S.server.data); }
@@ -310,7 +310,7 @@ async function publish() {
     syncServerOwned();
     store(draftKey(), null);
     S.makers = await api.makers();
-    toast(S.server.brand_link && !wasReady ? 'Published. Your box studio link is ready to share.' : 'Published. New quotes use these rates.');
+    toast(S.server.brand_link && !wasReady ? 'Saved. Your box studio link is ready to share.' : 'Saved. New quotes use these rates.');
   } catch (e) {
     toast(e.message);
     S.errPaths = e.data?.fields || [];
@@ -335,7 +335,7 @@ function changedSteps() {
 }
 
 function discard() {
-  if (!confirm('Discard the changes saved in this browser and go back to what you last published?')) return;
+  if (!confirm('Discard the changes saved in this browser and go back to what you last saved?')) return;
   store(draftKey(), null);
   S.draft = clone(S.server.data);
   syncServerOwned();
@@ -392,7 +392,7 @@ function renderStudioLink() {
   box.hidden = false;
   if (!path) {
     box.replaceChildren(el('b', {}, 'Your box studio link'),
-      el('span', { class: 'muted small' }, 'Publish your rates to get the link you share with brands.'));
+      el('span', { class: 'muted small' }, 'Save your rates to get the link you share with brands.'));
     return;
   }
   const url = location.origin + path;
@@ -412,8 +412,8 @@ function renderHeader() {
   renderStudioLink();
   $('makerSel')?.replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
   const dv = S.draft && S.server ? dirtyViews() : {};
-  $('draftFactory').textContent = dv.factory ? 'Unpublished' : '';
-  $('draftQuote').textContent = dv.quote ? 'Unpublished' : '';
+  $('draftFactory').textContent = dv.factory ? 'Not saved' : '';
+  $('draftQuote').textContent = dv.quote ? 'Not saved' : '';
   const todo = S.inbox.filter(q => q.status === 'estimate' || q.status === 'needs_review').length;
   $('inboxCount').textContent = todo || '';
   $('inboxCount').className = 'badge' + (todo ? ' hot' : '');
@@ -1484,7 +1484,7 @@ function designsView() {
   const refresh = () => {
     for (const c of counters) c();
     total.textContent = `${sel.size} design${sel.size === 1 ? '' : 's'} selected · ` +
-      (isDirty() ? 'saved in this browser, not published yet' : 'published');
+      (isDirty() ? 'not saved yet' : 'saved');
     pub.disabled = !isDirty();
   };
   const toggle = (codes, on) => {
@@ -1493,7 +1493,7 @@ function designsView() {
     setDesigns(sel, mat);
     refresh();
   };
-  const pub = el('button', { type: 'button', class: 'btn', onclick: publish }, 'Publish to Snaplogo');
+  const pub = el('button', { type: 'button', class: 'btn', onclick: publish }, 'Save');
   const wrap = el('div', { class: 'dview' },
     el('button', { type: 'button', class: 'btn ghost sm', onclick: () => go('factory', back) }, '← Factory & capability'),
     el('h1', { style: { marginTop: '8px' } }, MAT_TITLE[mat]),
@@ -1744,7 +1744,7 @@ function dirtyIn(where, view = S.view) {
 // ---------------------------------------------------------------- the two rate views
 const VIEW_TEXT = {
   factory: ['Factory & capability', 'What you make, for whom, and how. Set it once; change it when you add a machine, a design or a die.'],
-  quote: ['Quotation', 'Your rates. Update them when mill rates change: every new quote uses what you last published.'],
+  quote: ['Quotation', 'Your rates. Update them when mill rates change: every new quote uses what you last saved.'],
 };
 const TAB_INTRO = {
   quote: { corrugated: 'Board, flexo and slotting. Update when the mill rate changes.',
@@ -1936,7 +1936,7 @@ function nextOf(R, st) {
   return null;
 }
 function nextLabel(R, st, n) {
-  if (!n) return R.view === 'factory' ? 'Looks right, next: Quotation →' : 'Looks right, ready to publish';
+  if (!n) return R.view === 'factory' ? 'Looks right, next →' : 'Looks right, ready to save';
   if (n.group === st.group) return `Looks right, next: ${n.title} →`;
   return `Looks right, next: ${n.group === 'common' ? 'For every box type' : TAB_LABEL[n.group]} →`;
 }
@@ -2187,7 +2187,7 @@ function stepCard(R, st, state, n) {
     err ? '!' : state === 'done' || (state === 'open' && (R.ret || f.done[st.id])) ? '✓' : String(n)),
   el('span', { class: 'stt' }, st.title),
   TABBED(st.group) || st.group === 'common' ? el('span', { class: 'scopetag ' + st.group }, SCOPE_TAG[st.group]) : null,
-  sum, meta, el('i', { class: 'dot', title: 'Unpublished changes here', 'aria-label': 'Unpublished' }),
+  sum, meta, el('i', { class: 'dot', title: 'Changes not saved here', 'aria-label': 'Not saved' }),
   state === 'done' || state === 'later' ? el('span', { class: 'stgo' }, 'Open') : null,
   el('span', { class: 'chev', 'aria-hidden': 'true' }));
   const node = el('section', { class: `stp ${state}` + (err ? ' err' : '') + (pathsDirty(st.paths) ? ' dirty' : ''),
@@ -2233,7 +2233,7 @@ function moreGroup(R, g, steps, nodes) {
   } },
   el('span', { class: 'mt' }, `More rates (${steps.length}) ${open ? '▾' : '▸'}`),
   el('span', { class: 'sts' }, (typ ? 'All Typical · ' : '') + steps.map(s => s.title).join(', ')),
-  el('i', { class: 'dot', 'aria-label': 'Unpublished' }), el('span', { class: 'chev', 'aria-hidden': 'true' }));
+  el('i', { class: 'dot', 'aria-label': 'Not saved' }), el('span', { class: 'chev', 'aria-hidden': 'true' }));
   return el('div', { class: 'moregroup' + (open ? ' open' : '') + (steps.some(s => pathsDirty(s.paths)) ? ' dirty' : '')
     + (steps.some(s => errIn(s.paths)) ? ' err' : ''), id: 'more-' + g }, btn, open ? el('div', { class: 'morebody' }, nodes) : null);
 }
@@ -2263,8 +2263,8 @@ function otherDirtyNames(R) {
 }
 function monthlyFoot(R) {
   const others = otherDirtyNames(R);
-  return [el('button', { type: 'button', class: 'btn', 'data-mpublish': '1', disabled: !isDirty(), onclick: publish }, 'Publish new prices'),
-    el('span', { class: 'muted small' }, !isDirty() ? 'Nothing changed yet.' : others.length ? `Also publishes: ${others.join(', ')}.` : 'Nothing else changed.')];
+  return [el('button', { type: 'button', class: 'btn', 'data-mpublish': '1', disabled: !isDirty(), onclick: publish }, 'Save new prices'),
+    el('span', { class: 'muted small' }, !isDirty() ? 'Nothing changed yet.' : others.length ? `Also saves: ${others.join(', ')}.` : 'Nothing else changed.')];
 }
 function monthlyCard(R) {
   if (!R.mon.length) return null;
@@ -2282,7 +2282,7 @@ function monthlyCard(R) {
   el('span', { class: 'mt' }, 'Monthly price update'),
   open ? null : el('span', { class: 'sts' }, shortList(paths, 3)),
   last ? el('span', { class: 'stdate' }, `last: ${last}`) : null,
-  el('i', { class: 'dot', 'aria-label': 'Unpublished' }), el('span', { class: 'chev', 'aria-hidden': 'true' }));
+  el('i', { class: 'dot', 'aria-label': 'Not saved' }), el('span', { class: 'chev', 'aria-hidden': 'true' }));
   const card = el('section', { class: 'mupd' + (open ? ' open' : '') + (pathsDirty(paths) ? ' dirty' : '') + (errIn(paths) ? ' err' : ''),
     id: 'mupd', 'aria-label': 'Monthly price update' }, head);
   if (!open) return card;
@@ -2317,8 +2317,8 @@ async function monthlyEffect() {
 }
 
 function savebarState() {
-  return isDirty() ? 'Saved in this browser. Not published yet: live quotes still use your last published rates.'
-    : 'Published. Matches what Snaplogo uses for your quotes.';
+  return isDirty() ? 'Not saved yet: live quotes still use your last saved rates.'
+    : 'Saved. Snaplogo uses these rates for your quotes.';
 }
 function stateNodes() {
   const n = S.errPaths.length;
@@ -2361,7 +2361,7 @@ function tabBar(tabs) {
   const bar = el('div', { class: 'qtabs ftabs', role: 'tablist', 'aria-label': 'Box type' }, tabs.map(t =>
     el('button', { type: 'button', role: 'tab', 'data-tab': t, id: 'tab-' + t, 'aria-selected': t === S.tab ? 'true' : 'false',
       'aria-controls': 'tabpanel', class: `ftab ${t}` + (t === S.tab ? ' on' : '') + (dirtyIn(t) ? ' dirty' : '') + (errT(t) ? ' err' : ''),
-      title: errT(t) ? 'A field in this tab needs a fix' : dirtyIn(t) ? 'Unpublished changes in this tab' : null,
+      title: errT(t) ? 'A field in this tab needs a fix' : dirtyIn(t) ? 'Changes not saved in this tab' : null,
       onclick: () => switchTab(t) },
     TAB_LABEL[t], el('i', { class: 'dot', 'aria-hidden': 'true' }), el('b', { class: 'bang', 'aria-hidden': 'true' }, '!'))));
   bar.addEventListener('keydown', e => {                // arrow keys move between tabs
@@ -2382,9 +2382,9 @@ function savebar(view) {
       'aria-label': 'Discard changes', title: 'Discard changes' },
       el('span', { class: 'dicon', 'aria-hidden': 'true' }, '↺'), el('span', { class: 'dtext' }, 'Discard'), el('span', { class: 'long' }, 'changes')),
     el('button', { type: 'button', class: 'btn line viewswitch', onclick: () => go(view === 'factory' ? 'quote' : 'factory') },
-      view === 'factory' ? 'Quotation →' : '← Factory & capability'),
+      view === 'factory' ? 'Next →' : '← Factory & capability'),
     el('button', { type: 'button', class: 'btn', 'data-publish': '1', disabled: !isDirty(), onclick: publish },
-      'Publish', el('span', { class: 'long' }, 'to Snaplogo')));
+      'Save'));
 }
 
 // the hand-off at the end of a tab: the next tab, or the shared rates
@@ -2439,7 +2439,7 @@ function rateView(view) {
     tabBar(tabs), tabs.length ? panel : null));
   const common = el('section', { class: 'band common' + (dirtyIn('common', view) ? ' dirty' : ''), id: 'sec-common', 'aria-labelledby': 'bh-common' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-common' }, 'For every box type',
-      el('i', { class: 'dot', title: 'Unpublished changes here', 'aria-hidden': 'true' })),
+      el('i', { class: 'dot', title: 'Changes not saved here', 'aria-hidden': 'true' })),
     el('p', { class: 'muted small' }, COMMON_INTRO[view])),
     groupNodes('common'));
   // while a shared rate has focus, the live quote shows one sample per type
@@ -2487,7 +2487,7 @@ const livePreview = debounce(async () => {
       el('div', { class: 'big' }, 'You are editing a rate every box type uses, so here is one sample of each.'),
       el('table', { class: 'mini' }, ok.map(([t, smp, p]) => el('tr', {}, el('td', {}, el('b', {}, TAB_LABEL[t]), el('div', { class: 'muted small' }, smp.label)),
         el('td', { class: 'num' }, p == null ? 'Can\'t make' : `${inr(p, 2)} a box`)))),
-      el('div', { class: 'muted small' }, 'At 1,000 boxes, using your unpublished rates.'));
+      el('div', { class: 'muted small' }, 'At 1,000 boxes, using the rates you have typed (not saved yet).'));
     if (bar) bar.textContent = ok.map(([t, , p]) => `${TAB_LABEL[t]} ${p == null ? '–' : inr(p, 2)}`).join(' · ') + ' at 1,000';
     return;
   }
@@ -2498,7 +2498,7 @@ const livePreview = debounce(async () => {
     return;
   }
   const head = [el('h3', {}, 'Live sample quote', tab && quoteTabs().length > 1 ? el('span', { class: 'ttag ' + tab }, TAB_LABEL[tab]) : null),
-    el('div', { class: 'big' }, 'Updates as you type, using your unpublished rates.'),
+    el('div', { class: 'big' }, 'Updates as you type, before you save.'),
     el('div', { class: 'seg samplesw', role: 'group', 'aria-label': 'Sample box' }, samplesFor(tab).map(s => el('button', { type: 'button', class: s.id === sample.id ? 'on' : '', 'aria-pressed': String(s.id === sample.id),
       onclick: () => { S.samples[tab] = s.id; livePreview(); } }, s.label))),
     el('div', { class: 'muted small' }, sample.detail)];
@@ -2519,7 +2519,7 @@ const livePreview = debounce(async () => {
       const was = isDirty() ? await pricePublished(sample, at.qty) : null;
       const d = was ? pct(was, at.per_box) : null;
       const moved = d != null && Math.abs(d) >= 0.05;
-      if (moved) body.splice(1, 0, el('div', { class: 'muted small pubdelta' }, `At ${num(at.qty)}: published ${inr(was, 2)} → now ${inr(at.per_box, 2)} (${deltaText(d)})`));
+      if (moved) body.splice(1, 0, el('div', { class: 'muted small pubdelta' }, `At ${num(at.qty)}: saved ${inr(was, 2)} → now ${inr(at.per_box, 2)} (${deltaText(d)})`));
       if (bar) bar.replaceChildren(el('span', {}, sample.label), ' ', el('b', {}, inr(at.per_box, 2)), ' a box',
         moved ? el('span', { class: 'bdelta' + (d > 0 ? ' up' : ' down') }, deltaText(d)) : el('span', { class: 'bat' }, ` at ${num(at.qty)} ▲`));
     }
