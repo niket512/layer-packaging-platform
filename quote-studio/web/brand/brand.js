@@ -469,7 +469,8 @@ function bindKeyboard() {
   const reveal = t => {
     if (!t || !t.isConnected || !host.contains(t)) return;
     const r = t.getBoundingClientRect(), hr = host.getBoundingClientRect();
-    const vv = window.visualViewport, bottom = Math.min(hr.bottom, vv ? vv.offsetTop + vv.height : hr.bottom) - 12;
+    const vv = window.visualViewport, bar = document.body.classList.contains('on-review') ? $('mbar')?.offsetHeight || 0 : 0;
+    const bottom = Math.min(hr.bottom, vv ? vv.offsetTop + vv.height - bar : hr.bottom) - 12;   // above Review's bar too
     if (r.bottom > bottom || r.top < hr.top + 8) {
       S.lockActive = Date.now();
       host.scrollTop += r.bottom > bottom ? r.bottom - bottom + 24 : r.top - hr.top - 24;
@@ -489,6 +490,15 @@ function bindKeyboard() {
     clearTimeout(blurT);
     blurT = setTimeout(() => { if (!isField(document.activeElement)) document.body.classList.remove('kb', 'kb-step'); }, 120);
   });
+  // the keyboard's height over the page (iOS and Chrome's default only shrink the visual viewport): Review's bar
+  // rides on top of it, so "WhatsApp <factory> →" stays in reach while a quantity is typed (founder, Dec 9)
+  const lift = () => {
+    const vv = window.visualViewport;
+    const h = vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+    document.documentElement.style.setProperty('--kb-lift', h + 'px');
+  };
+  window.visualViewport?.addEventListener('resize', lift);
+  window.visualViewport?.addEventListener('scroll', lift);
   let rt = 0;
   const onResize = () => {
     S.lockActive = Date.now();                     // a resize is not the brand scrolling to another step
@@ -1695,13 +1705,14 @@ function renderBar() {
     // no quantity picked yet (SPEC 3): "From ₹x a box" and "Pick a quantity", which scrolls to Review's chips
     const needQ = !!st.needQty && !st.sent;
     mbar.append(el('div', { class: 'mrow' },
-      needQ ? el('button', { type: 'button', class: 'mprice mtap', onclick: () => st.toQty?.(), 'aria-label': 'Pick a quantity' },
+      needQ || st.typed ? el('button', { type: 'button', class: 'mprice mtap', onclick: () => st.toQty?.(), 'aria-label': 'Pick a quantity' },
         el('span', { class: 'mfrom' }, 'From'), el('b', { class: 'num' }, inr(st.from ?? e.landed_min, 2)), el('span', { class: 'small muted' }, 'a box'))
         : el('button', { type: 'button', class: 'mprice mtap', onclick: () => st.breakdown?.(), 'aria-label': 'See the price breakdown' },
           el('b', { class: 'num' }, inr(e.landed_min, 2)), el('span', { class: 'small muted' }, sh ? `+ shipper · ${inr(orderTotal(e), 0)}` : 'a box')),
       mThumb(),
       needQ ? el('button', { type: 'button', class: 'btn msend needq', 'aria-disabled': 'true', onclick: () => st.toQty?.() }, 'Pick a quantity')
-        : el('button', { type: 'button', class: 'btn msend', disabled: st.disabled || !st.send ? true : null, onclick: () => st.send?.() },
+        : el('button', { type: 'button', class: 'btn msend', disabled: st.disabled || !st.send ? true : null, onclick: () => st.send?.(),
+          onpointerdown: ev => ev.preventDefault() },     // the quantity box keeps focus: its blur would redraw under the tap
           b.maker?.whatsapp && !st.busy && (!st.sent || st.waAgain) ? el('span', { class: 'wa-i', html: WA_SVG }) : null,
           st.busy ? 'Sending…' : st.sent ? (st.waAgain ? `WhatsApp ${who} →` : `Sent to ${who} ✓`) : b.maker?.whatsapp ? (st.update ? `WhatsApp the update to ${who} →` : `WhatsApp ${who} →`)
             : st.update ? `Send the update to ${who} →` : `Send to ${who} →`)),

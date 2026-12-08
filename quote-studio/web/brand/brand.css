@@ -467,9 +467,13 @@
 /* ---------------------------------------------------------------- phone */
 @media (max-width: 767px) {
   body { --mbar-h: 64px; }
-  body.on-review { --mbar-h: 92px; }
+  body.on-review { --mbar-h: 72px; }
+  body.on-review:has(.mbar .mconf) { --mbar-h: 92px; }
   body.kb { --mbar-h: 0px; }
   body.kb .mbar { display: none; }
+  /* Review: the Send bar never leaves while a field has the keyboard; it sits on top of the keyboard (Dec 9) */
+  body.kb.on-review .mbar { display: flex; height: 72px; bottom: var(--kb-lift, 0px); }
+  body.kb.on-review .level { padding-bottom: 96px; }
 
   /* the bottom bar: "₹x a box [thumb] [Next →]"; on Review "[thumb] [Send to Kaveri →]" + the confirms line */
   .mbar { height: var(--mbar-h); padding: 0 12px calc(env(safe-area-inset-bottom, 0px)); gap: 10px; }

@@ -411,6 +411,9 @@ function watchWidth(host, ctx) {
 // the Send form: typed values survive re-renders (memory only: the phone is never stored in the browser)
 const draft = { phone: '' };
 let contactEdit = false, contactShownFor = null;
+// a quantity typed and then Send tapped (phone bar or page): the quantity is saved first, then this Send runs once the
+// page has the new price (founder, Dec 9: the WhatsApp button never goes away while a quantity is typed)
+let sendAfterQty = 0;                              // when it was asked (ms); stale after 8 s
 const PHONE_DIGITS = s => String(s || '').replace(/[\s()+.-]/g, '');
 // the server's rule (backend/server.py clean_contact): a 10-digit Indian mobile, with or without +91 or 0
 // Send opens WhatsApp to the factory (server: brief.maker.whatsapp, submit's whatsapp.url). The window opens on the
@@ -551,6 +554,7 @@ export function renderReview(host, ctx) {
     sum.append(price);
 
     // ---- 3. quantity: chips at or above the factory's minimum, each with its all-in price a box; none picked for the brand
+    let typedQty = null, commitTyped = () => false, onTyped = () => {};
     const pick = n => {
       if (picked && n === Q.current) return;
       ctx.set({ quantity: n }, `Quantity: ${fmtN(n)}`);
@@ -560,13 +564,22 @@ export function renderReview(host, ctx) {
         placeholder: 'Type quantity, e.g. 1500', 'aria-label': 'Number of boxes', value: Q.custom ? Q.custom.qty : '' });
       const otherRow = el('div', { class: 'rv-other' }, otherIn);          // a plain box (founder, Dec): no label, no range
       let done = false;
+      const inRange = n => n >= (Q.min || 10) && n <= (Q.max || 1e6);
       const commit = () => {
         const n = Math.round(+otherIn.value);
-        if (!n || done) return;
-        if (n < (Q.min || 10) || n > (Q.max || 1e6)) { ctx.toast(`Enter a quantity between ${Q.min || 10} and ${fmtN(Q.max || 1e6)}`); return; }
+        if (!n || done) return false;
+        if (!inRange(n)) { ctx.toast(`Enter a quantity between ${Q.min || 10} and ${fmtN(Q.max || 1e6)}`); return false; }
         done = true;
         pick(n);
+        return true;
       };
+      commitTyped = commit;
+      // while typing: a quantity in range makes Send live at once (no "Pick a quantity" until the box loses focus)
+      otherIn.addEventListener('input', () => {
+        const n = Math.round(+otherIn.value);
+        typedQty = n && inRange(n) ? n : null;
+        onTyped();
+      });
       otherIn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); commit(); } });
       otherIn.addEventListener('blur', commit);
       const chip = c => el('button', { type: 'button', class: 'rv-qc' + (c.on ? ' on' : ''), 'aria-pressed': String(!!c.on), onclick: () => pick(c.qty),
@@ -668,14 +681,15 @@ export function renderReview(host, ctx) {
     drawStatus(live);
     let already = sent.length && !data.changed_since_submit;
     let waUrl = data.whatsapp?.url || null;           // once sent, the same button opens the factory's WhatsApp again
-    const needQty = ok && !picked && !already;          // no quantity is assumed for the brand: Send waits for a pick
-    const canSend = ok && !needQty;
+    const needQty0 = ok && !picked && !already;         // no quantity is assumed for the brand: Send waits for a pick
+    let needQty = needQty0, canSend = ok && !needQty;
     // a Send that opens WhatsApp says so and carries its mark: "WhatsApp Kaveri Litho Cartons →" (founder, 7 Dec)
     const wa = !!data.maker?.whatsapp;
     const label = () => already ? (wa && waUrl ? `WhatsApp ${who} →` : `Sent to ${who}`) : needQty ? 'Pick a quantity'
       : sent.length ? (wa ? `WhatsApp the update to ${who} →` : `Send the update to ${who} →`) : (wa ? `WhatsApp ${who} →` : `Send to ${who} →`);
     const face = () => { const t = label(); return wa && (!already || waUrl) && !needQty ? [el('span', { class: 'wa-i', html: WA_SVG }), t] : [t]; };
     const btn = el('button', { type: 'button', class: 'btn lg rv-send', disabled: already ? (waUrl ? null : true) : !canSend ? true : null }, face());
+    btn.addEventListener('pointerdown', ev => { if (typedQty) ev.preventDefault(); });   // keep the typed box focused: its blur re-renders under the tap
     const toQty = () => {
       const q = root.querySelector('.rv-qty');
       if (!q) return;
@@ -722,9 +736,19 @@ export function renderReview(host, ctx) {
     // the phone's sticky bar sends with this same button (one Send, one code path)
     const share = () => ctx.sendReady?.({ disabled: btn.disabled, sent: !!already, waAgain: !!(already && waUrl), busy: btn.textContent === 'Sending…',
       update: !!sent.length && !already, send: () => btn.click(), breakdown: () => root._openBd?.(false),
-      needQty, toQty, from: Q.from ?? null });
+      needQty, typed: !!(needQty0 && typedQty), toQty, from: Q.from ?? null });
+    onTyped = () => {                                  // a typed quantity in range: Send is live, labelled as it will be
+      needQty = needQty0 && !typedQty; canSend = ok && !needQty;
+      btn.disabled = already ? (waUrl ? null : true) : !canSend ? true : null;
+      btn.replaceChildren(...face()); share();
+    };
     btn.addEventListener('click', async () => {
       if (btn.disabled) return;
+      if (needQty0 && typedQty) {                     // save the typed quantity first; this Send runs on the new page
+        sendAfterQty = Date.now();
+        if (!commitTyped()) sendAfterQty = 0;
+        return;
+      }
       if (already) {                                  // sent: open the factory's WhatsApp with the details again
         if (waUrl) { window.open(waUrl, '_blank', 'noopener'); track('whatsapp_open', { to: 'factory', again: true }); }
         return;
@@ -752,6 +776,9 @@ export function renderReview(host, ctx) {
         contactError(err);
       }
     });
+    // the Send asked for with a typed quantity: once this page has that quantity, it goes
+    if (sendAfterQty && Date.now() - sendAfterQty > 8000) sendAfterQty = 0;
+    if (sendAfterQty && canSend && !already) { sendAfterQty = 0; setTimeout(() => btn.click(), 0); }
     // "Get a sample first" (FIXES B11): only when the factory prices samples; the same submit, flagged as a sample
     const smpBtn = smp ? el('button', { type: 'button', class: 'btn line lg rv-sample', disabled: sampled ? true : null },
       sampled ? 'Sample requested ✓' : 'Get a sample first', el('small', {}, smpText)) : null;
