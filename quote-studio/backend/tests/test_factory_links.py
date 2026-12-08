@@ -119,6 +119,37 @@ class FactoryLinks(HttpCase):
             self.assertEqual(self.req("GET", f["workspace_link"], headers=me)[0], 404)
             self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=me)[0], 401)
 
+    def test_admin_renames_relinks_and_deletes(self):
+        with Env(ADMIN_KEY=KEY):
+            f = self.make()
+            me = self.signin(f)
+            url = f"/api/admin/makers/{f['id']}"
+            self.assertEqual(self.jreq("POST", url, {"name": "Shree Ganesh Cartons"}, me)[0], 403, "a factory is not admin")
+            _, g = self.jreq("POST", url, {"name": "Shree Ganesh Cartons"}, ADMIN)
+            self.assertEqual(g["name"], "Shree Ganesh Cartons")
+            code, g = self.jreq("POST", url, {"slug": "ganesh-cartons"}, ADMIN)
+            self.assertEqual(code, 200, g)
+            self.assertEqual((g["slug"], g["workspace_link"], g["brand_link"]), ("ganesh-cartons", "/f/ganesh-cartons", "/b/ganesh-cartons"))
+            self.assertEqual(self.req("GET", f["workspace_link"])[0], 404, "the old link stops working")
+            self.assertEqual(self.req("GET", "/f/ganesh-cartons")[0], 200)
+            code, out = self.jreq("POST", url, {"slug": "kaveri"}, ADMIN)
+            self.assertEqual((code, out.get("field")), (400, "slug"), "taken by another factory")
+            self.assertEqual(self.jreq("POST", url, {"slug": "x"}, ADMIN)[0], 400)
+            self.assertEqual(self.jreq("DELETE", url, headers=me)[0], 403)
+            self.assertEqual(self.jreq("DELETE", url, headers=ADMIN)[0], 200)
+            self.assertIsNone(db.maker_get(f["id"]))
+            self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=me)[0], 401, "its sign-ins are gone")
+            self.assertEqual(self.jreq("DELETE", url, headers=ADMIN)[0], 404)
+
+    def test_a_deleted_demo_factory_stays_deleted(self):
+        with Env(ADMIN_KEY=KEY):
+            self.assertEqual(self.jreq("DELETE", "/api/admin/makers/MK-LAKEVIEW", headers=ADMIN)[0], 200)
+            server.seed()
+            self.assertIsNone(db.maker_get("MK-LAKEVIEW"))
+            self.assertIsNotNone(db.maker_get("MK-KAVERI"))
+        db.meta_set("deleted_demo_makers", "")
+        server.seed()
+
     def test_wrong_passwords_are_throttled(self):
         with Env(ADMIN_KEY=KEY):
             f = self.make()

@@ -39,6 +39,8 @@
     background: var(--ask-bg); }
   .pwbox code { font-size: 15px; font-weight: 700; letter-spacing: .03em; }
   .pwnote { flex-basis: 100%; }
+  .btn.danger { color: var(--below); }
+  .btn.danger:hover { background: #FBEAEA; }
   .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
   .flogo { width: 40px; height: 40px; border-radius: 9px; border: 1px solid var(--ink-200); background: #fff; object-fit: contain; flex: none; }
   .flogo.none { display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--ink-500); background: var(--ink-100); }
@@ -116,8 +118,11 @@ function card(f) {
       el('span', { class: 'tools' },
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => pickLogo(f) }, f.logo ? 'Change logo' : 'Upload logo'),
         f.logo ? el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { logo: null }, 'Logo removed') }, 'Remove logo') : null,
+        el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editName(f) }, 'Edit name'),
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editPhone(f) }, 'Edit mobile'),
-        el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { active: !f.active }, f.active ? 'Paused: its links stop working' : 'Active again') }, f.active ? 'Pause' : 'Activate'))),
+        el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editLink(f) }, 'Edit link'),
+        el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { active: !f.active }, f.active ? 'Paused: its links stop working' : 'Active again') }, f.active ? 'Pause' : 'Activate'),
+        el('button', { type: 'button', class: 'btn ghost sm danger', onclick: () => remove(f) }, 'Delete'))),
     el('div', { class: 'links' },
       linkBox('Factory workspace · password', ws, [
         el('button', { type: 'button', class: 'btn line sm', onclick: () => copy(ws) }, 'Copy'),
@@ -163,6 +168,26 @@ function pickLogo(f) {
     catch (e) { toast(e.message); }
   });
   inp.click();
+}
+function editName(f) {
+  const v = prompt(`Factory name (brands see it on every quote)`, f.name);
+  if (v != null && v.trim() && v.trim() !== f.name) update(f, { name: v.trim() }, 'Name updated');
+}
+function editLink(f) {
+  const v = prompt(`Link name for ${f.name}\nUsed in ${location.host}/f/<name> and /b/<name>. The old links stop working: send the factory its new ones.`, f.slug || '');
+  if (v == null) return;
+  const slug = v.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!slug || slug === f.slug) return;
+  update(f, { slug }, `Links now end in /${slug}`);
+}
+async function remove(f) {
+  const typed = prompt(`Delete ${f.name} for good?\nIts profile, rates, quotes, saved jobs and links are removed. This cannot be undone.\n\nType the factory's name to delete it:`);
+  if (typed == null) return;
+  if (typed.trim().toLowerCase() !== f.name.trim().toLowerCase()) { toast('Name did not match. Nothing deleted.'); return; }
+  try {
+    await call('DELETE', `/api/admin/makers/${encodeURIComponent(f.id)}`);
+    rows = rows.filter(x => x.id !== f.id); delete fresh[f.id]; draw(); toast(`${f.name} deleted`);
+  } catch (e) { toast(e.message); }
 }
 function editPhone(f) {
   const v = prompt(`Mobile for ${f.name}`, (f.phone || '').replace(/^\+91/, ''));

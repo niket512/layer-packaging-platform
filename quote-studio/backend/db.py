@@ -298,8 +298,10 @@ def maker_set_slug(mid, slug):
 
 
 def maker_delete(mid):
-    """Remove a factory and every quote it made."""
+    """Remove a factory, every quote it made, its own saved jobs and its sign-ins."""
     ex("DELETE FROM quotes WHERE maker_id=?", (mid,))
+    ex("DELETE FROM maker_jobs WHERE maker_id=?", (mid,))
+    ex("DELETE FROM maker_sessions WHERE maker_id=?", (mid,))
     ex("DELETE FROM makers WHERE id=?", (mid,))
 
 

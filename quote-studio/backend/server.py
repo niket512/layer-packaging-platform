@@ -1942,6 +1942,11 @@ def h_admin_maker_update(m, body):
         maker_auth.set_password(r["id"], pw, by_factory=False)
     if "active" in body:
         db.maker_put(r["id"], r["data"], 1 if body["active"] else 0)
+    if "slug" in body:                              # its links /f/<slug> and /b/<slug>; the old ones stop working
+        try:
+            db.maker_set_slug(r["id"], str(body.get("slug") or "").strip().lower())
+        except ValueError as e:
+            raise ApiError(400, str(e), {"field": "slug"})
     if "phone" in body or "name" in body or "logo" in body:
         data = db.maker_get(r["id"])["data"]
         prof = data.setdefault("profile", {})
@@ -1963,6 +1968,17 @@ def h_admin_maker_update(m, body):
         db.maker_put(r["id"], data, db.maker_get(r["id"])["active"])
     out = admin_maker_row(db.maker_get(r["id"]))
     return {**out, "new_password": pw} if pw else out
+
+
+def h_admin_maker_delete(m, _=None):
+    """Delete a factory for good: its profile, rates, quotes, saved jobs and sign-ins. A demo factory stays deleted
+    (seed skips it)."""
+    r = get_maker(m[0])
+    db.maker_delete(r["id"])
+    if r["id"] in dict(catalog.DEMO_MAKERS):
+        gone = set(filter(None, (db.meta_get("deleted_demo_makers") or "").split(",")))
+        db.meta_set("deleted_demo_makers", ",".join(sorted(gone | {r["id"]})))
+    return {"ok": True, "id": r["id"]}
 
 
 def h_brief_submit(m, body=None):
@@ -2221,6 +2237,7 @@ ROUTES = [
     ("GET", r"/api/admin/funnel", h_funnel),
     ("GET", r"/api/admin/makers", h_admin_makers), ("POST", r"/api/admin/makers", h_admin_maker_create),
     ("POST", r"/api/admin/makers/([\w-]+)", h_admin_maker_update),
+    ("DELETE", r"/api/admin/makers/([\w-]+)", h_admin_maker_delete),
     ("POST", r"/api/f/login", h_f_login), ("POST", r"/api/f/logout", h_f_logout),
     ("POST", r"/api/f/password", h_f_password),
 ] + _module_routes()
@@ -2550,7 +2567,10 @@ def seed():
     for mid in catalog.RETIRED_DEMO_MAKERS:
         if db.maker_get(mid):
             db.maker_delete(mid)
+    deleted = set((db.meta_get("deleted_demo_makers") or "").split(","))     # the admin deleted these
     for mid, data in catalog.DEMO_MAKERS:
+        if mid in deleted:
+            continue
         row = db.maker_get(mid)
         if row is None or row["data"].get("_demo_version") != catalog.DEMO_VERSION:
             db.maker_put(mid, {**data, "_demo_version": catalog.DEMO_VERSION})
