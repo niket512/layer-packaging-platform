@@ -729,7 +729,13 @@ function secSummary(k) {
   if (k === 'L4') return [({ none: 'No print', logo: 'Logo print', full: 'Full colour' })[eff.print_look],
     eff.finish && eff.finish !== 'none' ? f.finish?.text : null].filter(Boolean).join(' · ');
   if (k === 'L2') return eff.design ? (fieldText('design') || eff.design) : '';
-  if (k === 'L1') { const m = chosenMaterial(); return m ? m.label + (singleMaterial() ? ` · all ${shortName(S.brief)} makes` : '') : ''; }
+  if (k === 'L1') {
+    const m = chosenMaterial();
+    if (m) return m.label + (singleMaterial() ? ` · all ${shortName(S.brief)} makes` : '');
+    // not picked, but the box type settled it and the price is for it: say so (QA 9 Dec: "Not chosen yet" beside a ✓)
+    const mo = S.brief.made_of?.text?.split(' · ')[0];
+    return mo ? `Our pick · ${mo}` : '';
+  }
   if (k === 'P') return [(fieldText('design') || '').replace(/ \(FEFCO .*\)/, ''),
     eff.items_per_box > 1 ? `${eff.items_per_box} per box` : null].filter(Boolean).join(' · ');
   return stepPick(k) || '';
@@ -1191,15 +1197,17 @@ function designsView(des, fam, key) {
   const card = c => {
     const ad = c.art_dims;                       // the design's own proportions; the 3D preview shows your real size
     const mine = picked(c) && b.fields.design?.source === 'user';
+    const ranged = c.price_high > c.price_low * 1.02;   // the label says the price the card shows (a range, or one price)
+    const shown = ranged ? `${inr(Math.floor(c.price_low), 0)} to ${inr(Math.ceil(c.price_high), 0)}` : inr(c.price, 2);
     const n = el('button', { type: 'button', class: 'dcard' + (picked(c) ? ' on' : '') + (c.why_not ? ' less' : ''), onclick: () => chooseDesign(c.code),
-      'aria-label': `Choose ${c.name}, ${inr(c.price, 2)} a box` },
+      'aria-label': `Choose ${c.name}, ${shown} a box` },
       el('div', { class: 'art' }, drawBox(c.art, ad, { title: c.name })),
       c.badge ? el('em', { class: 'badge-cheap' }, c.badge) : null,
       mine ? el('em', { class: 'tag' }, 'Your pick') : null,
       el('b', {}, c.name),
       c.recommended && !mine ? ctx.recTag(c.reason) : null,
       c.why_not ? el('span', { class: 'why' }, c.why_not) : null,
-      c.price_high > c.price_low * 1.02
+      ranged
         ? el('span', { class: 'price' }, el('b', { class: 'num' }, `${inr(Math.floor(c.price_low), 0)} – ${inr(Math.ceil(c.price_high), 0)}`), ' a box')
         : el('span', { class: 'price' }, el('b', { class: 'num' }, inr(c.price, 2)), ' a box'));
     hover(n, () => ({ design: c.code }));
@@ -1684,7 +1692,10 @@ function renderBar() {
   }
   const order = LEVELS.map(l => l[0]), nxt = order[order.indexOf(S.level) + 1];
   mbar.append(el('div', { class: 'mprice' }, el('b', { class: 'num' }, money), deltaChip(),
-    el('span', { class: 'small muted' }, rg ? ' a box' : shipperOf(e) ? ` + shipper · ${inr(orderTotal(e), 0)}` : ` a box · ${qtyPicked(b) ? '' : 'at '}${num(e.qty)}`)),
+    // the quantity this price is for stays on the narrowest phones (QA 9 Dec: ₹5.47 here, "From ₹4.43" on Review)
+    rg ? el('span', { class: 'mqty' }, 'a box')
+      : shipperOf(e) ? el('span', { class: 'small muted' }, ` + shipper · ${inr(orderTotal(e), 0)}`)
+        : el('span', { class: 'mqty' }, `a box ${qtyPicked(b) ? 'for' : 'at'} ${num(e.qty)}`)),
     mThumb(),
     nxt && unlocked(nxt) ? el('button', { type: 'button', class: 'btn mnext', onclick: () => go(nxt, null, { via: 'phone_next' }) },
       nxt === 'review' ? 'Review →' : 'Next →') : null);

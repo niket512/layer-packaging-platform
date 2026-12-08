@@ -1023,3 +1023,5 @@ body.blank #estimate, body.blank .mbar { display: none !important; }
 /* while the studio loads (about a second): a quiet "Loading…", not a blank page with a "New box" button (QA, 9 Dec) */
 body.booting #newBrief, body.booting .stepper, body.booting .askrec { visibility: hidden; }
 body.booting .level:empty::before { content: 'Loading…'; display: block; padding: 48px 20px; text-align: center; color: var(--ink-500); font-size: 14px; }
+
+.mbar .mprice .mqty { font-size: 12px; color: var(--ink-500); white-space: nowrap; }
