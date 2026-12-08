@@ -408,8 +408,22 @@ function renderStudioLink() {
       el('a', { class: 'btn line sm', href: wa, target: '_blank', rel: 'noopener', 'aria-label': `Share ${name}'s link on WhatsApp` }, 'WhatsApp')));
 }
 
+// the top bar is the factory's own (8 Dec): its logo (set in admin) or initials, and its name; "snaplogo" small after
+const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
+function drawFactoryHead() {
+  const name = String(get(S.draft || {}, 'profile.name') || get(S.server?.data || {}, 'profile.name') || '').trim()
+    || S.makers.find(m => m.id === S.id)?.name || 'Factory workspace';
+  const logo = get(S.server?.data || {}, 'profile.logo');
+  const mark = $('fmark');
+  if (!mark) return;
+  mark.replaceChildren(logo ? el('img', { src: logo, alt: '' }) : el('span', {}, initials(name)));
+  mark.classList.toggle('img', !!logo);
+  $('fname').textContent = name;
+}
+
 function renderHeader() {
   renderStudioLink();
+  drawFactoryHead();
   $('makerSel')?.replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
   const dv = S.draft && S.server ? dirtyViews() : {};
   $('draftFactory').textContent = dv.factory ? 'Not saved' : '';

@@ -1,6 +1,16 @@
 :root { --accent: #176B4B; }
 body { height: auto; min-height: 100%; }      /* base.css height: 100% let the sticky header scroll away after one screen */
 .logo i { background: #176B4B; }
+/* the top bar is the factory's (8 Dec): its logo or initials and name; snaplogo small after it */
+.top .fhead { min-width: 0; gap: 10px; }
+.fmark { width: 34px; height: 34px; flex: none; border-radius: 9px; display: grid; place-items: center; overflow: hidden;
+  background: #176B4B; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
+.fmark.img { background: #fff; border: 1px solid var(--ink-200); }
+.fmark img { width: 100%; height: 100%; object-fit: contain; }
+.fname { font-size: 18px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.fhead .by { flex: none; align-self: flex-end; margin-bottom: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-500);
+  text-decoration: none; letter-spacing: 0; }
+.fhead .by:hover { color: var(--ink); text-decoration: underline; }
 .factory-pick { display: flex; align-items: center; gap: 8px; }
 .factory-pick select { height: 34px; min-width: 200px; }
 .layout { display: grid; grid-template-columns: 230px 1fr; min-height: calc(100dvh - 56px); }
@@ -1079,3 +1089,11 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 details.advfield > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 details.advfield[open] > summary { margin-bottom: 6px; }
 .gply .gtable th.gname, .gply .gtable thead tr:first-child th:first-child { position: sticky; left: 0; z-index: 1; background: var(--sheet, #fff); }
+@media (max-width: 560px) {            /* phone: "snaplogo" sits under the factory name, so the name keeps the room */
+  .top .fhead { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 9px; row-gap: 0; flex: 1 1 0; }
+  .fhead .fmark { grid-row: span 2; width: 32px; height: 32px; }
+  .fname { font-size: 15.5px; line-height: 1.2; }
+  .fhead .by { align-self: start; margin: 0; font-size: 10.5px; line-height: 1.2; }
+  .top > .grow { display: none; }
+  .factory-pick select { max-width: 112px; }
+}
