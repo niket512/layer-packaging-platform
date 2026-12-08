@@ -736,7 +736,10 @@ export function renderReview(host, ctx) {
     // the phone's sticky bar sends with this same button (one Send, one code path)
     const share = () => ctx.sendReady?.({ disabled: btn.disabled, sent: !!already, waAgain: !!(already && waUrl), busy: btn.textContent === 'Sending…',
       update: !!sent.length && !already, send: () => btn.click(), breakdown: () => root._openBd?.(false),
-      needQty, typed: !!(needQty0 && typedQty), toQty, from: Q.from ?? null });
+      needQty, typed: !!(needQty0 && typedQty), toQty, from: Q.from ?? null,
+      // before a pick, the bar shows one real price: 5,000 boxes (else the largest step offered) (founder, Dec 9)
+      dflt: (() => { const c = (Q.chips || []).find(x => x.qty === 5000) || (Q.chips || []).at(-1);
+        return c ? { qty: c.qty, per_box: c.landed_per_box } : null; })() });
     onTyped = () => {                                  // a typed quantity in range: Send is live, labelled as it will be
       needQty = needQty0 && !typedQty; canSend = ok && !needQty;
       btn.disabled = already ? (waUrl ? null : true) : !canSend ? true : null;

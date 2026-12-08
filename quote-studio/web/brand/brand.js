@@ -1706,7 +1706,8 @@ function renderBar() {
     const needQ = !!st.needQty && !st.sent;
     mbar.append(el('div', { class: 'mrow' },
       needQ || st.typed ? el('button', { type: 'button', class: 'mprice mtap', onclick: () => st.toQty?.(), 'aria-label': 'Pick a quantity' },
-        el('span', { class: 'mfrom' }, 'From'), el('b', { class: 'num' }, inr(st.from ?? e.landed_min, 2)), el('span', { class: 'small muted' }, 'a box'))
+        ...(st.dflt ? [el('b', { class: 'num' }, inr(st.dflt.per_box, 2)), el('span', { class: 'mqty' }, `a box at ${num(st.dflt.qty)}`)]
+          : [el('span', { class: 'mfrom' }, 'From'), el('b', { class: 'num' }, inr(st.from ?? e.landed_min, 2)), el('span', { class: 'small muted' }, 'a box')]))
         : el('button', { type: 'button', class: 'mprice mtap', onclick: () => st.breakdown?.(), 'aria-label': 'See the price breakdown' },
           el('b', { class: 'num' }, inr(e.landed_min, 2)), el('span', { class: 'small muted' }, sh ? `+ shipper · ${inr(orderTotal(e), 0)}` : 'a box')),
       mThumb(),
