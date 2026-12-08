@@ -448,8 +448,6 @@ def board_view(b, H):
             o["reason"] = reasons.colour_reason(rsn, o["value"],
                                                 kraft_cheaper=by_colour.get("kraft", 0) <= by_colour.get("white", 0))
 
-    if not kg_set:
-        notes.append("Set packed weight for a sharper pick")
     if not ladder:
         notes.append("This factory can't make a board for this box at the current size")
     sel = info(*cur)
@@ -499,4 +497,5 @@ def _gsm_text(layers, ply=3):
 
 @_route("GET", r"/api/briefs/([\w-]+)/board")
 def h_board(m, _body, H):
-    return board_view(H.get_brief(m[0])["data"], H)
+    b = H.get_brief(m[0])["data"]
+    return reasons.fill(board_view(b, H), H.spec.effective(b)[0])     # every recommended chip says why

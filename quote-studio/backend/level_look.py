@@ -25,7 +25,7 @@ EXTRA_HINT = {"spot_uv": "Glossy highlight", "foil": "Shiny metal accent", "cold
 # "Print with" (logo print), offered only when the factory prints screen: 2-3 word reasons per method
 METHOD_LABEL = {"flexo": "Flexo", "digital": "Digital", "offset": "Offset", "screen": "Screen print"}
 METHOD_HINT = {"flexo": "Low-cost logo", "digital": "Short runs", "offset": "Sharpest detail", "screen": "Bold, opaque ink"}
-LOOK_HINT = {"none": "Lowest price", "logo": "", "full": "Printed all over"}
+LOOK_HINT = {"none": "", "logo": "", "full": ""}   # the price under each tile says it (founder, Dec 9: no extra text)
 FINISH_SWATCH = {"none": "none", "matte_lam": "matte", "gloss_lam": "gloss", "varnish": "varnish",
                  "soft_touch": "soft"}
 FINISH_HINT = {"none": "", "matte_lam": "Soft, no glare", "gloss_lam": "Shiny, colours pop",
@@ -286,7 +286,7 @@ def look_groups(b, H, P=None):
             p = P.base if v == cur else P.trial({"print_sides": v})[0]
             if p is not None:
                 opts.append(_opt(P, "print_sides", v, spec.ENUMS["print_sides"][v], p, v == cur,
-                                 None if v == "outside" else "A surprise when it opens"))
+                                 None))
         if len(opts) > 1:
             groups.append({"key": "print_sides", "label": "Print sides", "control": "sides", "options": opts})
 
@@ -472,7 +472,7 @@ def h_look(m, _body, H):
             "base": P.base, "qty": eff.get("quantity"), "look": eff.get("print_look") or "none",
             "logo": (b.get("assets") or {}).get("logo"), "brand_colour": b.get("brand_colour"),
             "board_colour": eff.get("board_colour") or "kraft", "style": eff.get("style"),
-            "groups": groups, "quantity": q, "not_offered": not_offered}
+            "groups": reasons.fill(groups, eff), "quantity": q, "not_offered": not_offered}
 
 
 # ---------------------------------------------------------------- review
@@ -681,7 +681,7 @@ def h_review(m, _body, H):
                 elif k == "inner_dims":
                     tag = "typical"
                 elif k == "ply":
-                    tag, reason = "rec", reasons.board_reason(eff, f)
+                    tag, reason = "rec", reasons.board_reason(eff, f) or reasons.ply_reason(eff)
                 else:
                     tag = reasons.field_tag(k, eff, f, uc) or "rec"
                     reason = reasons.field_reason(k, v, eff, f, uc)

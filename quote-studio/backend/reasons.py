@@ -8,9 +8,11 @@ Grammar (copy review, 2026-12-05):
 - what was read from the brand's photo (vision.py, source "photo") is tagged "From your photo"; a box look taken
   from a photo is our pick with the reason "like your photo";
 - a reason is at most 3 words and 22 characters (a number with its unit is one word); one that would break
-  either limit is dropped (the bare tag shows), never cut short;
+  either limit is dropped for the plain fallback below, never cut short;
 - a reason never repeats the option's own text: facts stay in the option, the reason says why;
-- no reason for a value the brand set, and none for tautologies (print method, colours, finish...).
+- a reason is objective (founder, Dec 9): what it is rated for, what it is made of, what it costs relative to the
+  others ("for 2–7 kg", "unbleached board", "lowest cost"), never a feeling ("ships safe", "premium feel");
+- no reason for a value the brand set; every value we recommend has one (fallback: cost, or what it is for).
 """
 import math
 import re
@@ -123,14 +125,15 @@ def ply_reason(eff, ply=None):
         return fit("for stacked glass")
     if _band(eff):
         return fit(f"for {_band(eff)}")
-    return fit("for light products" if ply <= 3 else "for heavy loads" if ply == 5 else "for the heaviest")
+    # no weight given: the option already says "Up to N kg", so the reason is the cost / capacity order
+    return fit("lowest-cost ply" if ply <= 3 else "holds more weight" if ply == 5 else "holds the most")
 
 
 def strength_reason(eff, grade=None):
     """T5."""
     grade = grade or eff.get("strength") or "standard"
     if grade == "standard":
-        return fit("lightest safe grade")
+        return fit(f"rated for {_band(eff)}") or fit(f"for {_band(eff)}") if _band(eff) else fit("lightest grade")
     if (eff.get("stacking") or "none") == "heavy":
         return fit("for stacking")
     if eff.get("fragility") == "high":
@@ -151,7 +154,7 @@ def colour_reason(eff, colour=None, kraft_cheaper=True):
     if colour == "white" and look == "full":
         return fit("for full colour")
     if colour == "kraft" and look == "logo":
-        return fit("lowest cost" if kraft_cheaper else "natural look")
+        return fit("lowest cost" if kraft_cheaper else "unbleached board")
     if colour == "kraft" and look == "none":
         return fit("for a plain box")
     return None
@@ -180,7 +183,7 @@ def look_reason(eff, look=None, relaxed=False):
     if look == "none":
         return fit("for warehouse" if usage == "bulk" else "lowest cost")
     if look == "logo":
-        return fit("fits this size" if relaxed else "cheapest branding")
+        return fit("fits this size" if relaxed else "lowest-cost print")
     if look == "full":
         return fit({"gift": "for gifting", "retail": "for the shelf", "courier": "for unboxing"}.get(usage))
     return None
@@ -209,9 +212,11 @@ def material_reason(eff, material=None, cheapest=False):
             return fit("full colour, ships")
         if cheapest:
             return fit("cheapest here")
-        return fit("light, for shelf") if eff.get("usage") == "retail" else fit("thin printed card")
+        return fit("for the shelf") if eff.get("usage") == "retail" else fit("thin printed card")
     if m == "corrugated":
-        return fit("ships safe") if eff.get("usage") in (None, "courier", "bulk", "gift") else fit("sturdier")
+        if eff.get("usage") in ("courier", "bulk", "gift"):
+            return fit(USE_FOR[eff["usage"]])
+        return fit(f"for {_band(eff)}") if _band(eff) else fit("fluted, for shipping") if not eff.get("usage") else fit("stiffer than card")
     return None
 
 
@@ -219,15 +224,15 @@ def backing_reason(eff, backing=None):
     """Card only or on flute."""
     b = backing or eff.get("backing")
     if b == "flute":
-        return fit("ships safe")
+        return fit(USE_FOR.get(eff.get("usage")) or "for shipping")
     if b == "card":
-        return fit("light, for shelf") if eff.get("usage") == "retail" else fit("lightest, cheapest")
+        return fit("for the shelf") if eff.get("usage") == "retail" else fit("lowest cost")
     return None
 
 
-CARTON_BOARD_REASON = {"gd2": "budget, prints well", "wb": "white inside", "fbb": "bright, premium",
-                       "sbs": "finest print", "kraft": "natural look",
-                       "art": "coated, glossy print"}
+CARTON_BOARD_REASON = {"gd2": "grey back, cheapest", "wb": "white inside", "fbb": "white both sides",
+                       "sbs": "solid bleached board", "kraft": "unbleached board",
+                       "art": "coated, glossy"}
 
 
 def carton_board_reason(key):
@@ -251,18 +256,18 @@ def rigid_picks(eff, fields=None, offered=None):
     out = {}
     gbs = [float(x) for x in offered.get("greyboard") or []]
     gb = pricing.rigid_greyboard_default([f"{x:.1f}" for x in gbs], eff.get("inner_dims"))
-    out["greyboard_mm"] = (gb, "light, small" if gb <= 1.5 else "standard" if gb <= 2 else "holds its shape")
+    out["greyboard_mm"] = (gb, "for small boxes" if gb <= 1.5 else "for this size" if gb <= 2 else "for large boxes")
     wraps = offered.get("wraps") or list(pricing.WRAP_LABEL)
     look = eff.get("print_look") or ("full" if eff.get("print_method") in ("offset", "digital") else
                                      "logo" if eff.get("print_method") == "flexo" else "none")
     eco = _source(fields, "board_colour") in OWN and eff.get("board_colour") == "kraft"
     foil = bool(set(eff.get("extras") or []) & {"foil", "cold_foil"})
     if eco and "kraft" in wraps:
-        w = ("kraft", "natural look")
+        w = ("kraft", "unbleached paper")
     elif look == "none" and foil and "texture" in wraps:
-        w = ("texture", "premium feel")
+        w = ("texture", "takes foil well")
     else:
-        w = ("art", "prints full colour" if look == "full" else "prints your logo" if look == "logo" else "smooth, clean")
+        w = ("art", "prints full colour" if look == "full" else "prints your logo" if look == "logo" else "smooth coated paper")
     if w[0] not in wraps and wraps:
         w = (wraps[0], None)
     out["wrap"] = w
@@ -301,12 +306,68 @@ def design_reason(d, eff, cheapest=False):
         if r:
             return r
     if d.get("d2c") == 3:
-        return fit("D2C classic")
+        return fit("for D2C orders")
     return None
 
 
+# every "★ Recommended" carries a reason (founder, Dec 9): when the rules above have nothing to add, a plain fact
+# about the pick: what it costs against the others, or what it is built to do. Never a feeling.
+FALLBACK = {
+    "flute": {"E": "lightest flute", "B": "more crush strength", "C": "most cushioning", "F": "thinnest wall", "A": "most cushioning",
+              "BC": "double wall", "EB": "double wall", "BE": "double wall"},
+    "finish": {"matte_lam": "resists scuffs", "gloss_lam": "brightest colours", "varnish": "light protection"},
+    "print_colours": {"4": "for full colour", "cmyk": "for full colour"},
+    "print_method": {"flexo": "cheapest for logos", "offset": "for full colour", "digital": "for short runs",
+                     "screen": "for small runs"},
+    "material": {"rigid": "rigid board walls", "corrugated": "fluted, for shipping", "carton": "thin printed card"},
+    "board_colour": {"white": "clean white base", "kraft": "unbleached board"},
+    "insert": {"eva": "holds it still", "paperboard": "keeps items apart"},
+    "stacking": {"medium": "for stacked cartons", "heavy": "for stacked cartons"},
+}
+CHEAPEST_VALUES = {"print_sides": {"outside"}, "finish": {"none"}, "print_look": {"none"}, "print_method": {"none"},
+                   "insert": {"none"}, "coverage": {"logo", "partial", "none"}, "print_colours": {"1", "0"},
+                   "features": {"[]"}, "extras": {"[]"}, "stacking": {"none"}}
+
+
+def fallback(k, value, eff=None, cheapest=False):
+    """A factual reason for a pick the rules gave none: 'lowest cost' when it is the cheapest choice, else what the
+    value is for; 'closest match' (the top-ranked fit) as the last word."""
+    eff = eff or {}
+    v = json_key(value)
+    if cheapest or v in CHEAPEST_VALUES.get(k, ()):
+        return "lowest cost"
+    r = fit((FALLBACK.get(k) or {}).get(v))
+    if r:
+        return r
+    if k == "ply":
+        return ply_reason(eff, value)
+    if k in ("design", "family", "style"):
+        return fit(USE_FOR.get(eff.get("usage") or "")) or "closest match"
+    if k == "print_look" and value == "full":
+        return "prints every colour"
+    return "closest match"
+
+
+def json_key(value):
+    if isinstance(value, (list, tuple)):
+        return "[]" if not value else ",".join(map(str, value))
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
 def field_reason(k, value, eff, fields=None, usecase=None):
-    """The reason shown next to a value we filled in (step tag, Review pill, Spec row); None for a bare tag."""
+    """The reason shown next to a value we filled in (step tag, Review pill, Spec row). A value tagged
+    '★ Recommended' always gets one (fallback); a brand's own value, 'Typical' and 'From your photo' get none."""
+    r = _field_reason(k, value, eff, fields, usecase)
+    if r or field_tag(k, {**(eff or {}), k: value}, fields, usecase) != "rec":
+        return r
+    if k == "inner_dims":
+        return None                                  # a size we worked out says how (size_reason), else it is Typical
+    return fallback(k, value, {**(eff or {}), k: value})
+
+
+def _field_reason(k, value, eff, fields=None, usecase=None):
     eff = {**(eff or {}), k: value}
     if _source(fields, k) == PHOTO and k in PHOTO_LOOK:
         return fit("like your photo")
@@ -446,3 +507,37 @@ def picks(swings, eff, fields=None, usecase=None, limit=3):
 def kg_text(g):
     """'≈ 430 g' / '≈ 1.7 kg'."""
     return f"≈ {round(g):g} g" if g < 1000 else f"≈ {math.floor(g / 100 + 0.5) / 10:g} kg"
+
+
+LIST_KEY = {"plies": "ply", "flutes": "flute", "grades": "strength", "colours": "board_colour", "fits": "design",
+            "ladder": "ply"}
+
+
+def fill(tree, eff=None):
+    """Give every recommended option in a step's payload a reason (the rules' own, else fallback): the one pass each
+    step handler ends with, so no '★ Recommended' ever shows bare. The key comes from the option's own 'set'
+    ({k: v}) or the list it sits in; 'cheapest' from its siblings' prices."""
+    eff = eff or {}
+
+    def opt_key(o, list_name):
+        st = o.get("set")
+        if isinstance(st, dict) and len(st) == 1:
+            return next(iter(st))
+        return LIST_KEY.get(list_name) or ("design" if "code" in o else None)
+
+    def walk(x, list_name=None, sibs=None):
+        if isinstance(x, dict):
+            if x.get("recommended") is True and not x.get("reason") and ("value" in x or "code" in x):
+                k = opt_key(x, list_name)
+                prices = [s.get("price") for s in (sibs or []) if isinstance(s, dict) and isinstance(s.get("price"), (int, float))]
+                cheapest = (len(prices) > 1 and isinstance(x.get("price"), (int, float))
+                            and x["price"] <= min(prices) + 0.005)
+                if k:
+                    x["reason"] = fallback(k, x.get("value", x.get("code")), eff, cheapest=cheapest)
+            for k2, v in x.items():
+                walk(v, k2, None)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v, list_name, x)
+        return tree
+    return walk(tree)

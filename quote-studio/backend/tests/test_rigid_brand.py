@@ -148,7 +148,7 @@ class BoardRows(unittest.TestCase):
         self.assertEqual(v["ladder"], [])
         self.assertEqual([o["value"] for o in rows["greyboard_mm"]["options"]], [1.5, 2.0, 2.5])
         rec = next(o for o in rows["greyboard_mm"]["options"] if o["recommended"])
-        self.assertEqual((rec["value"], rec["reason"], rec["current"]), (2.0, "standard", True))   # ≤300 mm: 2 mm
+        self.assertEqual((rec["value"], rec["reason"], rec["current"]), (2.0, "for this size", True))   # ≤300 mm: 2 mm
         self.assertEqual(next(o for o in rows["wrap"]["options"] if o["recommended"])["reason"], "prints full colour")
         self.assertTrue(rows["closure"]["fixed"])                      # the book box's magnet
         self.assertEqual([o["value"] for o in rows["closure"]["options"]], ["magnet"])
@@ -169,7 +169,7 @@ class BoardRows(unittest.TestCase):
         _v, rows = self.rows(bid)
         self.assertEqual([o["value"] for o in rows["closure"]["options"]], ["none", "ribbon"])   # magnets: book box only
         rec = next(o for o in rows["greyboard_mm"]["options"] if o["recommended"])
-        self.assertEqual((rec["value"], rec["reason"]), (1.5, "light, small"))
+        self.assertEqual((rec["value"], rec["reason"]), (1.5, "for small boxes"))
         ins = next(o for o in rows["insert"]["options"] if o["recommended"])
         self.assertEqual((ins["value"], ins["reason"]), ("eva", "holds it still"))
         self.assertFalse(ins["current"])                               # an add-on: recommended, never assumed
@@ -183,7 +183,7 @@ class BoardRows(unittest.TestCase):
         self.assertEqual(next(o for o in rows["wrap"]["options"] if o["recommended"])["value"], "texture")
         bid = new("MK-IVORY", design="R-LID", inner_dims=[200, 150, 75], board_colour="kraft")
         _v, rows = self.rows(bid)
-        self.assertEqual(next(o for o in rows["wrap"]["options"] if o["recommended"])["reason"], "natural look")
+        self.assertEqual(next(o for o in rows["wrap"]["options"] if o["recommended"])["reason"], "unbleached paper")
 
 
 class ReviewLine(unittest.TestCase):

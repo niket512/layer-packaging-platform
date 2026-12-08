@@ -96,11 +96,11 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0476",
-     "why": "Shelf-catching shape"
+     "why": "Non-rectangular shape"
     }
    ],
    "ply": 3,
@@ -196,7 +196,7 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "TUCK",
@@ -295,7 +295,7 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -380,11 +380,11 @@
     },
     {
      "code": "TUCK",
-     "why": "Tall gift pack"
+     "why": "Fits tall items"
     },
     {
      "code": "0886",
-     "why": "Quick-pack courier box"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 3,
@@ -481,11 +481,11 @@
    "designs": [
     {
      "code": "0215",
-     "why": "Classic serum carton"
+     "why": "Standard for serums"
     },
     {
      "code": "0471",
-     "why": "Ships safe alone"
+     "why": "Ships without outer"
     },
     {
      "code": "TUCK",
@@ -585,7 +585,7 @@
    "designs": [
     {
      "code": "0471",
-     "why": "Ships jar safe"
+     "why": "Snug for jars"
     },
     {
      "code": "TUCK",
@@ -593,7 +593,7 @@
     },
     {
      "code": "0476",
-     "why": "Eye-catching shape"
+     "why": "Non-rectangular shape"
     }
    ],
    "ply": 3,
@@ -689,7 +689,7 @@
    "designs": [
     {
      "code": "0215",
-     "why": "Classic tube carton"
+     "why": "Standard for tubes"
     },
     {
      "code": "TUCK",
@@ -697,7 +697,7 @@
     },
     {
      "code": "0886",
-     "why": "Quick-pack courier box"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 3,
@@ -793,7 +793,7 @@
    "designs": [
     {
      "code": "0886",
-     "why": "Quick-pack courier box"
+     "why": "Auto-lock bottom"
     },
     {
      "code": "0215",
@@ -801,7 +801,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -877,7 +877,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -885,7 +885,7 @@
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     }
    ],
    "ply": 3,
@@ -960,7 +960,7 @@
    "designs": [
     {
      "code": "0215",
-     "why": "Classic perfume carton"
+     "why": "Standard for perfume"
     },
     {
      "code": "0443",
@@ -968,7 +968,7 @@
     },
     {
      "code": "0471",
-     "why": "Ships safe alone"
+     "why": "Ships without outer"
     }
    ],
    "ply": 3,
@@ -1052,15 +1052,15 @@
    "designs": [
     {
      "code": "0730",
-     "why": "Eye-catching shape"
+     "why": "Non-rectangular shape"
     },
     {
      "code": "TUCK",
-     "why": "Classic for gifts"
+     "why": "Standard attar carton"
     },
     {
      "code": "0215",
-     "why": "Sturdy shelf carton"
+     "why": "Snap-lock bottom"
     }
    ],
    "ply": 3,
@@ -1145,11 +1145,11 @@
    "designs": [
     {
      "code": "TUCK",
-     "why": "Classic for lipstick"
+     "why": "Standard for lipstick"
     },
     {
      "code": "0215",
-     "why": "Sturdy shelf carton"
+     "why": "Snap-lock bottom"
     },
     {
      "code": "0240",
@@ -1229,7 +1229,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -1332,7 +1332,7 @@
    "designs": [
     {
      "code": "0886",
-     "why": "Quick-pack courier box"
+     "why": "Auto-lock bottom"
     },
     {
      "code": "0215",
@@ -1340,7 +1340,7 @@
     },
     {
      "code": "0715",
-     "why": "Stops clinking"
+     "why": "Divided cells"
     }
    ],
    "ply": 3,
@@ -1440,7 +1440,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -1546,7 +1546,7 @@
    "designs": [
     {
      "code": "0886",
-     "why": "Quick-pack courier box"
+     "why": "Auto-lock bottom"
     },
     {
      "code": "0215",
@@ -1654,11 +1654,11 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0212",
-     "why": "Easy to open"
+     "why": "Hinged flip lid"
     }
    ],
    "ply": 3,
@@ -1755,7 +1755,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -1763,7 +1763,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -1861,7 +1861,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -1947,11 +1947,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0885",
@@ -2046,11 +2046,11 @@
    "designs": [
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -2135,7 +2135,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -2143,7 +2143,7 @@
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     }
    ],
    "ply": 3,
@@ -2224,7 +2224,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -2232,7 +2232,7 @@
     },
     {
      "code": "0429",
-     "why": "Sealed tight"
+     "why": "Dust flaps seal"
     }
    ],
    "ply": 3,
@@ -2312,11 +2312,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0885",
@@ -2396,7 +2396,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -2487,7 +2487,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -2581,7 +2581,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -2643,7 +2643,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0306",
@@ -2728,15 +2728,15 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     }
    ],
    "ply": 3,
@@ -2814,11 +2814,11 @@
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     }
    ],
    "ply": 3,
@@ -2879,7 +2879,7 @@
    "designs": [
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0509",
@@ -2887,7 +2887,7 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     }
    ],
    "ply": 3,
@@ -2950,7 +2950,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -3019,7 +3019,7 @@
    "designs": [
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0509",
@@ -3027,7 +3027,7 @@
     },
     {
      "code": "0471",
-     "why": "Ships safe alone"
+     "why": "Ships without outer"
     }
    ],
    "ply": 3,
@@ -3109,11 +3109,11 @@
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     }
    ],
    "ply": 3,
@@ -3210,7 +3210,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -3317,11 +3317,11 @@
     },
     {
      "code": "0222",
-     "why": "Carry as a gift"
+     "why": "Built-in handle"
     },
     {
      "code": "TUCK",
-     "why": "Classic for shelves"
+     "why": "Standard shelf carton"
     }
    ],
    "ply": 3,
@@ -3417,7 +3417,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -3425,7 +3425,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -3525,7 +3525,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -3628,7 +3628,7 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     }
    ],
    "ply": 3,
@@ -3718,11 +3718,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0747",
-     "why": "Instant fold"
+     "why": "Pre-glued corners"
     },
     {
      "code": "0885",
@@ -3800,15 +3800,15 @@
    "designs": [
     {
      "code": "0462",
-     "why": "Classic cake box"
+     "why": "Standard cake box"
     },
     {
      "code": "0747",
-     "why": "Instant fold"
+     "why": "Pre-glued corners"
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     }
    ],
    "ply": 3,
@@ -3884,7 +3884,7 @@
    "designs": [
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0509",
@@ -3892,7 +3892,7 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     }
    ],
    "ply": 3,
@@ -3994,7 +3994,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -4095,7 +4095,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -4103,7 +4103,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -4212,7 +4212,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -4319,7 +4319,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -4427,7 +4427,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -4538,15 +4538,15 @@
    "designs": [
     {
      "code": "0715",
-     "why": "Stops clinking"
+     "why": "Divided cells"
     },
     {
      "code": "0886",
-     "why": "Quick-pack courier box"
+     "why": "Auto-lock bottom"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -4641,15 +4641,15 @@
    "designs": [
     {
      "code": "0715",
-     "why": "Stops clinking"
+     "why": "Divided cells"
     },
     {
      "code": "0886",
-     "why": "Quick-pack courier box"
+     "why": "Auto-lock bottom"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -4742,15 +4742,15 @@
    "designs": [
     {
      "code": "0715",
-     "why": "Stops clinking"
+     "why": "Divided cells"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 3,
@@ -4837,11 +4837,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0885",
@@ -4919,7 +4919,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0471",
@@ -4927,7 +4927,7 @@
     },
     {
      "code": "0713",
-     "why": "Classic retail carton"
+     "why": "Standard retail carton"
     }
    ],
    "ply": 3,
@@ -5012,7 +5012,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -5094,11 +5094,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0713",
-     "why": "Classic retail carton"
+     "why": "Standard retail carton"
     },
     {
      "code": "0885",
@@ -5164,15 +5164,15 @@
    "designs": [
     {
      "code": "0471",
-     "why": "Ships safe alone"
+     "why": "Ships without outer"
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     }
    ],
    "ply": 3,
@@ -5251,15 +5251,15 @@
    "designs": [
     {
      "code": "0471",
-     "why": "Ships safe alone"
+     "why": "Ships without outer"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 3,
@@ -5350,11 +5350,11 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     }
    ],
    "ply": 3,
@@ -5449,11 +5449,11 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0222",
-     "why": "Carry as a gift"
+     "why": "Built-in handle"
     }
    ],
    "ply": 3,
@@ -5529,15 +5529,15 @@
    "designs": [
     {
      "code": "0471",
-     "why": "Ships safe alone"
+     "why": "Ships without outer"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 3,
@@ -5616,7 +5616,7 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0404",
@@ -5696,15 +5696,15 @@
    "designs": [
     {
      "code": "0201",
-     "why": "Upright, strong shipper"
+     "why": "Upright shipper"
     },
     {
      "code": "0222",
-     "why": "Carry as a gift"
+     "why": "Built-in handle"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 3,
@@ -5783,7 +5783,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0401",
@@ -5867,15 +5867,15 @@
    "designs": [
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     },
     {
      "code": "0212",
-     "why": "Easy to open"
+     "why": "Hinged flip lid"
     }
    ],
    "ply": 3,
@@ -5951,15 +5951,15 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -6059,7 +6059,7 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0404",
@@ -6159,7 +6159,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0509",
@@ -6247,11 +6247,11 @@
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -6327,11 +6327,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0509",
@@ -6424,15 +6424,15 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 3,
@@ -6507,11 +6507,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0885",
@@ -6591,15 +6591,15 @@
    "designs": [
     {
      "code": "0300",
-     "why": "Premium unboxing"
+     "why": "Lid lifts off"
     },
     {
      "code": "0217",
-     "why": "Hamper-ready"
+     "why": "Built-in handle"
     },
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     }
    ],
    "ply": 3,
@@ -6673,7 +6673,7 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0885",
@@ -6681,7 +6681,7 @@
     },
     {
      "code": "0720",
-     "why": "Gift-ready, quick pack"
+     "why": "Hinged, auto-bottom"
     }
    ],
    "ply": 3,
@@ -6756,11 +6756,11 @@
    "designs": [
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     },
     {
      "code": "0887",
@@ -6828,15 +6828,15 @@
    "designs": [
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0203",
-     "why": "Extra strong"
+     "why": "Full-overlap flaps"
     },
     {
      "code": "0320",
-     "why": "Heavy duty"
+     "why": "Double-wall sides"
     }
    ],
    "ply": 5,
@@ -6908,7 +6908,7 @@
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     }
    ],
    "ply": 3,
@@ -6972,15 +6972,15 @@
    "designs": [
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0203",
-     "why": "Extra strong"
+     "why": "Full-overlap flaps"
     },
     {
      "code": "0711",
-     "why": "Quick to pack"
+     "why": "Auto-lock bottom"
     }
    ],
    "ply": 5,
@@ -7090,11 +7090,11 @@
    "designs": [
     {
      "code": "TUCK",
-     "why": "Classic for incense"
+     "why": "Standard for incense"
     },
     {
      "code": "0215",
-     "why": "Sturdy shelf carton"
+     "why": "Snap-lock bottom"
     },
     {
      "code": "0427",
@@ -7195,11 +7195,11 @@
    "designs": [
     {
      "code": "0427",
-     "why": "Opens like a gift"
+     "why": "Self-locking lid"
     },
     {
      "code": "0201",
-     "why": "Cheapest strong shipper"
+     "why": "Cheapest shipper"
     },
     {
      "code": "0471",

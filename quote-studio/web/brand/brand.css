@@ -2,6 +2,9 @@
 .studio { display: grid; grid-template-columns: minmax(420px, 64.8fr) minmax(320px, 35.2fr); grid-template-rows: minmax(0, 1fr); height: calc(100dvh - 56px); }
 .flowpane { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--ink-100); background: var(--paper); }
 .level { flex: 1; overflow-y: auto; padding: 18px 22px 24px; display: flex; flex-direction: column; gap: 16px; min-width: 0; outline: none; container-type: inline-size; }
+/* renderLevel swaps the steps in one go and puts scrollTop back itself; the browser's scroll anchoring then moved the page
+   a second time (a quantity tap on Review jumped ~150px, QA Dec 9) */
+.level { overflow-anchor: none; }
 .levelbody { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .askdock { position: relative; z-index: 30; border-top: 1px solid var(--ink-100); padding: 10px 16px 12px; background: var(--paper); }
 .askdock:empty { display: none; }
@@ -49,7 +52,7 @@
 .famgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 12px; }
 .famtile { position: relative; display: grid; gap: 3px; align-content: start; text-align: left; background: var(--sheet); border: 1px solid var(--ink-200); border-radius: var(--radius); padding: 12px 14px 14px; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .famtile:hover, .famtile:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--ink-300); }
-.famtile.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.famtile.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
 .famtile .art { height: 128px; display: grid; place-items: center; margin-bottom: 6px; background: radial-gradient(ellipse at 50% 60%, var(--kraft-50), transparent 70%); border-radius: 10px; }
 .famtile .art svg, .dcard .art svg { width: 100%; height: 100%; }
 .famtile b { font-size: 16px; }
@@ -97,7 +100,7 @@
 .dgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(188px, 1fr)); gap: 12px; }
 .dcard { position: relative; display: flex; flex-direction: column; gap: 3px; text-align: left; background: var(--sheet); border: 1px solid var(--ink-200); border-radius: var(--radius); padding: 10px 12px 12px; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .dcard:hover, .dcard:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--ink-300); }
-.dcard.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.dcard.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
 .dcard.less { background: rgba(255,255,255,.6); }
 .dcard.less .art { opacity: .6; }
 .dcard .art { height: 112px; display: grid; place-items: center; margin-bottom: 4px; }
@@ -221,8 +224,7 @@
   .step .pick { display: none; }
   .step:not(.on) .lbl { display: none; }
   .step .n { width: 22px; height: 22px; }
-  .scrollrow { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; margin-right: -16px; padding-right: 16px; }
-  .scrollrow::-webkit-scrollbar { display: none; }
+  .scrollrow { flex-wrap: wrap; }          /* short chips wrap: nothing hidden off the edge (Dec 9) */
   .scrollrow > * { flex: none; }
   .frow { grid-template-columns: minmax(0, 1fr); }
   .sizeform, .fnote { grid-column: 1; }
@@ -378,7 +380,7 @@
 /* the one tag for our picks: "★ Recommended · <reason>" (ctx.recTag) */
 .rec { display: inline-block; font-style: normal; font-size: 11px; font-weight: 700; line-height: 1.45; color: var(--kraft-700); background: var(--kraft-100); padding: 1px 7px; border-radius: 6px; max-width: 100%; }
 .rec .rl, .rec .rr { white-space: nowrap; }
-.rec .rr { font-weight: 600; }
+.rec .rr { display: block; font-weight: 600; }
 .dcard .rec { align-self: flex-start; margin-top: 1px; }
 .lk-tl .rec { align-self: flex-start; margin: 2px 0; }
 .bt .rec { margin-left: 2px; }
@@ -530,7 +532,6 @@
   .dcard b { font-size: 13.5px; }
   .dcard .why { font-size: 11.5px; }
   .dcard .rec { font-size: 10.5px; }
-  .dcard .rec .rr { display: none; }
   .dcard .price { padding-right: 0; padding-top: 4px; white-space: nowrap; font-size: 11.5px; }
   .dcard .price b { font-size: 15px; }
   .dinfo { top: 4px; right: 4px; bottom: auto; width: 36px; height: 36px; padding: 0; font-size: 0; border-radius: 50%; background: rgba(255,255,255,.9); }
@@ -820,7 +821,7 @@
 .mocards.one { grid-template-columns: minmax(0, 260px); }
 .mocard { position: relative; display: grid; gap: 2px; justify-items: center; text-align: center; background: var(--sheet); border: 1px solid var(--ink-200); border-radius: var(--radius); padding: 14px 12px 16px; transition: transform .15s, box-shadow .15s, border-color .15s; }
 .mocard:hover, .mocard:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--ink-300); }
-.mocard.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.mocard.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
 .mocard .art { width: 100%; height: 118px; display: grid; place-items: center; margin-bottom: 6px; background: radial-gradient(ellipse at 50% 60%, var(--kraft-50), transparent 70%); border-radius: 10px; }
 .mocard .art svg { width: 100%; height: 100%; }
 .mocard b { font-size: 17px; }
@@ -840,7 +841,7 @@
 .typerow { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: 2px 2px 6px; margin: 0 -2px; }
 .tchip { flex: 1 0 84px; max-width: 120px; display: grid; align-content: start; justify-items: center; gap: 2px; padding: 6px 6px 7px; border-radius: 12px; border: 1px solid var(--ink-200); background: var(--sheet); font-size: 12px; font-weight: 600; color: var(--ink-700); line-height: 1.2; text-align: center; }
 .tchip:hover { border-color: var(--ink-400); }
-.tchip.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); color: var(--ink); background: var(--kraft-50); }
+.tchip.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); color: var(--ink); }
 .tchip .art { width: 64px; height: 44px; display: grid; place-items: center; }
 .tchip .art svg { width: 100%; height: 100%; }
 .tchip .tl { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
@@ -855,7 +856,7 @@
   .tchip { flex: 0 0 76px; padding: 5px 4px 6px; font-size: 11.5px; min-height: 44px; }
   .tchip .art { width: 52px; height: 36px; }
   .pfilters .frow { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .pfilters .fopts { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .pfilters .fopts { flex-wrap: wrap; }
   .pfilters .chip { flex: 0 0 auto; min-height: 40px; }
 }
 

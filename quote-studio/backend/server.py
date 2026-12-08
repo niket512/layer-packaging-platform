@@ -1006,7 +1006,8 @@ def designs_view(b, body):
     cheap = min((c for c in fits if c["score"] >= 60), key=lambda c: c["price"], default=None)
     if fits:                       # our pick, with its reason; "Lowest price" only on another card
         fits[0]["recommended"] = True
-        fits[0]["reason"] = reasons.design_reason(designs.get(fits[0]["code"]), eff, cheapest=cheap is fits[0])
+        fits[0]["reason"] = (reasons.design_reason(designs.get(fits[0]["code"]), eff, cheapest=cheap is fits[0])
+                             or reasons.fallback("design", fits[0]["code"], eff))     # never a bare badge
     if cheap and cheap is not fits[0]:
         cheap["badge"] = "Lowest price"
     own_size = bool(eff.get("inner_dims") or eff.get("product_dims"))

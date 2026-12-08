@@ -113,8 +113,8 @@ export async function renderProduct(host, ctx) {
     isOn(c) && picked ? el('em', { class: 'tag' }, 'Your pick')
       : c.style && !c.current ? el('em', { class: 'tag photo' }, 'Like your photo') : null,   // their photo's box, not our pick
     el('b', {}, c.name),
-    c.current && !picked ? ctx.recTag(c.photo ? 'like your photo' : null) : null,   // else the why line below is the reason
-    el('span', { class: 'why' }, c.why),
+    // our pick: the badge carries its reason (the card's why line moves into it); other cards keep their why line
+    c.current && !picked ? ctx.recTag(c.photo ? 'like your photo' : c.why) : el('span', { class: 'why' }, c.why),
     el('span', { class: 'pprice' }, el('b', {}, inr(c.price, 2)), ' a box')));
 
 

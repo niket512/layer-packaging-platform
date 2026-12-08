@@ -341,7 +341,7 @@ export function renderLook(host, ctx) {
     }
     // logo colours: its own row under the look, as clear as the other choices (founder, 7 Dec: it was hidden above the tiles)
     if (by.print_colours) {
-      root.append(section(ctx, 'print_colours', 'Logo colours', 'Ink colours in your logo',
+      root.append(section(ctx, 'print_colours', 'Logo colours', null,
         el('div', { class: 'lk-row lk-chips' }, by.print_colours.options.map(o => bindOption(ctx,
           el('button', { type: 'button', class: 'lk-chip' + (o.current ? ' on' : ''), 'aria-pressed': String(!!o.current) },
             el('span', { class: 'lk-tick' }), el('b', {}, o.label), deltaTag(ctx, o, { included: '' })), o, 'Colours')))));
@@ -519,8 +519,7 @@ export function renderReview(host, ctx) {
       el('p', { class: 'rv-total' }, el('b', { class: 'num' }, ctx.inr(total, 0)), ` for ${fmtN(e.qty)} boxes, all-in`));
     } else {
       const from = Q.from ?? e.landed_min;
-      price.append(el('p', { class: 'rv-big' }, el('span', { class: 'rv-from' }, 'From '), el('b', { class: 'num' }, ctx.inr(from, 2)), el('span', {}, ' a box')),
-        el('p', { class: 'rv-total muted' }, 'Pick a quantity below to see your total'));
+      price.append(el('p', { class: 'rv-big' }, el('span', { class: 'rv-from' }, 'From '), el('b', { class: 'num' }, ctx.inr(from, 2)), el('span', {}, ' a box')));
     }
     const note = el('div', { class: 'rv-note' });
     note.append(el('p', { class: 'rv-nl rv-nconf' }, `${who} confirms the price in 6 hrs`));
@@ -576,7 +575,7 @@ export function renderReview(host, ctx) {
       const cu = Q.custom;
       const below = cu?.below_moq ? el('p', { class: 'rv-qwarn' }, `Below ${who}’s minimum of ${fmtN(Q.moq)}: they review it.`) : null;
       root.append(el('section', { class: 'rv-qty', 'aria-label': 'Quantity' },
-        el('div', { class: 'rv-qh' }, el('h3', {}, 'Quantity'), el('span', {}, 'price a box, all-in'),
+        el('div', { class: 'rv-qh' }, el('h3', {}, 'Quantity'), el('span', {}, 'a box'),
           Q.moq ? el('span', { class: 'rv-qmin' }, `${who}’s minimum ${fmtN(Q.moq)}`) : null),
         el('div', { class: 'rv-qchips', role: 'group', 'aria-label': 'Quantity' }, Q.chips.map(chip)), otherRow, below));
     }

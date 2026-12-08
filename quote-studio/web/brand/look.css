@@ -71,7 +71,7 @@
   background: var(--sheet); font-size: 13.5px; font-weight: 550; color: var(--ink); transition: border-color .15s, background .15s; }
 .lk-chip:hover { border-color: var(--ink-400); }
 .lk-chip .lk-tick { width: 18px; height: 18px; border-radius: 6px; border: 1.5px solid var(--ink-300); flex: none; transition: all .15s; }
-.lk-chip.on { border-color: var(--ink); background: var(--ink-100); }
+.lk-chip.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }   /* one selected look: dark ring, no tint (Dec 9) */
 .lk-chip.on .lk-tick { background: var(--ink) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.2 4.2L19 7'/%3E%3C/svg%3E") center/12px no-repeat; border-color: var(--ink); }
 .lk-chip .lk-d { font-size: 12px; }
 
@@ -211,12 +211,9 @@
 
 /* ---------------------------------------------------------------- mobile */
 @media (max-width: 767px) {
-  .lk-row3 { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(150px, 46%); overflow-x: auto; scroll-snap-type: x mandatory;
-    margin: 0 -16px; padding: 2px 16px 6px; scroll-padding-inline: 16px; scrollbar-width: none; }
-  .lk-row3::-webkit-scrollbar { display: none; }
-  .lk-row3 > * { scroll-snap-align: start; }
-  .lk-swrow { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(118px, 36%); overflow-x: auto; margin: 0 -16px; padding: 2px 16px 6px; scroll-padding-inline: 16px; scrollbar-width: none; }
-  .lk-swrow::-webkit-scrollbar { display: none; }
+  /* picture rows: the next card always peeks past the edge, so the row reads as one that scrolls */
+  .lk-row3 { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 20px) / 2.3); }
+  .lk-swrow { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - 30px) / 3.3); }
   .lk-stats b { font-size: 14.5px; }
   /* phone: a small label over each line, the values wrap, each a 40 px tap target; the sticky bar has the Send */
   /* phone: the values flow like text, the label leading; every wrapped line is a 40 px tap box */
@@ -337,7 +334,7 @@
 .rv2 .rv-qc b { font-size: 15.5px; font-weight: 700; }
 .rv2 .rv-qc span { font-size: 12.5px; color: var(--ink-500); font-weight: 550; }
 .rv2 .rv-qc:hover { border-color: var(--ink-400); }
-.rv2 .rv-qc.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); background: var(--ink-100); }
+.rv2 .rv-qc.on { border-color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
 .rv2 .rv-qc.on span { color: var(--ink); }
 .rv2 .rv-qother:not(.on) { border-style: dashed; }
 .rv2 .rv-other, .rv2 .rv-inl { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--ink-700); flex-wrap: wrap; }
@@ -433,3 +430,13 @@
 .rv2 .rv-addsize b { color: var(--accent, #0a7); }
 .lk .lk-cols { margin: 0 0 12px; }
 .rv2 .rv-other .rv-otherin { width: 100% !important; max-width: 260px; text-align: left; }
+
+/* ---------------------------------------------------------------- phone: one way to scroll sideways (Dec 9)
+   Only rows of picture cards scroll sideways; they run to the card's edge, snap to a card, have no scrollbar,
+   and the next card peeks in. Rows of short text chips wrap instead (brand.css), so no option is ever hidden. */
+@media (max-width: 767px) {
+  .typerow, .lk-row3, .lk-swrow { overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
+    margin-inline: -18px; padding: 2px 18px 6px; scroll-padding-inline: 18px; }
+  .typerow::-webkit-scrollbar, .lk-row3::-webkit-scrollbar, .lk-swrow::-webkit-scrollbar { display: none; }
+  .typerow > *, .lk-row3 > *, .lk-swrow > * { scroll-snap-align: start; }
+}

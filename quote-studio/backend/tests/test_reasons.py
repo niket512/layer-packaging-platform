@@ -90,11 +90,16 @@ class Grammar(unittest.TestCase):
                 self.assertLessEqual(len(s.split()), 20, s)
         self.assertGreater(n, 1000)
 
-    def test_tautologies_and_the_brands_own_values_get_no_reason(self):
+    def test_every_recommended_value_has_a_reason_and_the_brands_own_none(self):
+        # founder, Dec 9: a "★ Recommended" always says why, in plain facts
         eff = {"print_look": "logo", "finish": "none", "print_sides": "outside", "ply": 3, "weight_band": "0.5-2"}
         for k in ("print_method", "print_colours", "coverage", "print_sides", "finish", "insert", "quantity_breaks",
                   "design_status"):
-            self.assertIsNone(reasons.field_reason(k, eff.get(k, "x"), eff, {}))
+            r = reasons.field_reason(k, eff.get(k, "x"), eff, {})
+            self.assertTrue(r, k)
+            self.assertEqual(r, reasons.fit(r), k)                     # within 3 words, 22 characters
+        self.assertEqual(reasons.field_reason("finish", "none", eff, {}), "lowest cost")
+        self.assertEqual(reasons.field_reason("print_sides", "outside", eff, {}), "lowest cost")
         self.assertIsNone(reasons.field_reason("ply", 3, eff, {"ply": {"value": 3, "source": "user"}}))
         self.assertIsNone(reasons.field_tag("ply", eff, {"ply": {"value": 3, "source": "chat"}}))
         self.assertEqual(reasons.field_tag("quantity", eff, {}), "typical")
@@ -108,8 +113,8 @@ class Grammar(unittest.TestCase):
                          "for round jars")
         self.assertEqual(reasons.ply_reason(cand, 3), "for 500 g–2 kg")
         self.assertEqual(reasons.flute_reason(cand, "B"), "for glass")
-        self.assertEqual(reasons.strength_reason(cand, "standard"), "lightest safe grade")
-        self.assertEqual(reasons.look_reason({"usage": "courier"}, "logo"), "cheapest branding")
+        self.assertEqual(reasons.strength_reason(cand, "standard"), "rated for 500 g–2 kg")
+        self.assertEqual(reasons.look_reason({"usage": "courier"}, "logo"), "lowest-cost print")
         self.assertEqual(reasons.board_reason(cand), "for glass")
         self.assertEqual(reasons.typical_for({"category": "skincare", "product_name": "Skincare in a glass jar"}),
                          "typical for skincare")
@@ -117,11 +122,11 @@ class Grammar(unittest.TestCase):
         self.assertEqual(reasons.summary(cand, "Cube mailer"), "Cube mailer, 3-ply for glass, full colour for gifting.")
         tee = {"weight_band": "lt0.5", "ply": 3, "print_look": "logo", "print_colours": 1, "usage": "courier"}
         self.assertEqual(reasons.summary(tee, "Mailer box (FEFCO 0427)"),
-                         "Mailer box, 3-ply for under 500 g, 1-colour logo, cheapest branding.")
+                         "Mailer box, 3-ply for under 500 g, 1-colour logo, lowest-cost print.")
         self.assertEqual(reasons.summary({**cand, "print_look": "logo"}, "Cube mailer", relaxed=True),
                          "Cube mailer, 3-ply for glass, logo print (full colour won't fit).")
         self.assertEqual(reasons.summary({"ply": 3, "print_look": "logo"}, "Mailer box"),
-                         "Mailer box, 3-ply, 1-colour logo, cheapest branding.")
+                         "Mailer box, 3-ply, 1-colour logo, lowest-cost print.")
 
     def test_summary_drops_look_reason_then_board_reason_over_20_words(self):
         long_name = " ".join(["Long"] * 14) + " box"
@@ -156,7 +161,7 @@ class BoxPath(unittest.TestCase):
         self.assertEqual(v["fields"]["ply"]["reason"], "for 500 g–2 kg")
         self.assertTrue(v["fields"]["ply"]["why"])                     # the long sentence stays for the chat
         self.assertNotIn("tag", v["fields"]["quantity"])               # the brand set it: no tag
-        self.assertIsNone(v["fields"]["finish"]["reason"])             # a tautology: bare tag
+        self.assertEqual(v["fields"]["finish"]["reason"], "lowest cost")   # no finish: the cheapest choice, said so
 
     def test_price_range_swings_and_sidebar_picks(self):
         bid = server.h_brief_create(None, {"maker": "MK-NANDI"})["id"]
@@ -235,8 +240,8 @@ class BoxPath(unittest.TestCase):
         self.assertNotIn("reasons", d["recommend"])
         self.assertTrue(all("why" not in c for c in d["ladder"]))
         self.assertFalse(any("Priced" in n for n in d["notes"]))
-        d = level_board.h_board((brief("MK-NANDI"),), None, H)            # weight unset: one short note
-        self.assertIn("Set packed weight for a sharper pick", d["notes"])
+        d = level_board.h_board((brief("MK-NANDI"),), None, H)            # weight unset: no note (the weight row is right there)
+        self.assertEqual(d["notes"], [])
 
     def test_look_tile_recommends_our_print_look(self):
         bid = server.h_brief_create(None, {"maker": "MK-NANDI"})["id"]
@@ -246,7 +251,7 @@ class BoxPath(unittest.TestCase):
         g = level_look.h_look((bid,), {}, H)["groups"][0]
         logo = next(o for o in g["options"] if o["value"] == "logo")
         self.assertTrue(logo["recommended"])
-        self.assertEqual(logo["reason"], "cheapest branding")
+        self.assertEqual(logo["reason"], "lowest-cost print")
         self.assertNotIn("line", g)
         g = level_look.h_look((brief("MK-NANDI"),), {}, H)["groups"][0]   # the brand chose it: no tag
         self.assertFalse(any(o.get("recommended") for o in g["options"]))
@@ -369,3 +374,31 @@ class ReviewLines(unittest.TestCase):
         self.assertEqual(opt["pincode"]["phrase"], "deliver to 560001")
         self.assertEqual(opt["needed_in_days"]["phrase"], "needed in 12 days")
         self.assertNotIn("phrase", opt["artwork"])
+
+
+class NoBareRecommended(unittest.TestCase):
+    """Founder, Dec 9: every '★ Recommended' on Material & size, Look & order and the design cards says why."""
+
+    def setUp(self):
+        fresh_db()
+
+    def test_every_recommended_option_has_a_reason(self):
+        def bare(x, path=""):
+            out = []
+            if isinstance(x, dict):
+                if x.get("recommended") is True and ("value" in x or "code" in x) and not x.get("reason") \
+                        and ".ladder" not in path:
+                    out.append(path)
+                for k, v in x.items():
+                    out += bare(v, f"{path}.{k}")
+            elif isinstance(x, list):
+                for i, v in enumerate(x):
+                    out += bare(v, f"{path}[{i}]")
+            return out
+        for mk, _ in catalog.DEMO_MAKERS:
+            for extra in ({}, {"print_look": "full"}, {"weight_band": "2-7", "usage": "bulk"}):
+                bid = brief(mk, **extra)
+                for name, got in (("board", level_board.h_board((bid,), None, H)),
+                                  ("look", level_look.h_look((bid,), {}, H)),
+                                  ("designs", server.designs_view(server.get_brief(bid)["data"], {}))):
+                    self.assertEqual(bare(got), [], f"{mk} {extra} {name}")

@@ -447,7 +447,8 @@ def view(b, H):
 
 @_route("GET", r"/api/briefs/([\w-]+)/product")
 def h_product(m, _body, H):
-    return view(H.get_brief(m[0])["data"], H)
+    b = H.get_brief(m[0])["data"]
+    return reasons.fill(view(b, H), H.spec.effective(b)[0])
 
 
 @_route("POST", r"/api/briefs/([\w-]+)/product")

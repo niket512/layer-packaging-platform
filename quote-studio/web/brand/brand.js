@@ -88,7 +88,8 @@ const ctx = {
   api: call, toast, inr, el, svg, courierLine, orderTotal: e => orderTotal(e),
   // the one tag for our picks: "★ Recommended · <reason>" (reason: 2-3 words from backend/reasons.py, or none)
   sure, mine, need, resetNeed: step => { S.need[step] = {}; },
-  recTag: reason => el('span', { class: 'rec' }, el('span', { class: 'rl' }, '★ Recommended'), ...(reason ? [' ', el('span', { class: 'rr' }, '· ' + reason)] : [])),
+  // the reason sits on its own line in the badge, so the badge never breaks mid-phrase (Dec 9)
+  recTag: reason => el('span', { class: 'rec' + (reason ? ' why2' : '') }, el('span', { class: 'rl' }, '★ Recommended'), ...(reason ? [el('span', { class: 'rr' }, reason)] : [])),
   async set(updates, label, { source, ...extra } = {}) {
     const how = source || S.source || 'tap'; S.source = null;
     try {
@@ -716,7 +717,7 @@ const levelOf = field => (S.brief?.usecase && SEC_KEYS.P.includes(field) ? 'P'
 
 function secSummary(k) {
   const f = S.brief.fields, eff = S.brief.effective;
-  if (k === 'review') return S.brief.quotes?.length ? `Sent · ${S.brief.quotes.length} quote${S.brief.quotes.length > 1 ? 's' : ''}` : 'Not sent yet';
+  if (k === 'review') return S.brief.quotes?.length ? `Sent · ${S.brief.quotes.length} quote${S.brief.quotes.length > 1 ? 's' : ''}` : '';
   const card = ['card', 'rigid'].includes(S.brief.made_of?.route);      // "Rigid · 2 mm greyboard · printed art wrap …"
   const boardBits = card ? [S.brief.made_of.text]
     : [eff.material === 'carton' ? 'Mono carton on flute' : null, eff.ply ? `${eff.ply}-ply ${eff.flute || ''}`.trim() : null, f.strength?.text?.replace(/^\d-ply · /, ''),   // the ply is just before
@@ -923,8 +924,10 @@ async function renderLevel() {
         onkeydown: e => { if (st !== 'locked' && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); go(k, null, { via: 'section' }); } } },
         secHead(k, i, st));
     });
+    const rows = rowScrolls(host);
     host.replaceChildren(...secs);                 // built off-screen, swapped in one go: no jump
     host.scrollTop = keep;
+    rows();                                         // a row scrolled sideways stays where it was after a pick
     applyMarkers();
     drawBackPill();
     if (S.pendingScroll) S.lockActive = Date.now();   // the spy's first call (at observe) must not undo the step we go to
@@ -959,6 +962,21 @@ function track(prev, next, fromChat, why) {
     if (now == null || (next.usecase && k === 'product_dims')) continue;
     S.changes[k] = { from: prev.fields?.[k]?.text || (was == null ? '—' : String(was)), to: next.fields?.[k]?.text, at, ord: ord++, seen: false, why };
   }
+}
+// the sideways rows (box types, print looks, finishes): remember how far each was scrolled, put it back after a redraw,
+// so a card picked past the edge doesn't slide away (QA Dec 9)
+const SIDE_ROWS = '.typerow, .lk-row3, .lk-swrow';
+const rowId = (r, i) => `${r.closest('.sec')?.id}|${r.closest('[data-key]')?.dataset.key || ''}|${r.className}|${i}`;
+function rowScrolls(host) {
+  const at = new Map([...host.querySelectorAll(SIDE_ROWS)].map((r, i) => [rowId(r, i), r.scrollLeft]));
+  return () => host.querySelectorAll(SIDE_ROWS).forEach((r, i) => {
+    const x = at.get(rowId(r, i));
+    if (x != null) { r.scrollLeft = x; return; }
+    const on = r.querySelector(':scope > .on');                       // a row seen for the first time: its pick in view
+    if (!on) return;
+    const rr = r.getBoundingClientRect(), o = on.getBoundingClientRect();
+    if (o.right > rr.right) r.scrollLeft += o.left - rr.left - parseFloat(getComputedStyle(r).paddingLeft || 0);
+  });
 }
 function applyMarkers() {
   // newest first: when several fields share one row or the step head, the latest change is the one shown
@@ -1058,8 +1076,7 @@ function landingView(fam) {
     ...earlierBoxes(),
     ...cards,
     el('div', { class: 'ld-or' }, el('span', {}, 'or describe it, and we\'ll suggest one')),
-    slot,
-    el('p', { class: 'ld-tip' }, 'Mention the size, quantity, what goes inside and the print, if you know them. Add a photo of a box you like or your artwork.'));
+    slot,);
 }
 // after a description: the first step with something still to pick (our guesses don't count, as on Continue)
 function firstMissing() {
@@ -1508,8 +1525,8 @@ function renderSpec(b) {
       const lv = LEVEL_OF[k] || 'L4';
       const noSize = ours && ['inner_dims', 'product_dims'].includes(k);    // our guessed size is never shown as a size
       g.append(el('div', { class: 'specrow' }, el('span', { class: 'k' }, S.cat.fields[k] || k),
-        el('span', { class: 'v' }, noSize ? el('span', { class: 'muted' }, 'Not given yet') : f.text, ours && f.reason && !noSize ? el('span', { class: 'why' }, f.reason) : null),
-        el('span', { class: 'acts' }, ours && !noSize ? el('span', { class: 'badge suggested' }, f.tag === 'typical' ? 'Typical' : 'Recommended') : null,
+        el('span', { class: 'v' }, noSize ? el('span', { class: 'muted' }, 'Not given yet') : f.text, ours && f.reason && !noSize && f.tag === 'typical' ? el('span', { class: 'why' }, f.reason) : null),
+        el('span', { class: 'acts' }, ours && !noSize ? (f.tag === 'typical' ? el('span', { class: 'badge suggested' }, 'Typical') : ctx.recTag(f.reason)) : null,
           k === 'style' ? null : el('button', { type: 'button', class: 'btn ghost sm', onclick: () => { closeSheet(); go(unlocked(lv) ? lv : 'L1', k); } }, 'Change'))));
     }
     if (g.childElementCount > 1) host.append(g);
@@ -1688,7 +1705,8 @@ function renderBar() {
           b.maker?.whatsapp && !st.busy && (!st.sent || st.waAgain) ? el('span', { class: 'wa-i', html: WA_SVG }) : null,
           st.busy ? 'Sending…' : st.sent ? (st.waAgain ? `WhatsApp ${who} →` : `Sent to ${who} ✓`) : b.maker?.whatsapp ? (st.update ? `WhatsApp the update to ${who} →` : `WhatsApp ${who} →`)
             : st.update ? `Send the update to ${who} →` : `Send to ${who} →`)),
-      el('div', { class: 'mconf' }, st.sent ? `${who} confirms the price in 6 hrs · we'll show it here` : `${who} confirms the price in 6 hrs`));
+      // before sending, the page above says it once already (Dec 9: no repeated text)
+      ...(st.sent ? [el('div', { class: 'mconf' }, `${who} confirms the price in 6 hrs · we'll show it here`)] : []));
     return;
   }
   const order = LEVELS.map(l => l[0]), nxt = order[order.indexOf(S.level) + 1];
