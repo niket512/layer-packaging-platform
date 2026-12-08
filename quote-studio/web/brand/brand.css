@@ -1003,3 +1003,23 @@ body.blank #estimate, body.blank .mbar { display: none !important; }
   .askrec .ar-chip, .askrec .ar-left { flex: none; }
 }
 .ld-saved { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 8px; margin: 0 0 16px; }
+
+/* a photo sent (QA, 9 Dec): the brand sees its photo beside what we took from it, on phones too (small: one row) */
+@media (max-width: 767px) {
+  .askrec .ar-pics { display: flex; }
+  .askrec .ar-pics img { width: 30px; height: 30px; border-radius: 7px; }
+  .askrec .ar-pics img + img { display: none; }
+}
+/* the chat box with a photo waiting: a bigger preview, and the send arrow stands out */
+.ak.has-pic .ak-thumb, .ak.has-pic .ak-thumb img { width: 52px; height: 52px; border-radius: 9px; }
+.ak.has-pic .ak-thumb button { width: 20px; height: 20px; line-height: 20px; font-size: 13px; }
+.ak.has-pic .ak-send { box-shadow: 0 0 0 4px rgba(107,79,187,.18); }
+
+.pupload.has { border-style: solid; }
+.pupload .pupimg { width: 64px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid var(--ink-200); margin-bottom: 6px; }
+.prow .phint { flex-basis: 100%; font-size: 13px; color: var(--ink-500); line-height: 1.4; }
+.prow .phint .linkbtn { margin-left: 6px; }
+
+/* while the studio loads (about a second): a quiet "Loading…", not a blank page with a "New box" button (QA, 9 Dec) */
+body.booting #newBrief, body.booting .stepper, body.booting .askrec { visibility: hidden; }
+body.booting .level:empty::before { content: 'Loading…'; display: block; padding: 48px 20px; text-align: center; color: var(--ink-500); font-size: 14px; }

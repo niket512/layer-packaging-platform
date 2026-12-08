@@ -245,7 +245,19 @@ function parseHash() {
   }
   return out;
 }
-function remember(_level) { /* off: a refresh starts a new box */ }
+// a refresh still starts a new box, but the one it replaced is offered back on the first page ("Your earlier box"),
+// as "New box" does (QA, 9 Dec: a reload on a phone lost the box with no way back)
+const CUR_KEY = 'snaplogo.current';
+function remember(_level) { try { if (S.brief?.id) sessionStorage.setItem(CUR_KEY, S.brief.id); } catch { /* private mode */ } }
+async function keepLastBox() {
+  let id = null;
+  try { id = sessionStorage.getItem(CUR_KEY); } catch { return; }
+  if (!id) return;
+  try {
+    const b = await api.brief(id);
+    if (b?.maker?.id === S.maker) keepBox(b);
+  } catch { /* gone: nothing to offer */ }
+}
 function forgetSaved() {                      // one-time clean-up of the old "reload restores" keys
   try { Object.keys(localStorage).filter(k => k.startsWith(BKEY)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
 }
@@ -283,7 +295,7 @@ async function init() {
   if (id) { try { S.brief = await api.brief(id); } catch { S.brief = null; } }
   if (S.brief?.maker && LINK && S.brief.maker.id !== LINK.maker) S.brief = null;   // a link stays on its own factory
   if (S.brief?.maker) { S.maker = S.brief.maker.id; $('factory').value = S.maker; }
-  if (!S.brief) await newBrief();
+  if (!S.brief) { await keepLastBox(); await newBrief(); }
   await loadMadeOf();                                           // which materials this factory makes (step 1)
   let h = id ? hp.path : (hp.path[0] === 'd' ? hp.path : []);   // a fresh box opens on step 1 (step 2 at a one-material factory)
   if (!id && S.level === 'L1') S.level = startLevel();
@@ -298,6 +310,7 @@ async function init() {
   bind();
   setHash(S.level, null);
   S.booted = true;
+  document.body.classList.remove('booting');        // the first page is ready: no blank page with a stray "New box"
   if (code) await chooseDesign(code, true);
   else render();
   stepSeen(S.level, h[0] || code ? 'deeplink' : 'load');
@@ -463,7 +476,9 @@ function bindKeyboard() {
   document.addEventListener('focusin', e => {
     if (!isPhone() || !isField(e.target)) return;
     clearTimeout(blurT);
-    const inStep = host.contains(e.target);
+    // the chat box itself is not a step field: folding it to its pill hid the very box being typed in (QA, 9 Dec:
+    // tapping "describe your box" on a phone showed the camera pill and the brand could not type)
+    const inStep = host.contains(e.target) && !e.target.closest('.ak');
     document.body.classList.add('kb');
     document.body.classList.toggle('kb-step', inStep);
     if (inStep) { S.lockActive = Date.now(); setTimeout(() => reveal(e.target), 320); }
@@ -600,7 +615,8 @@ function renderAskRec() {
   // shown on the steps after a description; not on Review, where the order is laid out in full (QA 11)
   if (!r || r.brief !== S.brief?.id || S.landing || S.level === 'review') { host.hidden = true; host.replaceChildren(); return; }
   host.hidden = false;
-  const said = r.text ? `“${r.text}”` : r.imgs?.length ? (r.imgs.length > 1 ? 'Your photos' : 'Your photo') : 'Your request';
+  const pic = r.imgs?.length > 1 ? 'Your photos' : 'Your photo';
+  const said = r.text ? `“${r.text}”` : r.imgs?.length ? (r.line ? `${pic}: ${r.line.replace(/ · like your photo$/, '')}` : pic) : 'Your request';
   const eff = S.brief.effective || {};
   const inch = d => sizeText(d);                  // in the unit they size in (QA 20)
   const own = k => ['user', 'chat', 'rules', 'image', 'photo'].includes(S.brief.fields?.[k]?.source);
@@ -618,8 +634,9 @@ function renderAskRec() {
   const chip = ([k, v, lv]) => el('button', { type: 'button', class: 'ar-chip' + (v ? ' got' : ' todo'),
     title: v ? `Change ${k.toLowerCase()}` : `Pick ${k.toLowerCase()}`, onclick: () => go(lv, null, { via: 'asked_chip' }) },
     v ? [el('i', { 'aria-hidden': 'true' }, '✓'), v] : [el('i', { 'aria-hidden': 'true' }, '•'), k]);
-  // "Still to pick" only what has no value yet: a pick of ours that is priced is not waiting on the brand (QA 11)
-  const has = { Material: eff.material || S.brief.made_of, Box: eff.design || eff.family, Size: eff.inner_dims,
+  // "Still to pick" only what has no value yet: a pick of ours that is priced is not waiting on the brand (QA 11);
+  // a box type settles the material ("shipping carton" is corrugated: step 1 shows done, QA 9 Dec)
+  const has = { Material: eff.material || S.brief.made_of || eff.family, Box: eff.design || eff.family, Size: eff.inner_dims,
     Quantity: eff.quantity, Print: eff.print_look, Board: eff.ply };
   const got = rows.filter(x => x[1]), todo = rows.filter(x => !x[1] && !has[x[0]]);
   host.replaceChildren(...[

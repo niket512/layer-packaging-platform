@@ -117,6 +117,8 @@ export function askBox(host, ctx, level, focus) {
     el('span', { class: 'ak-cami', html: ICON.camera }), el('span', { class: 'ak-camt' }, 'Add design/photo'));   // labelled, not a bare icon (founder, Dec)
   const spark = el('span', { class: 'ak-spark', 'aria-hidden': 'true' }, '✦');
   const form = el('form', { class: 'ak-form', autocomplete: 'off' }, spark, thumbs, input, camBtn, sendBtn, file);
+  // the box looks like one text field: a tap on its blank part (below the text, around the buttons) types, not nothing
+  form.addEventListener('click', e => { if (e.target === form || e.target === spark || e.target === thumbs) input.focus(); });
   const answer = el('div', { class: 'ak-answer', role: 'status', 'aria-live': 'polite' });
   const tips = el('div', { class: 'ak-tips' });
   // while a step's own field has the keyboard (phone), the bar folds to this pill: still there, one tap away
@@ -166,9 +168,16 @@ export function askBox(host, ctx, level, focus) {
     if (Math.abs(lvl.scrollTop - at) > 160) { answer.classList.remove('on'); at = null; }
   }, { passive: true });
 
-  const drawThumbs = () => thumbs.replaceChildren(...state.images.map((im, i) =>
-    el('span', { class: 'ak-thumb' }, el('img', { src: im.data_url, alt: '' }),
-      el('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { state.images.splice(i, 1); drawThumbs(); } }, '×'))));
+  // a photo waiting to go: the box says what happens next, not the typing example (QA, 9 Dec)
+  const drawThumbs = () => {
+    thumbs.replaceChildren(...state.images.map((im, i) =>
+      el('span', { class: 'ak-thumb' }, el('img', { src: im.data_url, alt: '' }),
+        el('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { state.images.splice(i, 1); drawThumbs(); } }, '×'))));
+    input.placeholder = state.images.length
+      ? `${state.images.length > 1 ? 'Photos' : 'Photo'} added. Add the quantity or size if you know them, or just send ↑`
+      : PLACEHOLDER[state.level] || PLACEHOLDER.P;
+    root.classList.toggle('has-pic', state.images.length > 0);
+  };
   file.addEventListener('change', async () => {
     const docs = [...file.files].filter(f => /\.(pdf|ai)$/i.test(f.name) || /pdf|postscript|illustrator/.test(f.type));
     for (const f of docs) {
@@ -323,7 +332,8 @@ export function askBox(host, ctx, level, focus) {
   form.addEventListener('submit', e => {
     e.preventDefault();
     const text = input.value.trim();
-    if (state.busy || (!text && !state.images.length)) return;
+    if (state.busy) return;
+    if (!text && !state.images.length) { input.focus(); return; }   // an empty send: the cursor goes back to the box
     const u = unitFromText(text);
     if (u) setUnitPref(u);                            // sizes read back in the unit they typed (QA 20)
     track('ask_sent', { level: state.level, chars: text.length, photos: state.images.length });   // never the text itself

@@ -384,10 +384,13 @@ def _score(t, o):
     code = o.get("code")
     if code and re.search(r"(?<![\w.])" + re.escape(code.lower()) + r"(?![\w])", t):
         return 0.95
-    if code and re.fullmatch(r"\d{4}", code) and code.startswith("0") and re.search(
-            r"(?<![\w.×])(?<!x )" + code[1:] + r"(?![\w.])(?!\s*(gsm|gm|g|kg|mm|cm|in|inch|ml|ltr|l|pcs|pieces?|box(?:es)?|units?|nos|"
-            r"ply|colou?rs?|x|×|qty|rs|inr)\b)(?!\s*[x×])", t):
-        return 0.9                                  # "427" for 0427, never "300 gsm" or "300 x 200" (8 Dec)
+    # "fefco 427" / "style 427" for 0427, or "427" alone. A bare number in a sentence is a quantity: "300 shipping
+    # boxes" was read as 0300 and answered "doesn't make lid-and-base boxes" (QA, 9 Dec); never "300 gsm" (8 Dec)
+    if code and re.fullmatch(r"\d{4}", code) and code.startswith("0") and (
+            re.search(r"(?:fefco|style|design|code|type|model|no\.?|#|the)\s*" + code[1:] + r"(?![\w.])"
+                      r"(?!\s*(gsm|gm|g|kg|mm|cm|in|inch|ml|ltr|l|pcs|pieces?|box(?:es)?|units?|nos|ply|x|×)\b)", t)
+            or t.strip() == code[1:]):
+        return 0.9
     best = 0.0
     for a in [o["label"]] + list(o.get("aliases") or []):
         if a and len(_norm(a).strip()) >= 3 and _has(t, a):
@@ -974,6 +977,18 @@ def gibberish(text):
     return all(mash(w) for w in words)
 
 
+CHATTER = re.compile(r"(?:hi+|hey+|hello+|hii+|helo|namaste|namaskar|good\s+(?:morning|afternoon|evening)|yo|sup|ok(?:ay)?|k|"
+                     r"thanks?|thank\s+you|thx|ty|test(?:ing)?|help|please|pls|yes|no|hmm+|what|why|how|who|"
+                     r"how\s+are\s+you|anyone\s+there|start|go)")
+
+
+def chatter(text):
+    """Small talk with nothing about a box in it ("hi", "hello?", "thanks", "test"): asked back, never reported as
+    something the factory doesn't make (QA, 9 Dec: "Kaveri Litho Cartons doesn't offer hi")."""
+    words = [w for w in re.split(r"[\s,.!?;:'\"()-]+", (text or "").lower().strip()) if w]
+    return bool(words) and len(words) <= 4 and bool(CHATTER.fullmatch(" ".join(words)))
+
+
 def _not_made(unmet, b, level):
     """'Kaveri Litho Cartons doesn't make pillow boxes.' / short form for a mixed answer: 'No window here'."""
     name = b.get("maker_name") or "This factory"
@@ -1415,9 +1430,10 @@ def h_ask(m, body, H):
     if not cheap_asked and not (res["applied"] or res["suggestions"] or res["unmet"] or res["already"] or res["go"]):
         res["unmet"].append({"text": text or "See the photo", "tag": tag_of(text) if text else "photo",
                              "kind": "not_in_catalogue"})
-    if text and not res["applied"] and not res.get("product") and gibberish(text):
-        res = {**res, "unmet": [], "suggestions": [], "go": None}   # "asdfgh qwerty": ask, don't report it (QA 19)
-        reply = "Sorry, I didn't catch that. What goes in the box? You can also give its size and quantity."
+    if text and not res["applied"] and not res.get("product") and (gibberish(text) or chatter(text)):
+        res = {**res, "unmet": [], "suggestions": [], "go": None}   # "asdfgh qwerty", "hi": ask, don't report it (QA 19)
+        reply = ("Hi! What goes in the box? Give its size and quantity if you know them, or add a photo."
+                 if chatter(text) else "Sorry, I didn't catch that. What goes in the box? You can also give its size and quantity.")
         res["unmet"] = []
         aid = H.db.ask_add(row["id"], b.get("maker_id"), level, focus, text, [], [], {"applied": {}, "reply": reply},
                            engine, model, "unclear", None, None)

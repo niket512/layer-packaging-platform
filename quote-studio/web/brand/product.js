@@ -5,6 +5,7 @@
 // tappable, so a brand that knows its box types it; the brand's own numbers are never overwritten.
 // Backend: GET/POST/DELETE /api/briefs/<id>/product (backend/level_product.py, data in backend/usecases.json).
 import { drawBox } from '../shared/boxart.js';
+import { askedRecord } from './ask.js';
 
 const CAMERA = '<svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/><path d="M19 3v4M17 5h4"/></svg>';
 
@@ -64,8 +65,12 @@ export async function renderProduct(host, ctx) {
         post({ answers: { box_inner: mm } });
       };
       ins.forEach(i => { i.addEventListener('change', save); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
+      // not theirs yet: say which size the price is for (it was a price with empty boxes, QA 9 Dec); one tap keeps it
+      const priced = !q.own && q.value?.length === 3 ? el('span', { class: 'phint' },
+        `Priced for ${q.value.map(cm).join(' × ')} in${q.reason ? `, ${q.reason}` : ''}${v.photo?.size ? ' (from your photo)' : ''}. Type yours if you know it.`,
+        el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: q.value } }) }, 'Use this size')) : null;
       rows.push(row(q.label, 'size', [el('span', { class: 'pform' }, ins[0], '×', ins[1], '×', ins[2], ' in'),
-        q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Clear') : null]));   // brands know their box size: ask it first
+        q.own ? el('button', { type: 'button', class: 'linkbtn', onclick: () => post({ answers: { box_inner: null } }) }, 'Clear') : null, priced]));   // brands know their box size: ask it first
       continue;
     }
     const clear = q.key === 'variant' || q.key === 'count' ? { box_inner: null, my_dims: null } : q.key === 'weight' ? { packed_g: null } : {};
@@ -99,6 +104,8 @@ export async function renderProduct(host, ctx) {
   if (f.inner) drawFacts();
 
   const picked = ctx.brief.usecase?.picked;
+  const sent = askedRecord();                      // the photo they sent for this box: shown in its card, not asked for again
+  const sentPic = sent?.brief === id ? sent.imgs?.[0] : null;
   const isOn = c => c.current && (picked || c.photo || v.cards.length === 1);     // our recommended box is not picked
   ctx.resetNeed?.('P');
   ctx.need?.('P', 'design', 'A box', v.cards.map(c => ({ value: c.code, set: { design: c.code }, current: isOn(c) })));
@@ -122,9 +129,10 @@ export async function renderProduct(host, ctx) {
       v.estimated ? el('p', { class: 'muted' }, el('em', { class: 'typ' }, 'Estimated'), ' change to yours') : null),
     el('div', { class: 'pcard-q' }, ...rows),
     cards.length ? el('div', { class: 'dgrid pgrid', 'data-key': 'design' }, ...cards,
-      el('button', { type: 'button', class: 'dcard pcard pupload', onclick: () => ctx.pickPhoto?.(),
-        'aria-label': 'Upload a photo of your product or a box you like' },
-        el('span', { class: 'pupicon', html: CAMERA }), el('b', {}, 'Your photo'), el('span', { class: 'why' }, 'Product or a box you like')))
+      el('button', { type: 'button', class: 'dcard pcard pupload' + (sentPic ? ' has' : ''), onclick: () => ctx.pickPhoto?.(),
+        'aria-label': sentPic ? 'Send another photo' : 'Upload a photo of your product or a box you like' },
+        sentPic ? el('img', { class: 'pupimg', src: sentPic, alt: 'Your photo' }) : el('span', { class: 'pupicon', html: CAMERA }),
+        el('b', {}, 'Your photo'), el('span', { class: 'why' }, sentPic ? 'Send another photo' : 'Product or a box you like')))
       : el('div', { class: 'empty' }, `${ctx.brief.maker?.name || 'This factory'} can't make this. Pick a box type instead.`),
     factsLine].filter(Boolean));
 }

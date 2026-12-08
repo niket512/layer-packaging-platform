@@ -66,6 +66,24 @@ class TypedDetails(unittest.TestCase):
         self.assertFalse(ask.gibberish("pillow box"))
         self.assertFalse(ask.gibberish("डिब्बा 20 सेमी"))
 
+    def test_hello_asks_back(self):                            # QA 9 Dec: "doesn't offer hi"
+        bid = brief()
+        r = say(bid, "hi", "L1")
+        self.assertEqual(r["outcome"], "unclear")
+        self.assertNotIn("offer", r["reply"])
+        self.assertIn("What goes in the box", r["reply"])
+        for t in ("hello?", "Thanks!", "good morning", "test"):
+            self.assertTrue(ask.chatter(t), t)
+        for t in ("hi, 500 mailer boxes", "box for candles", "help me pick a box", "no print"):
+            self.assertFalse(ask.chatter(t), t)
+
+    def test_a_quantity_is_not_a_box_style_code(self):         # QA 9 Dec: "300 shipping boxes" -> FEFCO 0300
+        bid = brief()
+        r = say(bid, "300 shipping boxes for 2 kg of rice bags, 12x8x6 inch, logo print in one colour", "L1")
+        self.assertNotIn("lid-and-base", r["reply"].lower())
+        self.assertFalse([u for u in r["unmet"] if "0300" in (u.get("id") or "")])
+        self.assertEqual(r["applied"].get("quantity"), 300)
+
 
 class Sizes(unittest.TestCase):
     def test_smallest_box(self):                              # QA 7
