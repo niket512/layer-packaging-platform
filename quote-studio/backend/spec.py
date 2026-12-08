@@ -886,8 +886,11 @@ def question(slot, brief):
         return ((f"Pick a box {maker} makes" if maker else "Pick a box type") +
                 ", or start from what you're packing if you're not sure which box. You can also just type it, e.g. "
                 "*\"2 glass jars of face cream, 1000 boxes, logo print\"*.")
-    if slot == "essentials":
-        return "Three quick things and your price appears: the size, how many, and how the box should look."
+    if slot == "essentials":                   # name only what is still missing (founder, 8 Dec: it re-asked the size)
+        words = {"size": "the size", "quantity": "how many", "look": "how the box should look"}
+        need = [words[k] for k in missing_for_quote(effective(brief)[0]) if k in words] or list(words.values())
+        n = {1: "One more thing", 2: "Two quick things", 3: "Three quick things"}[len(need)]
+        return f"{n} and your price appears: " + (need[0] if len(need) == 1 else ", ".join(need[:-1]) + ", and " + need[-1]) + "."
     if slot == "unit":
         n = brief["unit_check"]["nums"]
         return f"Is {' × '.join(f'{x:g}' for x in n)} in centimetres, inches or millimetres?"
@@ -1209,7 +1212,7 @@ def parse_text(text, pending=None):
         up["style"] = "mailer"
     elif re.search(r"\brsc\b|shipping box|shipper|carton box|corrugated box|master carton|slotted", t):
         up["style"] = "rsc"
-    elif re.search(r"tuck[- ]?end|product box|retail box|mono ?carton|folding carton", t):
+    elif re.search(r"tuck[- ]?(end|box)|product box|retail box|mono ?carton|folding carton", t):
         up["style"] = "tuck_end"
     # use
     if re.search(r"warehouse|bulk|distributor|export|master carton", t):
@@ -1270,7 +1273,25 @@ def parse_text(text, pending=None):
                               ("textured", r"textur")) if re.search(rx, t)]
     if extras:
         up["extras"] = extras
-    p = re.search(r"\b([357])\s*-?\s*ply", t)
+    # what the box is made of, said in words (8 Dec: "rigid box", "mono carton" were not read)
+    if re.search(r"\brigid\b|set[- ]?up box|hard ?board box|grey ?board", t):
+        up["material"] = "rigid"
+    elif re.search(r"mono ?cartons?|folding cartons?|duplex (box|board|carton)|\bfbb\b|\bsbs\b|art ?card|ivory board|"
+                   r"paper ?board box|card ?board carton", t):
+        up["material"] = "carton"
+    elif re.search(r"\bcorrugated\b", t):
+        up["material"] = "corrugated"
+    for rx, k in ((r"\bfbb\b|ivory board", "fbb"), (r"art ?card|\bc[12]s\b", "art"), (r"\bsbs\b", "sbs"),
+                  (r"white[- ]?back", "wb"), (r"gr[ae]y[- ]?back", "gd2"), (r"kraft (board|card)", "kraft")):
+        if re.search(rx, t):
+            up["carton_board"] = k
+            break
+    pm = re.search(r"\b(offset|litho|flexo|digital(?:ly)? print|screen[- ]?print)", t)
+    if pm:
+        w = pm.group(1)
+        up["print_method"] = "offset" if w in ("offset", "litho") else "flexo" if w == "flexo" else \
+            "screen" if w.startswith("screen") else "digital"
+    p = re.search(r"\b([3579])\s*-?\s*ply", t)
     if p:
         up["ply"] = int(p.group(1))
     f = re.search(r"\b(bc|e|b|c)\s*-?\s*flute", t)
@@ -1385,7 +1406,7 @@ def describe(key, value):
     if key == "outer_shipper":
         return "None" if not value else f"{value} carton{'s' if value > 1 else ''} a shipper"
     if key == "extras":
-        return ", ".join(x.replace("_", " ").title() for x in value) or "None"
+        return ", ".join(pricing.extra_name(x) for x in value) or "None"
     if key == "features":
         return ", ".join(FEATURES.get(x, x) for x in value) or "Nothing cut in"
     if key == "print_colours":

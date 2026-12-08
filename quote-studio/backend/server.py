@@ -146,6 +146,70 @@ def fit_check(b):
     return ok
 
 
+PRINT_WORD = {"flexo": "flexo", "offset": "offset (full colour, litho-laminated)", "digital": "digitally",
+              "screen": "screen print"}
+MADE_WORD = {"corrugated": "corrugated boxes", "carton": "mono cartons", "rigid": "rigid boxes"}
+
+
+def _and(xs):
+    xs = [str(x) for x in xs]
+    return " and ".join(xs) if len(xs) < 3 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def unmade_lines(b, changed):
+    """What the brand just asked for that the factory in scope doesn't make, in plain words with what it does make
+    (founder, 8 Dec: "say plainly that this manufacturer does not make it"). Only the fields this message changed;
+    read from the factory's own ticks (capability), never guessed. [] when it makes everything asked."""
+    row = db.maker_get(b.get("maker_id") or "") if b.get("maker_id") else None
+    if not row or not changed:
+        return []
+    rc = pricing.full_rate_card(row["data"])
+    cap, name = rc["capability"], b.get("maker_name") or row.get("name") or "This factory"
+    v, eff = spec.values(b), spec.effective(b)[0]
+    mats = pricing.materials_offered(rc)
+    out = []
+    say = (lambda t: out.append(f"{name} {t}."))
+    mat = v.get("material") if "material" in changed else None
+    if mat and mat not in mats:
+        say(f"doesn't make {MADE_WORD[mat]}. They make {_and(MADE_WORD[m] for m in mats)}")
+    route = eff.get("material") or v.get("material") or "corrugated"
+    if "ply" in changed and route == "corrugated" and v.get("ply") and v["ply"] not in cap["plies"]:
+        say(f"doesn't make {v['ply']}-ply board. They make {_and(f'{p}-ply' for p in cap['plies'])}")
+    if "flute" in changed and route == "corrugated" and v.get("flute") and "reels" in pricing.board_sources(rc):
+        miss = [f for f in pricing._flutes(v.get("ply") or eff.get("ply") or 3, v["flute"]) if f not in cap["flutes"]]
+        if miss:
+            say(f"doesn't run {miss[0]}-flute. They run {_and(f + '-flute' for f in cap['flutes'])}")
+    pm = v.get("print_method") if "print_method" in changed else None
+    if pm and pm != "none" and pm not in cap["print_methods"]:
+        others = [PRINT_WORD[p] for p in cap["print_methods"] if p != "none"]
+        say(f"doesn't print {PRINT_WORD[pm]}. " + (f"They print {_and(others)}" if others else "They make plain boxes only"))
+    pc = v.get("print_colours") if "print_colours" in changed or "print_look" in changed else None
+    if pc and (eff.get("print_method") in ("flexo", "screen", "offset")) and pc > (cap.get("max_colours") or 0) > 0:
+        say(f"prints up to {cap['max_colours']} colours")
+    fin = v.get("finish") if "finish" in changed else None
+    if fin and fin != "none" and fin not in cap["finishes"]:
+        have = [spec.ENUMS["finish"][f].lower() for f in cap["finishes"] if f != "none" and f in spec.ENUMS["finish"]]
+        say(f"doesn't do {spec.ENUMS['finish'][fin].lower()}" + (f". They do {_and(have)}" if have else ""))
+    if "extras" in changed:
+        miss = [x for x in v.get("extras") or [] if x not in (cap.get("extras") or [])]
+        if miss:
+            say(f"doesn't do {_and(pricing.extra_name(x).lower() for x in miss)}")
+    if "style" in changed and route != "rigid" and v.get("style") and v["style"] not in cap["styles"]:
+        say(f"doesn't make the {spec.ENUMS['style'][v['style']].lower()}")
+    if "carton_board" in changed and v.get("carton_board") and "carton" in mats \
+            and v["carton_board"] not in pricing.carton_boards(rc):
+        boards = rc["carton"]["boards"]
+        say(f"doesn't stock {spec.ENUMS['carton_board'][v['carton_board']].lower()}. Their boards: "
+            + _and(boards[k].get("label", k) for k in pricing.carton_boards(rc)))
+    if "features" in changed:
+        ops = rc["operations"]
+        if "window" in (v.get("features") or []) and not ops["window_patch"]["offered"]:
+            say("doesn't fit window film")
+        if any(f in (v.get("features") or []) for f in ("window", "handle_holes", "vents")) and not ops["strip"]["offered"]:
+            say("doesn't cut windows, handles or vents")
+    return out
+
+
 LOOK_ORDER = {"full": ["full", "logo", "none"], "logo": ["logo", "none", "full"], "none": ["none", "logo", "full"]}
 
 
@@ -1329,7 +1393,10 @@ def test_options(rc):
         finishes = ["none"] + finishes
     extras = [x for x in cap.get("extras") or [] if x in pricing.EXTRAS]
     folded_inserts = [k for k in spec.ENUMS["insert"] if k != "satin"] if cap.get("inserts") else ["none"]
-    grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}"} for k in pricing.grades_offered(rc)]
+    grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}",
+               "by_ply": {str(p): f"{_grade_name(rc, k)} · " + pricing.grade_label(rc, k, p).split(" · ", 1)[-1]
+                          for p in cap.get("plies") or [3]}}          # 5-ply shows its own layup (8 Dec)
+              for k in pricing.grades_offered(rc)]
     colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
     out = {"types": [], "max_colours": cap.get("max_colours") or 4, "finishes": finishes, "extras": extras,
            "factor": pricing.calib_factor(rc)}
@@ -1619,7 +1686,7 @@ def h_brief_chat(m, body):
     est = estimate(spec.effective(b)[0], b.get("maker_id"))
     before = json.dumps(row["data"], sort_keys=True)
     start_logo, start_colour = (b.get("assets") or {}).get("logo"), b.get("brand_colour")
-    res = chat.turn(b, hist, text, images, action, estimate_line(est), fit=fit_check)
+    res = chat.turn(b, hist, text, images, action, estimate_line(est), fit=fit_check, unmade=unmade_lines)
     cur = db.brief_get(row["id"])["data"]
     if json.dumps(cur, sort_keys=True) != before:   # edited in the Spec tab while the AI was thinking: merge
         for k in res["changed"]:

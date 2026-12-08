@@ -2865,6 +2865,21 @@ const sizeOk = t => !testProblem(t);
 
 // ---- fields (a lead read or a saved job) into the form. Returns the form keys it set (the amber ones) and notes.
 // Keys follow POST …/test (BUILD.md contract); inner_dims → size, quantity_breaks → breaks, material → type.
+// "Lead asks for art card. You don't offer it, so this is priced on grey-back duplex." (8 Dec: was "carton board
+// art … so it is gd2"): option names, never internal keys; a dropped extra says it is left out, and where to turn it on.
+const leadWord = (k, v) => S.cat.choices?.[k]?.[v] ?? S.cat.enums?.[k]?.[v] ?? (k === 'ply' ? `${v}-ply` : k === 'flute' ? `${v}-flute`
+  : k === 'print_colours' ? `${v} colours` : String(v).replace(/_/g, ' '));
+const LEAD_WHERE = { extras: 'Factory & capability, Finishing techniques', finish: 'Factory & capability, Finishes',
+  carton_board: 'Quotation, Mono carton boards', ply: 'Factory & capability', flute: 'Factory & capability',
+  print_method: 'Factory & capability', design: 'Factory & capability, designs' };
+function leadMiss(k, v, got) {
+  const low = t => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
+  const asked = [].concat(v).filter(x => !(Array.isArray(got) && got.map(String).includes(String(x))));
+  const say = asked.map(x => low(leadWord(k, x))).join(', ');
+  const where = LEAD_WHERE[k] ? ` To quote it, turn it on under ${LEAD_WHERE[k]}.` : '';
+  if (Array.isArray(v)) return `Lead asks for ${say}. You don't offer it, so it's left out.${where}`;
+  return `Lead asks for ${say}. You don't offer it, so this is priced with ${got == null || got === '' ? 'none' : low(leadWord(k, got))}.${where}`;
+}
 const FORM_KEYS = ['design', 'style', 'quantity', 'ply', 'flute', 'strength', 'board_colour', 'print_method', 'print_colours', 'print_sides',
   'coverage', 'finish', 'extras', 'insert', 'items_per_box', 'features', 'design_status', 'backing', 'carton_board', 'carton_gsm',
   'greyboard_mm', 'wrap', 'closure'];
@@ -2917,7 +2932,7 @@ function applyFields(f, { amber = true } = {}) {
   for (const [k, v] of Object.entries(want)) {
     const got = t[k];
     if (Array.isArray(v) ? JSON.stringify(v) === JSON.stringify(got) : String(v) === String(got)) set.add(k);
-    else notes.push(`Lead says ${String(k).replace(/_/g, ' ')} ${Array.isArray(v) ? v.join(', ') : v}; you don't offer that, so it is ${Array.isArray(got) ? got.join(', ') || 'none' : got ?? 'none'}.`);
+    else notes.push(leadMiss(k, v, got));
   }
   if (amber) {
     const extra = Object.entries(f).filter(([k, v]) => !FORM_KEYS.includes(k) && !NOT_FORM.has(k) && v != null && v !== '' && typeof v !== 'object');
@@ -3085,6 +3100,7 @@ async function readLead(ai) {
   const { set, notes } = applyFields(flds);
   if (!ai) Q.amber = new Set();
   set.forEach(k => Q.amber.add(k));
+  Q.amberType = S.testType;                       // "from lead" marks the box type the lead was read into
   Q.read = { ...r, aiDone: !!ai || Q.read?.aiDone, notesAll: [...(r.notes || []), ...notes] };
   S.testResult = null;
   render();
@@ -3118,8 +3134,9 @@ function testForm(t) {
   (Array.isArray(opts) ? opts : Object.entries(opts)).map(([v, l]) => el('option', { value: v, selected: String(t[k]) === String(v) }, l)));
   const inp = (k, attrs = {}) => el('input', { type: 'number', inputmode: 'numeric', value: t[k], ...attrs,
     oninput: e => { t[k] = e.target.value === '' ? '' : Number(e.target.value); changed(k); } });
-  const tag = k => (Q.amber.has(k) ? el('span', { class: 'qjtag' }, 'from lead') : null);
-  const fld = (text, info, input, k) => el('div', { class: 'field' + (k && Q.amber.has(k) ? ' amber' : ''), 'data-k': k || null },
+  const amb = k => Q.amber.has(k) && (!Q.amberType || Q.amberType === S.testType);     // not on another tab's form
+  const tag = k => (amb(k) ? el('span', { class: 'qjtag' }, 'from lead') : null);
+  const fld = (text, info, input, k) => el('div', { class: 'field' + (k && amb(k) ? ' amber' : ''), 'data-k': k || null },
     el('div', { class: 'lrow' }, el('label', {}, text), infoBtn(info, text), tag(k)), input);
   const labels = (keys, dict) => keys.map(k => [k, dict?.[k] || String(k).replace(/_/g, ' ')]);
   const chips = (k, list, dict) => el('div', { class: 'chips' }, list.map(x => el('button', { type: 'button', class: 'chip' + (t[k].includes(x) ? ' on' : ''),
@@ -3175,7 +3192,7 @@ function testForm(t) {
         fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, (x.length > 1 ? `${x} (double wall)` : `${x}-flute`)
           + (t._usual && !t._usual.includes(x) ? ' · unusual for this box' : '')]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
-      fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.label])), 'strength'),
+      fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.by_ply?.[String(t.ply)] || g.label])), 'strength'),
       type === 'corrugated' && to.colours.length > 1 ? fld('Board colour', 'test.board_colour', sel('board_colour', labels(to.colours, E.board_colour)), 'board_colour') : null,
     ];
   }

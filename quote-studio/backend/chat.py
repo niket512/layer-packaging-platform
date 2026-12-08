@@ -105,7 +105,7 @@ def _llm_turn(brief, history, text, images, next_q, estimate_line, purpose_only=
     return out, used
 
 
-def turn(brief, history, text="", images=None, action=None, estimate_line=None, fit=None):
+def turn(brief, history, text="", images=None, action=None, estimate_line=None, fit=None, unmade=None):
     """Mutates brief. Returns {reply, changed, options, slot, findings, llm, error}."""
     images = images or []
     pending = brief.get("pending_slot")
@@ -192,6 +192,13 @@ def turn(brief, history, text="", images=None, action=None, estimate_line=None, 
         q = spec.question(slot, brief)
         opts = spec.options(slot, brief)
     brief["pending_slot"] = slot
+    # what was just asked that this factory doesn't make, said plainly (a line the question already says is dropped)
+    no = [x for x in (unmade(brief, changed) if unmade and changed else []) if x.split(" ", 1)[-1].split(".")[0] not in q]
+    if no:
+        ack = (ack + "\n\n" if ack else "") + " ".join(no)
+        who = brief.get("maker_name")
+        if who and q.startswith(who + " ") and ". " in q:     # the question's own "X doesn't make …" said it already
+            q = q.split(". ", 1)[1]
     reply = (ack + "\n\n" + q).strip() if ack else q
     return {"reply": reply, "changed": changed, "options": opts, "slot": slot, "findings": findings,
             "llm": bool(used), "model": used, "error": err, "ai_reason": reason if used else None}

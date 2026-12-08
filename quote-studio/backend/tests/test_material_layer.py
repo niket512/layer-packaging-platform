@@ -351,7 +351,7 @@ class BrandFlow(unittest.TestCase):
         self.assertEqual(r["reply"], "Lakeview Packaging doesn't make rigid boxes.")   # rigid phase 2c
         bid = self.brief("MK-NANDI", design="0427", inner_dims=[250, 180, 80], quantity=1000, print_look="logo")
         r = ask.h_ask((bid,), {"level": "L3", "text": "duplex box please"}, self.server.H)
-        self.assertEqual(r["reply"], "Nandi Board & Box doesn't make mono cartons.")
+        self.assertEqual(r["reply"], "Nandi Board & Box doesn't make mono cartons. They make corrugated boxes.")   # 8 Dec
 
     def test_review_board_line(self):
         import level_look

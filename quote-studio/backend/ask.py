@@ -52,6 +52,10 @@ NAV = [  # (pattern, level) for "take me there" words; checked in order
 ]
 BACK = re.compile(r"\b(go back|back to|previous step|take me back|undo that step)\b")
 TOGGLES = {"features", "extras"}
+SAID_COVERS = {"print_method": ("print_method", "print_look"), "material": ("material", "design", "family", "style"),
+               "ply": ("ply", "strength"), "flute": ("flute",), "finish": ("finish",), "extras": ("extras",),
+               "carton_board": ("carton_board",), "features": ("features",)}
+SAY_FIELDS = {"material", "ply", "flute", "print_method", "finish", "extras", "carton_board", "features"}   # pricing.not_made
 DESIGN_FIELDS = {"design", "family", "style"}
 APPLY_AT, SUGGEST_AT = 0.8, 0.4
 MIN_GAP = 2.0                          # seconds between asks on one brief
@@ -380,8 +384,10 @@ def _score(t, o):
     code = o.get("code")
     if code and re.search(r"(?<![\w.])" + re.escape(code.lower()) + r"(?![\w])", t):
         return 0.95
-    if code and re.fullmatch(r"\d{4}", code) and (" " + code[1:] + " ") in t and code.startswith("0"):
-        return 0.9                                  # "427" for 0427
+    if code and re.fullmatch(r"\d{4}", code) and code.startswith("0") and re.search(
+            r"(?<![\w.×])(?<!x )" + code[1:] + r"(?![\w.])(?!\s*(gsm|gm|g|kg|mm|cm|in|inch|ml|ltr|l|pcs|pieces?|box(?:es)?|units?|nos|"
+            r"ply|colou?rs?|x|×|qty|rs|inr)\b)(?!\s*[x×])", t):
+        return 0.9                                  # "427" for 0427, never "300 gsm" or "300 x 200" (8 Dec)
     best = 0.0
     for a in [o["label"]] + list(o.get("aliases") or []):
         if a and len(_norm(a).strip()) >= 3 and _has(t, a):
@@ -579,7 +585,16 @@ def rules(text, level, b, H, shown, no):
             match(i, 0.95 if exact else 0.6)
         elif i in noids:
             unmet.append({"text": noids[i]["label"], "tag": noids[i]["label"].lower(), "kind": "not_offered", "id": i})
+    mk = H.db.maker_get(b.get("maker_id") or "") if b.get("maker_id") else None
+    rc = H.pricing.full_rate_card(mk["data"]) if mk else None
     for k, v in up.items():
+        say = H.pricing.not_made(rc, k, v, {**eff, **{x: up[x] for x in ("material", "ply") if x in up}}) \
+            if rc and k in SAY_FIELDS and not (k == "material" and v == "rigid") else None   # rigid: its own path
+        if say:                                     # this factory doesn't make it: say so plainly, set nothing
+            unmet = [u for u in unmet if not str(u.get("id") or "").startswith(k + ":")]
+            unmet.append({"text": H.spec.describe(k, v) if k in H.spec.FIELDS else str(v), "tag": f"{k} {v}"[:40].lower(),
+                          "kind": "not_offered", "say": say})
+            continue
         if k in TOGGLES:
             cands = [f"{k}:{x}" for x in v]
         elif k == "style":
@@ -628,6 +643,9 @@ def rules(text, level, b, H, shown, no):
         s = _score(t, o)
         if s >= APPLY_AT and s >= best_shown and not any(u.get("id") == o["id"] for u in unmet):
             unmet.append({"text": o["label"], "tag": o["label"].lower(), "kind": "not_offered", "id": o["id"]})
+    said = {f for u in unmet if u.get("say") for f in SAID_COVERS.get(u["tag"].split(" ")[0], ())}
+    if said:                                        # the plain line already says it: no second "doesn't offer"
+        unmet = [u for u in unmet if u.get("say") or str(u.get("id") or "").split(":")[0] not in said]
     for name, rx in UNSUPPORTED:
         if rx.search(t) and not any(name in (u.get("tag") or "") for u in unmet):
             unmet.append({"text": text, "tag": name, "kind": "not_in_catalogue"})
@@ -761,7 +779,8 @@ def resolve(raw, level, b, H, shown, no, screen, P):
         if isinstance(u, dict) and str(u.get("text") or "").strip():
             unmet.append({"text": str(u["text"]).strip()[:160], "tag": str(u.get("tag") or tag_of(u["text"]))[:40].lower(),
                           "kind": u.get("kind") if u.get("kind") in ("not_offered", "not_in_catalogue")
-                          else "not_in_catalogue", **({"id": u["id"]} if u.get("id") else {})})
+                          else "not_in_catalogue", **({"id": u["id"]} if u.get("id") else {}),
+                          **({"say": str(u["say"])} if u.get("say") else {})})
     for u in unmet:
         if u["kind"] != "not_offered":
             hit = next((o for o in no if _score(_norm(u["tag"]), o) >= APPLY_AT), None)
@@ -914,12 +933,17 @@ def _reply(res, b, engine_reply):
         bits.append(f"{res['already'][0]} is already set.")
     if res["suggestions"] and not res["applied"]:
         bits.append("Closest we have: " + ", ".join(s["label"] for s in res["suggestions"]) + ".")
-    if res["unmet"]:
-        offered = list(dict.fromkeys(u["tag"] for u in res["unmet"] if u["kind"] == "not_offered"))
-        new = list(dict.fromkeys(u["tag"] for u in res["unmet"] if u["kind"] != "not_offered"))
-        parts = ([f"{name} doesn't list {_and(offered)}"] if offered else []) + \
-                ([f"we don't show {_and(new)} yet" if offered else f"We don't show {_and(new)} yet"] if new else [])
-        bits.append("; ".join(parts) + f". Sent to {name if not offered else 'them'} as a note.")
+    says = list(dict.fromkeys(u["say"] for u in res["unmet"] if u.get("say")))
+    if says:                                        # what it doesn't make, plainly (founder, 8 Dec)
+        bits.append(" ".join(f"{name} {x}." for x in says))
+    rest = [u for u in res["unmet"] if not u.get("say") and not _covered(u, says + list(res["labels"]))]
+    if rest:
+        offered = list(dict.fromkeys(_say(u["tag"]) for u in rest if u["kind"] == "not_offered"))
+        new = list(dict.fromkeys(u["tag"] for u in rest if u["kind"] != "not_offered"))
+        if offered:
+            bits.append(f"{name} doesn't offer {_and(offered)}.")
+        if new:
+            bits.append(f"We don't show {_and(new)} yet. Sent to {name} as a note.")
     if not bits and res.get("go"):
         return f"Opening {LEVEL_NAME.get(res['go']['level'], res['go']['level'])}."
     if not bits and engine_reply:
@@ -953,6 +977,12 @@ def gibberish(text):
 def _not_made(unmet, b, level):
     """'Kaveri Litho Cartons doesn't make pillow boxes.' / short form for a mixed answer: 'No window here'."""
     name = b.get("maker_name") or "This factory"
+    says = list(dict.fromkeys(u["say"] for u in unmet if u.get("say")))
+    if says:                                        # plain words with what it does make (pricing.not_made)
+        rest = [u for u in unmet if not u.get("say") and not _covered(u, says)]
+        lg, sh = _not_made(rest, b, level) if rest else (None, None)
+        return " ".join(f"{name} {x}." for x in says) + (" " + lg if lg else ""), \
+            "Not made here: " + _and([u["text"] for u in unmet if u.get("say")]) + ("; " + sh if sh else "")
     isrigid = _is_rigid
     rigid = [u for u in unmet if isrigid(u)]
     if rigid:                                      # a factory without rigid boxes: say so, then the closest boxes
@@ -963,7 +993,7 @@ def _not_made(unmet, b, level):
             "; " + sh if sh else "")
     things = []
     for u in unmet:
-        t = (u.get("text") or "").strip(" .,!?").lower()
+        t = _say((u.get("text") or "").strip(" .,!?"))
         t = t if t and len(t.split()) <= 4 else (u.get("tag") or t)
         t = re.sub(r"^(a|an|the|some)\s+", "", t)
         if t and t not in things:
@@ -982,6 +1012,23 @@ def _not_made(unmet, b, level):
 
 def _and(xs):
     return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def _roots(t):
+    return {re.sub(r"(ing|es|s)$", "", w) for w in re.findall(r"[a-z]{4,}", str(t or "").lower())} - {"make", "offer", "doesn", "they", "board"}
+
+
+def _covered(u, said):
+    """An unmet line whose words a plain "doesn't make" line or an applied change already says ("emboss" after
+    "doesn't do emboss"; "window carton" after "Done: window")."""
+    return bool(_roots(u.get("tag")) & _roots(" ".join(said)))
+
+
+def _say(t):
+    """Lower case for a sentence, keeping trade names as written: spot UV, SBS, FBB, C-flute, FEFCO."""
+    t = str(t or "").lower()
+    t = re.sub(r"\b(uv|sbs|fbb|eva|epe|gsm|fefco|cmyk|ok)\b", lambda m: m.group(1).upper(), t)
+    return re.sub(r"\b([a-f]{1,3})-flute\b", lambda m: m.group(1).upper() + "-flute", t)
 
 
 def _save_images(images, bid, H):

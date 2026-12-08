@@ -1484,6 +1484,81 @@ def grade_check(rc):
     return {"grades": out, "order": order, "box_mm": CHECK_BOX_MM, "plies": plies}
 
 
+PRINT_SAY = {"flexo": "flexo", "offset": "offset (full colour, litho-laminated)", "digital": "digitally",
+             "screen": "screen print"}
+MADE_SAY = {"corrugated": "corrugated boxes", "carton": "mono cartons", "rigid": "rigid boxes"}
+
+
+def _say_and(xs):
+    xs = [str(x) for x in xs]
+    return " and ".join(xs) if len(xs) < 3 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def flutes_made(rc, ply):
+    """Every flute (or wall) this factory can make at a ply, as check() decides: the ticked wall constructions;
+    else flutes it runs on reels (each layer ticked) or buys as sheets."""
+    combos = flute_combos(rc)
+    every = sorted({f for kind in DESIGN_BOARD.values() for p, f in kind if p == ply} |
+                   {f for kind in DESIGN_BOARD_TICKED.values() for p, f in kind if p == ply}, key=lambda f: (len(f), f))
+    if combos is not None:
+        return [f for f in every if combo_key(ply, f) in combos]
+    out = []
+    if "reels" in board_sources(rc):
+        out += [f for f in every if all(x in rc["capability"]["flutes"] for x in _flutes(ply, f))]
+    if "sheets" in board_sources(rc):
+        out += [f for f in SHEET_FLUTES.get(ply, ()) if f not in out]
+    return out if ply in rc["capability"]["plies"] else []
+
+
+def not_made(rc, field, value, eff):
+    """What a factory doesn't make, in plain words after its name, with what it does make (founder, 8 Dec: "say
+    plainly that this manufacturer does not make it"): "doesn't make 9-ply board. They make 3-ply and 5-ply".
+    From the factory's own ticks only; None when it makes it. eff: the brief's effective spec (route, style, ply)."""
+    rc = full_rate_card(rc) if "operations" not in rc else rc
+    cap = rc["capability"]
+    mats = materials_offered(rc)
+    route = eff.get("material") or "corrugated"
+    if field == "material" and value in MADE_SAY and value not in mats:
+        return f"doesn't make {MADE_SAY[value]}. They make {_say_and(MADE_SAY[m] for m in mats)}"
+    if field == "ply" and route == "corrugated" and value and int(value) not in cap["plies"]:
+        return f"doesn't make {int(value)}-ply board. They make {_say_and(f'{p}-ply' for p in cap['plies'])}"
+    if field == "flute" and route == "corrugated" and value:
+        ply = int(eff.get("ply") or (5 if len(value) == 2 else 3))
+        ok = flutes_made(rc, ply)                    # the engine's rule (check()), not "usual for this box"
+        if value not in ok:
+            return (f"doesn't make {value}-flute board. At {ply}-ply they make " + _say_and(f"{f}-flute" for f in ok)
+                    if ok else f"doesn't make {ply}-ply board")
+    if field == "print_method" and value not in (None, "none") and value not in cap["print_methods"]:
+        others = [PRINT_SAY[p] for p in cap["print_methods"] if p in PRINT_SAY]
+        return f"doesn't print {PRINT_SAY.get(value, value)}. " + (f"They print {_say_and(others)}" if others
+                                                                    else "They make plain boxes only")
+    if field == "print_colours" and value and eff.get("print_method") in ("flexo", "screen", "offset") \
+            and int(value) > (cap.get("max_colours") or 0) > 0:
+        return f"prints up to {cap['max_colours']} colours"
+    if field == "finish" and value not in (None, "none") and value not in cap["finishes"]:
+        names = {"matte_lam": "matte lamination", "gloss_lam": "gloss lamination", "varnish": "varnish"}
+        have = [names[f] for f in cap["finishes"] if f in names]
+        return f"doesn't do {names.get(value, value)}" + (f". They do {_say_and(have)}" if have else "")
+    if field == "extras":
+        miss = [x for x in (value or []) if x not in (cap.get("extras") or [])]
+        if miss:
+            low = lambda n: n if n[:2].isupper() else n[0].lower() + n[1:]          # "hot foil", "spot UV"
+            return f"doesn't do {_say_and(low(extra_name(x)) for x in miss)}"
+    if field == "carton_board" and value and "carton" in mats and value not in carton_boards(rc):
+        bd = rc["carton"]["boards"]
+        lab = (bd.get(value) or {}).get("label") or value
+        return f"doesn't stock {lab}. Their boards: {_say_and(bd[k].get('label', k) for k in carton_boards(rc))}"
+    if field == "style" and route != "rigid" and value and value not in cap["styles"]:
+        return f"doesn't make the {dieline.STYLES.get(value, value).split(' (')[0].lower()}"
+    if field == "features":
+        ops = rc["operations"]
+        if any(f in (value or []) for f in ("window", "handle_holes", "vents")) and not ops["strip"]["offered"]:
+            return "doesn't cut windows, handles or vents"
+        if "window" in (value or []) and not ops["window_patch"]["offered"]:
+            return "cuts windows but doesn't fit window film"
+    return None
+
+
 def board_flutes(rc, style, ply):
     """Flutes this factory can give this kind of box at this ply (hide what it can't make). With wall construction
     ticked (capability.flute_combos) exactly the ticked combinations; else the old rule from plies + flutes."""
@@ -1685,6 +1760,9 @@ def check(s, rc, geo):
             if f not in cap["flutes"]:
                 cannot.append(f"No {f}-flute")
                 break
+    if not carton and combos is None and "reels" not in board_sources(rc) and s["ply"] in cap["plies"] \
+            and s["flute"] not in SHEET_FLUTES.get(s["ply"], ()):         # bought sheets: only the flutes sold as sheets
+        cannot.append(f"No {s['flute']}-flute")
     if not carton and combos is not None and not cannot and combo_key(s["ply"], s["flute"]) not in combos:
         cannot.append(f"Does not make {combo_key(s['ply'], s['flute'])} board")    # wall construction: only the ticks
     pm = s["print_method"]
