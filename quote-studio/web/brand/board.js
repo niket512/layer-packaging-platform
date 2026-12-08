@@ -133,8 +133,8 @@ export async function renderBoard(host, ctx) {
   const grade = ft.grades?.length ? row('5', 'Strength', ft.grades.map(o => chip(o, o.set || { strength: o.value }, o.label))) : null;
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
   const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, { board_colour: o.value }, o.label))) : null;
-  const more = ft.flutes?.length > 1 ? el('details', { class: 'bmore' }, el('summary', {}, 'Flute (thickness)'),
-    el('div', { class: 'bopts' }, ft.flutes.map(o => chip(o, o.set || { flute: o.value }, `${o.label}-flute`)))) : null;
+  // flute: a row like the others, open (8 Dec: was folded behind a "Flute (thickness)" click)
+  const more = ft.flutes?.length > 1 ? row('7', 'Flute (thickness)', ft.flutes.map(o => chip(o, o.set || { flute: o.value }, `${o.label}-flute`))) : null;
 
   size.dataset.key = 'size'; if (weight) weight.dataset.key = 'weight_band';     // where the page marks a change
   if (ply) ply.dataset.key = 'ply'; if (grade) grade.dataset.key = 'strength';
@@ -175,7 +175,7 @@ export async function renderBoard(host, ctx) {
   let fold = null;
   if (phone() && secondary.length) {
     const cur = list => (list || []).find(o => o.current)?.label;
-    const sum = [cur(ft.plies), cur(ft.grades), cur(d.colour)].filter(Boolean).map(t => short(t)).join(' · ');
+    const sum = [cur(ft.plies), cur(ft.grades), cur(d.colour), ft.flutes?.length > 1 && cur(ft.flutes) ? `${cur(ft.flutes)}-flute` : null].filter(Boolean).map(t => short(t)).join(' · ');
     const inFold = ['ply', 'strength', 'board_colour', 'flute'].includes(ctx.focus);
     fold = el('details', { class: 'bfold', 'data-key': 'more_options', open: foldOpen || inFold ? true : null,
       ontoggle: e => { foldOpen = e.currentTarget.open; } },
