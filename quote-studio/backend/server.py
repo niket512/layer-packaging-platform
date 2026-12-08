@@ -9,6 +9,7 @@ Settings (environment or quote-studio/.env): HOST, PORT, DATA_DIR, ADMIN_KEY, FR
 REQUIRE_CONTACT, AI_CAP_* (budget.py), OPENAI_* (llm.py). See README "Settings".
 """
 import base64
+import contextlib
 import gzip
 import hashlib
 import hmac
@@ -18,6 +19,7 @@ import mimetypes
 import os
 import re
 import sys
+import threading
 import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -70,6 +72,22 @@ ADMIN_ROUTES = [
     ("GET", r"/api/asks"),
     ("PATCH", r"/api/asks/\d+"),
 ]
+
+
+# one change at a time per box: each write reads the brief, changes it and saves it whole, so two at once lost one
+# (QA, 9 Dec, phone: the size saved on leaving its field and the weight tapped next went 2 ms apart; the size was lost)
+_brief_locks, _brief_locks_guard = {}, threading.Lock()
+
+
+def brief_lock(method, path):
+    m = re.match(r"/api/briefs/([\w-]+)", path) if method != "GET" else None
+    if not m:
+        return contextlib.nullcontext()
+    with _brief_locks_guard:
+        if len(_brief_locks) > 5000:                # a long-running server: forget idle boxes
+            for k in [k for k, v in _brief_locks.items() if not v.locked()][:2500]:
+                _brief_locks.pop(k, None)
+        return _brief_locks.setdefault(m.group(1), threading.Lock())
 
 
 def admin_route(method, path):
@@ -2378,7 +2396,8 @@ class Handler(BaseHTTPRequestHandler):
                     if not isinstance(body, dict):
                         return self._send(400, {"error": "Body must be a JSON object"})
                 try:
-                    out = fn(m.groups(), body)
+                    with brief_lock(method, path):
+                        out = fn(m.groups(), body)
                 except ApiError as e:
                     return self._fail(path, e.code, e.msg, e.extra)
                 except (TypeError, ValueError, KeyError, AttributeError) as e:

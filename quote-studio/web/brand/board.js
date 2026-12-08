@@ -113,7 +113,10 @@ export async function renderBoard(host, ctx) {
       seg([['product_dims', 'Product size'], ['inner_dims', 'Box inside']], mode, v => { mode = v; renderBoard(host, ctx); }),
       seg([['in', 'in'], ['cm', 'cm'], ['mm', 'mm']], unit, v => { unit = v; setUnitPref(v); renderBoard(host, ctx); })),
     el('div', { class: 'dims', 'data-key': 'size' }, ins, el('span', { class: 'muted small' }, unit)), sizeMsg,
-    sizeAssumed ? el('div', { class: 'why plain' }, el('b', { class: 'nudge' }, 'Enter your size for an exact price')) : null,
+    // the line stays once the size is saved (QA 9 Dec, phone): it used to vanish on save, the chips below jumped up a
+    // line and the brand's next tap (the weight) landed on nothing
+    el('div', { class: 'why plain' }, sizeAssumed ? el('b', { class: 'nudge' }, 'Enter your size for an exact price')
+      : el('span', { class: 'muted' }, '✓ Priced for your size')),
     (() => {                           // say straight away when the size won't go through this factory's machines
       const e = ctx.brief.estimate || {};
       const big = e.ready && !e.can_make && (e.reasons || []).some(r => /larger than/i.test(r));

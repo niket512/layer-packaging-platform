@@ -349,7 +349,8 @@ async function newBrief() {
     ...(LINK ? { link: LINK.slug, via: LINK.via } : {}) } });
   S.level = startLevel(); S.focus = null; S.tab = 'preview'; S.des = null; S.changes = {};
   S.landing = true; S.l1Shut = false;             // a new box opens on the first page: describe it, or pick a material
-  try { sessionStorage.removeItem('snaplogo.asked'); } catch { /* private mode */ }
+  // the record of what they asked stays: it names its own box (asked.brief), so a new box asks again, and the box it
+  // belongs to keeps its photo and "what we got" when it is opened again (QA 9 Dec: reopened after a reload, it had lost them)
   S.reached = Math.max(0, BOX_LEVELS.findIndex(l => l[0] === S.level));
   remember(S.level);
 }

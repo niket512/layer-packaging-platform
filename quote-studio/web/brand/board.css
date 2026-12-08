@@ -31,7 +31,10 @@
 @media (max-width: 767px) {
   .bcard { padding: 14px; }
   .bopt { min-width: 0; flex: 1 1 calc(50% - 8px); }
-  .dims input { width: calc((100% - 16px - 90px) / 3); min-width: 0; }
+  /* the three boxes share the row (they were a third of it less 90 px, and "Length" read "Lengtl", QA 9 Dec) */
+  .dims { flex-wrap: nowrap; }
+  .dims input { flex: 1 1 0; width: 0; min-width: 0; padding-left: 10px; padding-right: 6px; }
+  .dims > span { flex: none; }
 }
 .bsec input.qother { width: 110px; flex: none; height: 34px; }
 .bsec .why.warn { color: var(--below); font-weight: 600; }

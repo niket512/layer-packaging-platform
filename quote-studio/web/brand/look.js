@@ -456,6 +456,7 @@ export function renderReview(host, ctx) {
     const phone = !!ctx.isPhone?.();
     const art = ctx.artFor ? ctx.artFor() : null;
     const rg = ctx.brief.geometry?.rigid || null;
+    const guessSize = ctx.brief.geometry?.inner_mm || ctx.brief.effective?.inner_dims || null;   // the size we priced, when it isn't theirs
     const rDesign = row('design', 'style', 'family'), rSize = row('inner_dims');
     const rPrint = row('print_look'), rFinish = row('finish'), rFeat = row('features'), rSides = row('print_sides'), rExtras = row('extras');
     const boardRows = ['material', 'carton_board', 'ply', 'strength', 'board_colour'].map(k => row(k)).filter(Boolean);
@@ -480,7 +481,9 @@ export function renderReview(host, ctx) {
     sum.append(el('div', { class: 'rv-name' },
       rDesign ? el('button', { type: 'button', class: 'rv-namebtn', onclick: goRow(rDesign), 'aria-label': `Change the box: ${rDesign.text}` },
         el('b', {}, rDesign.text), el('span', { class: 'rv-pen', 'aria-hidden': 'true' }, '✎')) : null,
-      art && (rSize?.tag === 'typical' || !art.inner) ? el('button', { type: 'button', class: 'rv-cap2 rv-addsize', onclick: rSize ? goRow(rSize) : null }, el('b', {}, '+ Add your size'))
+      // our size, not theirs: say which size the price is for (QA 9 Dec: "Add your size" beside a firm price)
+      art && (rSize?.tag === 'typical' || !art.inner) ? el('button', { type: 'button', class: 'rv-cap2 rv-addsize', onclick: rSize ? goRow(rSize) : null },
+        el('b', {}, '+ Add your size'), guessSize ? el('span', { class: 'muted' }, ` · priced for ${sizeText(guessSize)}`) : null)
       : art ? el('button', { type: 'button', class: 'rv-cap2', onclick: rSize ? goRow(rSize) : null, 'aria-label': `Change size: ${sizeText(art.inner)} inside` },
         el('b', { class: 'num' }, keep(sizeText(art.inner))), ' inside') : null,
       outside));
@@ -584,7 +587,7 @@ export function renderReview(host, ctx) {
       el('dd', {}, el('button', { type: 'button', class: 'rv-tv', onclick, 'aria-label': `Change ${label.toLowerCase()}: ${value}` },
         el('span', { class: 'rv-t' }, keep(value)), extra || null, el('span', { class: 'rv-pen', 'aria-hidden': 'true' }, '✎')), after || null)));
     if (rDesign) tr('Box', rDesign.text, goRow(rDesign));
-    if (rSize) tr('Inside size', rSize.tag === 'typical' ? 'Add your size' : rSize.text, goRow(rSize));
+    if (rSize) tr('Inside size', rSize.tag === 'typical' ? (guessSize ? `${sizeText(guessSize)} (our guess: add yours)` : 'Add your size') : rSize.text, goRow(rSize));
     if (boardText) tr(rg ? 'Board / wrap' : 'Board / material', boardText, goRow(boardRows[0] || row('greyboard_mm', 'wrap') || { level: 'L3', focus: null }));
     if (printText) tr('Print', printText, goRow(rPrint));
     if (rFinish) tr('Finish', rFinish.text, goRow(rFinish));
