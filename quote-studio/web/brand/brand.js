@@ -107,7 +107,8 @@ const ctx = {
   preview: (updates, tag) => livePreview(updates, 120, tag),
   endPreview: () => endPreview(),
   go: (level, focus, opts) => go(level, focus, opts),     // opts.from 'review': that step shows "Back to review"
-  sendReady: st => { S.send = st; if (S.level === 'review') renderBar(); },   // Review's Send, for the phone bar
+  // Review's Send and its headline price, for the phone bar and the right pane (both redraw: one price on Review)
+  sendReady: st => { S.send = st; if (S.level === 'review') renderEstimate(); },
   openSheet: (tab, full) => openSheet(tab, full),
   isPhone, canHover, shortName: () => shortName(S.brief),
   // the chosen design as the hero draws it: closed, real outside size, board or print colour, logo on the lid
@@ -997,7 +998,9 @@ const FIELD_KEY = { inner_dims: 'size', product_dims: 'size', print_colours: 'pr
 const TRACKED = Object.values(SEC_KEYS).flat();
 function track(prev, next, fromChat, why) {
   if (!prev || !next) return;
-  const a = prev.estimate?.landed_min, b = next.estimate?.landed_min;
+  // on Review before a pick the brand saw the headline price (S.send.dflt), not the 1,000-box fallback: compare to that
+  const shown = S.level === 'review' && !qtyPicked(prev) ? S.send?.dflt?.per_box : null;
+  const a = shown ?? prev.estimate?.landed_min, b = next.estimate?.landed_min;
   if (a != null && b != null && Math.abs(b - a) >= 0.01) { S.pdelta = { d: b - a, at: Date.now() }; setTimeout(() => renderEstimate(), 2700); }
   if (!fromChat) return;
   // QA B7: a newer change replaces an older marker (re-inserted, newest first below); a value that went away, and the
@@ -1690,11 +1693,14 @@ function renderEstimate(b = S.brief) {
           el('button', { type: 'button', class: 'linkbtn', onclick: () => goTo(...(p.go || GO[p.part] || [S.level])) }, p.text)])) : null)
         : el('div', { class: 'pending done' }, '✓ Final price for this spec');
   const onReview = S.level === 'review';           // Review has the one Send: the sidebar keeps only the price
+  // Review before a quantity is picked: the same headline as Review's own price and the phone bar (its quantity named),
+  // not the 1,000-box fallback the steps before price at (QA 9 Dec)
+  const hd = onReview && !qtyPicked(b) ? S.send?.dflt : null;
   host.append(el('div', { class: 'estbody' },
-    el('div', { class: 'sub' }, qtyPicked(b) ? `${num(e.qty)} boxes, all-in` : `at ${num(e.qty)} boxes, all-in`),
-    el('div', { class: 'price' + (rg ? ' range' : '') }, money, el('span', { class: 'sub' }, ' a box'), deltaChip()),
-    shipperOf(e) ? el('div', { class: 'sub shipline' }, `+ shipper ${inr(shipperOf(e).per_box, 2)} a box · `,
-      el('b', { class: 'num' }, `${inr(orderTotal(e), 0)} total`)) : null,
+    el('div', { class: 'sub' }, hd ? `From · at ${num(hd.qty)} boxes, all-in` : qtyPicked(b) ? `${num(e.qty)} boxes, all-in` : `at ${num(e.qty)} boxes, all-in`),
+    el('div', { class: 'price' + (rg ? ' range' : '') }, hd ? inr(hd.per_box, 2) : money, el('span', { class: 'sub' }, ' a box'), hd ? null : deltaChip()),
+    shipperOf(e) ? el('div', { class: 'sub shipline' }, `+ shipper ${inr(shipperOf(e).per_box, 2)} a box`,
+      hd ? null : ' · ', hd ? null : el('b', { class: 'num' }, `${inr(orderTotal(e), 0)} total`)) : null,
     onReview ? (qtyPicked(b) ? null : el('div', { class: 'sub' }, 'Pick your quantity on the left to see your total')) : pend,
     onReview ? null : el('div', { class: 'sub' }, rg ? `Now ${inr(e.landed_min, 2)} with our picks · ${gstText(e)}`
       : `All-in · ${e.lead_min} days · ${gstText(e)}`)),     // the words Review uses

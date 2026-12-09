@@ -451,6 +451,11 @@ export function renderReview(host, ctx) {
     const ok = !!(e.ready && e.can_make);
     const Q = data.quantity || { chips: [] };
     const picked = !!Q.picked;
+    // before a pick, one headline price for Review, the right pane and the phone bar alike: the cheapest chip
+    // (the 5,000 step in practice), always named with its quantity (QA 9 Dec: Review said ₹15.09, the pane ₹16.40 at 1,000)
+    const head = (Q.chips || []).reduce((a, c) => (!a || c.landed_per_box < a.landed_per_box
+      || (c.landed_per_box === a.landed_per_box && c.qty > a.qty) ? c : a), null);
+    const headTxt = head ? ` a box at ${fmtN(head.qty)}` : ' a box';
     const need = Number(data.needed_in_days) || 0;
     const late = ok && need > 0 && e.lead_min > need;
 
@@ -521,8 +526,8 @@ export function renderReview(host, ctx) {
         shq ? el('span', { class: 'rv-shq num' }, ` + shipper ${ctx.inr(shq.per_box, 2)}`) : null),
       el('p', { class: 'rv-total' }, el('b', { class: 'num' }, ctx.inr(total, 0)), ` for ${fmtN(e.qty)} boxes, all-in`));
     } else {
-      const from = Q.from ?? e.landed_min;
-      price.append(el('p', { class: 'rv-big' }, el('span', { class: 'rv-from' }, 'From '), el('b', { class: 'num' }, ctx.inr(from, 2)), el('span', {}, ' a box')));
+      const from = head ? head.landed_per_box : (Q.from ?? e.landed_min);
+      price.append(el('p', { class: 'rv-big' }, el('span', { class: 'rv-from' }, 'From '), el('b', { class: 'num' }, ctx.inr(from, 2)), el('span', {}, headTxt)));
     }
     const note = el('div', { class: 'rv-note' });
     note.append(el('p', { class: 'rv-nl rv-nconf' }, `${who} confirms the price in 6 hrs`));
@@ -663,7 +668,7 @@ export function renderReview(host, ctx) {
       el('ul', {}, rows.map(r => el('li', {}, `${r.label}: ${['suggested', 'preset'].includes(r.source)        // our guess is not the brand's
         ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || `${r.text} (our pick)` : r.text}`)),
         ok ? el('li', {}, picked ? `Price: ${ctx.inr(e.landed_min, 2)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
-          : `Price: from ${ctx.inr(Q.from ?? e.landed_min, 2)} a box; pick a quantity`) : null)));
+          : `Price: from ${ctx.inr(head ? head.landed_per_box : (Q.from ?? e.landed_min), 2)}${headTxt}; pick a quantity`) : null)));
 
     // ---- Send: one button that names the factory (on a phone the sticky bar presses this same button)
     const live = (data.quotes || []).filter(x => x.status !== 'superseded');
@@ -736,10 +741,10 @@ export function renderReview(host, ctx) {
     // the phone's sticky bar sends with this same button (one Send, one code path)
     const share = () => ctx.sendReady?.({ disabled: btn.disabled, sent: !!already, waAgain: !!(already && waUrl), busy: btn.textContent === 'Sending…',
       update: !!sent.length && !already, send: () => btn.click(), breakdown: () => root._openBd?.(false),
-      needQty, typed: !!(needQty0 && typedQty), toQty, from: Q.from ?? null,
-      // before a pick, the bar shows one real price: 5,000 boxes (else the largest step offered) (founder, Dec 9)
-      dflt: (() => { const c = (Q.chips || []).find(x => x.qty === 5000) || (Q.chips || []).at(-1);
-        return c ? { qty: c.qty, per_box: c.landed_per_box } : null; })() });
+      needQty, typed: !!(needQty0 && typedQty), toQty, from: head ? head.landed_per_box : (Q.from ?? null),
+      // before a pick, the bar shows one real price with its quantity (founder, Dec 9): the same headline as the page
+      // and the right pane (the 5,000 step in practice)
+      dflt: ok && !picked && head ? { qty: head.qty, per_box: head.landed_per_box } : null });
     onTyped = () => {                                  // a typed quantity in range: Send is live, labelled as it will be
       needQty = needQty0 && !typedQty; canSend = ok && !needQty;
       btn.disabled = already ? (waUrl ? null : true) : !canSend ? true : null;
