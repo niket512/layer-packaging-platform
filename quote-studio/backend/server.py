@@ -193,10 +193,32 @@ def recommend(b, limit=3):
     return out[:limit]
 
 
+GSTIN_RX = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]")
+
+
+def clean_gstin(v):
+    """A GSTIN in the standard 15-character form, else None (a half-typed one is not shown to brands)."""
+    g = re.sub(r"\s+", "", str(v or "")).upper()
+    return g if GSTIN_RX.fullmatch(g) else None
+
+
+def listing_meta(data):
+    """The Google rating Snaplogo's admin entered for this factory (factories cannot set it themselves)."""
+    li = data.get("listing") or {}
+    r = li.get("google_rating")
+    if not isinstance(r, (int, float)) or isinstance(r, bool) or not 1 <= r <= 5:
+        return None
+    n = li.get("google_reviews")
+    return {"rating": round(float(r), 1),
+            "reviews": int(n) if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None,
+            "url": li.get("maps_url") or None}
+
+
 def maker_meta(row):
     p = row["data"].get("profile", {})
     return {"id": row["id"], "name": p.get("name") or row["id"], "city": p.get("city"), "pincode": p.get("pincode"),
-            "area": p.get("area"), "years": p.get("years"), "demo": bool(p.get("demo"))}
+            "area": p.get("area"), "years": p.get("years"), "demo": bool(p.get("demo")),
+            "gstin": clean_gstin(p.get("gst")), "google": listing_meta(row["data"])}
 
 
 def instant_quote(qd, row):
@@ -864,7 +886,7 @@ def h_maker_get(m, _):
 
 
 def h_maker_put(m, body):
-    get_maker(m[0])
+    cur = get_maker(m[0])
     data = body.get("data")
     if not isinstance(data, dict):
         raise ApiError(400, "data must be an object")
@@ -885,8 +907,43 @@ def h_maker_put(m, body):
             db.maker_set_slug(m[0], body["slug"])
         except ValueError as e:
             raise ApiError(400, str(e))
+    data = {k: v for k, v in data.items() if k != "listing"}       # the rating is the admin's, never the factory's
+    if (cur["data"] or {}).get("listing"):
+        data["listing"] = cur["data"]["listing"]
     db.maker_put(m[0], data, 1 if body.get("active", True) else 0)
     return h_maker_get(m, None)
+
+
+def h_maker_listing(m, body):
+    """PUT /api/admin/makers/<id>/listing: the factory's Google rating, review count and Maps link.
+    An empty rating clears it. Admin only (every /api/admin/ route needs the key)."""
+    r = get_maker(m[0])
+    body = body or {}
+
+    def number(key, lo, hi, cast):
+        v = body.get(key)
+        if v in (None, ""):
+            return None
+        try:
+            v = cast(str(v).replace(",", "").strip())
+        except ValueError:
+            raise ApiError(400, f"{key} must be a number")
+        if not lo <= v <= hi:
+            raise ApiError(400, f"{key} must be between {lo} and {hi}")
+        return v
+    rating = number("google_rating", 1, 5, float)
+    reviews = number("google_reviews", 0, 10_000_000, int)
+    url = str(body.get("maps_url") or "").strip()
+    if url and not re.match(r"https://(www\.)?(google\.[a-z.]+/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl/maps|g\.page)/?", url):
+        raise ApiError(400, "maps_url must be a Google Maps link (https://maps.app.goo.gl/… or https://www.google.com/maps/…)")
+    data = dict(r["data"])
+    if rating is None:
+        data.pop("listing", None)
+    else:
+        data["listing"] = {"google_rating": round(rating, 1), "google_reviews": reviews, "maps_url": url or None,
+                           "updated": db.now()}
+    db.maker_put(r["id"], data, r["active"])
+    return {"id": r["id"], **maker_meta(db.maker_get(r["id"]))}
 
 
 def h_maker_calibrate(m, body):
@@ -1283,6 +1340,7 @@ ROUTES = [
     ("GET", r"/api/designs", lambda _, __: {"families": designs.FAMILIES, "designs": list(designs.DESIGNS.values())}),
     ("POST", r"/api/events", h_events),
     ("GET", r"/api/admin/funnel", h_funnel),
+    ("PUT", r"/api/admin/makers/([\w-]+)/listing", h_maker_listing),
 ] + _module_routes()
 
 # brand writes that count as a real action on the brief (page-load creation and read-only previews don't)

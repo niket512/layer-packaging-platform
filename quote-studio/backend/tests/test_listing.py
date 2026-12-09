@@ -1,0 +1,66 @@
+"""Factory location, GSTIN and the admin-entered Google rating shown on the brand studio.
+Run from quote-studio/:  QS_QUIET=1 python3 -m unittest discover -s backend/tests -v"""
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ["OPENAI_API_KEY"] = ""
+
+import catalog  # noqa: E402
+import db  # noqa: E402
+import server  # noqa: E402
+
+
+class Listing(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        db.UPLOADS = Path(d) / "uploads"
+        db.init(Path(d) / "t.db")
+        for mid, data in catalog.DEMO_MAKERS:
+            db.maker_put(mid, data)
+
+    def meta(self, mid):
+        return next(m for m in server.h_makers(None, None) if m["id"] == mid)
+
+    def test_rating_set_and_cleared_by_admin(self):
+        out = server.h_maker_listing(["MK-NANDI"], {"google_rating": "4.26", "google_reviews": "1,204",
+                                                     "maps_url": "https://maps.app.goo.gl/xyz"})
+        self.assertEqual(out["google"], {"rating": 4.3, "reviews": 1204, "url": "https://maps.app.goo.gl/xyz"})
+        self.assertEqual(self.meta("MK-NANDI")["google"]["rating"], 4.3)
+        server.h_maker_listing(["MK-NANDI"], {"google_rating": ""})
+        self.assertIsNone(self.meta("MK-NANDI")["google"])
+
+    def test_rating_validated(self):
+        for body in ({"google_rating": "6"}, {"google_rating": "0.5"}, {"google_rating": "good"},
+                     {"google_rating": 4, "google_reviews": -1}, {"google_rating": 4, "maps_url": "javascript:alert(1)"},
+                     {"google_rating": 4, "maps_url": "https://evil.example/maps"}):
+            with self.assertRaises(server.ApiError, msg=body):
+                server.h_maker_listing(["MK-NANDI"], body)
+
+    def test_factory_save_keeps_admin_rating_and_cannot_set_it(self):
+        server.h_maker_listing(["MK-NANDI"], {"google_rating": 4.1, "google_reviews": 30})
+        data = server.h_maker_get(["MK-NANDI"], None)["data"]
+        data["listing"] = {"google_rating": 5, "google_reviews": 9999}
+        data["profile"]["gst"] = " 29abcde1234f1z5 "
+        server.h_maker_put(["MK-NANDI"], {"data": data})
+        m = self.meta("MK-NANDI")
+        self.assertEqual(m["google"], {"rating": 4.1, "reviews": 30, "url": None})
+        self.assertEqual(m["gstin"], "29ABCDE1234F1Z5")
+        self.assertEqual((m["area"], m["city"]), ("Bommasandra", "Bengaluru"))
+        server.h_maker_put(["MK-KAVERI"], {"data": {**server.h_maker_get(["MK-KAVERI"], None)["data"],
+                                                     "listing": {"google_rating": 5}}})
+        self.assertIsNone(self.meta("MK-KAVERI")["google"])
+
+    def test_half_typed_gstin_hidden(self):
+        self.assertIsNone(server.clean_gstin("29ABCDE12"))
+        self.assertIsNone(server.clean_gstin(""))
+
+    def test_listing_route_needs_admin_key(self):
+        self.assertTrue(server.admin_route("PUT", "/api/admin/makers/MK-NANDI/listing"))
+
+
+if __name__ == "__main__":
+    unittest.main()

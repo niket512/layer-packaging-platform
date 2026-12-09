@@ -16,9 +16,10 @@ RATE_SECTIONS = [
          ("profile.contact", "Contact person", "", "Who approves quotes"),
          ("profile.phone", "Mobile / WhatsApp", "", "New requests are sent here"),
          ("profile.city", "City", "", ""),
+         ("profile.area", "Area / locality", "", "e.g. Peenya. Brands see it with your city"),
          ("profile.pincode", "Factory pincode", "", "6 digits"),
          ("profile.years", "Years in operation", "", ""),
-         ("profile.gst", "GSTIN", "", "Optional for now"),
+         ("profile.gst", "GSTIN", "", "Optional. Shown to brands on your studio page"),
      ]},
     {"id": "uses", "view": "factory", "title": "Who you make boxes for", "intro": "Brands are matched to you by what the box is for and what goes in it.",
      "fields": [

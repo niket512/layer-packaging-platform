@@ -186,10 +186,11 @@ async function init() {
   }
   $('factory').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.maker }, m.name)));
   $('factory').addEventListener('change', switchFactory);
+  renderFactoryInfo();
   const id = qs.get('brief');
   if (id) { try { S.brief = await api.brief(id); } catch { S.brief = null; } }
   if (S.brief?.maker && LINK && S.brief.maker.id !== LINK.maker) S.brief = null;   // a link stays on its own factory
-  if (S.brief?.maker) { S.maker = S.brief.maker.id; $('factory').value = S.maker; }
+  if (S.brief?.maker) { S.maker = S.brief.maker.id; $('factory').value = S.maker; renderFactoryInfo(); }
   if (!S.brief) await newBrief();
   T.setContext(() => ({ brief_id: S.brief?.id, step: S.level, path: S.brief?.usecase ? 'product' : 'box' }));
   T.sessionStart({ brief_id: S.brief.id });
@@ -213,9 +214,53 @@ async function newBrief() {
   S.level = 'L1'; S.focus = null; S.tab = 'preview'; S.fam = S.des = null; S.reached = 0; S.changes = {};
 }
 
+// The factory's location, Google rating (entered by Snaplogo's admin) and GSTIN, beside its name in the header.
+// Only what the factory has saved shows; on a phone a "★ 4.6 · Peenya" summary opens the full details.
+function renderFactoryInfo() {
+  $('finfo')?.remove();
+  const m = S.makers.find(x => x.id === S.maker);
+  if (!m) return;
+  const place = [m.area, m.city].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(', ');
+  const g = m.google;
+  const pin = svg('svg', { viewBox: '0 0 16 16', width: 13, height: 13, 'aria-hidden': 'true' },
+    svg('path', { d: 'M8 15s5-4.6 5-8.6A5 5 0 0 0 3 6.4C3 10.4 8 15 8 15z', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }),
+    svg('circle', { cx: 8, cy: 6.4, r: 1.8, fill: 'currentColor' }));
+  const reviews = g?.reviews ? ` (${num(g.reviews)})` : '';
+  const rating = g && [el('b', { class: 'fstar' }, `★ ${g.rating.toFixed(1)}`), `${reviews} on Google`];
+  const items = [
+    place && el('span', { class: 'fitem floc' }, pin, place),
+    g && (g.url ? el('a', { class: 'fitem frate', href: g.url, target: '_blank', rel: 'noopener noreferrer',
+      title: 'Google rating, opens Google Maps' }, rating)
+      : el('span', { class: 'fitem frate', title: 'Google rating' }, rating)),
+    m.gstin && el('span', { class: 'fitem fgst' }, 'GSTIN ', el('span', { class: 'mono' }, m.gstin)),
+  ].filter(Boolean);
+  if (!items.length) return;
+  const det = el('div', { class: 'fdet', id: 'fdet' }, items);
+  const sum = el('button', { type: 'button', class: 'fsum', 'aria-expanded': 'false', 'aria-controls': 'fdet',
+    'aria-label': `About ${m.name}` },
+    LINK && el('b', { class: 'fsname' }, m.name),
+    el('span', {}, [g && `★ ${g.rating.toFixed(1)}`, m.area || m.city, !g && !place && 'GSTIN'].filter(Boolean).join(' · '), ' ▾'));
+  const box = el('div', { class: 'finfo', id: 'finfo' }, sum, det);
+  sum.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = box.classList.toggle('open');
+    sum.setAttribute('aria-expanded', String(open));
+    if (open) T.track('view', { factory_info: true });
+  });
+  (document.querySelector('.top .factoryname') || document.querySelector('.top .factory')).after(box);
+}
+
+document.addEventListener('click', e => {           // a tap outside closes the factory details (phones)
+  const box = $('finfo');
+  if (box?.classList.contains('open') && !box.contains(e.target)) {
+    box.classList.remove('open'); box.querySelector('.fsum')?.setAttribute('aria-expanded', 'false');
+  }
+});
+
 async function switchFactory(e) {
   T.track('factory_switch', { from: S.maker, to: e.target.value });
   S.maker = e.target.value;
+  renderFactoryInfo();
   store(MKEY, S.maker);
   try { S.brief = await api.briefPatch(S.brief.id, { maker_id: S.maker }); } catch (err) { toast(err.message); }
   S.fam = S.des = null;

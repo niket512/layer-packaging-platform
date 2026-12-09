@@ -25,6 +25,10 @@
   .filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 8px; }
   .blink { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; margin-right: 6px; font-size: 12.5px; }
   td select { height: 30px; width: auto; font-size: 12.5px; }
+  .rate { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .rate input { height: 30px; font-size: 12.5px; padding: 0 8px; }
+  .rate .r { width: 72px; } .rate .n { width: 80px; } .rate .u { width: 200px; }
+  .rate .msg { font-size: 12px; color: var(--ink-500); }
 </style>
 </head>
 <body>
@@ -39,7 +43,9 @@
   <h2>Asked for, not shown</h2>
   <p class="muted small" style="margin:0 0 8px">What brands typed in “Describe it” that we couldn’t show (grouped by tag). “Found but missed” means the option was on screen: fix its label or picture.</p>
   <div class="filters" id="askFilters"></div><div id="asks"></div>
-  <h2>Factories</h2><div id="makers"></div>
+  <h2>Factories</h2>
+  <p class="muted small" style="margin:0 0 8px">Google rating: copy it from the factory’s Google Maps listing. Brands see it with the location and GSTIN on the factory’s studio page. Leave the rating empty to hide it.</p>
+  <div id="makers"></div>
   <h2>Briefs</h2><div id="briefs"></div>
   <h2>Quotes</h2><div id="quotes"></div>
   <h2>Record</h2><pre id="json">Click a row to see its full record.</pre>
@@ -67,12 +73,37 @@ async function load() {
     [st('confirmed') + st('adjusted'), 'Confirmed'], [st('estimate') + st('needs_review'), 'Waiting for a factory'],
     [`${h.ai_turns} of ${h.assistant_turns}`, 'Chat replies that used AI']]
     .map(([v, t]) => el('div', { class: 'stat' }, el('b', {}, v), el('span', {}, t))));
-  $('makers').replaceChildren(table([['ID', r => r.id], ['Name', r => r.name], ['City', r => r.city || ''], ['Styles', r => (r.styles || []).join(', ')],
+  $('makers').replaceChildren(table([['ID', r => r.id], ['Name', r => r.name],
+    ['Location', r => [...new Set([r.area, r.city].filter(Boolean))].join(', ')], ['GSTIN', r => r.gstin || ''],
+    ['Google rating', ratingCell], ['Styles', r => (r.styles || []).join(', ')],
     ['Updated', r => ago(r.updated)]], c.makers, r => show('maker', r.id)));
   $('briefs').replaceChildren(table([['ID', r => r.id], ['Status', r => r.status], ['Product', r => r.fields.product_name || r.fields.category || ''],
     ['Style', r => r.fields.style || ''], ['Qty', r => num(r.fields.quantity)], ['Updated', r => ago(r.updated)]], c.briefs, r => show('brief', r.id)));
   $('quotes').replaceChildren(table([['ID', r => r.id], ['Brief', r => r.brief_id], ['Factory', r => r.maker], ['Status', r => r.status],
     ['Per box', r => inr(r.per_box, 2)], ['Qty', r => num(r.qty)], ['Updated', r => ago(r.updated)]], c.quotes, r => show('brief', r.brief_id)));
+}
+// Google rating, review count and Maps link for one factory (PUT /api/admin/makers/<id>/listing)
+function ratingCell(r) {
+  const g = r.google || {};
+  const stop = e => e.stopPropagation();
+  const rating = el('input', { class: 'r', type: 'number', min: 1, max: 5, step: 0.1, placeholder: 'Rating', value: g.rating ?? '',
+    'aria-label': `Google rating for ${r.name}`, onclick: stop });
+  const reviews = el('input', { class: 'n', type: 'number', min: 0, step: 1, placeholder: 'Reviews', value: g.reviews ?? '',
+    'aria-label': `Google review count for ${r.name}`, onclick: stop });
+  const url = el('input', { class: 'u', type: 'url', placeholder: 'Google Maps link (optional)', value: g.url || '',
+    'aria-label': `Google Maps link for ${r.name}`, onclick: stop });
+  const msg = el('span', { class: 'msg' });
+  const save = el('button', { type: 'button', class: 'btn line sm', onclick: async e => {
+    stop(e);
+    save.disabled = true; msg.textContent = 'Saving…';
+    try {
+      const m = await api.makerListing(r.id, { google_rating: rating.value, google_reviews: reviews.value, maps_url: url.value });
+      r.google = m.google;
+      msg.textContent = m.google ? `Saved · ★ ${m.google.rating}` : 'Cleared';
+    } catch (err) { msg.textContent = err.message; }
+    save.disabled = false;
+  } }, 'Save');
+  return el('div', { class: 'rate' }, rating, reviews, url, save, msg);
 }
 const KIND = { not_offered: 'Factory doesn\'t make it', not_in_catalogue: 'Not in our catalogue', found_but_missed: 'Found but missed' };
 let askKind = '';

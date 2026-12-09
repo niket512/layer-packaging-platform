@@ -23,6 +23,7 @@ export const api = {
   makerCreate: (name) => call('POST', '/api/makers', { name }),
   maker: (id) => call('GET', `/api/makers/${id}`),
   makerSave: (id, data) => call('PUT', `/api/makers/${id}`, { data }),
+  makerListing: (id, body) => call('PUT', `/api/admin/makers/${id}/listing`, body),
   makerQuotes: (id) => call('GET', `/api/makers/${id}/quotes`),
   calibrate: (id, body) => call('POST', `/api/makers/${id}/calibrate`, body),
   price: (body) => call('POST', '/api/price', body),
