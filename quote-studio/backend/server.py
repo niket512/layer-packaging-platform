@@ -305,10 +305,60 @@ def recommend(b, limit=3):
     return out[:limit]
 
 
+GSTIN_RX = re.compile(r"\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]")
+MAPS_RX = re.compile(r"https://(www\.)?(google\.[a-z.]+/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl/maps|g\.page)(/|\?|$)")
+
+
+def clean_gstin(v):
+    """A GSTIN in the standard 15-character form, else None (a half-typed one is not shown to brands)."""
+    g = re.sub(r"\s+", "", str(v or "")).upper()
+    return g if GSTIN_RX.fullmatch(g) else None
+
+
+def listing_meta(data):
+    """The factory's Google rating, entered by Snaplogo's admin (a factory cannot set its own)."""
+    li = data.get("listing") or {}
+    r = li.get("google_rating")
+    if not isinstance(r, (int, float)) or isinstance(r, bool) or not 1 <= r <= 5:
+        return None
+    n = li.get("google_reviews")
+    url = li.get("maps_url")
+    return {"rating": round(float(r), 1),
+            "reviews": n if isinstance(n, int) and not isinstance(n, bool) and n >= 0 else None,
+            "url": url if isinstance(url, str) and MAPS_RX.match(url) else None}
+
+
+def clean_listing(body):
+    """Admin input {google_rating, google_reviews, maps_url} -> the stored listing, or None to clear it."""
+    def number(key, lo, hi, cast):
+        v = body.get(key)
+        if v in (None, ""):
+            return None
+        try:
+            v = cast(str(v).replace(",", "").strip())
+        except ValueError:
+            raise ApiError(400, "Google rating must be a number from 1 to 5" if key == "google_rating"
+                           else "Review count must be a whole number", {"field": key})
+        if not lo <= v <= hi:
+            raise ApiError(400, "Google rating must be from 1 to 5" if key == "google_rating"
+                           else "Review count must be 0 or more", {"field": key})
+        return v
+    rating = number("google_rating", 1, 5, float)
+    reviews = number("google_reviews", 0, 100_000_000, int)
+    url = str(body.get("maps_url") or "").strip()
+    if url and not MAPS_RX.match(url):
+        raise ApiError(400, "Paste the factory's Google Maps link (https://maps.app.goo.gl/… or https://www.google.com/maps/…)",
+                       {"field": "maps_url"})
+    if rating is None:
+        return None
+    return {"google_rating": round(rating, 1), "google_reviews": reviews, "maps_url": url or None, "updated": db.now()}
+
+
 def maker_meta(row):
     p = row["data"].get("profile", {})
     return {"id": row["id"], "name": p.get("name") or row["id"], "city": p.get("city"), "pincode": p.get("pincode"),
-            "area": p.get("area"), "years": p.get("years"), "demo": bool(p.get("demo")), "logo": p.get("logo")}
+            "area": p.get("area"), "years": p.get("years"), "demo": bool(p.get("demo")), "logo": p.get("logo"),
+            "gstin": clean_gstin(p.get("gst")), "google": listing_meta(row["data"])}
 
 
 def instant_quote(qd, row):
@@ -1353,7 +1403,7 @@ def h_maker_get(m, _):
 
 
 def h_maker_put(m, body):
-    get_maker(m[0])
+    cur = get_maker(m[0])
     data = body.get("data")
     if not isinstance(data, dict):
         raise ApiError(400, "data must be an object")
@@ -1380,6 +1430,9 @@ def h_maker_put(m, body):
         data["profile"]["logo"] = logo               # set by admin; the workspace form doesn't carry it
     elif logo and not isinstance(data.get("profile"), dict):
         data["profile"] = {"logo": logo}
+    data.pop("listing", None)                        # the Google rating is set by admin, never by the factory's own save
+    if (cur["data"] or {}).get("listing"):
+        data["listing"] = cur["data"]["listing"]
     db.maker_put(m[0], data, 1 if body.get("active", True) else 0)
     db.maker_mark_rates_set(m[0])                   # first save: its brand link opens and is shown in the workspace
     return h_maker_get(m, None)
@@ -1884,7 +1937,8 @@ def admin_maker_row(r):
     p = r["data"].get("profile") or {}
     sent = db.q("select count(distinct brief_id) n from quotes where maker_id=?", (r["id"],), one=True)
     return {"id": r["id"], "name": p.get("name") or r["id"], "phone": p.get("phone") or "", "city": p.get("city") or "",
-            "logo": p.get("logo"), "slug": r.get("slug"), "active": bool(r["active"]), "demo": bool(r["data"].get("_demo_version")),
+            "logo": p.get("logo"), "area": p.get("area") or "", "gstin": clean_gstin(p.get("gst")),
+            "google": listing_meta(r["data"]), "slug": r.get("slug"), "active": bool(r["active"]), "demo": bool(r["data"].get("_demo_version")),
             "workspace_link": f"/f/{r['slug']}" if r.get("slug") else None,
             "password": "changed by factory" if r.get("password_by_factory") else "starting" if r.get("password_hash") else "none",
             "brand_link": f"/b/{r['slug']}" if r.get("slug") else None,
@@ -1966,6 +2020,14 @@ def h_admin_maker_update(m, body):
             db.maker_set_slug(r["id"], str(body.get("slug") or "").strip().lower())
         except ValueError as e:
             raise ApiError(400, str(e), {"field": "slug"})
+    if "google_rating" in body:                     # the Google rating shown on its box studio; empty clears it
+        li = clean_listing(body)
+        data = db.maker_get(r["id"])["data"]
+        if li:
+            data["listing"] = li
+        else:
+            data.pop("listing", None)
+        db.maker_put(r["id"], data, db.maker_get(r["id"])["active"])
     if "phone" in body or "name" in body or "logo" in body:
         data = db.maker_get(r["id"])["data"]
         prof = data.setdefault("profile", {})
@@ -2474,7 +2536,8 @@ class Handler(BaseHTTPRequestHandler):
             internal = c["internal"]
         finally:
             track.end()
-        link = {"slug": row["slug"], "maker": row["id"], "name": maker_meta(row)["name"], "logo": maker_meta(row)["logo"], "visitor": vid,
+        link = {"slug": row["slug"], "maker": row["id"], "name": maker_meta(row)["name"], "logo": maker_meta(row)["logo"],
+                **{k: maker_meta(row)[k] for k in ("area", "city", "gstin", "google")}, "visitor": vid,
                 "via": attrs["via"], "internal": internal}
         boot = json.dumps(link).replace("</", "<\\/")
         script = ("<script>window.QS_LINK=" + boot + ";(function(){try{var u=new URL(location.href);"

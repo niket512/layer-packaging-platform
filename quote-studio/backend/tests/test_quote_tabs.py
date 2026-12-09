@@ -116,7 +116,7 @@ class Allocation(unittest.TestCase):
         fac = [s for s in catalog.RATE_SECTIONS if s["view"] == "factory"]
         self.assertEqual([s["id"] for s in fac[:2]], ["profile", "make"])
         self.assertEqual([s.get("tab") for s in fac[:2]], [None, None])
-        self.assertEqual([f[0] for f in fac[0]["fields"]], ["profile.name", "profile.contact", "profile.phone", "profile.city",
+        self.assertEqual([f[0] for f in fac[0]["fields"]], ["profile.name", "profile.contact", "profile.phone", "profile.city", "profile.area",
                                                              "profile.pincode", "profile.years", "profile.gst"])
         self.assertEqual({s["id"]: s["tab"] for s in fac[2:]},
                          {"corrugated": "corrugated", "designs": "corrugated", "carton_line": "carton",

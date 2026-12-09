@@ -44,6 +44,13 @@
   .btn.sm { height: 32px; padding: 0 12px; font-size: 13px; }
   .flogo { width: 40px; height: 40px; border-radius: 9px; border: 1px solid var(--ink-200); background: #fff; object-fit: contain; flex: none; }
   .flogo.none { display: grid; place-items: center; font-weight: 700; font-size: 14px; color: var(--ink-500); background: var(--ink-100); }
+  .grate { display: flex; align-items: end; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--ink-100); padding-top: 10px; }
+  .grate .k { flex-basis: 100%; font-size: 12px; font-weight: 650; color: var(--ink-500); text-transform: uppercase; letter-spacing: .04em; }
+  .grate label { display: grid; gap: 4px; font-size: 12.5px; color: var(--ink-500); font-weight: 600; }
+  .grate input { height: 34px; }
+  .grate .r { width: 90px; } .grate .n { width: 110px; } .grate .u { width: min(340px, 100%); }
+  .grate .shown { font-size: 13px; color: var(--ink-500); align-self: center; }
+  .grate .shown b { color: #B7791F; }
   .empty { padding: 26px; text-align: center; color: var(--ink-500); background: var(--sheet); border: 1px dashed var(--ink-200); border-radius: 14px; }
   @media (max-width: 760px) {
     .add { grid-template-columns: 1fr; }
@@ -114,7 +121,7 @@ function card(f) {
     el('div', { class: 'head' },
       f.logo ? el('img', { class: 'flogo', src: f.logo, alt: `${f.name} logo` }) : el('span', { class: 'flogo none', 'aria-hidden': 'true' }, initials(f.name)),
       el('b', {}, f.name), state,
-      el('span', { class: 'meta' }, [f.phone, f.city, f.briefs_sent ? `${f.briefs_sent} quote request${f.briefs_sent === 1 ? '' : 's'}` : null, f.demo ? 'demo' : null].filter(Boolean).join(' · ')),
+      el('span', { class: 'meta' }, [f.phone, [...new Set([f.area, f.city].filter(Boolean))].join(', '), f.gstin && `GSTIN ${f.gstin}`, f.briefs_sent ? `${f.briefs_sent} quote request${f.briefs_sent === 1 ? '' : 's'}` : null, f.demo ? 'demo' : null].filter(Boolean).join(' · ')),
       el('span', { class: 'tools' },
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => pickLogo(f) }, f.logo ? 'Change logo' : 'Upload logo'),
         f.logo ? el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { logo: null }, 'Logo removed') }, 'Remove logo') : null,
@@ -137,7 +144,27 @@ function card(f) {
       linkBox('Box studio · for brands', f.rates_set ? studio : null, [
         el('button', { type: 'button', class: 'btn line sm', onclick: () => copy(studio) }, 'Copy'),
         el('a', { class: 'btn line sm', href: studio + '?internal=1', target: '_blank', rel: 'noopener noreferrer' }, 'Open')],
-        'Appears once the factory saves its rates.')));
+        'Appears once the factory saves its rates.')),
+    ratingRow(f));
+}
+
+// the factory's Google rating: brands see it with its location and GSTIN at the top of its box studio
+function ratingRow(f) {
+  const g = f.google || {};
+  const id = s => `${s}-${f.id}`;
+  const rating = el('input', { class: 'r', id: id('gr'), type: 'number', min: 1, max: 5, step: 0.1, inputmode: 'decimal', placeholder: 'e.g. 4.6', value: g.rating ?? '' });
+  const reviews = el('input', { class: 'n', id: id('gn'), type: 'number', min: 0, step: 1, inputmode: 'numeric', placeholder: 'e.g. 128', value: g.reviews ?? '' });
+  const url = el('input', { class: 'u', id: id('gu'), type: 'url', placeholder: 'https://maps.app.goo.gl/…', value: g.url || '' });
+  const save = () => update(f, { google_rating: rating.value.trim(), google_reviews: reviews.value.trim(), maps_url: url.value.trim() },
+    rating.value.trim() ? 'Google rating saved. It shows on this factory\'s box studio.' : 'Google rating removed');
+  return el('form', { class: 'grate', onsubmit: e => { e.preventDefault(); save(); } },
+    el('span', { class: 'k' }, 'Google rating · shown on its box studio'),
+    el('label', { for: id('gr') }, 'Rating (1–5)', rating),
+    el('label', { for: id('gn') }, 'Reviews', reviews),
+    el('label', { for: id('gu') }, 'Google Maps link (optional)', url),
+    el('button', { type: 'submit', class: 'btn line sm' }, 'Save rating'),
+    g.rating ? el('span', { class: 'shown' }, 'Brands see ', el('b', {}, `★ ${g.rating.toFixed(1)}`), g.reviews != null ? ` (${g.reviews})` : '', ' · empty the rating to hide it')
+      : el('span', { class: 'shown' }, 'Not shown yet'));
 }
 
 function draw() {

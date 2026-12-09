@@ -376,13 +376,52 @@ const MATERIAL_LABEL = { corrugated: 'Corrugated', carton: 'Mono carton', rigid:
 // the top bar is the factory's own: its logo (set in admin) and name; its initials where it has no logo yet
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 function drawFactoryHead() {
-  const m = S.makers.find(x => x.id === S.maker) || (LINK ? { name: LINK.name, logo: LINK.logo } : null);
+  const m = S.makers.find(x => x.id === S.maker) || (LINK ? LINK : null);
   const name = m?.name || '';
   $('fmark').replaceChildren(m?.logo ? el('img', { src: m.logo, alt: '' }) : el('span', {}, initials(name)));
   $('fmark').classList.toggle('img', !!m?.logo);
   $('fname').textContent = name;
   document.querySelector('.top .logo')?.setAttribute('aria-label', name ? `${name} box studio` : 'Box studio');
+  drawFactoryInfo(m);
 }
+
+// Beside the name: where the factory is, its Google rating (entered by Snaplogo's admin) and its GSTIN, each only
+// when saved. Inline on wide screens; below 1100 px a "★ 4.6 · Peenya ▾" summary opens them in a small panel.
+function drawFactoryInfo(m) {
+  $('finfo')?.remove();
+  if (!m) return;
+  const place = [...new Set([m.area, m.city].filter(Boolean))].join(', ');
+  const g = m.google;
+  const pin = svg('svg', { viewBox: '0 0 16 16', width: 13, height: 13, 'aria-hidden': 'true' },
+    svg('path', { d: 'M8 15s5-4.6 5-8.6A5 5 0 0 0 3 6.4C3 10.4 8 15 8 15z', fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }),
+    svg('circle', { cx: 8, cy: 6.4, r: 1.8, fill: 'currentColor' }));
+  const rating = g && [el('b', { class: 'fstar' }, `★ ${g.rating.toFixed(1)}`), g.reviews ? ` (${num(g.reviews)})` : '', ' on Google'];
+  const items = [
+    place && el('span', { class: 'fitem floc' }, pin, place),
+    g && (g.url ? el('a', { class: 'fitem frate', href: g.url, target: '_blank', rel: 'noopener noreferrer',
+      title: 'Google rating · opens Google Maps' }, rating) : el('span', { class: 'fitem frate' }, rating)),
+    m.gstin && el('span', { class: 'fitem fgst' }, 'GSTIN ', el('span', { class: 'mono' }, m.gstin)),
+  ].filter(Boolean);
+  if (!items.length) return;
+  const sum = el('button', { type: 'button', class: 'fsum', 'aria-expanded': 'false', 'aria-controls': 'fdet',
+    'aria-label': `About ${m.name || 'this factory'}` },
+    g && el('b', {}, `★ ${g.rating.toFixed(1)}`), el('span', { class: 'fsarea' }, [g && ' · ', m.area || m.city || 'Details']),
+    el('i', { 'aria-hidden': 'true' }, '▾'));
+  const box = el('div', { class: 'finfo', id: 'finfo' }, sum, el('div', { class: 'fdet', id: 'fdet' }, items));
+  sum.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = box.classList.toggle('open');
+    sum.setAttribute('aria-expanded', String(open));
+    if (open) T.track('view', { factory_info: true });
+  });
+  document.querySelector('.top .logo')?.after(box);
+}
+document.addEventListener('click', e => {           // a tap outside closes the factory details
+  const box = $('finfo');
+  if (box?.classList.contains('open') && !box.contains(e.target)) {
+    box.classList.remove('open'); box.querySelector('.fsum')?.setAttribute('aria-expanded', 'false');
+  }
+});
 
 async function switchFactory(e) {
   T.track('factory_switch', { from: S.maker, to: e.target.value });

@@ -24,7 +24,7 @@ INCH = 39.37        # inches per metre
 # ---------------------------------------------------------------- rate card
 
 DEFAULT_RATE_CARD = {
-    "profile": {"name": "", "city": "", "pincode": "", "contact": "", "phone": "", "years": "", "gst": ""},
+    "profile": {"name": "", "city": "", "area": "", "pincode": "", "contact": "", "phone": "", "years": "", "gst": ""},
     "capability": {
         "styles": ["rsc", "hsc", "mailer", "tuck_end"],
         "plies": [3, 5],
