@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Factory tracking · Snaplogo admin</title>
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 70px; }
+  h1 { font-size: 24px; margin: 6px 0 2px; }
+  h2 { font-size: 17px; margin: 30px 0 4px; }
+  .sub { margin: 0 0 10px; font-size: 13px; color: var(--ink-500); }
+  .back { font-size: 13.5px; font-weight: 600; color: var(--ink-500); text-decoration: none; }
+  .back:hover { color: var(--ink); }
+  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--ink-200); border-radius: 10px; overflow: hidden; background: var(--sheet); }
+  .seg button { border: 0; background: transparent; height: 34px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-500); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--ink-200); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-500); font-weight: 600; margin-left: 6px; }
+  .chk input { width: 16px; height: 16px; }
+  .grow { flex: 1; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+  .stat { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 12px; padding: 11px 13px; }
+  .stat b { display: block; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--ink-500); }
+  .stat small { display: block; font-size: 11.5px; color: var(--ink-400); margin-top: 2px; }
+  .panel { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 14px; padding: 14px 16px; }
+  .chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; padding-top: 6px; }
+  .col { flex: 1; min-width: 3px; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; position: relative; }
+  .col i { display: block; background: #C9B48E; border-radius: 3px 3px 0 0; min-height: 0; }
+  .col i.s { background: #8A6D3B; }
+  .col .dot { position: absolute; top: -2px; left: 50%; transform: translateX(-50%); width: 7px; height: 7px; border-radius: 50%; background: #1E7B4F; }
+  .axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--ink-400); margin-top: 6px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink-500); margin-top: 8px; flex-wrap: wrap; }
+  .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; background: var(--c); }
+  .funnel { display: grid; gap: 7px; }
+  .frow { display: grid; grid-template-columns: minmax(180px, 280px) 1fr 90px; gap: 10px; align-items: center; font-size: 13.5px; }
+  .ftrack { height: 18px; background: var(--ink-100); border-radius: 6px; overflow: hidden; }
+  .ftrack i { display: block; height: 100%; background: #C9B48E; border-radius: 6px; }
+  .frow .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .frow .n small { color: var(--ink-400); font-weight: 500; margin-left: 4px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ink-100); vertical-align: top; }
+  th { font-size: 12px; color: var(--ink-500); font-weight: 650; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  .tablewrap { overflow-x: auto; }
+  .pop { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+  .pop .p { border: 1px solid var(--ink-100); border-radius: 10px; padding: 10px 12px; }
+  .pop .p b { font-size: 13px; display: block; margin-bottom: 6px; }
+  .pv { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 2px 0; }
+  .pv span:last-child { color: var(--ink-500); font-variant-numeric: tabular-nums; }
+  .briefs { display: grid; gap: 10px; }
+  .brief { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 12px; padding: 12px 14px; }
+  .bhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-500); }
+  .bhead b { color: var(--ink); font-size: 14px; }
+  .bhead .links { margin-left: auto; display: flex; gap: 10px; }
+  .bhead a { color: var(--ink); font-weight: 600; font-size: 12.5px; }
+  .kv { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .kv span { font-size: 12.5px; background: var(--ink-100); border-radius: 7px; padding: 3px 8px; }
+  .kv span i { font-style: normal; color: var(--ink-500); }
+  .kv span.brand { background: #F3ECDD; }
+  .contact { margin-top: 8px; font-size: 13px; font-weight: 600; }
+  .contact a { color: var(--ink); }
+  .unmet { margin-top: 6px; font-size: 12.5px; color: var(--ask); }
+  .tag { font-size: 11.5px; font-weight: 650; border-radius: 999px; padding: 2px 9px; white-space: nowrap; background: var(--ink-100); color: var(--ink-700); }
+  .tag.sent { background: #E3F4EA; color: #1E7B4F; }
+  .tag.review { background: #FFF3D6; color: #8A5A00; }
+  .tag.acted { background: #ECE8FA; color: #5B43A8; }
+  .journeys { display: grid; gap: 8px; }
+  details.j { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 12px; }
+  details.j > summary { list-style: none; cursor: pointer; padding: 11px 14px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13.5px; }
+  details.j > summary::-webkit-details-marker { display: none; }
+  details.j > summary::before { content: "▸"; color: var(--ink-400); font-size: 12px; }
+  details.j[open] > summary::before { content: "▾"; }
+  details.j .when { font-weight: 650; min-width: 130px; }
+  details.j .meta { color: var(--ink-500); font-size: 12.5px; }
+  details.j .tag { margin-left: auto; }
+  ol.tl { list-style: none; margin: 0; padding: 4px 14px 14px 14px; border-top: 1px solid var(--ink-100); }
+  ol.tl li { display: grid; grid-template-columns: 74px 18px 1fr; gap: 6px; padding: 5px 0; font-size: 13.5px; align-items: baseline; }
+  ol.tl li .t { color: var(--ink-400); font-size: 12px; font-variant-numeric: tabular-nums; }
+  ol.tl li .k { text-align: center; }
+  ol.tl li .x { color: var(--ink-400); font-size: 12px; margin-left: 4px; }
+  ol.tl li.done { font-weight: 650; color: #1E7B4F; }
+  ol.tl li.warn { color: var(--ask); }
+  ol.tl li.leave, ol.tl li.view, ol.tl li.step { color: var(--ink-500); }
+  .empty { padding: 22px; text-align: center; color: var(--ink-500); background: var(--sheet); border: 1px dashed var(--ink-200); border-radius: 14px; }
+  .note { font-size: 12.5px; color: var(--ink-500); margin-top: 8px; }
+  .err { padding: 16px; border-radius: 12px; background: #FBEAEA; color: var(--below); font-weight: 600; }
+  @media (max-width: 760px) {
+    .frow { grid-template-columns: 1fr 70px; } .frow .ftrack { grid-column: 1 / -1; grid-row: 2; }
+    details.j .tag { margin-left: 0; }
+    ol.tl li { grid-template-columns: 60px 16px 1fr; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/admin/"><i>▣</i> snaplogo <small>/ admin</small></a>
+  <span class="grow"></span>
+</header>
+<main>
+  <a class="back" href="/admin/">← All factories</a>
+  <h1 id="title">Factory tracking</h1>
+  <p class="sub" id="subtitle">How brands use this factory's box studio.</p>
+  <div class="bar">
+    <div class="seg" id="range" role="group" aria-label="Period">
+      <button type="button" data-d="7">7 days</button><button type="button" data-d="30">30 days</button>
+      <button type="button" data-d="90">90 days</button><button type="button" data-d="0">All time</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="internal"> Include our own testing</label>
+    <span class="grow"></span>
+    <button type="button" class="btn line sm" id="refresh">Refresh</button>
+  </div>
+  <div id="out"><div class="empty">Loading…</div></div>
+</main>
+<script type="module">
+import '/shared/admin.js';
+import { el } from '/shared/util.js';
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+const id = qs.get('id');
+let days = +(qs.get('days') ?? 30), internal = qs.get('internal') === '1';
+
+const fmtN = n => (n ?? 0).toLocaleString('en-IN');
+const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '';
+const TZ = 'Asia/Kolkata';                 // India time, as the server counts days
+const dt = ts => new Date(ts * 1000).toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const tm = ts => new Date(ts * 1000).toLocaleTimeString('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const dur = s => s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+const ICON = { open: '🔗', start: '▶', step: '→', choice: '✎', chat: '💬', price: '₹', view: '·', send: '➤', done: '✓', warn: '!', leave: '⏏' };
+const OUT = { 'Sent a quote request': 'sent', 'Reached Review': 'review', 'Did something': 'acted' };
+
+function section(title, sub, ...kids) {
+  return [el('h2', {}, title), sub ? el('p', { class: 'sub' }, sub) : null, ...kids].filter(Boolean);
+}
+
+function stats(t) {
+  const c = (v, label, small) => el('div', { class: 'stat' }, el('b', {}, fmtN(v)), el('span', {}, label), small ? el('small', {}, small) : null);
+  return el('div', { class: 'cards' },
+    c(t.link_opens, 'Link opens', t.bot_opens || t.bot_sessions ? `bots left out: ${t.bot_opens + (t.bot_sessions || 0)}` : null),
+    c(t.visitors, 'Visitors'),
+    c(t.sessions, 'Studio sessions'),
+    c(t.acted, 'Did something', pct(t.acted, t.sessions) && `${pct(t.acted, t.sessions)} of sessions`),
+    c(t.reached_review, 'Reached Review'),
+    c(t.quote_requests, 'Quote requests'),
+    c(t.contacts, 'Phones shared'),
+    c(t.whatsapp, 'WhatsApp opens'),
+    c(t.chat_messages, 'Chat messages', t.photos ? `${t.photos} photo${t.photos === 1 ? '' : 's'}` : null));
+}
+
+function chart(rows) {
+  const max = Math.max(1, ...rows.map(r => Math.max(r.opens, r.sessions)));
+  const label = d => new Date(d + 'T12:00:00+05:30').toLocaleDateString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short' });
+  return el('div', { class: 'panel' },
+    el('div', { class: 'chart', role: 'img', 'aria-label': 'Link opens and studio sessions per day' },
+      rows.map(r => el('div', { class: 'col', title: `${label(r.day)}: ${r.opens} opens · ${r.sessions} sessions · ${r.sent} sent` },
+        r.sent ? el('span', { class: 'dot' }) : null,
+        el('i', { style: { height: `${100 * Math.max(0, r.opens - r.sessions) / max}%` } }),
+        el('i', { class: 's', style: { height: `${100 * Math.min(r.opens || r.sessions, r.sessions) / max}%` } })))),
+    el('div', { class: 'axis' }, el('span', {}, label(rows[0].day)), el('span', {}, label(rows[rows.length - 1].day))),
+    el('div', { class: 'legend' },
+      el('span', { style: '--c:#C9B48E' }, 'Link opens'), el('span', { style: '--c:#8A6D3B' }, 'Studio sessions (of those opens)'),
+      el('span', { style: '--c:#1E7B4F' }, 'Day with a quote request')));
+}
+
+function funnel(rows) {
+  const top = Math.max(1, ...rows.map(r => r.n));
+  const first = rows[0]?.n || rows[1]?.n || 0;
+  return el('div', { class: 'panel funnel' }, rows.map(r => el('div', { class: 'frow' },
+    el('span', {}, r.label),
+    el('div', { class: 'ftrack' }, el('i', { style: { width: `${100 * r.n / top}%` } })),
+    el('span', { class: 'n' }, fmtN(r.n), first && r !== rows[0] ? el('small', {}, pct(r.n, first)) : null))));
+}
+
+function links(rows, picker) {
+  if (!rows.length) return el('div', { class: 'empty' }, 'No link opens in this period.');
+  return el('div', {},
+    el('div', { class: 'panel tablewrap' }, el('table', {},
+      el('thead', {}, el('tr', {}, ['Link', 'Came from', 'Campaign'].map(h => el('th', {}, h)),
+        ['Opens', 'Visitors', 'Sent a request'].map(h => el('th', { class: 'num' }, h)), el('th', {}, 'Last opened'))),
+      el('tbody', {}, rows.map(r => el('tr', {}, el('td', {}, r.link), el('td', {}, r.source), el('td', {}, r.campaign || '—'),
+        el('td', { class: 'num' }, fmtN(r.opens)), el('td', { class: 'num' }, fmtN(r.visitors)), el('td', { class: 'num' }, fmtN(r.sent)),
+        el('td', {}, dt(r.last))))))),
+    picker ? el('p', { class: 'note' }, `Also ${picker} session${picker === 1 ? '' : 's'} from the demo page with this factory picked in “Switch factory” (no link opened).`) : null);
+}
+
+function popular(rows) {
+  if (!rows.length) return el('div', { class: 'empty' }, 'Nobody has picked anything yet.');
+  return el('div', { class: 'panel pop' }, rows.map(r => el('div', { class: 'p' }, el('b', {}, r.label),
+    r.values.map(v => el('div', { class: 'pv' }, el('span', {}, v.value), el('span', {}, `${v.n}×`))))));
+}
+
+function details(rows) {
+  if (!rows.length) return el('div', { class: 'empty' }, 'No brand has entered anything yet in this period.');
+  const SRC = { chat: 'typed in chat', photo: 'from a photo', image: 'from a photo' };
+  return el('div', { class: 'briefs' }, rows.map(b => el('div', { class: 'brief' },
+    el('div', { class: 'bhead' }, el('b', {}, dt(b.created)),
+      el('span', { class: 'tag ' + (b.status === 'sent' ? 'sent' : '') }, b.status === 'sent' ? 'Quote requested' : 'Not sent'),
+      b.step ? el('span', {}, `Reached ${b.step}`) : null, el('span', {}, b.via), b.device ? el('span', {}, b.device) : null,
+      el('span', { class: 'links' },
+        b.session_id ? el('a', { href: `#j-${b.session_id}`, onclick: () => openJourney(b.session_id) }, 'Journey') : null,
+        el('a', { href: `/brand/?brief=${encodeURIComponent(b.id)}&internal=1`, target: '_blank', rel: 'noopener' }, 'Open box ↗'))),
+    b.fields.length ? el('div', { class: 'kv' }, b.fields.map(f => el('span', { class: 'brand', title: SRC[f.source] || 'tapped' },
+      el('i', {}, f.label + ': '), f.value, SRC[f.source] ? el('i', {}, ` · ${SRC[f.source]}`) : null)))
+      : el('p', { class: 'note' }, 'Only our recommended picks so far (nothing changed by the brand).'),
+    b.contact ? el('div', { class: 'contact' }, b.contact.name ? `${b.contact.name} · ` : 'Phone: ',
+      el('a', { href: `tel:${b.contact.phone}` }, b.contact.phone)) : null,
+    b.unmet.length ? el('div', { class: 'unmet' }, 'Asked for, not made here: ' + b.unmet.join(' · ')) : null)));
+}
+
+function journeys(rows, more) {
+  if (!rows.length) return el('div', { class: 'empty' }, 'No studio sessions in this period.');
+  return el('div', {}, el('div', { class: 'journeys' }, rows.map(j => el('details', { class: 'j', id: `j-${j.session}` },
+    el('summary', {}, el('span', { class: 'when' }, dt(j.start)),
+      el('span', { class: 'meta' }, [dur(j.seconds), j.device, j.via, j.source && j.source !== 'direct' ? `from ${j.source}` : null,
+        j.returning ? 'returning' : null, j.contact].filter(Boolean).join(' · ')),
+      el('span', { class: 'tag ' + (OUT[j.outcome] || '') }, j.outcome)),
+    el('ol', { class: 'tl' }, j.lines.map(l => el('li', { class: l.kind },
+      el('span', { class: 't' }, tm(l.ts)), el('span', { class: 'k', 'aria-hidden': 'true' }, ICON[l.kind] || '·'),
+      el('span', {}, l.text, l.times > 1 ? el('span', { class: 'x' }, `×${l.times}`) : null))),
+      j.trimmed ? el('li', { class: 'leave' }, el('span', {}), el('span', {}), `(${j.trimmed} earlier steps not shown)`) : null)))),
+    more ? el('p', { class: 'note' }, `Showing the latest ${rows.length}. ${more} older session${more === 1 ? '' : 's'} not shown: pick a shorter period.`) : null);
+}
+
+function openJourney(sid) {
+  const d = document.getElementById(`j-${sid}`);
+  if (d) { d.open = true; setTimeout(() => d.scrollIntoView({ block: 'start' }), 0); }
+}
+
+async function load() {
+  document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', +b.dataset.d === days));
+  $('internal').checked = internal;
+  const u = new URL(location.href);
+  u.searchParams.set('days', days); internal ? u.searchParams.set('internal', '1') : u.searchParams.delete('internal');
+  history.replaceState(null, '', u);
+  if (!id) { $('out').replaceChildren(el('div', { class: 'err' }, 'No factory chosen. Open this page from a factory card on the admin page.')); return; }
+  let d;
+  try {
+    const r = await fetch(`/api/admin/makers/${encodeURIComponent(id)}/tracking?days=${days}${internal ? '&internal=1' : ''}`);
+    d = await r.json();
+    if (!r.ok) throw new Error(d?.error || `Request failed (${r.status})`);
+  } catch (e) { $('out').replaceChildren(el('div', { class: 'err' }, e.message)); return; }
+  document.title = `${d.maker.name} · tracking · Snaplogo admin`;
+  $('title').textContent = d.maker.name;
+  $('subtitle').replaceChildren('How brands use its box studio', d.maker.brand_link ? ' ' : '',
+    d.maker.brand_link ? el('a', { href: d.maker.brand_link + '?internal=1', target: '_blank', rel: 'noopener' }, location.host + d.maker.brand_link) : '',
+    `. Times in India time. ${internal ? 'Includes' : 'Leaves out'} our own testing.`);
+  $('out').replaceChildren(
+    stats(d.totals),
+    ...section('Opens and sessions per day', null, chart(d.by_day)),
+    ...section('Funnel', 'Each step counts studio sessions (except the first row, which counts link opens).', funnel(d.funnel)),
+    ...section('Links opened', 'Every way brands reached the studio: its own link, the website page and shared links, with the site or campaign they came from.', links(d.links, d.picker_sessions)),
+    ...section('What brands picked most', 'Only values brands chose or typed, not our recommended picks.', popular(d.popular)),
+    ...section(`Details entered (${d.details.length})`, 'Each box a brand worked on: what they chose, how far they got and the contact they left.', details(d.details)),
+    ...section(`Journeys (${d.journeys.length + (d.more_journeys || 0)})`, 'Each visit step by step, latest first. Tap one to see it.', journeys(d.journeys, d.more_journeys)));
+  if (location.hash.startsWith('#j-')) openJourney(location.hash.slice(3));
+}
+
+document.querySelectorAll('#range button').forEach(b => b.addEventListener('click', () => { days = +b.dataset.d; load(); }));
+$('internal').addEventListener('change', e => { internal = e.target.checked; load(); });
+$('refresh').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>
