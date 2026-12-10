@@ -123,6 +123,7 @@ function card(f) {
       el('b', {}, f.name), state,
       el('span', { class: 'meta' }, [f.phone, [...new Set([f.area, f.city].filter(Boolean))].join(', '), f.gstin && `GSTIN ${f.gstin}`, f.briefs_sent ? `${f.briefs_sent} quote request${f.briefs_sent === 1 ? '' : 's'}` : null, f.demo ? 'demo' : null].filter(Boolean).join(' · ')),
       el('span', { class: 'tools' },
+        el('a', { class: 'btn line sm', href: `/admin/factory/?id=${encodeURIComponent(f.id)}` }, 'Tracking'),
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => pickLogo(f) }, f.logo ? 'Change logo' : 'Upload logo'),
         f.logo ? el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { logo: null }, 'Logo removed') }, 'Remove logo') : null,
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editName(f) }, 'Edit name'),

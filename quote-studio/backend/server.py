@@ -39,6 +39,7 @@ import pricing  # noqa: E402
 import reasons  # noqa: E402
 import spec  # noqa: E402
 import analytics  # noqa: E402
+import factory_report  # noqa: E402
 import budget  # noqa: E402
 import track  # noqa: E402
 
@@ -2261,6 +2262,16 @@ def h_events(_, body):
     return NO_CONTENT
 
 
+def h_maker_tracking(m, _):
+    """GET /api/admin/makers/<id>/tracking: one factory's link opens, funnel, details entered and journeys."""
+    try:
+        return factory_report.report(m[0], track.ctx().get("query") or {})
+    except LookupError:
+        raise ApiError(404, "No such factory")
+    except ValueError as e:
+        raise ApiError(400, str(e))
+
+
 def h_funnel(_, __):
     try:
         return analytics.funnel(track.ctx().get("query") or {})
@@ -2316,6 +2327,7 @@ ROUTES = [
     ("GET", r"/api/designs", lambda _, __: {"families": designs.FAMILIES, "designs": list(designs.DESIGNS.values())}),
     ("POST", r"/api/events", h_events),
     ("GET", r"/api/admin/funnel", h_funnel),
+    ("GET", r"/api/admin/makers/([\w-]+)/tracking", h_maker_tracking),
     ("GET", r"/api/admin/makers", h_admin_makers), ("POST", r"/api/admin/makers", h_admin_maker_create),
     ("POST", r"/api/admin/makers/([\w-]+)", h_admin_maker_update),
     ("DELETE", r"/api/admin/makers/([\w-]+)", h_admin_maker_delete),
@@ -2330,7 +2342,8 @@ ACTION_ROUTES = [("PATCH", r"/api/briefs/([\w-]+)"),
 MAX_EVENTS_BODY = 256 * 1024
 
 STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/index.html", "/favicon.ico": "favicon.svg",
-          "/console/": "console/index.html", "/admin/": "admin/index.html"}
+          "/console/": "console/index.html", "/admin/": "admin/index.html",
+          "/admin/factory/": "admin/factory.html"}
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
 # The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
@@ -2532,7 +2545,8 @@ class Handler(BaseHTTPRequestHandler):
                 track.visitor_touch(vid, attrs, c["internal"], c["ua_class"])
             c["visitor_id"] = vid
             track.log("link_open", None, {"slug": row["slug"], "ua_class": c["ua_class"],
-                                          **{k: q[k] for k in track.ATTR_KEYS if q.get(k)}})
+                                          **{k: q[k] for k in track.ATTR_KEYS if q.get(k)},
+                                          **({"referrer": str(attrs["referrer"])[:300]} if attrs.get("referrer") else {})})
             internal = c["internal"]
         finally:
             track.end()
@@ -2556,7 +2570,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
-        if path in ("/brand", "/maker", "/console", "/admin"):
+        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         m = re.fullmatch(r"/b/([A-Za-z0-9-]{1,40})/?", path)
         if m:
