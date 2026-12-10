@@ -263,6 +263,10 @@ async function keepLastBox() {
 function forgetSaved() {                      // one-time clean-up of the old "reload restores" keys
   try { Object.keys(localStorage).filter(k => k.startsWith(BKEY)).forEach(k => localStorage.removeItem(k)); } catch { /* private mode */ }
 }
+// Moving between steps replaces the history entry instead of adding one (QA 10 Dec): a buyer from an Instagram or
+// WhatsApp link who presses Back to leave walked back through every step first ("Viewed Box type & design",
+// "Viewed Made of", then left), which looked like the page resetting. Only a new box adds an entry, so Back from
+// it still returns to the earlier box (popstate, QA 6); steps move with the stepper and Continue.
 function setHash(level, focus, push) {
   history[push ? 'pushState' : 'replaceState']({ level, brief: S.brief?.id }, '', hashFor(level, focus));
   remember(level);
@@ -578,7 +582,7 @@ async function go(level, focus = null, opts = {}) {
     if (S.landing) return;
     S.landing = true; S.focus = null; spy?.disconnect();
     stepSeen('L1', opts?.via || 'nav');
-    setHash('L1', null, true); closeDrawer(); render(); askLevel('L1');   // the describe box shows again
+    setHash('L1', null); closeDrawer(); render(); askLevel('L1');   // the describe box shows again
     return;
   }
   const fromLanding = S.landing;
@@ -586,7 +590,7 @@ async function go(level, focus = null, opts = {}) {
   const was = S.level;
   S.level = level; S.focus = focus;
   stepSeen(level, opts?.via || (opts?.from === 'review' ? 'review_value' : 'nav'));
-  setHash(level, focus, true);
+  setHash(level, focus);
   closeDrawer();
   const idx = LEVELS.findIndex(l => l[0] === level);
   const reopen = level === 'L1' && (singleMaterial() || S.l1Shut) && !document.querySelector('#sec-L1.open');   // one material: step 1 opens on a tap
