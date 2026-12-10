@@ -112,6 +112,13 @@ class FactoryReport(unittest.TestCase):
         self.assertEqual(sum(1 for x in texts if x.startswith("Left the page")), 1)
         self.assertTrue(any(x.startswith("Sent the quote request: 2,000 boxes") for x in texts))
 
+    def test_viewed_says_how_the_brand_got_there(self):
+        line = lambda via: factory_report._describe_event({"name": "step_view", "step": "L1", "props": {"via": via}}, {})[1]
+        self.assertEqual(line("back_button"), "Viewed Made of (back button)")       # Back, not the page moving by itself
+        self.assertEqual(line("stepper"), "Viewed Made of (tapped the stepper)")
+        self.assertEqual(line("something_new"), "Viewed Made of")                  # an unknown reason: just the step
+        self.assertEqual(line(None), "Viewed Made of")
+
     def test_other_factory_and_window(self):
         r = factory_report.report("MK-NANDI", {})
         self.assertEqual((r["totals"]["link_opens"], r["totals"]["sessions"]), (1, 1))

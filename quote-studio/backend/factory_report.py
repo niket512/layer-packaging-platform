@@ -87,6 +87,15 @@ def _inr(x):
     return f"₹{x:,.2f}" if x < 100 else f"₹{x:,.0f}"
 
 
+# how the brand reached a step (step_view's `via`, web/brand/brand.js): "back button" separates a brand pressing Back
+# from the page moving on its own (QA 10 Dec: an Instagram visit read as the studio jumping back to Made of)
+VIA = {"back_button": "back button", "stepper": "tapped the stepper", "next_button": "Continue",
+       "phone_next": "Next on the phone bar", "review_button": "Review and send", "chat_jump": "after a chat message",
+       "describe": "after describing the box", "review_value": "from Review", "back_to_review": "Back to review",
+       "scroll": "scrolled to it", "section": "opened the section", "new_box": "new box", "asked_chip": "a chat suggestion",
+       "load": "page load", "deeplink": "link"}
+
+
 def _describe_event(e, asks):
     """One timeline line for an event, or None to leave it out."""
     p, n = e["props"], e["name"]
@@ -99,7 +108,8 @@ def _describe_event(e, asks):
         bits = [b for b in bits if b]
         return ("start", "Studio loaded" + (f" ({', '.join(bits)})" if bits else ""))
     if n == "step_view":
-        return ("step", f"Viewed {step or 'a step'}")
+        how = VIA.get(p.get("via") or "")
+        return ("step", f"Viewed {step or 'a step'}" + (f" ({how})" if how else ""))
     if n == "choice":
         f = p.get("field") or ""
         label = spec.FIELDS.get(f, f.replace("_", " ").capitalize())
