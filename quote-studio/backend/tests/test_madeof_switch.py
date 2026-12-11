@@ -87,6 +87,19 @@ class MadeOfSwitch(unittest.TestCase):
         dv = server.designs_view(self.brief("MK-KAVERI", "carton"), {"family": "mailer"})
         self.assertGreater(dv["not_made"], 0)
 
+    def test_mono_carton_lists_real_cartons_only(self):
+        # founder (11 Dec 2026): no mailers, shipping boxes or displays that exist only laminated on corrugated
+        for mk in ("MK-KAVERI", "MK-IVORY", "MK-LAKEVIEW"):
+            _fv, shown = lists(self.brief(mk, "carton"))
+            codes = [c for cs in shown.values() for c in cs]
+            self.assertTrue(codes, mk)
+            for c in codes:
+                self.assertIn("card", designs.materials_of(designs.get(c)), f"{mk} {c}")
+            self.assertNotIn("0201", codes)                                    # a shipping box is not a carton
+            self.assertIn("TUCK", codes)
+        _fv, shown = lists(self.brief("MK-KAVERI", "corrugated"))             # corrugated keeps its mailers
+        self.assertIn("0427", [c for cs in shown.values() for c in cs])
+
     def test_only_the_brands_material_filters(self):
         self.assertIsNone(server.families_view(self.brief("MK-KAVERI", "carton", "preset"))["made_of"]["current"])
         self.assertIsNone(server.switch_material(self.brief("MK-KAVERI", "carton", "preset"),

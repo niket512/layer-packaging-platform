@@ -910,6 +910,11 @@ def design_in_material(code, rc, mat):
     offered = pricing.routes_offered(rc)
     if not d or not any(r in offered and pricing.design_material(r) == mat for r in designs.materials_of(d)):
         return False
+    # Mono carton lists real carton styles only: designs with a card route (tuck-end, pillow, window, sleeve ...),
+    # made in card or, where the factory only laminates, on flute. Mailers, shipping boxes and displays that exist
+    # only as printed card laminated on corrugated are not cartons to a buyer (founder, 11 Dec 2026)
+    if mat == "carton" and "card" not in designs.materials_of(d):
+        return False
     by = rc["capability"].get("designs_by_material")
     ticked = by.get(mat) if isinstance(by, dict) else None
     return not isinstance(ticked, list) or code in ticked
