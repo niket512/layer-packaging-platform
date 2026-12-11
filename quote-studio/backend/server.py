@@ -1043,7 +1043,8 @@ def designs_view(b, body):
                       "price_low": round(price * lo, 2), "price_high": round(price * hi, 2),
                       "score": score, "why_not": why, "good_for": designs.good_for(d), "d2c": d.get("d2c", 2),
                       "fefco": d["code"][0].isdigit(), "current": d["code"] == cur,
-                      "approx": d["code"] not in dieline.DESIGN_GENERATORS,
+                      # rigid designs have exact geometry of their own (dielines/rigid.py), not a closest-die stand-in
+                      "approx": d["code"] not in dieline.DESIGN_GENERATORS and not designs.rigid_only(d),
                       "base": d["base"], "pieces": d.get("pieces", 1)})
     sel = next((c for c in cards if c["current"]), None)
     if sel:                        # the selected card shows the sidebar's own range (one source, QA fix 10)
