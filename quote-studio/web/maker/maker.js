@@ -2470,28 +2470,15 @@ function monthlyCard(R) {
   if (!R.mon.length) return null;
   const paths = R.mon.map(m => m.f[0]);
   const last = fmtDate(flow().changed.monthly);
-  const head = el('button', { type: 'button', class: 'mhead', 'aria-expanded': String(open), onclick: () => {
-    S.monthlyOpen = !open;
-    const f = flow();
-    if (open) f.closed[closedKey('monthly')] = true; else delete f.closed[closedKey('monthly')];
-    saveFlow();
-    S.anchor = { el: 'mupd', top: head.getBoundingClientRect().top };
-    render();
-  } },
-  el('span', { class: 'mt' }, 'Monthly price update'),
-  open ? null : el('span', { class: 'sts' }, shortList(paths, 3)),
-  last ? el('span', { class: 'stdate' }, `last: ${last}`) : null,
-  el('i', { class: 'dot', 'aria-label': 'Not saved' }), el('span', { class: 'chev', 'aria-hidden': 'true' }));
-  const card = el('section', { class: 'mupd' + (open ? ' open' : '') + (pathsDirty(paths) ? ' dirty' : '') + (errIn(paths) ? ' err' : ''),
-    id: 'mupd', 'aria-label': 'Monthly price update' }, head);
-  if (!open) return card;
-  card.append(el('p', { class: 'muted small intro' }, 'Your mill prices. Change what moved this month and see what it does to your quotes.'),
+  const card = el('section', { class: 'mupd open' + (pathsDirty(paths) ? ' dirty' : '') + (errIn(paths) ? ' err' : ''),
+    id: 'mupd', 'aria-label': 'Monthly prices' });
+  card.append(el('p', { class: 'muted small intro' }, 'Your mill prices. Change what moved this month and see what it does to your quotes.', last ? ` Last changed ${last}.` : null),
     ...R.groups.map(g => {
       const list = R.mon.filter(m => m.home === g);
       return list.length ? el('div', { class: 'mgroup' }, el('span', { class: 'scopetag ' + g }, SCOPE_TAG[g]),
         el('div', { class: 'formgrid' }, list.map(m => fieldInput(...m.f)))) : null;
     }).filter(Boolean),
-    // no "Effect on your quotes" box (founder, Dec)
+    el('div', { class: 'effect' }, el('h3', {}, 'Effect on your quotes'), el('div', { id: 'meffect' }, el('span', { class: 'muted small' }, 'Working out…'))),
     el('div', { class: 'mfoot', id: 'mfoot' }, monthlyFoot(R)));
   card.addEventListener('focusin', e => { if (e.target.matches('input')) livePreview(); });
   card.addEventListener('input', monthlyEffectSoon);
@@ -2627,7 +2614,6 @@ function rateView(view) {
     view === 'quote' ? el('span', { class: 'badge warn' }, 'Update when mill rates change') : null),
   el('p', { class: 'lead' }, lead));
   const left = el('div', { class: 'secs' });
-  if (view === 'quote') left.append(...[monthlyCard(R)].filter(Boolean));
   // simple workspace (7 Dec 2026): no "On this page", "Jump to" or live sample quote, in either view
   if (view === 'factory') {
     const make = secBody(secById('make'));
