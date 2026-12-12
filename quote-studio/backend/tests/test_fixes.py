@@ -154,10 +154,10 @@ class A3Dies(unittest.TestCase):
                 with self.subTest(ups=ups, qty=qty):
                     self.assertEqual(q["die_reuse"]["id"], "D1")
                     self.assertEqual(q["layout"]["ups"], ups)                      # laid out at the die's ups
-                    die = next(o for o in q["selected"]["tooling_est"] if o["key"] == "die")
+                    die = next(o for o in q["selected"]["one_time"] if o["key"] == "die")
                     self.assertEqual(die["inr"], 0)
                     for b in q["breaks"]:                                          # every price break too
-                        self.assertEqual(next(o for o in b["tooling_est"] if o["key"] == "die")["inr"], 0)
+                        self.assertEqual(next(o for o in b["one_time"] if o["key"] == "die")["inr"], 0)
 
     def test_the_old_rule_would_have_charged_it(self):
         """Before: the layout went to the cheapest ups and a die with other ups was charged again."""
@@ -185,17 +185,6 @@ class A4Hints(unittest.TestCase):
     def test_plate_unit_follows_the_choice(self):
         js = (WEB / "maker" / "maker.js").read_text()
         self.assertIn("if (path === 'printing.offset_plate') return get(S.draft, 'printing.offset_plate_unit') === 'm2' ? '₹/m²'", js)
-
-
-class A5WastageFallback(unittest.TestCase):
-    def test_the_workspace_offers_simple_wastage_only(self):
-        # 7 Dec 2026: one board %, and its own % for print and for finishing; no per-job tables or mode switch
-        js = (WEB / "maker" / "maker.js").read_text()
-        block = js[js.index("function wastageBlock()"):js.index("// ---------------------------------------------------------------- designs")]
-        for p in ("materials.wastage_pct", "materials.print_wastage_pct", "materials.finish_wastage_pct"):
-            self.assertIn(p, block)
-        for gone in ("setup_sheets", "run_pct", "Per job", "wastage.mode"):
-            self.assertNotIn(gone, block)
 
 
 class A6CuttingBasis(unittest.TestCase):
@@ -285,18 +274,6 @@ class A9BoxTypes(unittest.TestCase):
         self.assertIn("Mono carton · on flute", (path.parent / "README.md").read_text())
 
 
-class A10SaveBar(unittest.TestCase):
-    def test_pinned_above_the_tab_heads_and_cells_marked_alone(self):
-        css = (WEB / "maker" / "maker.css").read_text()
-        z = max(int(x) for x in re.findall(r"\.savebar\.sticky \{[^}]*z-index: (\d+)", css))
-        tab = int(re.search(r"\.tabhead \{[^}]*z-index: (\d+)", css).group(1))
-        self.assertGreater(z, tab)
-        self.assertIn(".savebar .dtext { display: none; }", css)          # phone: Discard as an icon
-        js = (WEB / "maker" / "maker.js").read_text()
-        self.assertIn("!unit.startsWith('table:') && S.errPaths.some", js)
-        self.assertIn("cellBad(`${path}.${key}.${f}`)", js)
-
-
 class FreightOn(unittest.TestCase):
     """Freight is off since 7 Dec 2026 (pricing.FREIGHT_ON); the zone engine is kept and tested switched on."""
     def setUp(self):
@@ -305,20 +282,6 @@ class FreightOn(unittest.TestCase):
 
     def tearDown(self):
         pricing.FREIGHT_ON = self._was
-
-
-class FreightOff(unittest.TestCase):
-    def test_quotes_are_ex_works(self):
-        rc = with_(MAKERS["MK-KAVERI"], **{"commercial.freight.local": 5, "profile.pincode": "560001"})
-        t = pricing.quote({"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "pincode": "560058"}, rc)["terms"]
-        self.assertIsNone(t["freight"])
-        self.assertFalse(server.freight_offered(rc))
-
-    def test_no_reorder_discount(self):
-        sp = {"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "design_status": "repeat"}
-        rc = with_(MAKERS["MK-KAVERI"], **{"commercial.repeat_discount_pct": 10})
-        self.assertEqual(pricing.quote(sp, rc)["selected"]["per_box"],
-                         pricing.quote(sp, MAKERS["MK-KAVERI"])["selected"]["per_box"])
 
 
 class B10LandedCost(FreightOn):

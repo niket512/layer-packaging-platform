@@ -76,7 +76,7 @@ class DesignPricing(unittest.TestCase):
     def test_bigger_blank_costs_more(self):
         single, double = price("0422"), price("0430")           # 0430: all four walls double
         self.assertGreater(double["geometry"]["net_m2"], single["geometry"]["net_m2"])
-        self.assertGreater(double["selected"]["rank_per_box"], single["selected"]["rank_per_box"])   # die included
+        self.assertGreater(double["selected"]["landed_per_box"], single["selected"]["landed_per_box"])
 
     def test_die_cut_design_needs_a_die(self):
         rc = copy.deepcopy(MAKERS["MK-LAKEVIEW"])

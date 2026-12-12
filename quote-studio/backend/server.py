@@ -1413,7 +1413,7 @@ def h_makers(_, __):
 def h_maker_create(_, body):
     data = pricing.deep_merge({}, body.get("data") or {})
     data.setdefault("profile", {}).setdefault("name", body.get("name") or "New factory")
-    data.setdefault("materials", {}).setdefault("wastage", {"mode": "flat"})      # new factories: one simple %
+    data.setdefault("materials", {}).setdefault("wastage", {"mode": "dynamic"})   # new factories: per-job wastage
     cap_ = data.get("capability") or {}
     if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
         cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked
@@ -1467,7 +1467,6 @@ def h_maker_put(m, body):
             db.maker_set_slug(m[0], body["slug"])
         except ValueError as e:
             raise ApiError(400, str(e))
-    data.setdefault("materials", {}).setdefault("wastage", {})["mode"] = "flat"   # the workspace offers simple % only
     logo = ((db.maker_get(m[0])["data"].get("profile") or {}).get("logo"))
     if logo and isinstance(data.get("profile"), dict) and "logo" not in data["profile"]:
         data["profile"]["logo"] = logo               # set by admin; the workspace form doesn't carry it
@@ -2275,15 +2274,6 @@ def h_quote_action(m, body):
         for o in sel["one_time"]:
             if o["key"] in (body.get("one_time") or {}):
                 o["inr"] = round(float(body["one_time"][o["key"]]))
-        if body.get("die_inr") not in (None, ""):      # the factory's own die price, typed when it quotes (founder, 8 Dec)
-            try:
-                die = round(float(body["die_inr"]))
-            except (TypeError, ValueError):
-                raise ApiError(400, "Die price must be a number of rupees")
-            if not 0 <= die <= 1_000_000:
-                raise ApiError(400, "Die price must be between ₹0 and ₹10,00,000")
-            sel["one_time"] = [o for o in sel["one_time"] if o["key"] != "die"] + (
-                [{"key": "die", "label": "Die", "inr": die, "by_factory": True}] if die else [])
         sel["per_box"] = round(sum(l["per_box"] for l in sel["lines"]), 2)
         sel["one_time_total"] = sum(o["inr"] for o in sel["one_time"] if not o.get("included"))
         sel["landed_per_box"] = round(sel["per_box"] + sel["one_time_total"] / sel["qty"], 2)

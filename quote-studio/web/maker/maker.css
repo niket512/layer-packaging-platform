@@ -1,16 +1,6 @@
 :root { --accent: #176B4B; }
 body { height: auto; min-height: 100%; }      /* base.css height: 100% let the sticky header scroll away after one screen */
 .logo i { background: #176B4B; }
-/* the top bar is the factory's (8 Dec): its logo or initials and name; snaplogo small after it */
-.top .fhead { min-width: 0; gap: 10px; }
-.fmark { width: 34px; height: 34px; flex: none; border-radius: 9px; display: grid; place-items: center; overflow: hidden;
-  background: #176B4B; color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .02em; }
-.fmark.img { background: #fff; border: 1px solid var(--ink-200); }
-.fmark img { width: 100%; height: 100%; object-fit: contain; }
-.fname { font-size: 18px; font-weight: 650; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.fhead .by { flex: none; align-self: flex-end; margin-bottom: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-500);
-  text-decoration: none; letter-spacing: 0; }
-.fhead .by:hover { color: var(--ink); text-decoration: underline; }
 .factory-pick { display: flex; align-items: center; gap: 8px; }
 .factory-pick select { height: 34px; min-width: 200px; }
 .layout { display: grid; grid-template-columns: 230px 1fr; min-height: calc(100dvh - 56px); }
@@ -220,14 +210,6 @@ body { height: auto; min-height: 100%; }      /* base.css height: 100% let the s
 .readiness { background: #F2F7F3; border: 1px solid #DCEBE1; border-radius: 12px; padding: 10px 12px; font-size: 13.5px; }
 .bfgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .bfcell { display: grid; gap: 4px; font-size: 12px; color: var(--ink-500); font-weight: 600; }
-.bfcell .bfhead { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.bfcell .bfx { border: 0; background: none; color: var(--ink-400); font-size: 15px; line-height: 1; padding: 0 2px; cursor: pointer; }
-.bfcell .bfx:hover { color: var(--bad, #b42318); }
-.bfcell.bfadd { grid-column: span 2; }
-.bfadd .bfaddrow { display: flex; gap: 6px; }
-.bfadd .bfaddrow input { width: 72px; min-width: 0; }
-.bfadd .bfaddrow .btn { white-space: nowrap; }
-.bfadd .bfmsg { font-weight: 500; color: var(--bad, #b42318); }
 .gradetable { width: 100%; border-collapse: collapse; font-size: 13px; }
 .gradetable th { text-align: left; font-size: 12px; color: var(--ink-500); font-weight: 600; padding: 4px; }
 .gradetable td { padding: 4px; }
@@ -389,6 +371,7 @@ body { height: auto; min-height: 100%; }      /* base.css height: 100% let the s
 .bandhead p { margin: 0; }
 .band .bandhead .dot { display: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); }
 .band.common.dirty .bandhead .dot { display: inline-block; }
+.madeline { font-size: 13.5px; color: var(--ink-700); }
 .makestrip { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: var(--radius); padding: 14px 16px 16px; min-width: 0; scroll-margin-top: 70px; }
 .makestrip > h3 { font-size: 15px; margin: 0 0 2px; }
 .makestrip > .intro { margin: 0 0 10px; }
@@ -1012,12 +995,12 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
   .qjtools .btn { min-height: 36px; }
 }
 
-/* the factory's box studio link (renderStudioLink): a slim bar under the header once its rates are published */
-.studio-link { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 26px; background: var(--ink-100, #f2f4f7);
-  border-bottom: 1px solid var(--ink-200, #e3e7ee); font-size: 14px; }
-.studio-link .sl-url { font-weight: 600; word-break: break-all; }
-.studio-link .sl-btns { display: flex; gap: 8px; margin-left: auto; }
-@media (max-width: 760px) { .studio-link { padding: 10px 16px; } .studio-link .sl-why { display: none; } .studio-link .sl-btns { margin-left: 0; } }
+/* Quote a job: Printing row (research/print-methods), each method with its reason and job-total difference */
+.seg.qjpm { display: flex; flex-wrap: wrap; width: 100%; }
+.seg.qjpm button { flex: 1 1 0; height: auto; min-height: 52px; padding: 6px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; line-height: 1.25; }
+.seg.qjpm button small { color: var(--ink-500, #667); font-size: 11.5px; font-weight: 400; }
+.seg.qjpm .qjpmd { font-size: 11.5px; font-weight: 600; color: var(--ink-700, #334); }
+@media (max-width: 520px) { .seg.qjpm { flex-direction: column; } .seg.qjpm button { width: 100%; } }
 
 /* Change password (changePassword) */
 .pw-dlg { width: min(400px, calc(100vw - 24px)); border: 1px solid var(--ink-200); border-radius: 16px; padding: 22px; box-shadow: var(--shadow); }
@@ -1029,82 +1012,3 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .pw-err:empty { display: none; }
 .pw-btns { display: flex; justify-content: flex-end; gap: 8px; }
 
-/* Factory & capability: one column, no "On this page" or live quote */
-.rc.solo { grid-template-columns: minmax(0, 1fr); max-width: 920px; }
-
-/* board grades as a sheet (founder, Dec 2026) */
-.gsheet { min-width: 0; max-width: 100%; }
-.gsheet .gtwrap { overflow-x: auto; max-width: 100%; margin: 6px 0 10px; }
-.gsheet .gtable { border-collapse: collapse; font-size: 13.5px; min-width: 100%; }
-.gsheet .gtable th { text-align: left; font-weight: 600; color: var(--ink-500, #667); padding: 6px 4px; border-bottom: 1px solid var(--line, #e4e4e7); white-space: nowrap; }
-.gsheet .gtable th.num { text-align: right; font-weight: 500; font-size: 12px; }
-.gsheet .gtable td { padding: 5px 2px; border-bottom: 1px solid var(--line, #f0f0f2); vertical-align: middle; }
-.gsheet .gtable .gfirst { border-left: 1px solid var(--line, #f0f0f2); padding-left: 6px; }
-.gsheet .gtable th.gname { color: var(--ink-900, #222); white-space: nowrap; padding-right: 10px; }
-.gsheet .gtable td.num input { width: 54px; min-width: 0; height: 34px; padding: 0 5px; text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
-.gsheet .gtable td.num input::-webkit-inner-spin-button, .gsheet .gtable td.num input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-.gsheet .gtable select { height: 34px; width: 100px; padding: 0 22px 0 6px; }
-.gsheet .gtable td.gcheck { text-align: center; }
-.gsheet .gtable tr.off td input, .gsheet .gtable tr.off td select, .gsheet .gtable tr.off th.gname { opacity: .5; }
-.gsheet .gtable tr.off td.gcheck input { opacity: 1; }
-
-/* ---- calm colours (founder, Dec 2026): one neutral look for every band, tab and tag. Colour is kept only where it
-   means something: errors, unsaved-change dots, the selected nav item and buttons. */
-.band, .band.fac, .band.type.corrugated, .band.type.carton, .band.type.rigid, .band.common {
-  --bg: #F5F5F3; --bb: var(--ink-200); --pn: #FFFFFF; --tc: var(--ink-400); }
-.bandhead h2::before, .chips.typecards .chip::before { display: none; }
-.ftab.on::before { background: var(--ink); height: 3px; }
-.ftab.corrugated, .ftab.carton, .ftab.rigid { --tc: var(--ink); }
-.scopetag.corrugated, .scopetag.carton, .scopetag.common, .scopetag.rigid, .ttag.corrugated, .ttag.carton, .ttag.rigid {
-  color: var(--ink-500); background: var(--ink-100); }
-.badge.warn { background: var(--ink-100); color: var(--ink-700); }
-.calib, .wexample, .readiness, .effect { background: #F6F6F4; border-color: var(--ink-200); color: var(--ink-700); }
-.famcard.on, .opcard.on, .dcard.on { background: var(--sheet, #fff); }
-.stnext { color: var(--ink-700); background: var(--ink-100); }
-
-/* ---- mono carton boards (8 Dec): a block per board, a line per GSM with its own ₹/kg and ₹ a sheet */
-.cboards .cbtop { margin-bottom: 2px; }
-.cbboard { border: 1px solid var(--line, #e4e4e7); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; }
-.cbboard.off { opacity: .65; }
-.cbboard.bad { border-color: var(--bad, #c0392b); }
-.cbhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
-.cbhead > b { flex: 1 1 140px; }
-.cbrate { display: flex; align-items: center; gap: 6px; }
-.cbrate .unit input, .cbgsm .unit input { width: 124px; }
-.cbgsm { display: grid; grid-template-columns: 80px 132px 1fr 32px; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
-.cbgsm.head { font-size: 12px; }
-.cbgsm input::placeholder { color: var(--ink-500, #667); opacity: .8; }
-.cbsheet { color: var(--ink-700, #445); }
-.cbboard .gaddbtn { justify-self: start; }
-@media (max-width: 560px) {
-  .cbgsm { grid-template-columns: 72px 118px 1fr 28px; gap: 6px; }
-  .cbgsm > b { white-space: nowrap; font-size: 14px; }
-  .cbgsm.head span:nth-child(3) { font-size: 11px; }
-}
-
-/* ---- board grades (8 Dec): a table per ply, shared flute paper, the board each row makes */
-.gply { margin: 8px 0 14px; }
-.gplyhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 4px; }
-.gopts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; }
-.gflute { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.gflute .unit input { width: 120px; }
-.gsheet .gtable td.gchk { padding-left: 8px; font-size: 12px; line-height: 1.35; min-width: 150px; color: var(--ink-700, #445); }
-.gsheet .gtable td.gchk span { display: block; white-space: nowrap; }
-.gsheet .gtable td.gchk b { color: var(--ink-900, #222); font-weight: 600; }
-details.advfield > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
-details.advfield[open] > summary { margin-bottom: 6px; }
-.gply .gtable th.gname, .gply .gtable thead tr:first-child th:first-child { position: sticky; left: 0; z-index: 1; background: var(--sheet, #fff); }
-@media (max-width: 560px) {            /* phone: "snaplogo" sits under the factory name, so the name keeps the room */
-  .top .fhead { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 9px; row-gap: 0; flex: 1 1 0; }
-  .fhead .fmark { grid-row: span 2; width: 32px; height: 32px; }
-  .fname { font-size: 15.5px; line-height: 1.2; }
-  .fhead .by { align-self: start; margin: 0; font-size: 10.5px; line-height: 1.2; }
-  .top > .grow { display: none; }
-  .factory-pick select { max-width: 112px; }
-}
-/* Quote a job: Printing row (research/print-methods), each method with its reason and job-total difference */
-.seg.qjpm { display: flex; flex-wrap: wrap; width: 100%; }
-.seg.qjpm button { flex: 1 1 0; height: auto; min-height: 52px; padding: 6px 10px; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; text-align: left; line-height: 1.25; }
-.seg.qjpm button small { color: var(--ink-500, #667); font-size: 11.5px; font-weight: 400; }
-.seg.qjpm .qjpmd { font-size: 11.5px; font-weight: 600; color: var(--ink-700, #334); }
-@media (max-width: 520px) { .seg.qjpm { flex-direction: column; } .seg.qjpm button { width: 100%; } }

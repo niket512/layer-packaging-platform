@@ -266,8 +266,8 @@ class NewCard(unittest.TestCase):
             for lay in ("middle", "middle2"):
                 self.assertEqual(saved[k][f"{lay}_gsm"], base["medium_gsm"], k)
                 self.assertEqual(saved[k][f"{lay}_bf"], base["medium_bf"], k)
-        # a new card prices with simple 5% wastage (7 Dec 2026; per-job wastage gave 40.39, before that 41.90)
-        self.assertEqual(pricing.quote(TEST_BOX, db.maker_get(r["id"])["data"])["selected"]["per_box"], 41.43)
+        # a new card prices with per-job wastage (12 Dec, Kasif's workspace; simple 5% gave 41.43)
+        self.assertEqual(pricing.quote(TEST_BOX, db.maker_get(r["id"])["data"])["selected"]["per_box"], 40.66)
         self.assertEqual(pricing.quote(TEST_BOX, {"materials": {"wastage": {"mode": "dynamic"}}})["selected"]["per_box"],
                          42.16)
         self.assertEqual(pricing.validate_rate_card(db.maker_get(r["id"])["data"]), [])
@@ -337,21 +337,21 @@ class OptionalFields(unittest.TestCase):
         rc = copy.deepcopy(self.KAVERI)
         rc["printing"] = {**rc["printing"], "offset_plate": 400, "offset_plate_unit": "m2"}
         q = pricing.quote(self.CARTON, rc)
-        plates = next(o for o in q["selected"]["tooling_est"] if o["key"] == "plates")
+        plates = next(o for o in q["selected"]["one_time"] if o["key"] == "plates")
         self.assertEqual(plates["inr"], round(4 * 400 * q["layout"]["sheet_m2"]))
         self.assertIn("printing.offset_plate_unit", pricing.validate_rate_card({"printing": {"offset_plate_unit": "x"}}))
 
     def test_carton_die(self):
         base = pricing.quote(self.CARTON, self.KAVERI)
-        die0 = next(o for o in base["selected"]["tooling_est"] if o["key"] == "die")["inr"]
+        die0 = next(o for o in base["selected"]["one_time"] if o["key"] == "die")["inr"]
         rc = copy.deepcopy(self.KAVERI)
         rc["carton"]["die"] = {"base": 500, "rule_per_inch": None}
-        die1 = next(o for o in pricing.quote(self.CARTON, rc)["selected"]["tooling_est"] if o["key"] == "die")["inr"]
+        die1 = next(o for o in pricing.quote(self.CARTON, rc)["selected"]["one_time"] if o["key"] == "die")["inr"]
         self.assertEqual(die1, die0 - (1200 - 500))                    # only the fixed part moved
         rc["carton"]["die"] = {"base": 0, "rule_per_inch": 8}
         q = pricing.quote(self.CARTON, rc)
         rule_in = sum(q["geometry"][k + "_m"] for k in ("cut", "crease", "perf")) * pricing.INCH
-        die2 = next(o for o in q["selected"]["tooling_est"] if o["key"] == "die")["inr"]
+        die2 = next(o for o in q["selected"]["one_time"] if o["key"] == "die")["inr"]
         self.assertEqual(die2, round(q["layout"]["ups"] * rule_in * 8))
         litho = next(s["spec"] for s in catalog.SAMPLE_SPECS if s["id"] == "litho_mailer")   # card route only
         self.assertEqual(pricing.quote(litho, rc)["selected"], pricing.quote(litho, self.KAVERI)["selected"])

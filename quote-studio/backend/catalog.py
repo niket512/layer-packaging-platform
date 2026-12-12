@@ -123,6 +123,7 @@ RATE_SECTIONS = [
           "Natural (NS) is your BF price. Tick golden (GY) if you also run it; brands then see it as a board colour", REELS),
          ("materials.kraft_shade_extra", "Kraft shade premium", "table:shade_extra",
           "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", REELS),
+         ("materials.rates_updated", "Paper prices set on", "date", "Quotes flag prices older than 30 days; update them when your mill rate changes", REELS),
          ("materials.white_top_per_kg", "White-top liner", "₹/kg", "", REELS),
          ("materials.white_top_by_bf", "White-top price by BF", "table:white_top_bf", "Blank BF = your white-top liner price", REELS),
          ("materials.duplex_per_kg", "Duplex liner", "₹/kg", "Blank = your litho-lam top sheet price", REELS),
@@ -331,12 +332,10 @@ RATE_SECTIONS = [
          ("printing.digital_card_setup", "Digital set-up on card", "₹/job", "",
           "capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid"),
      ]},
-    {"id": "finishing", "view": "quote", "tab": "common", "title": "Finishing", "intro": "Per area of sheet, which includes the trim around the box.",
+    {"id": "finishing", "view": "quote", "tab": "common", "title": "Finishing", "intro": "Per m² of sheet, which includes the trim around the box.",
      "fields": [
-         ("finishing.lam_unit", "Lamination priced", "lam_unit", "Per sq inch or per m² of sheet",
-          "capability.finishes~gloss_lam|capability.finishes~matte_lam"),
-         ("finishing.gloss_lam_per_m2", "Gloss lamination (BOPP)", "₹/lam_unit", "", "capability.finishes~gloss_lam"),
-         ("finishing.matte_lam_per_m2", "Matte lamination (BOPP)", "₹/lam_unit", "", "capability.finishes~matte_lam"),
+         ("finishing.gloss_lam_per_m2", "Gloss lamination (BOPP)", "₹/m²", "", "capability.finishes~gloss_lam"),
+         ("finishing.matte_lam_per_m2", "Matte lamination (BOPP)", "₹/m²", "", "capability.finishes~matte_lam"),
          ("finishing.varnish_per_m2", "Varnish (aqueous)", "₹/m²", "Water-based; costs less than lamination", "capability.finishes~varnish"),
          ("finishing.spot_uv_block", "Spot UV screen", "₹", "One-time", "capability.extras~spot_uv"),
          ("finishing.spot_uv_per_m2", "Spot UV run", "₹/m²", "", "capability.extras~spot_uv"),
@@ -361,7 +360,7 @@ RATE_SECTIONS = [
          ("finishing.textured_per_1000", "Textured effect run", "₹/1,000", "", "capability.extras~textured"),
      ]},
     {"id": "wastage", "view": "quote", "tab": "common", "title": "Wastage", "special": "wastage",
-     "intro": "One % on the board, and its own % for print and for finishing.", "fields": []},
+     "intro": "Sheets spoiled while setting up each machine, plus a running loss during the run.", "fields": []},
     {"id": "other", "view": "quote", "tab": "common", "title": "Other charges", "intro": "Margin applies to these.",
      "fields": [
          ("other_charges", "Other charges", "table:other", "Misc costs your sheet adds (overheads, testing...). Inward freight goes under Board and paper. Margin applies"),
@@ -380,6 +379,7 @@ RATE_SECTIONS = [
          ("commercial.tooling_spread_boxes", "Number of boxes", "boxes", "Die and plates ÷ this number, per box",
           "commercial.tooling=spread&commercial.tooling_spread=boxes"),
          ("commercial.tooling_margin", "Add margin to spread tooling", "bool", "", "commercial.tooling=spread"),
+         ("commercial.repeat_discount_pct", "Discount on reorders", "%", "Off the box price when a brand reorders the same design"),
          ("commercial.payment", "Payment terms", "", ""),
          ("commercial.validity_days", "Quote valid for", "days", ""),
          ("commercial.lead.plain", "Lead time, plain", "days", "Working days from artwork approval"),
@@ -387,6 +387,17 @@ RATE_SECTIONS = [
          ("commercial.lead.new_die", "Extra for a new die", "days", ""),
      ]},
     # no Samples section (founder, Dec 2026): a saved sample price still applies; new factories offer none
+    {"id": "delivery", "view": "quote", "tab": "common", "title": "Freight and samples",
+     "intro": "Optional. Blank freight keeps your quotes ex-works; blank sample price means you don't offer samples.",
+     "fields": [
+         ("commercial.freight.unit", "Freight priced", "freight_unit", "Per kg of boxes, or per box"),
+         ("commercial.freight.local", "Freight, local", "₹/kg", "Same area: the first 3 pincode digits match yours. Blank: freight at actuals"),
+         ("commercial.freight.state", "Freight, in your state", "₹/kg", "Blank: freight at actuals"),
+         ("commercial.freight.national", "Freight, other states", "₹/kg", "Blank: freight at actuals"),
+         ("commercial.sample_inr", "Sample price", "₹", "Blank: you don't offer samples. 0: free"),
+         ("commercial.sample_unit", "Sample priced", "sample_unit", "", "commercial.sample_inr!=null"),
+         ("commercial.sample_days", "Sample ready in", "days", "Working days", "commercial.sample_inr!=null"),
+     ]},
 ]
 QUOTE_TABS = [("corrugated", "Corrugated"), ("carton", "Mono carton"), ("rigid", "Rigid")]
 
@@ -397,7 +408,7 @@ QUOTE_TABS = [("corrugated", "Corrugated"), ("carton", "Mono carton"), ("rigid",
 # (8-10 for a typical card). Board grades stay under More rates: they change about once a year.
 ESSENTIALS = [
     # Corrugated: the mill prices, then the conversion rates every corrugated route reads
-    "materials.paper_bf", "materials.kraft_shade_extra", "board_rates.ply_3", "board_rates.ply_5",
+    "materials.paper_bf", "materials.kraft_shade_extra", "materials.rates_updated", "board_rates.ply_3", "board_rates.ply_5",
     "board_rates.ply_7", "board_rates.ply_9",
     "making.corrugation_by_qty", "making.sheet_pasting_per_m2",
     "printing.flexo_plate_per_cm2", "printing.flexo_makeready", "printing.flexo_per_1000",
@@ -412,13 +423,13 @@ ESSENTIALS = [
     # For every box type
     "commercial.margin_pct",
     "operations.die_cut.die_base", "operations.die_cut.cut_per_inch", "operations.die_cut.setup", "operations.die_cut.per_1000",
-    "printing.digital_per_m2", "finishing.lam_unit", "finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2",
+    "printing.digital_per_m2", "finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2",
     "printing.screen_setup", "printing.screen_per_1000",
 ]
-# Monthly prices for returning factories: mill prices only, grouped by box type. These rates
+# Monthly prices for returning factories: mill prices and the date they were set, grouped by box type. These rates
 # move out of Essentials when the Monthly view is available. The kraft shade premium stays next to the stock selector
 # under Board and paper, and Monthly prices edits the same rate. Rigid: greyboard ₹/kg and wrap paper rates.
-MONTHLY = ["materials.paper_bf", "materials.kraft_shade_extra", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
+MONTHLY = ["materials.paper_bf", "materials.kraft_shade_extra", "materials.rates_updated", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
            "board_rates.ply_9", "carton.boards", "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.wraps"]
 
 # The name a factory's people say for a field, shown in brackets beside the official label (maker.js lab()). First cut from
@@ -925,32 +936,6 @@ for _mid, _d in DEMO_MAKERS:     # demo factories price on set-up sheets per job
 
 RETIRED_DEMO_MAKERS = ["MK-LITHO", "MK-CORR", "MK-DIGI"]     # removed from the database on start, with their quotes
 DEMO_VERSION = 8          # bump to refresh the demo factories in an existing database
-
-
-# Die, plates, blocks and screens are one-time and the same at any quantity: the price leaves them out and the factory
-# types its own die price when it quotes (founder, 8 Dec), so the workspace never asks for these rates.
-TOOLING_FIELDS = {"printing.flexo_plate_per_cm2", "printing.offset_plate", "printing.offset_plate_unit", "carton.die.base",
-                  "carton.die.rule_per_inch", "commercial.tooling", "commercial.tooling_spread",
-                  "commercial.tooling_spread_boxes", "commercial.tooling_margin"}
-TOOLING_OP_FIELDS = {"die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch", "rule_per_inch"}
-
-
-def _tooling(path):
-    return path in TOOLING_FIELDS or path.startswith("finishing.") and path.endswith("_block")
-
-
-_emptied = set()
-for _sec in RATE_SECTIONS:
-    if _sec.get("fields"):
-        _sec["fields"] = [f for f in _sec["fields"] if not _tooling(f[0])]
-        if not _sec["fields"] and not _sec.get("ops") and not _sec.get("special"):
-            _emptied.add(_sec["id"])                  # e.g. Carton die: it held only die rates
-RATE_SECTIONS[:] = [x for x in RATE_SECTIONS if x["id"] not in _emptied]
-ESSENTIALS[:] = [p_ for p_ in ESSENTIALS if not _tooling(p_) and p_.rsplit(".", 1)[-1] not in TOOLING_OP_FIELDS]
-for _op in OPERATIONS:
-    _op["fields"] = [f for f in _op["fields"] if f[0] not in TOOLING_OP_FIELDS]
-for _k in [k for k in TRADE_NAMES if _tooling(k)]:      # no input, so no trade name beside one
-    del TRADE_NAMES[_k]
 
 
 def payload():

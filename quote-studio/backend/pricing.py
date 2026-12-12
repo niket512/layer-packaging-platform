@@ -101,6 +101,7 @@ DEFAULT_RATE_CARD = {
         "takeup": {"E": 1.25, "B": 1.35, "C": 1.45, "A": 1.5, "F": 1.2},   # paper used per m² of flute, by flute
         "trim_pct": 3,                    # corrugator reel and side trim on board made from reels
         "startup_m": 0,                   # corrugator start-up, metres of board per order (reels, per-job wastage only)
+        "rates_updated": "",              # date the paper prices were set (YYYY-MM-DD); flagged after 30 days
         "starch_gsm": 8,                  # per glue line
         "starch_per_kg": 30,              # ₹/kg of corrugating starch
         "top_sheet_gsm": 280,             # printed duplex/art top sheet for litho-lam
@@ -188,9 +189,9 @@ DEFAULT_RATE_CARD = {
         "screen_per_1000": 400,           # per 1,000 impressions (sheets through the screen) per colour
     },
     "finishing": {
-        "lam_unit": "sqin",               # lamination rates: sqin (₹ per sq inch of sheet) | m2 (₹ per m²; cards saved before)
-        "gloss_lam_per_m2": 0.006,        # the rate in lam_unit (the key keeps its old name so saved cards load)
-        "matte_lam_per_m2": 0.007,
+        "lam_unit": "m2",                 # lamination rates per m² of sheet (12 Dec, Kasif's form); sqin kept for cards set so
+        "gloss_lam_per_m2": 9,
+        "matte_lam_per_m2": 11,
         "varnish_per_m2": 4,
         "spot_uv_block": 2500,
         "spot_uv_per_m2": 30,
@@ -2427,7 +2428,7 @@ def choose_plan(s, rc, geo, board, q=None):
             lays = fit or lays                        # (more ups than the sheet takes: a new die after all)
         for src in (["carton"] if _card(s) else board_sources(rc)):
             for lay in lays:
-                landed = _at_quantity(q, s, rc, geo, lay, board, route, src)["rank_per_box"]
+                landed = _at_quantity(q, s, rc, geo, lay, board, route, src)["landed_per_box"]
                 key = (landed, -lay["ups"])
                 if best is None or key < best[0]:
                     best = (key, route, src, lay)
@@ -2472,8 +2473,8 @@ def freight_zone(maker_pin, maker_city, pin, city):
 FREIGHT_BASIS = "Ex-works. Freight at actuals, confirmed at dispatch"
 
 
-FREIGHT_ON = False          # the factory workspace no longer asks for freight rates; saved ones are kept, not priced
-REPEAT_DISCOUNT_ON = False  # nor for a reorder discount; a saved one is kept, not applied
+FREIGHT_ON = True           # zone freight rates priced (12 Dec: back, as in Kasif's version)
+REPEAT_DISCOUNT_ON = True   # the reorder discount applied
 
 
 def freight_for(rc, zone, sel):
@@ -3075,15 +3076,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     lines, per_box, split, one_time_total = _economics(q, s, rc_e, [
         ("box", "Box (greyboard, wrap, hand work)", box), ("printing", "Printing", printing),
         ("finish", "Lamination and finish", finish), ("insert", "Closures and inserts", insert),
-        ("other", "Other charges", other)], cost, other_rows, [])
-    tooling = sum(o_["inr"] for o_ in one_time)       # never charged (founder, 8 Dec): the factory adds its die price
+        ("other", "Other charges", other)], cost, other_rows, one_time)
     weight = tot["greyboard_net_kg"] + tot.get("wrap_kg", 0.0)
     return {
         "qty": q, "sheets": psheets, "lines": lines, "per_box": per_box, "cost_split": split,
-        # Die and plates are one-time and the same at any quantity: not in the price, not on any line (founder, 8 Dec).
-        # The factory types its own die price when it quotes. rank_per_box still weighs them to pick the cutting route.
-        "order_value": round(per_box * q), "one_time": [], "one_time_total": 0,
-        "landed_per_box": per_box, "rank_per_box": round(per_box + tooling / q, 2), "tooling_est": one_time,
+        "order_value": round(per_box * q), "one_time": one_time, "one_time_total": round(one_time_total),
+        "landed_per_box": round(per_box + one_time_total / q, 2),
         "weight_kg_box": round(weight, 3), "weight_kg_total": round(weight * q, 1),
         "routing": routing, "machine_hours": round(sum(x["hours"] for x in routing), 1),
         "wastage": {"mode": "rigid", "setup_sheets": setup_sheets, "run_pct": round(wpct * 100, 2),
@@ -3166,7 +3164,8 @@ def _explain_rigid(s, rg, board, sel, rc, route_options):
         ("Hand-made" if rr["make"] == "hand" else "Wrapped on the machine line")
         + (f", the cheaper at {sel['qty']:,} boxes ({'; '.join(others)})." if others else "."),
         (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
-         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%") + ".",
+         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
+        + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else "spread into the box price."),
         "Prices are ex-works; freight at actuals, confirmed at dispatch. Ships in an outer carton by courier.",
     ]
     return out
@@ -3237,6 +3236,9 @@ def quote(spec, rate_card, maker=None, breaks=None):
     out["sizing"] = sizing_line(s, rc, geo, layout)
     if geo.get("big_notes"):
         out["notes"] = list(out.get("notes") or []) + geo["big_notes"]
+    out["rates_age_days"] = rates_age(rc)
+    if out["rates_age_days"] is not None and out["rates_age_days"] > 30:
+        out["explain"].append(f"Paper prices were set {out['rates_age_days']} days ago: the factory should refresh them.")
     return out
 
 
@@ -3286,6 +3288,16 @@ def ways(spec, rate_card, k=3):
                         "landed_per_box": q["selected"]["landed_per_box"], "per_box": q["selected"]["per_box"],
                         **({"design": q["spec"]["design"]} if twin else {})})
     return sorted(out, key=lambda w: w["landed_per_box"])[:k]
+
+
+def rates_age(rc):
+    """Days since the factory last set its paper prices; None when it never dated them."""
+    import datetime
+    d = (rc.get("materials") or {}).get("rates_updated") or ""
+    try:
+        return (datetime.date.today() - datetime.date.fromisoformat(str(d)[:10])).days
+    except ValueError:
+        return None
 
 
 COMPLEX_RULE_M2 = 26       # metres of rule per m² of blank above which a die counts as complex
@@ -3726,18 +3738,15 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     lines, per_box, split, one_time_total = _economics(q, s, rc, [
         ("box", "Box (board, cutting, joining)", box), ("printing", "Printing", printing),
         ("finish", "Lamination and finish", finish), ("features", "Cut-outs and window", feats),
-        ("insert", "Insert", insert), ("other", "Other charges", other)], cost, other_rows, [])
-    tooling = sum(o_["inr"] for o_ in one_time)       # never charged (founder, 8 Dec): the factory adds its die price
+        ("insert", "Insert", insert), ("other", "Other charges", other)], cost, other_rows, one_time)
     weight_box = geo["net_m2"] * board["kg_m2"]
     if routing:
         routing[0]["note"] = (routing[0]["note"] + " · " if routing[0]["note"] else "") + wp["text"]
     return {
         "qty": q, "sheets": sheets, "lines": lines, "per_box": per_box, "cost_split": split,
         **({"print_sheets": psheets} if psheets != sheets and (printing or finish) else {}),
-        # Die and plates are one-time and the same at any quantity: not in the price, not on any line (founder, 8 Dec).
-        # The factory types its own die price when it quotes. rank_per_box still weighs them to pick the cutting route.
-        "order_value": round(per_box * q), "one_time": [], "one_time_total": 0,
-        "landed_per_box": per_box, "rank_per_box": round(per_box + tooling / q, 2), "tooling_est": one_time,
+        "order_value": round(per_box * q), "one_time": one_time, "one_time_total": round(one_time_total),
+        "landed_per_box": round(per_box + one_time_total / q, 2),
         "weight_kg_box": round(weight_box, 3), "weight_kg_total": round(weight_box * q, 1),
         "routing": routing, "machine_hours": round(sum(r["hours"] for r in routing), 1),
         "wastage": {**wp, "net_sheets": math.ceil(q / ups)},
@@ -3959,7 +3968,11 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
         (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
          if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
         + (f", calibration × {calib_factor(rc):.2f}" if abs(calib_factor(rc) - 1) > 0.005 else "")
-        + ".",
+        + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else
+                          "spread into the box price"
+                          + (f" over {rc['commercial']['tooling_spread_boxes']:,.0f} boxes"
+                             if rc["commercial"].get("tooling_spread") == "boxes" else "")
+                          + (", with margin." if rc["commercial"].get("tooling_margin") else ".")),
     ]
     if sel.get("die_reuse"):
         out.append(f"Uses your existing die {sel['die_reuse']['id']}: no die charge and no die-making days.")
@@ -3970,7 +3983,7 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
     return out
 
 
-CALIBRATION_ON = False   # the factory portal no longer offers calibration: a saved factor is kept but never applied
+CALIBRATION_ON = True    # Quote a job can calibrate the factory's prices to a real quote (12 Dec, Kasif's workspace)
 
 
 def calib_factor(rc):

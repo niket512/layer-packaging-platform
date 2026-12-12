@@ -1,16 +1,15 @@
 // Factory workspace: Factory & capability (slow-changing) and Quotation (fast-changing rates), both autosaved
-// in this browser and published to Snaplogo; box designs and dies the factory holds; quote a job;
+// in this browser and published to Snaplogo; box designs and dies the factory holds; quote a job (with calibration);
 // the quote-request inbox and review.
 import '../shared/admin.js';               // admin key on every API call (ADMIN_KEY)
 import { api } from '../shared/api.js';
-import { el, inr, num, dims, store, debounce, ago, readImage, DRAW } from '../shared/util.js';
-DRAW.unit = 'mm';                            // factories read sizes in mm; Quote a job follows its own mm / in toggle
+import { el, inr, num, dims, store, debounce, ago, readImage } from '../shared/util.js';
 import { createBoxViewer } from '../shared/box3d.js';
 import { renderDieline, dielineStats, renderSheet, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill, routingTable } from '../shared/quote-view.js';
 import { drawBox, boxArtViewer } from '../shared/boxart.js';
 
-const S = { cat: null, makers: [], id: null, server: null, draft: null, view: 'factory', inbox: [], jump: null,
+const S = { cat: null, makers: [], id: null, server: null, draft: null, view: 'inbox', inbox: [], jump: null,
   filter: 'todo', open: null, test: null, testResult: null, edits: null,
   tab: null, samples: {}, commonFocus: false, essSkip: new Set(), errPaths: [], focusErr: false, steps: null, flowCache: null,
   anchor: null, scrollTo: null, liveNode: null, testType: null, tests: {}, testOpts: null, testOptsSig: null, testCal: null,
@@ -23,6 +22,11 @@ const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setp = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => (a[k] ??= {}), o)[last] = v; };
 const draftKey = () => `snaplogo.maker.draft.${S.id}`;
 const FIXED_GRADES = ['standard', 'medium', 'heavy', 'extra_heavy'];
+const WASTE_DEFAULT = {
+  // a fallback only (the form reads pricing.py's defaults first); kept equal to DEFAULT_RATE_CARD.materials.wastage
+  setup_sheets: { slot_crease: 10, die_cut: 15, rotary_die: 60, digital_cut: 3, flexo_per_colour: 20, offset_per_colour: 15, digital: 5, lamination: 10, screen_per_colour: 15 },
+  run_pct: { plain: 2.0, flexo: 3.0, offset: 2.0, digital: 1.5, die_cut: 1.0, complex_die: 1.5, screen: 3.0 },
+};
 
 // ---------------------------------------------------------------- ⓘ field info
 // The text is research/maker-ui-audit/field_info_v3.json, copied to web/maker/field_info.json (README:
@@ -38,7 +42,7 @@ function infoKey(path) {
   if (INFO[path]) return path;
   let m;
   if ((m = path.match(/^materials\.grades\.[^.]+\.(top|medium|inner|middle|middle2)_(gsm|bf)$/))) return `materials.grades.*.${m[1]}_gsm/${m[1]}_bf`;
-  if ((m = path.match(/^materials\.grades\.[^.]+\.(top_paper|offered|check)$/))) return `materials.grades.*.${m[1]}`;
+  if ((m = path.match(/^materials\.grades\.[^.]+\.(top_paper|offered)$/))) return `materials.grades.*.${m[1]}`;
   if ((m = path.match(/^carton\.boards\.[^.]+\.(gsm|per_kg|offered)$/))) return `carton.boards.*.${m[1]}`;
   if ((m = path.match(/^other_charges\.\d+\.(name|basis|inr)$/))) return `other_charges[].${m[1]}`;
   if ((m = path.match(/^commercial\.margin_by_qty\.\d+\.(min_qty|margin_pct)$/))) return `commercial.margin_by_qty[].${m[1]}`;
@@ -162,6 +166,45 @@ function readFile(file, max = 15) {
 // a factory's own workspace (/f/<name>, signed in with its password): this factory only, no picker, no "New factory"
 const OWN = window.QS_MAKER || null;
 
+// password: the factory changes its own (the admin page gives the starting one); every other device signs out
+function changePassword() {
+  const field = (id, label, auto) => el('div', { class: 'field' }, el('label', { for: id }, label),
+    el('input', { type: 'password', id, autocomplete: auto, required: true }));
+  const err = el('p', { class: 'pw-err', role: 'alert' });
+  const dlg = el('dialog', { class: 'pw-dlg', 'aria-labelledby': 'pwTitle' },
+    el('form', { method: 'dialog', novalidate: true },
+      el('h2', { id: 'pwTitle' }, 'Change password'),
+      field('pwCur', 'Current password', 'current-password'),
+      field('pwNew', 'New password (8+ characters)', 'new-password'),
+      field('pwNew2', 'New password again', 'new-password'),
+      err,
+      el('div', { class: 'pw-btns' },
+        el('button', { type: 'button', class: 'btn line', onclick: () => dlg.close() }, 'Cancel'),
+        el('button', { type: 'submit', class: 'btn', value: 'save' }, 'Save password'))));
+  dlg.querySelector('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const cur = $('pwCur').value, nw = $('pwNew').value, nw2 = $('pwNew2').value;
+    err.textContent = '';
+    if (!cur) { err.textContent = 'Enter your current password'; $('pwCur').focus(); return; }
+    if (nw.length < 8) { err.textContent = 'Use at least 8 characters'; $('pwNew').focus(); return; }
+    if (nw !== nw2) { err.textContent = 'The two new passwords are not the same'; $('pwNew2').focus(); return; }
+    try {
+      const r = await fetch('/api/f/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, new: nw }) });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) { err.textContent = d.error || 'Could not change the password'; return; }
+      dlg.close(); toast('Password changed. Other devices are signed out.');
+    } catch { err.textContent = 'Cannot reach Snaplogo'; }
+  });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg);
+  dlg.showModal();
+  $('pwCur').focus();
+}
+async function signOut() {
+  try { await fetch('/api/f/logout', { method: 'POST' }); } catch { /* the page reloads to sign-in anyway */ }
+  location.reload();
+}
+
 // ---------------------------------------------------------------- boot
 async function init() {
   try {
@@ -171,8 +214,10 @@ async function init() {
     return;
   }
   const cur = store('snaplogo.maker.current');
-  S.view = 'factory';                                            // the portal always opens on Factory & capability; a #view or #q link still wins
+  S.view = store('snaplogo.maker.view') || 'inbox';
   S.tab = store('snaplogo.maker.tab') || null;
+  if (S.view === 'ratecard') S.view = 'factory';
+  if (!VIEWS.includes(S.view)) S.view = 'inbox';
   const hash = readHash();
   if (OWN) {
     document.querySelector('.factory-pick')?.remove();
@@ -216,6 +261,7 @@ function readHash() {
 
 function go(view, jump) {
   S.view = view; S.open = null; S.jump = jump || null;
+  store('snaplogo.maker.view', view === 'designs' ? 'factory' : view);
   try { history.replaceState(null, '', `#view=${view}${jump ? '&sec=' + jump : ''}`); } catch { /* file:// */ }
   render();
   if (!jump) window.scrollTo(0, 0);
@@ -273,7 +319,7 @@ async function newMaker() {
   S.makers = await api.makers();
   S.view = 'factory';
   await loadMaker(m.id);
-  toast('Factory created. Fill in your factory and rates, then save.');
+  toast('Factory created. Fill in your factory and rates, then publish.');
 }
 
 function isDirty() { return JSON.stringify(S.draft) !== JSON.stringify(S.server.data); }
@@ -306,7 +352,7 @@ function saveDraft() {
 
 async function publish() {
   try {
-    const changed = changedSteps(), wasReady = !!S.server?.brand_link;
+    const changed = changedSteps();
     S.server = await api.makerSave(S.id, S.draft);
     const f = flow(), now = Date.now();
     for (const id of changed) f.changed[id] = now;
@@ -317,7 +363,7 @@ async function publish() {
     syncServerOwned();
     store(draftKey(), null);
     S.makers = await api.makers();
-    toast(S.server.brand_link && !wasReady ? 'Saved. Your box studio link is ready to share.' : 'Saved. New quotes use these rates.');
+    toast('Published. New quotes use these rates.');
   } catch (e) {
     toast(e.message);
     S.errPaths = e.data?.fields || [];
@@ -343,99 +389,19 @@ function changedSteps() {
 }
 
 function discard() {
-  if (!confirm('Discard the changes saved in this browser and go back to what you last saved?')) return;
+  if (!confirm('Discard the changes saved in this browser and go back to what you last published?')) return;
   store(draftKey(), null);
   S.draft = clone(S.server.data);
   syncServerOwned();
   renderHeader(); render();
 }
 
-// password: the factory changes its own (the admin page gives the starting one); every other device signs out
-function changePassword() {
-  const field = (id, label, auto) => el('div', { class: 'field' }, el('label', { for: id }, label),
-    el('input', { type: 'password', id, autocomplete: auto, required: true }));
-  const err = el('p', { class: 'pw-err', role: 'alert' });
-  const dlg = el('dialog', { class: 'pw-dlg', 'aria-labelledby': 'pwTitle' },
-    el('form', { method: 'dialog', novalidate: true },
-      el('h2', { id: 'pwTitle' }, 'Change password'),
-      field('pwCur', 'Current password', 'current-password'),
-      field('pwNew', 'New password (8+ characters)', 'new-password'),
-      field('pwNew2', 'New password again', 'new-password'),
-      err,
-      el('div', { class: 'pw-btns' },
-        el('button', { type: 'button', class: 'btn line', onclick: () => dlg.close() }, 'Cancel'),
-        el('button', { type: 'submit', class: 'btn', value: 'save' }, 'Save password'))));
-  dlg.querySelector('form').addEventListener('submit', async e => {
-    e.preventDefault();
-    const cur = $('pwCur').value, nw = $('pwNew').value, nw2 = $('pwNew2').value;
-    err.textContent = '';
-    if (!cur) { err.textContent = 'Enter your current password'; $('pwCur').focus(); return; }
-    if (nw.length < 8) { err.textContent = 'Use at least 8 characters'; $('pwNew').focus(); return; }
-    if (nw !== nw2) { err.textContent = 'The two new passwords are not the same'; $('pwNew2').focus(); return; }
-    try {
-      const r = await fetch('/api/f/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, new: nw }) });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { err.textContent = d.error || 'Could not change the password'; return; }
-      dlg.close(); toast('Password changed. Other devices are signed out.');
-    } catch { err.textContent = 'Cannot reach Snaplogo'; }
-  });
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg);
-  dlg.showModal();
-  $('pwCur').focus();
-}
-async function signOut() {
-  try { await fetch('/api/f/logout', { method: 'POST' }); } catch { /* the page reloads to sign-in anyway */ }
-  location.reload();
-}
-
-// the factory's box studio link for its brands: shown once its rates are published (server: rates_set)
-function renderStudioLink() {
-  const box = $('studioLink');
-  if (!box || !S.server) return;
-  const path = S.server.brand_link;
-  const sig = path || (S.server.rates_set ? 'set' : 'none');
-  if (box.dataset.sig === sig) return;
-  box.dataset.sig = sig;
-  box.hidden = false;
-  if (!path) {
-    box.replaceChildren(el('b', {}, 'Your box studio link'),
-      el('span', { class: 'muted small' }, 'Save your rates to get the link you share with brands.'));
-    return;
-  }
-  const url = location.origin + path;
-  const name = S.server.data?.profile?.name || 'our factory';
-  const wa = 'https://wa.me/?text=' + encodeURIComponent(`Design your box and see our price instantly: ${url}`);
-  box.replaceChildren(el('b', {}, 'Your box studio link'),
-    el('span', { class: 'muted small sl-why' }, 'Brands design a box and see your price; you confirm it here.'),
-    el('a', { class: 'sl-url', href: url, target: '_blank', rel: 'noopener' }, url.replace(/^https?:\/\//, '')),
-    el('div', { class: 'sl-btns' },
-      el('button', { type: 'button', class: 'btn line sm', onclick: async () => {
-        try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch { prompt('Copy the link', url); }
-      } }, 'Copy'),
-      el('a', { class: 'btn line sm', href: wa, target: '_blank', rel: 'noopener', 'aria-label': `Share ${name}'s link on WhatsApp` }, 'WhatsApp')));
-}
-
-// the top bar is the factory's own (8 Dec): its logo (set in admin) or initials, and its name; "snaplogo" small after
-const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
-function drawFactoryHead() {
-  const name = String(get(S.draft || {}, 'profile.name') || get(S.server?.data || {}, 'profile.name') || '').trim()
-    || S.makers.find(m => m.id === S.id)?.name || 'Factory workspace';
-  const logo = get(S.server?.data || {}, 'profile.logo');
-  const mark = $('fmark');
-  if (!mark) return;
-  mark.replaceChildren(logo ? el('img', { src: logo, alt: '' }) : el('span', {}, initials(name)));
-  mark.classList.toggle('img', !!logo);
-  $('fname').textContent = name;
-}
-
 function renderHeader() {
-  renderStudioLink();
-  drawFactoryHead();
-  $('makerSel')?.replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
+  $('makerSel').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
   const dv = S.draft && S.server ? dirtyViews() : {};
-  $('draftFactory').textContent = dv.factory ? 'Not saved' : '';
-  $('draftQuote').textContent = dv.quote ? 'Not saved' : '';
+  $('draftFactory').textContent = dv.factory ? 'Unpublished' : '';
+  $('draftQuote').textContent = dv.quote ? 'Unpublished' : '';
+  $('draftMonthly').textContent = S.draft && S.server && monthlyOn() && pathsDirty(monthlyPaths()) ? 'Unpublished' : '';
   const todo = S.inbox.filter(q => q.status === 'estimate' || q.status === 'needs_review').length;
   $('inboxCount').textContent = todo || '';
   $('inboxCount').className = 'badge' + (todo ? ' hot' : '');
@@ -510,13 +476,12 @@ function shown(when) {
   }));
 }
 
-const SELECTS = ['duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'lam_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
+const SELECTS = ['duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
   'board_make', 'litholam_make', 'pasting_unit'];
 // a cleared box is null (the server keeps the default); anything typed, 0 included, is kept as typed
 const numOrNull = v => (v === '' ? null : Number(v));
 // fields whose default depends on the box: an empty box means "the default", shown as a placeholder
 const BLANK_MEANS = { 'geometry.blank_allowance_mm': '4 × thickness', 'materials.print_wastage_pct': 'Same as board',
-  'materials.finish_wastage_pct': 'Same as print',
   'materials.lamination_wastage_pct': 'Same as print',
   'carton.die.base': 'Your die rate', 'carton.die.rule_per_inch': 'Your die rates', 'carton.hand_glue_per_box': 'Not offered',
   'commercial.freight.local': 'At actuals', 'commercial.freight.state': 'At actuals', 'commercial.freight.national': 'At actuals',
@@ -531,8 +496,6 @@ const PER_KG_WHAT = { 'materials.white_top_per_kg': '₹/kg paper', 'materials.t
   'materials.duplex_white_back_per_kg': '₹/kg paper', 'making.corrugation_per_kg': '₹/kg board made',
   'selling_rate_per_kg': '₹/kg of boxes' };
 // a unit that follows another choice: the plate rate per plate or per m², freight per kg or per box
-const lamSqin = () => (get(S.draft, 'finishing.lam_unit') || 'm2') === 'sqin';
-const lamRs = v => lamSqin() ? `${rs(v, 4)}/sq in` : `${rs(v)}/m²`;
 function liveUnit(path, unit) {
   if (unit === '₹/kg' && PER_KG_WHAT[path]) return PER_KG_WHAT[path];        // C6: say what the kg is
   if (path === 'printing.offset_plate') return get(S.draft, 'printing.offset_plate_unit') === 'm2' ? '₹/m²' : '₹/colour';
@@ -540,7 +503,6 @@ function liveUnit(path, unit) {
   if (/^commercial\.freight\.(local|state|national)$/.test(path)) return get(S.draft, 'commercial.freight.unit') === 'box' ? '₹/box' : '₹/kg';
   if (path === 'commercial.sample_inr') return get(S.draft, 'commercial.sample_unit') === 'set' ? '₹/set' : '₹/box';
   if (unit === '₹/board_unit') return { m2: '₹/m²', sqft: '₹/sq ft', kg: '₹/kg' }[get(S.draft, 'board_rates.unit') || 'm2'] || '₹/m²';
-  if (unit === '₹/lam_unit') return lamSqin() ? '₹/sq in' : '₹/m²';
   if (path === 'finishing.metallic_paper_premium') return get(S.draft, 'finishing.metallic_paper_unit') === 'kg' ? '₹/kg' : '₹/m²';
   return unit;
 }
@@ -587,13 +549,6 @@ function fieldInput(path, label, unit, help) {
   const val = get(S.draft, path);
   // choices that can show or hide other fields re-draw the form; typed numbers don't (keeps focus)
   const change = (v, redraw) => {
-    if (path === 'finishing.lam_unit' && v !== (get(S.draft, path) || 'm2')) {       // the rates follow the unit
-      const k = 1e6 / 645.16 * (v === 'sqin' ? 1 : -1);                               // sq inches in a m²
-      for (const p of ['finishing.gloss_lam_per_m2', 'finishing.matte_lam_per_m2']) {
-        const r = get(S.draft, p);
-        if (typeof r === 'number') setp(S.draft, p, Number((k > 0 ? r / k : r * -k).toPrecision(3)));
-      }
-    }
     setp(S.draft, path, v);
     if (path.startsWith('commercial.freight.')) delete S.draft.commercial.freight.mode;   // an early shape, never priced
     saveDraft(); livePreview(); if (redraw) render();
@@ -697,6 +652,13 @@ function fieldInput(path, label, unit, help) {
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[k] ?? '', 'aria-label': `${k} board thickness, mm`, class: cellBad(`${path}.${k}`),
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
       el('em', {}, 'mm')))));
+  } else if (unit === 'calibration') {
+    // set in Quote a job (Compare with your quote); shown here so a factor never hides in the price (1 = none)
+    const f = Number(val ?? 1);
+    input = el('div', { class: 'calrow' }, el('b', { class: 'num' }, `×${(Number.isFinite(f) ? f : 1).toFixed(3)}`),
+      el('span', { class: 'muted small' }, f === 1 ? 'None applied' : `Your prices are ${f > 1 ? 'raised' : 'lowered'} ${Math.abs((f - 1) * 100).toFixed(1)}%`),
+      f === 1 ? null : el('button', { type: 'button', class: 'btn line sm', onclick: () => change(1, true) }, 'Reset to ×1'),
+      el('button', { type: 'button', class: 'linkish small', onclick: () => go('test') }, 'Quote a job'));
   } else if (unit === 'table:rigid_greyboard') {
     input = rigidGreyboard(path);
   } else if (unit === 'table:rigid_wraps') {
@@ -716,7 +678,7 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:other') {
     input = otherCharges(path);
   } else if (unit === 'table:grades') {
-    input = gradesSheet(path);
+    input = gradesEditor(path);
   } else if (unit === 'sizes_in') {                  // mono carton board sheets bought: "20x30, 23x36" (inches)
     const txt = Array.isArray(val) ? val.map(p => p.join('x')).join(', ') : '';
     input = el('div', { class: 'unit' }, el('input', { type: 'text', value: txt, placeholder: 'e.g. 20x30, 23x36', 'aria-label': `${label}, inches`,
@@ -762,11 +724,7 @@ function fieldInput(path, label, unit, help) {
   const head = lab(label, path, (S.cat.trade_names || {})[path]);
   if (typical) head.append(typical);                    // one look for "Typical": a small tag beside the label
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
-  // rarely changed: tucked under Advanced (open when it holds a value or a refused cell)
-  const adv = unit === 'table:gsm_extra';
-  const node = adv ? el('details', { class: 'field wide advfield', open: Object.values(val || {}).some(x => Number(x) > 0) || S.errPaths.some(b => hit(path, b)) || null },
-    el('summary', {}, el('span', { class: 'muted small' }, 'Advanced · '), label), input, help ? el('div', { class: 'help' }, help) : null)
-    : el('div', { class: 'field' + (wide ? ' wide' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
+  const node = el('div', { class: 'field' + (wide ? ' wide' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
     head, input, help ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
@@ -836,89 +794,30 @@ function gsmChips({ gsms, prices = {}, base, quick, range, label, onChange, minO
 const CARTON_QUICK = [200, 230, 250, 280, 300, 350, 400];
 const KRAFT_QUICK = [100, 120, 140, 150, 180, 200];
 
-// ---------------------------------------------------------------- mono carton boards (8 Dec)
-// A row per board: its ₹/kg and Offered; under it a line per GSM stocked with that GSM's own ₹/kg in plain view
-// (blank shows and uses the board's rate) and ₹ a sheet as a check, then "+ Add GSM".
-const SHEET_IN = [28, 40], SHEET_M2 = SHEET_IN[0] * SHEET_IN[1] * 0.0254 * 0.0254;
+// ---------------------------------------------------------------- mono carton boards: GSM chips (own ₹/kg), ₹/kg, offered
 function cartonBoards(path) {
   const boards = get(S.draft, path) || {};
-  const host = el('div', { class: 'cboards' });
   const save = () => { saveDraft(); livePreview(); };
-  const listOf = v => [...new Set((Array.isArray(v) ? v : String(v ?? '').split(/[,\s]+/)).map(Number).filter(x => x > 0))].sort((a, b) => a - b);
-  const open = S.cbAdd = S.cbAdd || {};
-  const board = (k, b) => {
-    const lab = b.label || k;
-    const gsms = listOf(b.gsm), own = { ...(b.gsm_prices || {}) };
-    const setGsms = (list, prices) => {
-      setp(S.draft, `${path}.${k}.gsm`, list);
-      const p = Object.fromEntries(Object.entries(prices).filter(([g, v]) => v != null && list.includes(Number(g))));
-      if (Object.keys(p).length || b.gsm_prices) setp(S.draft, `${path}.${k}.gsm_prices`, p);
-      save();
-    };
-    const sheetOf = (g, rate) => (rate > 0 ? `₹${(SHEET_M2 * g / 1000 * rate).toFixed(2)}` : '–');
-    const lines = gsms.map(g => {
-      const out = el('span', { class: 'cbsheet' }, sheetOf(g, own[String(g)] ?? b.per_kg));
-      return el('div', { class: 'cbgsm' },
-        el('b', {}, `${g} GSM`),
-        el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: own[String(g)] ?? '',
-          placeholder: b.per_kg != null ? String(b.per_kg) : '', class: cellBad(`${path}.${k}.gsm_prices`),
-          'aria-label': `${lab}, ${g} GSM, rupees per kg (blank: the board's rate)`,
-          oninput: e => {
-            const v = numOrNull(e.target.value);
-            if (v == null) delete own[String(g)]; else own[String(g)] = v;
-            out.textContent = sheetOf(g, v ?? b.per_kg);
-            setGsms(gsms, own);
-          } }), el('em', {}, '₹/kg')),
-        out,
-        el('button', { type: 'button', class: 'gx', 'aria-label': `Remove ${g} GSM from ${lab}`, onclick: () => {
-          if (gsms.length === 1) { open[k] = 'Keep at least one GSM, or untick the board.'; return draw(); }
-          delete own[String(g)]; setGsms(gsms.filter(x => x !== g), own); draw();
-        } }, '✕'));
-    });
-    const tryAdd = v => {
-      const g = Math.round(Number(v));                // whole GSMs only (a GSM's own price is keyed by it)
-      if (!(g > 0)) open[k] = 'Type a GSM number.';
-      else if (g < 150 || g > 600) open[k] = 'GSM must be 150–600.';
-      else if (gsms.includes(g)) open[k] = `${g} GSM is already in the list.`;
-      else { setGsms([...gsms, g].sort((a, c) => a - c), own); open[k] = true; }
-      draw();
-      host.querySelector(`[data-cbadd="${k}"] input`)?.focus();
-    };
-    const other = el('input', { type: 'number', min: 150, max: 600, step: 1, 'aria-label': `Add a GSM to ${lab}`,
-      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); tryAdd(e.target.value); } } });
-    const adder = open[k] ? el('div', { class: 'gpanel gadd', 'data-cbadd': k },
-      el('div', { class: 'gquick' }, CARTON_QUICK.filter(q => !gsms.includes(q)).map(q => el('button', { type: 'button', class: 'gq', onclick: () => tryAdd(q) }, `${q}`))),
-      el('div', { class: 'grow' }, el('span', { class: 'muted small' }, 'Other'), el('div', { class: 'unit' }, other, el('em', {}, 'GSM')),
-        el('button', { type: 'button', class: 'btn sm', onclick: () => tryAdd(other.value) }, 'Add')),
-      typeof open[k] === 'string' ? el('div', { class: 'help gmsg', role: 'alert' }, open[k]) : null) : null;
-    const kg = el('input', { type: 'number', step: 'any', min: 0, value: b.per_kg ?? '', 'aria-label': `${lab}, rupees per kg`, class: cellBad(`${path}.${k}.per_kg`),
-      oninput: e => {
-        setp(S.draft, `${path}.${k}.per_kg`, numOrNull(e.target.value)); b.per_kg = numOrNull(e.target.value); save();
-        e.target.closest('.cbboard').querySelectorAll('.cbgsm').forEach((row, i) => {      // blank GSMs follow the board rate
-          const g = gsms[i], inp = row.querySelector('input');
-          inp.placeholder = b.per_kg ?? '';
-          if (own[String(g)] == null) row.querySelector('.cbsheet').textContent = sheetOf(g, b.per_kg);
-        });
+  const head = (t, k) => el('span', { class: 'lrow' }, t, infoBtn(`${path}.*.${k}`, t === '₹/kg' ? 'board rate, ₹/kg' : t));
+  return el('div', { class: 'cboards' }, el('div', { class: 'cbrow head muted small' },
+    el('span', {}, 'Board'), head('GSM you stock', 'gsm'), head('₹/kg', 'per_kg'), head('Offered', 'offered')),
+  Object.entries(boards).map(([k, b]) => {
+    // a saved comma list (or a string) becomes chips
+    const listOf = v => (Array.isArray(v) ? v : String(v ?? '').split(/[,\s]+/)).map(Number).filter(x => x > 0);
+    const chips = gsmChips({ gsms: listOf(b.gsm), prices: b.gsm_prices || {}, base: b.per_kg, quick: CARTON_QUICK, range: [150, 600],
+      label: b.label || k, minOne: true, onChange: (gsms, prices) => {
+        setp(S.draft, `${path}.${k}.gsm`, gsms);
+        if (Object.keys(prices).length || b.gsm_prices) setp(S.draft, `${path}.${k}.gsm_prices`, prices);
+        save();
       } });
-    const on = el('input', { type: 'checkbox', checked: b.offered !== false, 'aria-label': `Offer ${lab}`,
-      onchange: e => { setp(S.draft, `${path}.${k}.offered`, e.target.checked); save(); e.target.closest('.cbboard').classList.toggle('off', !e.target.checked); } });
-    return el('div', { class: 'cbboard' + (b.offered === false ? ' off' : '') + (S.errPaths.includes(`${path}.${k}.gsm`) ? ' bad' : '') },
-      el('div', { class: 'cbhead' }, el('b', {}, lab),
-        el('label', { class: 'cbrate' }, el('span', { class: 'muted small' }, 'Board rate'), el('div', { class: 'unit' }, kg, el('em', {}, '₹/kg'))),
-        el('label', { class: 'toggle small' }, on, 'Offered')),
-      gsms.length ? el('div', { class: 'cbgsm head muted small' }, el('span', {}, 'GSM'), el('span', {}, '₹/kg (blank = board rate)'),
-        el('span', {}, `₹ a sheet, ${SHEET_IN[0]} × ${SHEET_IN[1]} in`), el('span', {})) : null,
-      ...lines,
-      el('button', { type: 'button', class: 'gaddbtn', 'aria-expanded': String(!!open[k]), onclick: () => { open[k] = open[k] ? false : true; draw(); } }, '+ Add GSM'),
-      adder);
-  };
-  function draw() {
-    host.replaceChildren(
-      el('div', { class: 'cbtop muted small' }, el('span', { class: 'lrow' }, 'GSM you stock, each at its own ₹/kg', infoBtn(`${path}.*.gsm_prices`, 'GSM price'))),
-      ...Object.entries(get(S.draft, path) || boards).map(([k, b]) => board(k, b)));
-  }
-  draw();
-  return host;
+    if (S.errPaths.includes(`${path}.${k}.gsm`)) chips.classList.add('bad');
+    const kg = el('input', { type: 'number', step: 'any', min: 0, value: b.per_kg ?? '', 'aria-label': `${b.label || k}, rupees per kg`, class: cellBad(`${path}.${k}.per_kg`),
+      oninput: e => { setp(S.draft, `${path}.${k}.per_kg`, numOrNull(e.target.value)); save(); } });
+    const on = el('input', { type: 'checkbox', checked: b.offered !== false, 'aria-label': `Offer ${b.label || k}`,
+      onchange: e => { setp(S.draft, `${path}.${k}.offered`, e.target.checked); save(); } });
+    return el('div', { class: 'cbrow' }, el('b', {}, b.label || k), chips, el('div', { class: 'unit' }, kg, el('em', {}, '₹/kg')),
+      el('label', { class: 'toggle' }, on));
+  }), el('p', { class: 'muted small' }, 'Tap a GSM to give it its own ₹/kg; GSMs without one use the board\'s ₹/kg.', infoBtn(`${path}.*.gsm_prices`, 'GSM price')));
 }
 
 // ---------------------------------------------------------------- rigid: greyboard by thickness and wrap papers
@@ -1212,59 +1111,74 @@ function layup(g, ply, what = 'gsm') {
   return liners.map(lin).join(`/${g[`medium_${what}`] ?? '–'}/`);
 }
 const plyMade = () => (get(S.draft, 'capability.plies') || []).map(Number);
+const middleNote = () => { try { return localStorage.getItem(`snaplogo.maker.midnote.${S.id}`) === '1'; } catch { return false; } };
 
-// Board grades (8 Dec): one table per ply the factory makes (3-ply; "5-ply and up"). A grade's 5-ply papers may
-// differ from its 3-ply ones (stored in the grade's `ply5`, blank = the 3-ply paper: pricing.grade_at). Each table
-// has one Liner column (top = inner) unless "Inner liner differs" is ticked, and its flute paper typed once unless
-// "Flute paper differs by grade" is ticked. Beside each row, the board it makes (POST …/grades/check).
-const G5 = ['top_gsm', 'top_bf', 'medium_gsm', 'medium_bf', 'inner_gsm', 'inner_bf', 'medium2_gsm', 'medium2_bf'];   // + 2nd flute (5-ply up)
-function gradeAt(g, ply) {                                    // pricing.grade_at + the old liner_ fallback
-  const b = { ...g };
-  for (const w of ['gsm', 'bf']) for (const l of ['top', 'inner']) if (b[`${l}_${w}`] == null && b[`liner_${w}`] != null) b[`${l}_${w}`] = b[`liner_${w}`];
-  if (ply >= 5 && g.ply5) for (const k of G5) if (g.ply5[k] != null) b[k] = g.ply5[k];
-  return b;
+// C5: a grade's bursting strength (BS kg/cm²) per ply. Our estimate (GSM × BF / 1000 per liner, flute paper at half)
+// shows as the placeholder; the factory's own figure names the grade. Soft warning above +25%; "Suggest papers".
+const SUGGEST_GSMS = [100, 120, 140, 150, 180, 200, 230, 250, 300];
+function gradeLiners(g, val, ply) {
+  const top = [Number(val(g, 'top', 'liner', 'gsm')), Number(val(g, 'top', 'liner', 'bf'))];
+  const inner = [Number(val(g, 'inner', 'liner', 'gsm')), Number(val(g, 'inner', 'liner', 'bf'))];
+  const mid = [Number(g.middle_gsm ?? inner[0]), Number(g.middle_bf ?? inner[1])];
+  const mid2 = [Number(g.middle2_gsm ?? mid[0]), Number(g.middle2_bf ?? mid[1])];
+  const n = Math.floor((ply - 1) / 2);
+  const mids = n === 1 ? [] : n === 2 ? [mid] : n === 3 ? [mid, mid2] : [mid, ...Array(n - 2).fill(mid2)];
+  return [top, ...mids, inner];
 }
-const gradeCheck = debounce(async () => {
-  const sig = JSON.stringify([S.draft.materials, S.draft.capability?.plies]);
-  if (S.gradeCheckSig === sig) return;
-  try { S.gradeCheck = await req('POST', `/api/makers/${S.id}/grades/check`, { data: S.draft }); S.gradeCheckSig = sig; }
-  catch { return; }
-  paintGradeCheck();
-}, 300);
-function paintGradeCheck() {
-  const c = S.gradeCheck;
-  document.querySelectorAll('[data-gchk]').forEach(td => {
-    const [k, p] = td.dataset.gchk.split(' ');
-    const r = c?.grades?.[k]?.[p];
-    td.replaceChildren(...(r ? [el('b', {}, `${num(r.gsm)} GSM`), el('span', {}, `burst ${r.burst} · holds ~${num(Math.round(r.holds_kg))} kg`), el('span', {}, `₹${num(r.inr_m2)}/m² of paper`)]
-      : [el('span', { class: 'muted' }, '–')]));
-    td.title = r ? `Papers ${r.layup}. Burst in kg/cm² (trade rule); holds = product weight a 300 × 200 × 200 mm box of it carries; ₹/m² = paper and starch.` : '';
-  });
-  const host = document.getElementById('gorder');
-  if (host) host.replaceWith(gradeOrderNote());
+function estBs(g, val, ply) {
+  const liners = gradeLiners(g, val, ply).reduce((a, [gs, bf]) => a + gs * bf / 1000, 0);
+  const fl = Math.floor((ply - 1) / 2) * Number(g.medium_gsm) * Number(g.medium_bf) / 1000 * 0.5;
+  const v = Math.round((liners + fl) * 10) / 10;
+  return Number.isFinite(v) && v > 0 ? v : null;
 }
-// named grades should rise in strength: Standard the weakest, Extra heavy-duty the strongest
-function gradeOrderNote() {
-  const o = S.gradeCheck?.order || {};
-  const bad = Object.entries(o).flatMap(([p, l]) => l.map(x => ({ ...x, ply: p })));
-  if (!bad.length) return el('div', { id: 'gorder', hidden: true });
-  const nm = k => gradeName(k);
-  return el('div', { id: 'gorder', class: 'gnote warn', role: 'note' },
-    el('span', {}, bad.slice(0, 2).map(x => `${nm(x.grade)} is weaker than ${nm(x.weaker_than)} at ${x.ply}-ply.`).join(' '),
-      ' Brands pick by these names, so they should rise in strength.'),
-    el('button', { type: 'button', class: 'btn ghost sm', onclick: sortGrades }, 'Sort by strength'));
+function suggestPapers(bs, ply) {
+  const pb = get(S.draft, 'materials.paper_bf') || {}, ps = get(S.draft, 'materials.papers_stocked') || {};
+  const bfs = Object.keys(pb).map(Number).filter(Number.isFinite).sort((a, b) => a - b);
+  const rate = b => { const up = bfs.filter(x => x >= b); return Number(pb[up.length ? up[0] : bfs[bfs.length - 1]]) || 0; };
+  const gsms = b => ((ps.kraft || {})[String(b)] || []).length ? ps.kraft[String(b)] : SUGGEST_GSMS;
+  const nf = Math.floor((ply - 1) / 2), liners = nf + 1;
+  const out = [];
+  for (const lb of bfs) for (const lg of gsms(lb)) for (const mb of bfs) for (const mg of gsms(mb)) {
+    if (mg > lg) continue;
+    const est = Math.round((liners * lg * lb / 1000 + nf * mg * mb / 1000 * 0.5) * 10) / 10;
+    if (est < bs) continue;
+    out.push({ lg, lb, mg, mb, est, inr: (liners * lg * rate(lb) + nf * mg * 1.35 * rate(mb)) / 1000 });
+  }
+  out.sort((a, b) => a.inr - b.inr || a.est - b.est);
+  return out.slice(0, 3);
 }
-const gradeName = k => (get(S.draft, `materials.grades.${k}`) || {}).label
-  || (FIXED_GRADES.includes(k) ? k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : k);
-// swap the papers of the four named grades so they rise in burst (at the first ply that is out of order); names stay
-function sortGrades() {
-  const gr = get(S.draft, 'materials.grades') || {}, c = S.gradeCheck?.grades || {};
-  const p = Object.keys(S.gradeCheck?.order || {})[0] || '3';
-  const keys = FIXED_GRADES.filter(k => gr[k] && c[k]?.[p]);
-  const sorted = [...keys].sort((a, b) => c[a][p].burst - c[b][p].burst);
-  const papers = sorted.map(k => { const { label, offered, ...rest } = gr[k]; return rest; });
-  keys.forEach((k, i) => { const { label, offered } = gr[k]; gr[k] = { ...papers[i], ...(label != null ? { label } : {}), ...(offered != null ? { offered } : {}) }; });
-  S.gradeCheckSig = null; saveDraft(); livePreview(); render();
+function bsRow(path, key, g, val, plies) {
+  const made = [3, 5, 7].filter(p => plies.includes(p));
+  if (!made.length) return null;
+  const warn = el('p', { class: 'muted small warn bswarn' });
+  const check = () => {
+    const gg = get(S.draft, `${path}.${key}`) || {};
+    const bad = made.filter(p => { const v = Number((gg.bs || {})[p]), e = estBs(gg, val, p); return v > 0 && e && v > e * 1.25; });
+    warn.textContent = bad.length ? bad.map(p => `${p}-ply BS ${gg.bs[p]} is more than 25% above what these papers give (about ${estBs(gg, val, p)})`).join('; ') : '';
+  };
+  const inputs = made.map(p => el('label', { class: 'bfcell' }, el('span', {}, `BS ${p}-ply`),
+    el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 1, max: 60, value: (g.bs || {})[p] ?? '',
+      placeholder: estBs(g, val, p) != null ? `${estBs(g, val, p)} est.` : '', class: cellBad(`${path}.${key}.bs.${p}`),
+      'aria-label': `Bursting strength at ${p}-ply, kg per cm²`,
+      oninput: e => { const gg = get(S.draft, `${path}.${key}`) || {}; const bs = { ...(gg.bs || {}) }; const v = numOrNull(e.target.value);
+        if (v == null) delete bs[p]; else bs[p] = v; gg.bs = Object.keys(bs).length ? bs : null; setp(S.draft, `${path}.${key}`, gg);
+        saveDraft(); livePreview(); check(); } }), el('em', {}, 'kg/cm²'))));
+  const ask = el('input', { type: 'number', min: 1, max: 60, step: 'any', placeholder: 'BS', 'aria-label': 'BS to suggest papers for', style: { width: '5em' } });
+  const out = el('div', { class: 'bssuggest muted small' });
+  const go = el('button', { type: 'button', class: 'btn ghost sm', onclick: () => {
+    const bs = Number(ask.value), p = made[0];
+    if (!(bs > 0)) { toast('Enter a BS in kg/cm²'); return; }
+    const sug = suggestPapers(bs, p);
+    out.replaceChildren(...(sug.length ? sug.map(x => el('div', {}, `${x.lg}/${x.mg}/${x.lg} GSM · BF ${x.lb}/${x.mb}/${x.lb} ≈ BS ${x.est} · ₹${x.inr.toFixed(2)}/m² paper `,
+      el('button', { type: 'button', class: 'linkbtn', onclick: () => {
+        const gg = get(S.draft, `${path}.${key}`) || {};
+        Object.assign(gg, { top_gsm: x.lg, top_bf: x.lb, inner_gsm: x.lg, inner_bf: x.lb, medium_gsm: x.mg, medium_bf: x.mb, bs: { ...(gg.bs || {}), [p]: bs } });
+        setp(S.draft, `${path}.${key}`, gg); saveDraft(); livePreview(); render();
+      } }, 'Use'))) : [el('div', {}, `No mix of your listed BFs reaches BS ${bs} at ${p}-ply.`)]));
+  } }, `Suggest papers (${made[0]}-ply)`);
+  setTimeout(check, 0);
+  return el('div', { class: 'gbs' }, el('div', { class: 'gsub muted small' }, 'Bursting strength (BS), as you sell it', infoBtn(`${path}.${key}.bs`, 'Bursting strength')),
+    el('div', { class: 'bfgrid' }, inputs), el('div', { class: 'chips', style: { marginTop: '4px' } }, ask, go), out, warn);
 }
 
 // C4: Paper by BF as chips the factory adds and removes. The list is saved whole (materials.paper_bf_whole), so a BF
@@ -1297,146 +1211,106 @@ function paperBfEditor(path, val) {
     missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF in your grades is priced at your ${next(b)} BF rate`).join('; ') + '. Add it, or change the grade.') : null);
 }
 
-function gradesSheet(path) {
+function gradesEditor(path) {
   const grades = get(S.draft, path) || {};
   const keys = [...FIXED_GRADES.filter(k => grades[k]), ...Object.keys(grades).filter(k => !FIXED_GRADES.includes(k))];
+  const val = (g, layer, legacy, what) => g[`${layer}_${what}`] ?? (legacy ? g[`${legacy}_${what}`] : null) ?? '';
   const plies = plyMade();
-  const tables = [...(plies.includes(3) || !plies.some(p => p >= 5) ? [3] : []), ...(plies.some(p => p >= 5) ? [5] : [])];
-  const big = Math.max(...plies, 3);
-  S.gradeUi = S.gradeUi || {};
-  const name = (key, i) => (grades[key] || {}).label || (FIXED_GRADES.includes(key)
-    ? key.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : `Grade ${i + 1}`);
-  const stocked = (g, layer, bf) => {
-    const paper = layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft';
-    const ps = get(S.draft, 'materials.papers_stocked') || {};
-    return (paper === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paper]) || [];
-  };
-  const done = () => { saveDraft(); livePreview(); gradeCheck(); const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings()); };
-  // write one paper field of a grade at a ply: 3-ply on the grade, 5-ply in its ply5 (middle liners on the grade)
-  const write = (key, ply, field, v) => {
+  const mids = GRADE_MIDDLE.filter(([l]) => l === 'middle' ? plies.some(p => p >= 5) : plies.some(p => p >= 7));
+  const edit = (key, prop, v) => {
     const g = get(S.draft, `${path}.${key}`) || {};
-    for (const w of ['gsm', 'bf']) for (const l of ['top', 'inner'])        // an old card's liner_ written out
-      if (g[`${l}_${w}`] == null && g[`liner_${w}`] != null) g[`${l}_${w}`] = g[`liner_${w}`];
-    if (ply >= 5 && G5.includes(field)) {
-      g.ply5 = { ...(g.ply5 || {}) };
-      if (v == null || v === g[field]) delete g.ply5[field]; else g.ply5[field] = v;
-      if (!Object.keys(g.ply5).length) delete g.ply5;
-    } else g[field] = v;
+    for (const [layer, , legacy] of GRADE_LAYERS) for (const what of ['gsm', 'bf'])    // old cards: liner = top and inner
+      if (legacy && g[`${layer}_${what}`] == null && g[`${legacy}_${what}`] != null) g[`${layer}_${what}`] = g[`${legacy}_${what}`];
+    if (prop.startsWith('middle')) for (const [layer] of GRADE_MIDDLE) for (const what of ['gsm', 'bf'])   // shown values, written out
+      if (g[`${layer}_${what}`] == null && midVal(g, layer, what) !== '') g[`${layer}_${what}`] = Number(midVal(g, layer, what));
+    g[prop] = v;
     setp(S.draft, `${path}.${key}`, g);
+    saveDraft(); livePreview();
   };
   const addGrade = () => {
     let n = 1;
     while (grades[`custom_${n}`]) n++;
     const base = grades.standard || {};
     const g = { top_paper: base.top_paper || 'kraft' };
-    const b3 = gradeAt(base, 3);
-    for (const k of G5) g[k] = b3[k] ?? null;
-    for (const [layer] of GRADE_MIDDLE) for (const what of ['gsm', 'bf']) if (base[`${layer}_${what}`] != null) g[`${layer}_${what}`] = base[`${layer}_${what}`];
-    if (base.ply5) g.ply5 = { ...base.ply5 };
+    for (const [layer, , legacy] of GRADE_LAYERS) for (const what of ['gsm', 'bf']) g[`${layer}_${what}`] = Number(val(base, layer, legacy, what)) || null;
+    for (const [layer] of GRADE_MIDDLE) for (const what of ['gsm', 'bf'])        // Standard's own middle liners, if set
+      if (base[`${layer}_${what}`] != null) g[`${layer}_${what}`] = base[`${layer}_${what}`];
     setp(S.draft, `${path}.custom_${n}`, g);
-    done(); render();
+    saveDraft(); livePreview(); render();
   };
-  const remove = key => { delete get(S.draft, path)[key]; done(); render(); };
-
-  const sheet = ply => {
-    const at = key => gradeAt(grades[key] || {}, ply);
-    const ui = S.gradeUi[ply] = S.gradeUi[ply] || {
-      inner: keys.some(k => { const g = at(k); return g.top_gsm !== g.inner_gsm || g.top_bf !== g.inner_bf; }),
-      flute: keys.some(k => at(k).medium_gsm !== at(keys[0]).medium_gsm || at(k).medium_bf !== at(keys[0]).medium_bf),
-      flute2: ply >= 5 && keys.some(k => at(k).medium2_gsm != null || at(k).medium2_bf != null) };
-    const mids = ply >= 5 ? GRADE_MIDDLE.filter(([l]) => l === 'middle' || big >= 7) : [];
-    const first = ply === tables[0];
-    // a paper cell: GSM or BF of one layer. `also` = fields written with it (the liner column: top and inner)
-    const cell = (key, i, layer, what, title, also = []) => {
-      const g = at(key), mid = layer.startsWith('middle');
-      const own = (l, w) => g[`${l}_${w}`] ?? (l === 'medium2' ? g[`medium_${w}`] : null);   // 2nd flute blank = the flute paper
-      const value = mid ? midVal(grades[key] || {}, layer, what) : own(layer, what) ?? '';
-      const dl = what === 'gsm' ? el('datalist', { id: `dl${ply}-${key}-${layer}` }, stocked(g, layer, own(layer, 'bf')).map(x => el('option', { value: x }))) : null;
-      const f = `${layer}_${what}`;
-      return el('td', { class: 'num' + (what === 'gsm' ? ' gfirst' : '') },
-        el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45, inputmode: 'decimal',
-          value, placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(dl ? { list: dl.id } : {}),
-          class: cellBad(`${path}.${key}.${f}`) || cellBad(`${path}.${key}.ply5.${f}`) || cellBad(`${path}.${key}`),
-          'aria-label': `${name(key, i)}, ${ply === 3 ? '3-ply' : '5-ply'} ${title} ${what.toUpperCase()}`,
-          oninput: e => {
-            const v = numOrNull(e.target.value);
-            if (mid) {                                  // shown fallbacks written out so the others stay as seen
-              const gg = get(S.draft, `${path}.${key}`) || {};
-              for (const [l] of GRADE_MIDDLE) for (const w of ['gsm', 'bf']) if (gg[`${l}_${w}`] == null && midVal(gg, l, w) !== '') gg[`${l}_${w}`] = Number(midVal(gg, l, w));
-              gg[f] = v; setp(S.draft, `${path}.${key}`, gg);
-            } else for (const ff of [f, ...also.map(l => `${l}_${what}`)]) write(key, ply, ff, v);
-            done();
-          } }), dl);
+  const remove = key => {
+    const g = get(S.draft, path);
+    delete g[key];
+    saveDraft(); livePreview(); render();
+  };
+  // a grade is known by its papers, not a name: "150/120/150 GSM · BF 18"
+  const gradeTitle = g => {
+    const v = (layer, legacy, what) => val(g, layer, legacy, what);
+    const gsm = GRADE_LAYERS.map(([l, , lg]) => v(l, lg, 'gsm') || '–').join('/');
+    const bfs = GRADE_LAYERS.map(([l, , lg]) => v(l, lg, 'bf') || '–');
+    const bs = Object.entries(g.bs || {}).filter(([, x]) => x != null && x !== '').sort((a, b) => a[0] - b[0])[0];
+    return `${bs ? `BS ${bs[1]} kg/cm² · ` : ''}${gsm} GSM · BF ${new Set(bfs).size === 1 ? bfs[0] : bfs.join('/')}`;
+  };
+  const rows = keys.map(key => {
+    const g = grades[key] || {};
+    const fixed = FIXED_GRADES.includes(key);
+    const name = el('b', { class: 'gname' }, gradeTitle(g));
+    const paper = el('select', { 'aria-label': 'Top paper', onchange: e => edit(key, 'top_paper', e.target.value) },
+      Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)));
+    const offered = el('label', { class: 'toggle small goffered', title: 'Untick to hide this grade from brands' },
+      el('input', { type: 'checkbox', checked: g.offered !== false, onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('.grade').classList.toggle('off', !e.target.checked); } }),
+      'Offered', infoBtn(`${path}.${key}.offered`, 'Offered'));
+    const layupText = gg => [5, 7].filter(p => plies.includes(p)).map(p => `${p}-ply ${layup(gg, p)}`).join(' · ');
+    const refresh = target => {
+      const gg = get(S.draft, `${path}.${key}`) || {}, box = target.closest('.grade');
+      box.querySelector('.gname').textContent = gradeTitle(gg);
+      const lu = box.querySelector('.glayup'); if (lu) lu.textContent = layupText(gg);
+      box.querySelectorAll('input[data-mid]').forEach(i => {         // a middle liner not set yet follows its fallback
+        const [l, w] = i.dataset.mid.split(' ');
+        if (i !== target && gg[`${l}_${w}`] == null) i.value = midVal(gg, l, w);
+      });
     };
-    const pair = (key, i, layer, title, also) => ['gsm', 'bf'].map(w => cell(key, i, layer, w, title, also));
-    // outside to inside, as the board is built: liner, 1st flute, middle liner, 2nd flute, (2nd middle), inner liner
-    const midCols = mids.map(([l, t]) => [l === 'middle' && big >= 7 && !plies.includes(5) ? 'Middle liner (7-ply)' : t, (k, i) => pair(k, i, l, t.toLowerCase())]);
-    const cols = [[ui.inner ? 'Top liner' : 'Liner', (k, i) => pair(k, i, 'top', ui.inner ? 'top liner' : 'liner', ui.inner ? [] : ['inner'])],
-      ...(ui.flute ? [[ui.flute2 ? '1st flute paper' : 'Flute paper', (k, i) => pair(k, i, 'medium', ui.flute2 ? '1st flute paper' : 'flute paper')]] : []),
-      ...midCols.slice(0, 1),
-      ...(ui.flute2 ? [['2nd flute paper', (k, i) => pair(k, i, 'medium2', '2nd flute paper')]] : []),
-      ...midCols.slice(1),
-      ...(ui.inner ? [['Inner liner', (k, i) => pair(k, i, 'inner', 'inner liner')]] : [])];
-    // the flute paper once for the table: typing it writes every grade's flute paper at this ply
-    const f0 = at(keys[0] || 'standard');
-    const shared = what => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
-      value: f0[`medium_${what}`] ?? '', 'aria-label': `${ply === 3 ? '3-ply' : '5-ply'} flute paper ${what.toUpperCase()}, every grade`,
-      class: keys.some(k => S.errPaths.includes(`${path}.${k}.medium_${what}`) || S.errPaths.includes(`${path}.${k}.ply5.medium_${what}`)) ? 'bad' : null,
-      oninput: e => { const v = numOrNull(e.target.value); keys.forEach(k => write(k, ply, `medium_${what}`, v)); done(); } }), el('em', {}, what.toUpperCase()));
-    const toggle = (k, t) => el('label', { class: 'toggle small' }, el('input', { type: 'checkbox', checked: ui[k],
-      onchange: e => {
-        ui[k] = e.target.checked;
-        if (!e.target.checked) for (const key of keys) {     // back to one value: the first grade's flute / top = inner
-          const g = at(key);
-          if (k === 'inner') for (const w of ['gsm', 'bf']) write(key, ply, `inner_${w}`, g[`top_${w}`]);
-          else if (k === 'flute2') for (const w of ['gsm', 'bf']) write(key, ply, `medium2_${w}`, null);   // = the flute paper
-          else for (const w of ['gsm', 'bf']) write(key, ply, `medium_${w}`, f0[`medium_${w}`]);
-        }
-        done(); render();
-      } }), t);
-    // the BS the factory sells each grade at (blank = our estimate in "Board it makes"); a lead's BS picks the grade by it
-    const bsPlies = ply === 3 ? [3] : [5, 7].filter(p => plies.includes(p));
-    const rows = keys.map((key, i) => {
-      const g = grades[key] || {};
-      return el('tr', { class: g.offered === false ? 'off' : '' },
-        el('th', { scope: 'row', class: 'gname' }, name(key, i)),
-        first ? el('td', {}, el('select', { 'aria-label': `${name(key, i)}, top paper`,
-          onchange: e => { write(key, 3, 'top_paper', e.target.value); done(); } },
-          Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)))) : null,
-        ...cols.flatMap(([, f]) => f(key, i)),
-        ...bsPlies.map(p => el('td', { class: 'num gfirst' }, el('input', { type: 'number', step: 'any', min: 1, max: 60, inputmode: 'decimal',
-          value: (g.bs || {})[p] ?? '', placeholder: 'BS', class: cellBad(`${path}.${key}.bs.${p}`),
-          'aria-label': `${name(key, i)}, bursting strength at ${p}-ply, kg per cm²`,
-          oninput: e => { const gg = get(S.draft, `${path}.${key}`) || {}; const bs = { ...(gg.bs || {}) }; const v = numOrNull(e.target.value);
-            if (v == null) delete bs[p]; else bs[p] = v; gg.bs = Object.keys(bs).length ? bs : null; setp(S.draft, `${path}.${key}`, gg); done(); } }))),
-        el('td', { class: 'gchk', 'data-gchk': `${key} ${ply}` }),
-        first ? el('td', { class: 'gcheck' }, el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': `Offer ${name(key, i)} to brands`,
-          onchange: e => { write(key, 3, 'offered', e.target.checked); done(); render(); } })) : null,
-        first ? el('td', {}, FIXED_GRADES.includes(key) ? null : el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove ${name(key, i)}`, onclick: () => remove(key) }, 'Remove')) : null);
-    });
-    const title = ply === 3 ? '3-ply' : big > 5 ? (plies.includes(5) ? '5-ply and up' : `${big}-ply`) : '5-ply';
-    return el('div', { class: 'gply' },
-      el('div', { class: 'gplyhead' }, el('b', {}, title),
-        ply >= 5 ? el('span', { class: 'muted small' }, ' Starts as your 3-ply papers; change any paper you run differently on 5-ply.') : null),
-      el('div', { class: 'gopts' },
-        ui.flute ? null : el('div', { class: 'gflute' }, el('span', {}, ui.flute2 ? '1st flute paper, every grade' : 'Flute paper, every grade'), shared('gsm'), shared('bf'),
-          infoBtn(`${path}.standard.medium_gsm`, 'Flute paper GSM and BF')),
-        toggle('flute', 'Flute paper differs by grade'), ply >= 5 ? toggle('flute2', '2nd flute runs a different paper') : null,
-        toggle('inner', 'Inner liner differs from top')),
-      el('div', { class: 'gtwrap' }, el('table', { class: 'gtable gedit-table' },
-        el('thead', {},
-          el('tr', {}, el('th', { rowspan: 2 }, 'Grade'), first ? el('th', { rowspan: 2 }, 'Top paper') : null,
-            cols.map(([t]) => el('th', { colspan: 2, class: 'gfirst' }, t)),
-            bsPlies.map(p => el('th', { rowspan: 2, class: 'gfirst' }, bsPlies.length > 1 ? `Your BS ${p}-ply` : 'Your BS', infoBtn(`${path}.standard.bs`, 'Bursting strength'))),
-            el('th', { rowspan: 2, class: 'gfirst' }, 'Board it makes', infoBtn(`${path}.standard.check`, 'Board it makes')),
-            first ? el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')) : null, first ? el('th', { rowspan: 2 }) : null),
-          el('tr', {}, cols.flatMap(() => [el('th', { class: 'num gfirst' }, 'GSM'), el('th', { class: 'num' }, 'BF')]))),
-        el('tbody', {}, rows))));
-  };
-  const node = el('div', { class: 'gsheet' }, gradeOrderNote(), stockWarnings(), ...tables.map(sheet),
+    // each layer's GSM picks from the papers stocked (a list to choose from; another GSM is allowed, with a warning)
+    const paperOf = layer => (layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft');
+    const stocked = (layer, bf) => { const ps = get(S.draft, 'materials.papers_stocked') || {};
+      return (paperOf(layer) === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paperOf(layer)]) || []; };
+    const cell = (layer, title, value, extra) => {
+      const dl = el('datalist', { id: `dl-${key}-${layer}` }, stocked(layer, value('bf')).map(x => el('option', { value: x })));
+      return el('div', { class: 'glayer' },
+        el('span', { class: 'gl' }, title, el('span', { class: 'glu' }, ' GSM · BF'), infoBtn(`${path}.${key}.${layer}_gsm`, `${title} GSM and BF`)),
+        ['gsm', 'bf'].map(what => el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
+          value: value(what), placeholder: what === 'gsm' ? 'GSM 60–500' : 'BF 10–45', ...(extra ? { 'data-mid': `${layer} ${what}` } : {}),
+          ...(what === 'gsm' ? { list: dl.id } : {}),
+          class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
+          'aria-label': `${title} ${what.toUpperCase()}`, oninput: e => {
+            edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
+            if (what === 'bf') dl.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x })));
+            const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
+          } })), dl);
+    };
+    const layers = GRADE_LAYERS.map(([layer, title, legacy]) => cell(layer, title, what => val(g, layer, legacy, what)));
+    const midTitle = (l, t) => l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t;
+    const midRow = mids.length ? [el('div', { class: 'gsub muted small' }, plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply'),
+      el('div', { class: 'glayers gmid' }, mids.map(([l, t]) => cell(l, midTitle(l, t), what => midVal(g, l, what), true))),
+      el('div', { class: 'glayup muted small' }, layupText(g))] : [];
+    return el('div', { class: 'grade' + (g.offered === false ? ' off' : '') },
+      el('div', { class: 'ghead' }, name, offered,
+        el('label', { class: 'gpaper' }, el('span', { class: 'muted small' }, 'Top paper'), paper, infoBtn(`${path}.${key}.top_paper`, 'Top paper')),
+        fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base grade')
+          : el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, 'Remove')),
+      el('div', { class: 'glayers' }, layers), ...midRow, bsRow(path, key, g, val, plies));
+  });
+  // one-time note on a card saved before middle liners existed: they price as the inner liner until changed
+  const old = mids.length && !middleNote() && keys.some(k => (grades[k] || {}).middle_gsm == null);
+  const std = grades.standard || {};
+  const note = old ? el('div', { class: 'gnote', role: 'note' },
+    el('span', {}, `5-ply now has its own middle liner. We're using your inner liner (${std.inner_gsm ?? std.liner_gsm ?? 150} GSM) until you change it. Most factories use a lighter paper: check each grade.`),
+    el('button', { type: 'button', class: 'btn ghost sm', onclick: e => {
+      try { localStorage.setItem(`snaplogo.maker.midnote.${S.id}`, '1'); } catch { /* shows again next time */ }
+      e.target.closest('.gnote').remove();
+    } }, 'Got it')) : null;
+  return el('div', { class: 'grades' }, note, stockWarnings(), rows,
     el('button', { type: 'button', class: 'btn line sm', onclick: addGrade }, '+ Add a grade'));
-  setTimeout(() => { paintGradeCheck(); gradeCheck(); }, 0);
-  return node;
 }
 
 // ---------------------------------------------------------------- operations
@@ -1481,17 +1355,84 @@ function opsRates(keys) {
 }
 
 // ---------------------------------------------------------------- wastage (applied per box route)
-// Wastage (7 Dec 2026): simple only. One % on the board, plus its own % for print and for finishing (blank: the
-// board's sheets for print, the print sheets for finishing). The server saves mode "flat" on every publish.
+function wastageVal(group, k) {
+  const def = S.cat.rate_card_defaults?.materials?.wastage || WASTE_DEFAULT;
+  return get(S.draft, `materials.wastage.${group}.${k}`) ?? def[group]?.[k] ?? WASTE_DEFAULT[group][k];
+}
+
+function wastageExample() {
+  const pm = S.draft.capability?.print_methods || [];
+  const ops = S.draft.operations || {};
+  const print = pm.includes('flexo') ? 'flexo' : pm.includes('offset') ? 'offset' : pm.includes('digital') ? 'digital' : 'plain';
+  const cut = ['die_cut', 'rotary_die', 'digital_cut'].find(k => ops[k]?.offered) || 'die_cut';
+  const colours = print === 'offset' ? 4 : 1;
+  const setup = Number(wastageVal('setup_sheets', cut)) +
+    (print === 'flexo' ? colours * wastageVal('setup_sheets', 'flexo_per_colour') : print === 'offset' ? colours * wastageVal('setup_sheets', 'offset_per_colour')
+      : print === 'digital' ? Number(wastageVal('setup_sheets', 'digital')) : 0);
+  const run = Number(wastageVal('run_pct', print)) + (cut === 'digital_cut' ? 0 : Number(wastageVal('run_pct', 'die_cut')));
+  const what = { flexo: '1-colour flexo', offset: '4-colour offset', digital: 'digital print', plain: 'plain' }[print];
+  const sheets = Math.round(1000 * (1 + run / 100) + setup);
+  return `For a 1,000-box printed mailer (${what}, ${opName(cut).toLowerCase()}): ${num(Math.round(setup))} sheets + ${run.toFixed(1)}%, so about ${num(sheets)} sheets at one box a sheet.`;
+}
+
 function wastageBlock() {
-  return el('div', { class: 'wide wastage' },
-    el('div', { class: 'formgrid three' },
-      fieldInput('materials.wastage_pct', 'Board wastage', '%',
-        'Board sheets spoiled in set-up and running, on every job. Edge trim is set under Blank and sheet sizes, so leave it out here'),
-      fieldInput('materials.print_wastage_pct', 'Print wastage', '%',
-        'Running loss on print runs. Blank: print on the same sheets as the board'),
-      fieldInput('materials.finish_wastage_pct', 'Finishing wastage', '%',
-        'Running loss on lamination, varnish, UV, foil and other finishing. Blank: the same sheets as print')));
+  const flat = get(S.draft, 'materials.wastage.mode') === 'flat';     // old cards keep one flat %
+  const setMode = m => { setp(S.draft, 'materials.wastage.mode', m); saveDraft(); livePreview(); render(); };
+  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'How wastage is worked out' },
+    el('button', { type: 'button', class: flat ? 'on' : '', 'aria-pressed': flat ? 'true' : 'false', onclick: () => setMode('flat') }, 'Simple %'),
+    el('button', { type: 'button', class: flat ? '' : 'on', 'aria-pressed': flat ? 'false' : 'true', onclick: () => setMode('dynamic') }, 'Per job (recommended)'));
+  const segRow = el('div', { class: 'lrow' }, seg, infoBtn('materials.wastage.mode', 'how wastage is worked out'));
+  if (flat) {
+    return el('div', { class: 'wide wastage' }, segRow,
+      el('p', { class: 'wnote', style: { marginTop: '10px' } }, 'One percentage added to every job, whatever the box. Per job is fairer: short runs carry their set-up sheets, long runs don\'t pay for them.'),
+      el('div', { class: 'formgrid' }, fieldInput('materials.wastage_pct', 'Wastage', '%',
+        'Board sheets spoiled in set-up and running. Edge trim is set under Blank and sheet sizes, so leave it out here'), printWaste(), lamWaste()));
+  }
+  const ex = el('div', { class: 'wexample', 'aria-live': 'polite' }, wastageExample());
+  // a row read for one box type only carries its tag when the factory makes both
+  const tag = type => type && quoteTabs().length > 1 ? el('span', { class: 'ttag ' + type }, TAB_LABEL[type]) : null;
+  const cell = (group, [k, label, when, type], unit) => shown(when) ? el('div', { class: 'field' },
+    el('div', { class: 'lrow' }, el('label', {}, label), tag(type), infoBtn(`materials.wastage.${group}.${k}`, label)),
+    el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: wastageVal(group, k), 'aria-label': `${label}, ${unit}`,
+      oninput: e => {
+        setp(S.draft, `materials.wastage.${group}.${k}`, numOrNull(e.target.value));
+        setp(S.draft, 'materials.wastage.mode', 'dynamic');
+        saveDraft(); livePreview(); ex.textContent = wastageExample();
+      } }),
+    el('em', {}, unit))) : null;
+  return el('div', { class: 'wide wastage' }, segRow,
+    el('p', { class: 'wnote', style: { marginTop: '10px' } }, 'Applied per box route: each quote adds the set-up sheets of every step that box goes through, plus the running loss for its print method and die.'),
+    ex,
+    el('h3', { class: 'subh' }, 'Set-up sheets, per operation'),
+    el('div', { class: 'formgrid three' }, S.cat.wastage.setup_sheets.map(f => cell('setup_sheets', f, 'sheets'))),
+    el('h3', { class: 'subh' }, 'Running wastage, by process'),
+    el('div', { class: 'formgrid three' }, S.cat.wastage.run_pct.map(f => cell('run_pct', f, '%'))),
+    lamWaste() ? el('div', { class: 'formgrid' }, lamWaste()) : null,
+    printWasteLegacy());
+}
+
+// Per job: the print rows of the running % above are the one print setting (FIXES item 7). A card saved with its own
+// print and finishing % keeps it (its prices hold) until the factory chooses the table.
+function printWasteLegacy() {
+  const v = get(S.draft, 'materials.print_wastage_pct');
+  if (v == null) return null;
+  return el('div', { class: 'gnote', role: 'note' },
+    el('span', {}, `Print and finishing still run on your older setting: their own ${num(v)}% running. The print rows above now cover this.`),
+    el('button', { type: 'button', class: 'btn ghost sm', onclick: () => {
+      setp(S.draft, 'materials.print_wastage_pct', null); saveDraft(); livePreview(); render();
+    } }, 'Use the rows above'), infoBtn('materials.print_wastage_pct', 'Wastage on print and finishing'));
+}
+
+// lamination's own running % (TAB3 item 7), shown while a lamination finish is ticked; blank = today's sheets
+function lamWaste() {
+  if (!shown('capability.finishes~gloss_lam|capability.finishes~matte_lam')) return null;
+  return fieldInput('materials.lamination_wastage_pct', 'Lamination wastage', '%',
+    'Leave blank to laminate the same sheets as print and finishing');
+}
+// print and finishing can run on fewer sheets than the board: its own running %, or blank for the board's sheets
+function printWaste() {
+  return fieldInput('materials.print_wastage_pct', 'Wastage on print and finishing', '%',
+    'Running loss charged on print and lamination runs. Leave blank to charge them on the same sheets as the board');
 }
 
 // ---------------------------------------------------------------- designs
@@ -1662,7 +1603,7 @@ function designsView() {
   const refresh = () => {
     for (const c of counters) c();
     total.textContent = `${sel.size} design${sel.size === 1 ? '' : 's'} selected · ` +
-      (isDirty() ? 'not saved yet' : 'saved');
+      (isDirty() ? 'saved in this browser, not published yet' : 'published');
     pub.disabled = !isDirty();
   };
   const toggle = (codes, on) => {
@@ -1671,7 +1612,7 @@ function designsView() {
     setDesigns(sel, mat);
     refresh();
   };
-  const pub = el('button', { type: 'button', class: 'btn', onclick: publish }, 'Save');
+  const pub = el('button', { type: 'button', class: 'btn', onclick: publish }, 'Publish to Snaplogo');
   const wrap = el('div', { class: 'dview' },
     el('button', { type: 'button', class: 'btn ghost sm', onclick: () => go('factory', back) }, '← Factory & capability'),
     el('h1', { style: { marginTop: '8px' } }, MAT_TITLE[mat]),
@@ -1917,7 +1858,7 @@ const secById = id => S.cat.rate_sections.find(s => s.id === (SEC_ALIAS[id] || i
 // their rates (without the switch) under Quotation
 function secPaths(sec) {
   return [...sec.fields.map(f => f[0]), ...(sec.op_keys || []).map(k => `operations.${k}${sec.ops === 'toggle' ? '.offered' : ''}`),
-    ...(sec.special === 'wastage' ? ['materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.finish_wastage_pct', 'materials.lamination_wastage_pct'] : [])];
+    ...(sec.special === 'wastage' ? ['materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.lamination_wastage_pct'] : [])];
 }
 function dirtyIn(where, view = S.view) {
   const norm = (p, v) => { if (p.startsWith('operations.') && v && typeof v === 'object') { v = { ...v }; delete v.offered; } return JSON.stringify(v ?? null); };
@@ -1928,7 +1869,7 @@ function dirtyIn(where, view = S.view) {
 // ---------------------------------------------------------------- the two rate views
 const VIEW_TEXT = {
   factory: ['Factory & capability', 'What you make, for whom, and how. Set it once; change it when you add a machine, a design or a die.'],
-  quote: ['Quotation', 'Your rates. Update them when mill rates change: every new quote uses what you last saved.'],
+  quote: ['Quotation', 'Your rates. Update them when mill rates change: every new quote uses what you last published.'],
 };
 const TAB_INTRO = {
   quote: { corrugated: 'Board, flexo and slotting. Update when the mill rate changes.',
@@ -2067,7 +2008,7 @@ function finePaths(sec, skip) {
       if (!skip.has(p)) { paths.push(p); vals.push(p); }
     }
   }
-  if (sec.special === 'wastage') paths.push('materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.finish_wastage_pct', 'materials.lamination_wastage_pct');
+  if (sec.special === 'wastage') paths.push('materials.wastage', 'materials.wastage_pct', 'materials.print_wastage_pct', 'materials.lamination_wastage_pct');
   return { paths, vals };
 }
 function typicalOf(st) {
@@ -2128,7 +2069,7 @@ function nextOf(R, st) {
   return null;
 }
 function nextLabel(R, st, n) {
-  if (!n) return R.view === 'factory' ? 'Looks right, next →' : 'Looks right, ready to save';
+  if (!n) return R.view === 'factory' ? 'Looks right, next: Quotation →' : 'Looks right, ready to publish';
   if (n.group === st.group) return `Looks right, next: ${n.title} →`;
   return `Looks right, next: ${n.group === 'common' ? 'For every box type' : TAB_LABEL[n.group]} →`;
 }
@@ -2267,7 +2208,7 @@ const ESS_SHORT = {
   'printing.offset_plate': v => `offset plate ${rs(v)}`, 'printing.offset_per_1000': v => `run ${rs(v)}/1,000`,
   'carton.folder_gluer.per_1000': v => `folder-gluer ${rs(v)}/1,000`,
   'commercial.margin_pct': v => `Margin ${num(v)}%`, 'making.min_job_value': v => `min job ${rs(v)}`,
-  'operations.die_cut.per_1000': v => `die-cut ${rs(v)}/1,000`, 'finishing.gloss_lam_per_m2': v => `gloss ${lamRs(v)}`,
+  'operations.die_cut.per_1000': v => `die-cut ${rs(v)}/1,000`, 'finishing.gloss_lam_per_m2': v => `gloss ${rs(v)}/m²`,
   'printing.digital_per_m2': v => `digital ${rs(v)}/m²`,
   'rigid.greyboard': v => { const r = range(rigidTicked(v, 'greyboard').map(b => b?.per_kg), '/kg'); return r && `Greyboard ${r}`; },
   'rigid.wraps': v => { const w = rigidTicked(v, 'wraps').filter(Boolean); const k = range(w.filter(x => x.unit !== 'm2').map(x => x.rate), '/kg');
@@ -2321,17 +2262,14 @@ function secSummary(st) {
     case 'carton': { const b = Object.values(get(d, 'carton.boards') || {}).filter(x => x && x.offered !== false);
       return [`${b.length} board${b.length === 1 ? '' : 's'}`, range(b.map(x => x.per_kg), '/kg')].filter(Boolean).join(' · '); }
     case 'finishing': {
-      const lam = [['finishing.gloss_lam_per_m2', 'Gloss'], ['finishing.matte_lam_per_m2', 'matte']]
-        .filter(([p]) => has(p)).map(([p, n]) => `${n} ${lamRs(get(d, p))}`);
-      const fin = [['finishing.varnish_per_m2', 'varnish'], ['finishing.spot_uv_per_m2', 'spot UV']]
-        .filter(([p]) => has(p)).map(([p, n]) => `${n} ${rs(get(d, p))}/m²`);
-      return lam.length || fin.length ? [...lam, ...fin].join(' · ') : genericSummary(st);
+      const fin = [['finishing.gloss_lam_per_m2', 'Gloss'], ['finishing.matte_lam_per_m2', 'matte'], ['finishing.varnish_per_m2', 'varnish'],
+        ['finishing.spot_uv_per_m2', 'spot UV']].filter(([p]) => has(p)).map(([p, n]) => `${n} ${rs(get(d, p))}`);
+      return fin.length ? `${fin.join(' · ')} /m²` : genericSummary(st);
     }
     case 'rigid_board': return has('rigid.greyboard') ? ESS_SHORT['rigid.greyboard'](get(d, 'rigid.greyboard')) || genericSummary(st) : genericSummary(st);
     case 'rigid_wrap': return has('rigid.wraps') ? ESS_SHORT['rigid.wraps'](get(d, 'rigid.wraps')) || genericSummary(st) : genericSummary(st);
-    case 'wastage': return [`${num(get(d, 'materials.wastage_pct'))}% board`,
-      get(d, 'materials.print_wastage_pct') != null ? `${num(get(d, 'materials.print_wastage_pct'))}% print` : null,
-      get(d, 'materials.finish_wastage_pct') != null ? `${num(get(d, 'materials.finish_wastage_pct'))}% finishing` : null].filter(Boolean).join(' · ');
+    case 'wastage': return get(d, 'materials.wastage.mode') === 'flat' ? `${num(get(d, 'materials.wastage_pct'))}% on every job`
+      : `Set-up sheets per job + ${num(wastageVal('run_pct', 'plain'))}% plain running`;
     case 'other': { const oc = (d.other_charges || []).filter(c => c && c.name); return oc.length ? many(oc.map(c => c.name)) : 'None'; }
     case 'commercial': return [has('commercial.margin_pct') && `Margin ${num(get(d, 'commercial.margin_pct'))}%`,
       has('making.min_job_value') && `min job ${rs(get(d, 'making.min_job_value'))}`,
@@ -2361,7 +2299,12 @@ function genericSummary(st) {
   return vals.join(' · ');
 }
 function changedOf(st) {
-  const ts = flow().changed[st.id] || 0;
+  const f = flow();
+  let ts = f.changed[st.id] || 0;
+  if (st.paths.includes('materials.rates_updated') || st.paths.includes('materials.paper_bf')) {
+    const r = Date.parse(get(S.draft, 'materials.rates_updated') || '');
+    if (r > ts) ts = r;
+  }
   return ts ? `changed ${fmtDate(ts)}` : '';
 }
 
@@ -2378,7 +2321,7 @@ function stepCard(R, st, state, n) {
     err ? '!' : state === 'done' || (state === 'open' && (R.ret || f.done[st.id])) ? '✓' : String(n)),
   el('span', { class: 'stt' }, st.title),
   TABBED(st.group) || st.group === 'common' ? el('span', { class: 'scopetag ' + st.group }, SCOPE_TAG[st.group]) : null,
-  sum, meta, el('i', { class: 'dot', title: 'Changes not saved here', 'aria-label': 'Not saved' }),
+  sum, meta, el('i', { class: 'dot', title: 'Unpublished changes here', 'aria-label': 'Unpublished' }),
   state === 'done' || state === 'later' ? el('span', { class: 'stgo' }, 'Open') : null,
   el('span', { class: 'chev', 'aria-hidden': 'true' }));
   const node = el('section', { class: `stp ${state}` + (err ? ' err' : '') + (pathsDirty(st.paths) ? ' dirty' : ''),
@@ -2424,11 +2367,67 @@ function moreGroup(R, g, steps, nodes) {
   } },
   el('span', { class: 'mt' }, `More rates (${steps.length}) ${open ? '▾' : '▸'}`),
   el('span', { class: 'sts' }, (typ ? 'All Typical · ' : '') + steps.map(s => s.title).join(', ')),
-  el('i', { class: 'dot', 'aria-label': 'Not saved' }), el('span', { class: 'chev', 'aria-hidden': 'true' }));
+  el('i', { class: 'dot', 'aria-label': 'Unpublished' }), el('span', { class: 'chev', 'aria-hidden': 'true' }));
   return el('div', { class: 'moregroup' + (open ? ' open' : '') + (steps.some(s => pathsDirty(s.paths)) ? ' dirty' : '')
     + (steps.some(s => errIn(s.paths)) ? ' err' : ''), id: 'more-' + g }, btn, open ? el('div', { class: 'morebody' }, nodes) : null);
 }
 
+// ---------------------------------------------------------------- "On this page" (desktop) and "Jump to" (phone)
+function stepNav(R) {
+  const f = flow(), openId = f.cur[R.view];
+  const groups = R.groups.filter(g => g === 'top' || g === 'common' || g === S.tab).filter(g => R.lists[g].length);
+  const mark = st => (errIn(st.paths) ? '!' : st.id === openId && inView(st) ? '●' : R.ret || f.done[st.id] ? '✓' : '');
+  const cls = st => 'snl' + (st.id === openId ? ' on' : '') + (errIn(st.paths) ? ' err' : '') + (pathsDirty(st.paths) ? ' dirty' : '');
+  const item = (label, m, c, fn) => el('li', {}, el('button', { type: 'button', class: c, onclick: fn },
+    el('span', { class: 'snm', 'aria-hidden': 'true' }, m), el('span', { class: 'snt' }, label), el('i', { class: 'dot', 'aria-hidden': 'true' })));
+  const gname = g => GROUP_TITLE[g] || TAB_LABEL[g];
+  const nav = el('nav', { class: 'stepnav', 'aria-label': 'On this page' }, el('div', { class: 'snh' }, 'On this page'),
+    groups.map(g => {
+      const main = R.lists[g].filter(s => !s.more), more = R.lists[g].filter(s => s.more);
+      return el('div', { class: 'sng ' + (g === 'top' ? 'fac' : g) }, el('div', { class: 'sngl' }, gname(g)), el('ol', {},
+        main.map(st => item(st.title, mark(st), cls(st), () => jumpTo(st.id))),
+        more.length ? item(`More rates (${more.length})`, more.some(s => errIn(s.paths)) ? '!' : more.some(s => s.id === openId) ? '●' : '▸',
+          'snl' + (more.some(s => pathsDirty(s.paths)) ? ' dirty' : '') + (more.some(s => errIn(s.paths)) ? ' err' : ''), () => {
+            f.more[`${R.view}:${g}`] = true; saveFlow(); S.scrollTo = 'more-' + g; render();
+          }) : null));
+    }));
+  const pre = st => { const m = mark(st); return (m ? m + ' ' : '') + st.title + (pathsDirty(st.paths) ? ' •' : ''); };
+  const select = el('label', { class: 'jumpsel' }, el('span', { class: 'muted small' }, 'Jump to'),
+    el('select', { onchange: e => { const v = e.target.value; e.target.value = ''; if (v) jumpTo(v); } },
+      el('option', { value: '' }, 'Choose a section'),
+      groups.map(g => el('optgroup', { label: gname(g) }, R.lists[g].map(st => el('option', { value: st.id }, (st.more ? 'More · ' : '') + pre(st)))))));
+  return [nav, select];
+}
+
+// ---------------------------------------------------------------- returning factory: what needs attention
+function attention(R) {
+  const items = [];
+  const seen = new Set();
+  for (const p of S.errPaths) {
+    const st = [...R.byId.values()].find(s => s.paths.some(x => hit(x, p)));
+    const key = st ? st.id : p;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const n = S.errPaths.filter(b => st ? st.paths.some(x => hit(x, b)) : b === p).length;
+    items.push([`${st ? st.title : p}: ${n} to fix`, () => (st ? jumpTo(st.id) : (S.focusErr = true, render())), 'err']);
+  }
+  for (const [, l] of missing()) items.push([`${l} is empty`, () => (R.view === 'factory' ? jumpTo('profile') : go('factory', 'profile')), 'need']);
+  if (R.view === 'quote') {
+    for (const g of R.groups) {
+      const st = R.byId.get('ess-' + g);
+      if (st && typicalOf(st).all) items.push([`${SCOPE_TAG[g]} essentials still Typical`, () => jumpTo(st.id), 'typ']);
+    }
+    if (monthlyOn() && pathsDirty(monthlyPaths())) items.push(['Monthly prices unpublished', () => { openMonthly(); render(); }, 'dirty']);
+  }
+  for (const g of R.groups) for (const st of R.lists[g]) {
+    if (pathsDirty(st.paths)) items.push([`${TABBED(g) ? TAB_LABEL[g] + ' · ' : ''}${st.title} unpublished`, () => jumpTo(st.id), 'dirty']);
+  }
+  if (!items.length) return el('p', { class: 'attn ok' }, `Everything is set. Last published ${fmtDate(S.server.updated) || 'earlier'}.`);
+  const shownItems = items.slice(0, 4);
+  return el('p', { class: 'attn' }, el('b', {}, `What needs attention (${items.length}): `),
+    shownItems.map(([t, fn, k], i) => [i ? ' · ' : '', el('button', { type: 'button', class: 'linkish attnitem ' + k, onclick: fn }, t)]),
+    items.length > 4 ? ` · +${items.length - 4} more` : '', ' ›');
+}
 
 // ---------------------------------------------------------------- returning factory: Monthly price update
 const pubCache = new Map();
@@ -2454,8 +2453,8 @@ function otherDirtyNames(R) {
 }
 function monthlyFoot(R) {
   const others = otherDirtyNames(R);
-  return [el('button', { type: 'button', class: 'btn', 'data-mpublish': '1', disabled: !isDirty(), onclick: publish }, 'Save new prices'),
-    el('span', { class: 'muted small' }, !isDirty() ? 'Nothing changed yet.' : others.length ? `Also saves: ${others.join(', ')}.` : 'Nothing else changed.')];
+  return [el('button', { type: 'button', class: 'btn', 'data-mpublish': '1', disabled: !isDirty(), onclick: publish }, 'Publish new prices'),
+    el('span', { class: 'muted small' }, !isDirty() ? 'Nothing changed yet.' : others.length ? `Also publishes: ${others.join(', ')}.` : 'Nothing else changed.')];
 }
 // the Monthly prices view: a top-level view beside Quotation, so the monthly variables sit apart from the box-type tabs
 function monthlyView() {
@@ -2469,7 +2468,7 @@ function monthlyView() {
 function monthlyCard(R) {
   if (!R.mon.length) return null;
   const paths = R.mon.map(m => m.f[0]);
-  const last = fmtDate(flow().changed.monthly);
+  const last = fmtDate(get(S.draft, 'materials.rates_updated')) || fmtDate(flow().changed.monthly);
   const card = el('section', { class: 'mupd open' + (pathsDirty(paths) ? ' dirty' : '') + (errIn(paths) ? ' err' : ''),
     id: 'mupd', 'aria-label': 'Monthly prices' });
   card.append(el('p', { class: 'muted small intro' }, 'Your mill prices. Change what moved this month and see what it does to your quotes.', last ? ` Last changed ${last}.` : null),
@@ -2512,8 +2511,8 @@ function refreshMonthly() {
 }
 
 function savebarState() {
-  return isDirty() ? 'Not saved yet: live quotes still use your last saved rates.'
-    : 'Saved. Snaplogo uses these rates for your quotes.';
+  return isDirty() ? 'Saved in this browser. Not published yet: live quotes still use your last published rates.'
+    : 'Published. Matches what Snaplogo uses for your quotes.';
 }
 function stateNodes() {
   const n = S.errPaths.length;
@@ -2542,10 +2541,10 @@ function updateSavebar() {
   });
   const R = S.steps;
   if (!R) return;
-  const m = $('mupd');
-  if (m) m.classList.toggle('dirty', pathsDirty(R.mon.map(x => x.f[0])));
-  // no "What needs attention" strip (founder, Dec)
-  if ($('mfoot')) $('mfoot').replaceChildren(...monthlyFoot(R));
+  if (R.ret) document.querySelector('.attn')?.replaceWith(attention(R));
+  const [nav, sel] = stepNav(R);
+  document.querySelector('.stepnav')?.replaceWith(nav);
+  document.querySelector('.jumpsel')?.replaceWith(sel);
 }
 
 function tabBar(tabs) {
@@ -2558,7 +2557,7 @@ function tabBar(tabs) {
   const bar = el('div', { class: 'qtabs ftabs', role: 'tablist', 'aria-label': 'Box type' }, all.map(t =>
     el('button', { type: 'button', role: 'tab', 'data-tab': t, id: 'tab-' + t, 'aria-selected': t === S.tab ? 'true' : 'false',
       'aria-controls': 'tabpanel', class: `ftab ${t}` + (t === S.tab ? ' on' : '') + (dirtyIn(t) ? ' dirty' : '') + (errT(t) ? ' err' : ''),
-      title: errT(t) ? 'A field in this tab needs a fix' : dirtyIn(t) ? 'Changes not saved in this tab' : null,
+      title: errT(t) ? 'A field in this tab needs a fix' : dirtyIn(t) ? 'Unpublished changes in this tab' : null,
       onclick: () => switchTab(t) },
     TAB_LABEL[t], el('i', { class: 'dot', 'aria-hidden': 'true' }), el('b', { class: 'bang', 'aria-hidden': 'true' }, '!'))));
   bar.addEventListener('keydown', e => {                // arrow keys move between tabs
@@ -2571,17 +2570,64 @@ function tabBar(tabs) {
 
 // What a tab's price also uses from For every box type, read live from the draft, with a link down to edit it.
 // On a phone it is one line.
+function alsoCard(tab) {
+  const d = S.draft, ops = d.operations || {}, cap = d.capability || {};
+  const g = p => get(d, p) ?? get(S.cat.rate_card_defaults, p);
+  const r = (v, dp = 0) => inr(Number(v), dp);
+  const rows = [];
+  // rigid: the wrap prints on your offset press (Mono carton tab, or this tab when you make no mono cartons)
+  if (tab === 'rigid' && (cap.print_methods || []).includes('offset'))
+    rows.push(['Offset printing', `${r(g('printing.offset_plate'))} plate · ${r(g('printing.offset_makeready'))} make-ready · ${r(g('printing.offset_per_1000'))}/1,000`, '@printing.offset_plate']);
+  for (const [k, name] of [['die_cut', 'Die-cutting'], ['rotary_die', 'Rotary die'], ['digital_cut', 'Digital cutting']]) {
+    if (!ops[k]?.offered) continue;
+    const kg = g(`operations.${k}.basis`) === 'kg';
+    rows.push([name, `${r(g(`operations.${k}.setup`))} set-up · ` + (kg ? `${r(g(`operations.${k}.per_kg`), 2)}/kg`
+      : k === 'digital_cut' ? `${r(g(`operations.${k}.per_sheet`), 2)}/sheet` : `${r(g(`operations.${k}.per_1000`))}/1,000 sheets`), 'cutting']);
+  }
+  if ((cap.print_methods || []).includes('digital') && (tab === 'corrugated' || tab === 'rigid' || backings().includes('card')))
+    rows.push(['Digital print', `${r(g('printing.digital_per_m2'))}/m² · ${r(g('printing.digital_setup'))} set-up`, 'digital']);
+  const fin = [['gloss_lam', 'Gloss lam', 'finishing.gloss_lam_per_m2', '/m²'], ['matte_lam', 'Matte lam', 'finishing.matte_lam_per_m2', '/m²'],
+    ['varnish', 'Varnish', 'finishing.varnish_per_m2', '/m²']].filter(([k]) => (cap.finishes || []).includes(k))
+    .map(([, n, p, u]) => `${n} ${r(g(p), 2)}${u}`)
+    .concat((cap.extras || []).includes('spot_uv') ? [`Spot UV ${r(g('finishing.spot_uv_per_m2'), 2)}/m²`] : [],
+      (cap.extras || []).includes('foil') ? [`Foil ${r(g('finishing.foil_per_1000'))}/1,000`] : []);
+  if (fin.length) rows.push(['Finishing', fin.join(' · '), 'finishing']);
+  if (g('materials.wastage.mode') === 'flat') rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% on every job`, 'wastage']);
+  else {
+    const pr = tab === 'carton' || tab === 'rigid' ? 'offset' : (cap.print_methods || []).includes('flexo') ? 'flexo' : 'plain';
+    rows.push(['Wastage', pr === 'plain' ? `Plain run ${num(wastageVal('run_pct', 'plain'))}%`
+      : `${pr === 'offset' ? 'Offset' : 'Flexo'} ${num(wastageVal('setup_sheets', `${pr}_per_colour`))} sheets/colour + ${num(wastageVal('run_pct', pr))}% run`, 'wastage']);
+  }
+  const f = Number(g('calibration.factor') ?? 1);
+  rows.push(['Margin', `${num(g('commercial.margin_pct'))}%${f !== 1 ? ` · calibration ×${f}` : ''}`, 'commercial']);
+  rows.push(['Minimum job', r(g('making.min_job_value')), 'commercial']);
+  if (Number(g('making.packing_per_box'))) rows.push(['Packing', `${r(g('making.packing_per_box'), 2)}/box`, 'commercial']);
+  const oc = (d.other_charges || []).filter(c => c && c.name);
+  if (oc.length) rows.push(['Other charges', oc.map(c => c.name).join(', '), 'other']);
+  // the jump goes to the step that holds the rate (Essentials when it moved there)
+  const target = sec => (sec === 'cutting' || sec === 'commercial') && S.steps?.byId.get('ess-common') ? 'ess-common' : sec;
+  const open = sec => (sec.startsWith('@') ? jumpToPath(sec.slice(1)) : jumpTo(target(sec)));
+  return el('aside', { class: 'alsocard', 'aria-label': `Also in your ${TAB_LABEL[tab].toLowerCase()} price` },
+    el('div', { class: 'alsohead' }, el('b', {}, `Also in your ${TAB_LABEL[tab].toLowerCase()} price`),
+      el('button', { type: 'button', class: 'linkish small', onclick: () => jumpTo('common') }, 'Edit below ↓')),
+    el('button', { type: 'button', class: 'alsoline', onclick: () => jumpTo('common') },
+      el('b', {}, `Also in your ${TAB_LABEL[tab].toLowerCase()} price:`), ` ${rows.length} shared rates ↓`),
+    el('dl', {}, rows.map(([k, v, sec]) => [el('dt', {}, el('button', { type: 'button', class: 'linkish', onclick: () => open(sec) }, k)),
+      el('dd', {}, v)])));
+}
 
 function savebar(view) {
   return el('div', { class: 'savebar sticky', 'data-rate': '1', id: 'savebar' },
+    el('button', { type: 'button', class: 'pricebar', id: 'pricebar', 'aria-label': 'Live sample quote',
+      onclick: () => document.getElementById('live')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, 'Live sample…'),
     el('span', { class: 'state' + (isDirty() ? ' dirty' : '') + (S.errPaths.length ? ' err' : '') }, stateNodes()),
     el('button', { type: 'button', class: 'btn ghost sm' + (isDirty() ? '' : ' hidden'), 'data-discard': '1', onclick: discard,
       'aria-label': 'Discard changes', title: 'Discard changes' },
       el('span', { class: 'dicon', 'aria-hidden': 'true' }, '↺'), el('span', { class: 'dtext' }, 'Discard'), el('span', { class: 'long' }, 'changes')),
     el('button', { type: 'button', class: 'btn line viewswitch', onclick: () => go(view === 'factory' ? 'quote' : 'factory') },
-      view === 'factory' ? 'Next →' : '← Factory & capability'),
+      view === 'factory' ? 'Quotation →' : '← Factory & capability'),
     el('button', { type: 'button', class: 'btn', 'data-publish': '1', disabled: !isDirty(), onclick: publish },
-      'Save'));
+      'Publish', el('span', { class: 'long' }, 'to Snaplogo')));
 }
 
 // the hand-off at the end of a tab: the next tab, or the shared rates
@@ -2592,6 +2638,13 @@ function handoff(R, g) {
   const first = R.lists.common.find(s => !s.more);
   return first ? el('button', { type: 'button', class: 'handoff', onclick: () => { setCur(first.id); S.scrollTo = 'sec-' + first.id; render(); } },
     'Next: For every box type →') : null;
+}
+
+function madeLine() {
+  const types = madeTypes().filter(t => TAB_LABEL[t]).map(t => TAB_LABEL[t] + (t === 'carton' && backings().length
+    ? ` (${backings().map(b => (b === 'card' ? 'card' : 'on flute')).join(', ')})` : ''));
+  return el('p', { class: 'madeline' }, el('span', { class: 'muted' }, 'You make '), el('b', {}, types.join(' · ') || 'nothing yet'), ' · ',
+    el('button', { type: 'button', class: 'linkish', onclick: () => go('factory', 'make') }, 'Change'));
 }
 
 // Both views: three bands that never fold (Your factory · By box type · For every box type); in them, steps.
@@ -2609,12 +2662,14 @@ function rateView(view) {
     return [main.map(([, n], i) => [i === firstMoved ? el('h3', { class: 'tabsub' }, g === 'rigid' ? 'Offset printing for the wrap' : 'Flute board for litho-lam') : null, n]),
       moreGroup(R, g, more.map(([s]) => s), more.map(([, n]) => n))];
   };
+  const [nav, jump] = stepNav(R);
   const wrap = el('div');
   wrap.append(el('div', { class: 'vhead' }, el('h1', {}, title),
     view === 'quote' ? el('span', { class: 'badge warn' }, 'Update when mill rates change') : null),
   el('p', { class: 'lead' }, lead));
+  if (R.ret) wrap.append(attention(R));
   const left = el('div', { class: 'secs' });
-  // simple workspace (7 Dec 2026): no "On this page", "Jump to" or live sample quote, in either view
+  left.append(jump);
   if (view === 'factory') {
     const make = secBody(secById('make'));
     left.append(el('section', { class: 'band fac', 'aria-labelledby': 'bh-top' },
@@ -2627,15 +2682,15 @@ function rateView(view) {
   const panel = el('div', { class: `tabpanel ${tab || ''}`, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': tab ? 'tab-' + tab : null },
     tab ? el('p', { class: 'muted small tabintro' }, TAB_INTRO[view][tab]) : null,
     tab ? groupNodes(tab) : null,
-    null,                          // no "Also in your … price" card (founder, Dec)
+    tab && view === 'quote' ? alsoCard(tab) : null,
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
   left.append(el('section', { class: `band type ${tab || ''}`, 'aria-labelledby': 'bh-type' },
-    // no "By box type / You make …" heading (founder, Dec): the tabs say it
-    el('h2', { id: 'bh-type', class: 'sr-only' }, 'By box type'),
+    el('div', { class: 'bandhead' }, el('h2', { id: 'bh-type' }, 'By box type'),
+      view === 'quote' ? madeLine() : el('p', { class: 'muted small' }, 'Asked for each box type you make. Switch type with the tabs.')),
     tabBar(tabs), tabs.length ? panel : null));
   const common = el('section', { class: 'band common' + (dirtyIn('common', view) ? ' dirty' : ''), id: 'sec-common', 'aria-labelledby': 'bh-common' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-common' }, 'For every box type',
-      el('i', { class: 'dot', title: 'Changes not saved here', 'aria-hidden': 'true' })),
+      el('i', { class: 'dot', title: 'Unpublished changes here', 'aria-hidden': 'true' })),
     el('p', { class: 'muted small' }, COMMON_INTRO[view])),
     groupNodes('common'));
   // while a shared rate has focus, the live quote shows one sample per type
@@ -2644,7 +2699,10 @@ function rateView(view) {
     if (S.commonFocus && !common.contains(document.activeElement)) { S.commonFocus = false; livePreview(); }
   }, 0));
   left.append(common, savebar(view));
-  wrap.append(el('div', { class: 'rc solo' }, left));
+  let live = S.liveNode;
+  if (!live || live.dataset.v !== view + S.id) live = el('aside', { class: 'live panel-card', id: 'live', 'data-v': view + S.id });
+  S.liveNode = live;
+  wrap.append(el('div', { class: 'rc' }, left, el('div', { class: 'rcside' }, nav, live)));
   setTimeout(livePreview, 0);
   return wrap;
 }
@@ -2663,9 +2721,9 @@ function sampleOf(tab) {
 }
 
 const livePreview = debounce(async () => {
-  monthlyEffect();                                   // the monthly card's effect on quotes still updates
   const host = $('live');
   if (!host) return;
+  monthlyEffect();
   const bar = $('pricebar');
   const tab = S.tab;
   if (S.commonFocus && quoteTabs().length > 1) {
@@ -2683,7 +2741,7 @@ const livePreview = debounce(async () => {
       el('div', { class: 'big' }, 'You are editing a rate every box type uses, so here is one sample of each.'),
       el('table', { class: 'mini' }, ok.map(([t, smp, p]) => el('tr', {}, el('td', {}, el('b', {}, TAB_LABEL[t]), el('div', { class: 'muted small' }, smp.label)),
         el('td', { class: 'num' }, p == null ? 'Can\'t make' : `${inr(p, 2)} a box`)))),
-      el('div', { class: 'muted small' }, 'At 1,000 boxes, using the rates you have typed (not saved yet).'));
+      el('div', { class: 'muted small' }, 'At 1,000 boxes, using your unpublished rates.'));
     if (bar) bar.textContent = ok.map(([t, , p]) => `${TAB_LABEL[t]} ${p == null ? '–' : inr(p, 2)}`).join(' · ') + ' at 1,000';
     return;
   }
@@ -2694,7 +2752,7 @@ const livePreview = debounce(async () => {
     return;
   }
   const head = [el('h3', {}, 'Live sample quote', tab && quoteTabs().length > 1 ? el('span', { class: 'ttag ' + tab }, TAB_LABEL[tab]) : null),
-    el('div', { class: 'big' }, 'Updates as you type, before you save.'),
+    el('div', { class: 'big' }, 'Updates as you type, using your unpublished rates.'),
     el('div', { class: 'seg samplesw', role: 'group', 'aria-label': 'Sample box' }, samplesFor(tab).map(s => el('button', { type: 'button', class: s.id === sample.id ? 'on' : '', 'aria-pressed': String(s.id === sample.id),
       onclick: () => { S.samples[tab] = s.id; livePreview(); } }, s.label))),
     el('div', { class: 'muted small' }, sample.detail)];
@@ -2708,6 +2766,7 @@ const livePreview = debounce(async () => {
     } else {
       body = [el('table', { class: 'mini' }, q.breaks.map(b => el('tr', {}, el('td', {}, `${num(b.qty)} boxes`),
         el('td', { class: 'num' }, inr(b.per_box, 2) + ' a box')))),
+      el('div', { class: 'muted small' }, `One-time: ${q.selected.one_time.map(o => `${o.label} ${inr(o.inr, 0)}`).join(' · ') || 'none'}`),
       q.review.length ? el('div', { class: 'flags' }, q.review.map(c => el('div', { class: 'flag' }, c))) : null,
       el('details', { style: { marginTop: '10px' } }, el('summary', { class: 'small' }, 'Breakdown at 1,000'), quoteBreakdown(q.selected))];
       const at = q.breaks.find(b => b.qty === 1000) || q.breaks[0];
@@ -2715,7 +2774,7 @@ const livePreview = debounce(async () => {
       const was = isDirty() ? await pricePublished(sample, at.qty) : null;
       const d = was ? pct(was, at.per_box) : null;
       const moved = d != null && Math.abs(d) >= 0.05;
-      if (moved) body.splice(1, 0, el('div', { class: 'muted small pubdelta' }, `At ${num(at.qty)}: saved ${inr(was, 2)} → now ${inr(at.per_box, 2)} (${deltaText(d)})`));
+      if (moved) body.splice(1, 0, el('div', { class: 'muted small pubdelta' }, `At ${num(at.qty)}: published ${inr(was, 2)} → now ${inr(at.per_box, 2)} (${deltaText(d)})`));
       if (bar) bar.replaceChildren(el('span', {}, sample.label), ' ', el('b', {}, inr(at.per_box, 2)), ' a box',
         moved ? el('span', { class: 'bdelta' + (d > 0 ? ' up' : ' down') }, deltaText(d)) : el('span', { class: 'bat' }, ` at ${num(at.qty)} ▲`));
     }
@@ -2755,46 +2814,12 @@ function inboxView() {
     const title = [f.product_name?.text || f.category?.text, f.style?.text].filter(Boolean).join(' · ') || q.brief_id;
     return el('button', { type: 'button', class: 'qitem' + (q.sample_request ? ' sample' : ''), onclick: () => { S.open = q.id; S.edits = null; render(); } },
       el('div', {}, el('div', { class: 't' }, q.sample_request ? el('span', { class: 'badge hot sampletag' }, 'Sample request') : null, title),
-        el('div', { class: 'm' }, `${num(q.qty)} boxes · inside ${dims(f.inner_dims?.value)} · ${q.spec ? printText(q.spec) : f.print_method?.text || ''}` +
+        el('div', { class: 'm' }, `${num(q.qty)} boxes · inside ${dims(f.inner_dims?.value)} · ${f.print_method?.text || ''}` +
           `${f.city?.value ? ' · ' + f.city.value : ''} · ${ago(q.created)}`),
         (q.review || []).length ? el('div', { class: 'm', style: { color: 'var(--ask)' } }, '⚠ ' + q.review.join(' · ')) : null),
       el('div', { class: 'p' }, el('b', {}, inr(q.per_box, 2)), el('div', { class: 'm' }, 'per box'), statusPill(q.status)));
   })));
   return wrap;
-}
-
-// the print as priced: "Offset, 4 colours" (a rigid wrap or card carton prints offset straight on the sheet)
-const printText = sp => (sp.print_method === 'none' ? 'No print'
-  : `${printLabels(sp.route === 'rigid' ? 'rigid' : sp.material, sp.backing)[sp.print_method] || sp.print_method}, ${sp.print_colours} colour${sp.print_colours > 1 ? 's' : ''}`);
-
-// The Brief panel: the brand's own details, then the box as priced. "our pick" marks what the brand didn't choose.
-const BRAND_OWN = new Set(['user', 'chat', 'rules', 'image', 'photo']);
-function briefRows(sp, f) {
-  const E = S.cat.enums, C = S.cat.choices || {}, F = S.cat.fields;
-  const pick = (...keys) => keys.length && keys.every(k => !f[k] || !BRAND_OWN.has(f[k].source));
-  const row = (label, text, ours) => text ? [el('dt', {}, label), el('dd', {}, text, ours
-    ? el('span', { class: 'badge suggested', style: { marginLeft: '6px' } }, 'our pick') : null)] : null;
-  const own = k => f[k] ? row(F[k], f[k].text, !BRAND_OWN.has(f[k].source)) : null;
-  if (!sp) return ['style', 'inner_dims', 'product_dims', 'material', 'print_method', 'finish', 'quantity', 'city', 'notes'].map(own);
-  const r = sp.route, d = (S.cat.designs || []).find(x => x.code === sp.design);
-  const pm = printText(sp);
-  const extras = (sp.extras || []).map(x => C.extras?.[x] || E.extras?.[x] || x).join(', ');
-  const made = r === 'rigid' ? 'Rigid' : r === 'card' ? 'Mono carton' : r === 'litholam' ? 'Carton on flute (litho-lam)' : 'Corrugated';
-  return [
-    own('product_name'), own('category'),
-    row('Box', d ? (/^\d/.test(d.code) ? `${d.code} · ${d.name}` : d.name) : E.style[sp.style] || sp.style, pick('design', 'style')),
-    own('inner_dims'), own('product_dims'), own('items_per_box'),
-    row('Made of', made, pick('material', 'backing', 'design')),     // a rigid design chosen = rigid chosen
-    ...(r === 'rigid' ? [row('Greyboard', `${sp.greyboard_mm} mm`, pick('greyboard_mm')), row('Wrap paper', E.wrap?.[sp.wrap] || sp.wrap, pick('wrap')),
-      sp.closure && sp.closure !== 'none' ? row('Closure', E.closure?.[sp.closure] || sp.closure, pick('closure')) : null]
-      : r === 'card' ? [row('Carton board', `${E.carton_board?.[sp.carton_board] || sp.carton_board} ${sp.carton_gsm} GSM`, pick('carton_board', 'carton_gsm'))]
-        : [row('Board', `${sp.ply}-ply ${sp.flute}-flute${r === 'litholam' ? '' : ', ' + (E.board_colour?.[sp.board_colour] || sp.board_colour)}`, pick('ply', 'flute', 'strength'))]),
-    row('Print', pm + (sp.print_method !== 'none' && sp.print_sides === 'both' ? ', both sides' : ''), pick('print_method', 'print_look', 'print_colours')),
-    sp.finish && sp.finish !== 'none' ? row('Finish', E.finish?.[sp.finish] || sp.finish, pick('finish')) : null,
-    extras ? row('Extras', extras, pick('extras')) : null,
-    sp.insert && sp.insert !== 'none' ? row('Insert', E.insert?.[sp.insert] || sp.insert, pick('insert')) : null,
-    ...['quantity', 'quantity_breaks', 'city', 'pincode', 'needed_in_days', 'outer_shipper', 'artwork', 'sample', 'notes'].map(own),
-  ].filter(Boolean);
 }
 
 function reviewView() {
@@ -2806,9 +2831,13 @@ function reviewView() {
     el('h1', { style: { marginTop: '8px' } }, `${f.product_name?.text || f.category?.text || 'Box'} · ${num(q.qty)} boxes`),
     el('p', { class: 'lead' }, `Request ${q.brief_id} · received ${ago(q.created)}`, ' ', statusPill(q.status)));
 
-  // left: spec card + visuals + routing. The box itself is listed from what was priced (q.spec), so every item in the
-  // price shows here, and only the fields of its route (no ply or flute on a rigid box) (QA factory 3, 4)
-  const rows = briefRows(q.spec, f);
+  // left: spec card + visuals + routing
+  const card = f.material?.value === 'carton' && f.backing?.value !== 'flute';     // a mono carton on card: no ply or flute
+  const rows = ['style', 'inner_dims', 'product_dims', 'items_per_box', 'material', 'backing', 'carton_board', 'carton_gsm', 'ply', 'flute',
+    'board_colour', 'print_method', 'print_colours', 'print_sides', 'finish', 'insert', 'quantity', 'quantity_breaks', 'city', 'pincode',
+    'needed_in_days', 'outer_shipper', 'artwork', 'sample', 'notes']
+    .filter(k => f[k] && !(card && ['ply', 'flute', 'board_colour'].includes(k))).map(k => [el('dt', {}, S.cat.fields[k]), el('dd', {}, f[k].text, f[k].source === 'suggested'
+      ? el('span', { class: 'badge suggested', style: { marginLeft: '6px' } }, 'suggested') : null)]);
   const v3 = el('div'), vd = el('div', { class: 'dl' });
   const left = el('div', {},
     el('div', { class: 'panel-card speccard' }, el('h2', { style: { fontSize: '17px', marginBottom: '10px' } }, 'Brief'),
@@ -2819,7 +2848,6 @@ function reviewView() {
     el('h3', { class: 'section-h' }, 'Production routing (from your rates)'), routingTable(q.routing || []),
     el('ul', { class: 'explain' }, (q.explain || []).map(x => el('li', {}, x))));
   setTimeout(() => {
-    DRAW.unit = 'mm';
     const viewer = createBoxViewer(v3);
     viewer.set({ style: eff.style, dims: b.geometry?.outer_mm || [300, 200, 100], logo: b.assets?.logo,
       colour: b.box_colour || (eff.board_colour === 'white' ? 'white' : 'kraft'), look: eff.print_look });
@@ -2830,16 +2858,12 @@ function reviewView() {
   let edits = { lines: null, one: null };
   const editable = TODO.includes(q.status);
   const lead = el('input', { type: 'number', value: q.lead_days, min: 1, 'aria-label': 'Lead time in days', style: { maxWidth: '90px' } });
-  // die and plates are never priced from rates (founder, 8 Dec): the factory types its die price here if it charges one
-  const dieIn = el('input', { type: 'number', min: 0, step: 1, inputmode: 'numeric', placeholder: 'Optional', 'aria-label': 'Die price in rupees, one-time',
-    style: { maxWidth: '140px' } });
-  const dieVal = () => (dieIn.value === '' ? 0 : Math.max(0, Math.round(Number(dieIn.value) || 0)));
   const note = el('textarea', { rows: 2, placeholder: 'Note to the brand (optional), e.g. "Board upgraded to 5-ply for this size"' });
   const reason = el('select', {}, ['Quantity too small', 'No capacity right now', 'Cannot make this spec', 'Price would be too high', 'Other']
     .map(r => el('option', {}, r)));
   const doAct = async (action) => {
     const body = { action, note: note.value.trim() || undefined };
-    if (action === 'adjust') Object.assign(body, { lines: edits.lines, one_time: edits.one, lead_days: Number(lead.value), die_inr: dieVal() || undefined });
+    if (action === 'adjust') Object.assign(body, { lines: edits.lines, one_time: edits.one, lead_days: Number(lead.value) });
     if (action === 'decline') body.reason = reason.value;
     try { await api.quoteAction(q.id, body); toast(action === 'decline' ? 'Declined' : 'Sent to the brand'); }
     catch (e) { toast(e.message); if (e.status === 409) { S.open = null; await refreshInbox(false); render(); } return; }
@@ -2849,15 +2873,11 @@ function reviewView() {
     const orig = q.lines.map(l => l.per_box).join() + q.one_time.map(o => o.inr).join() + q.lead_days;
     const now = (edits.lines ? q.lines.map(l => edits.lines[l.key]).join() : q.lines.map(l => l.per_box).join()) +
       (edits.one ? q.one_time.map(o => edits.one[o.key]).join() : q.one_time.map(o => o.inr).join()) + lead.value;
-    return orig !== now || dieVal() > 0;
+    return orig !== now;
   };
   let pb = q.per_box;
   const sendBtn = el('button', { type: 'button', class: 'btn lg', onclick: () => doAct(changed() ? 'adjust' : 'approve') });
-  const label = () => {
-    const die = dieVal();
-    sendBtn.textContent = changed() ? `Send ${inr(pb, 2)} a box${die ? ` + die ${inr(die, 0)}` : ''}` : `Approve and send ${inr(pb, 2)}`;
-  };
-  dieIn.addEventListener('input', label);
+  const label = () => { sendBtn.textContent = changed() ? `Send adjusted price ${inr(pb, 2)}` : `Approve and send ${inr(pb, 2)}`; };
   const breakdown = quoteBreakdown(q, {
     editable, onChange: (lines, one, total) => { edits = { lines, one }; pb = total; label(); },
   });
@@ -2875,8 +2895,6 @@ function reviewView() {
       + `${q.shipper.inner_mm.join(' × ')} mm, ${q.shipper.n} carton${q.shipper.n > 1 ? 's' : ''} each) at ${inr(q.shipper.per_shipper, 2)} each, ${inr(q.shipper.total, 0)} in the total.`) : null,
     editable ? el('div', { class: 'actions' },
       el('div', { class: 'field' }, lab('Lead time (working days)', 'review.lead_days'), lead),
-      el('div', { class: 'field' }, el('label', {}, 'Die price, one-time (₹)'), dieIn,
-        el('div', { class: 'muted small' }, 'Only if you charge for a new die. Leave empty if not.')),
       el('div', { class: 'field' }, lab('Note to the brand', 'review.note'), note),
       sendBtn,
       el('details', {}, el('summary', { class: 'small' }, 'Decline this request'),
@@ -2918,14 +2936,16 @@ function saveDieButton(q) {
 // form (Box / Board / Print / Order) is the same brand brief the old test sent: POST …/test prices it on this page's
 // draft rates, exactly as a brand's instant quote. The right panel fills in order: 3D (as soon as there is a size),
 // dieline and sheet, price and breaks, cost split, quote text. Outputs and My jobs come from jobs.js (agent J).
-// "Compare with your quote" sits under the price: "This quote only" (adjust_pct, outputs only, never rates). The
-// form is kept per factory in this browser; the lead text and photos stay in memory only.
+// "Compare with your quote" sits under the price: "This quote only" (adjust_pct, outputs only, never rates) or
+// "Apply as calibration" (the single calibration.factor, every box type, with a confirm). The form is kept per
+// factory in this browser; the lead text and photos stay in memory only.
 const TEST_SIZE = { corrugated: [250, 180, 80, 1000], carton: [60, 60, 150, 2000], rigid: [200, 150, 60, 500] };
 const TEST_FIRST = { corrugated: ['0427', '0201'], carton: ['TUCK', '0427'], rigid: ['R-LID', 'R-BOOK'] };
 const TEST_STYLES = { corrugated: ['mailer', 'rsc', 'tuck_end', 'crash_lock', 'hsc', 'fol', 'telescope', 'tray', 'sleeve'],
   carton: ['tuck_end', 'crash_lock', 'sleeve', 'tray', 'mailer', 'telescope'] };
 const testKey = () => `snaplogo.maker.test.${S.id}`;
 const saveTests = () => store(testKey(), S.tests);
+const testFactor = () => { const f = Number(get(S.draft, 'calibration.factor') ?? 1); return Number.isFinite(f) && f > 0 ? f : 1; };
 const gapPct = (a, b) => (a - b) / b * 100;
 const signed = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}%`;
 const MM_IN = 25.4;
@@ -2968,7 +2988,6 @@ function testState() {
   const t = S.tests[type] ||= { l, w, h, quantity: q, breaks: '', print_sides: 'outside', coverage: type === 'corrugated' ? 'logo' : 'full',
     finish: 'none', extras: [], insert: 'none', items_per_box: 1, features: [], design_status: 'new', actual: '', yours: {}, oneYours: {} };
   t.yours ||= {}; t.oneYours ||= {}; t.extras ||= []; t.features ||= []; t.unit = t.unit === 'in' ? 'in' : 'mm';
-  t.side = t.side === 'outside' ? 'outside' : 'inside';
   if (type === 'carton') t.backing = keep(t.backing, to.backings, to.backings[0] || 'flute');
   const ds = testDesigns(type, t), codes = ds.map(d => d.code);
   if (codes.length) t.design = keep(t.design, codes, TEST_FIRST[type].find(c => codes.includes(c)) || codes[0]);
@@ -2998,7 +3017,7 @@ function testState() {
       t.carton_gsm = Number(keep(t.carton_gsm, gs, gs.includes(300) ? 300 : gs[0]));
       t.prints = to.prints_by_backing[t.backing] || ['offset'];
     } else t.prints = to.prints;
-    t._flutes = fl; t._plies = plies; t._usual = b.usual ? (b.usual[t.ply] || b.usual[String(t.ply)] || []) : null;
+    t._flutes = fl; t._plies = plies;
   }
   t.print_method = keep(t.print_method, t.prints, t.prints.find(p => p !== 'none') || 'none');
   t._maxCol = t.print_method === 'digital' ? 4 : Math.max(1, Math.min(6, o.max_colours || 4));
@@ -3009,36 +3028,9 @@ function testState() {
   return t;
 }
 
-// "2,000, 5k, 1.5k 10000": commas inside a number are thousands; k = thousand. A minus, a fraction or a number out of
-// range is reported (QA factory 10-12), never silently changed. The quantity itself is always kept in the table.
-function readBreaks(text) {
-  const bad = [], out = [];
-  for (const raw of String(text || '').replace(/(\d),(?=\d{2,3}\b)/g, '$1').split(/[\s,;\/]+/).filter(Boolean)) {
-    const m = raw.match(/^(\d+(?:\.\d+)?)\s*(k|K|l|L|lakh)?$/);
-    const n = m ? Math.round(Number(m[1]) * ({ k: 1e3, K: 1e3, l: 1e5, L: 1e5, lakh: 1e5 }[m[2]] || 1) * 1000) / 1000 : NaN;
-    if (!Number.isInteger(n) || n < 10 || n > 1e6) bad.push(raw); else out.push(n);
-  }
-  return { out, bad };
-}
 function parseBreaks(text, q) {
-  const v = readBreaks(text).out.filter(n => n !== q);      // the quantity itself is always in the table (QA factory 12)
+  const v = String(text || '').split(/[^\d]+/).map(Number).filter(n => n >= 10 && n <= 1e6);
   return v.length ? [...new Set([q, ...v])].sort((a, b) => a - b).slice(0, 5) : null;
-}
-const QTY_MAX = 1e6;
-// what stops a price, in words an owner can act on (QA factory 1, 9); null when the job can be priced
-function testProblem(t) {
-  const dims = [t.l, t.w, t.h].map(v => (v === '' || v == null ? NaN : Number(v)));
-  if (dims.some(v => !(v > 0))) return 'Enter the length, width and height';
-  if (dims.some(v => v < 20)) return 'Each side must be at least 20 mm';
-  if (dims.some(v => v > 1500)) return 'Each side can be up to 1,500 mm';
-  const q = t.quantity === '' || t.quantity == null ? NaN : Number(t.quantity);
-  if (!Number.isFinite(q)) return 'Enter the number of boxes';
-  if (!Number.isInteger(q)) return 'Boxes must be a whole number';
-  if (q < 10) return 'Boxes must be at least 10';
-  if (q > QTY_MAX) return `Boxes can be up to ${num(QTY_MAX)}`;
-  const bad = readBreaks(t.breaks).bad;
-  if (bad.length) return `Also price at: ${bad.map(x => `"${x}"`).join(', ')} isn't a whole number of boxes from 10 to ${num(QTY_MAX)}`;
-  return null;
 }
 
 // the brief sent to the server: every field a brand brief carries for this box type
@@ -3047,7 +3039,6 @@ function testFields() {
   const f = { material: type, inner_dims: [t.l, t.w, t.h].map(Number), quantity: Number(t.quantity), design_status: t.design_status,
     print_method: t.print_method, print_colours: t.print_method === 'none' ? 0 : t.print_colours,
     print_sides: t.print_sides, coverage: t.coverage, finish: t.finish, extras: t.extras };
-  if (t.side === 'outside') f.dims_side = 'outside';      // the server takes off this factory's board (8 Dec)
   if (t.design) f.design = t.design; else f.style = t.style;
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
@@ -3061,25 +3052,10 @@ function testFields() {
   if (type === 'corrugated' && t.board_colour !== 'white' && t.kraft_shade && t.kraft_shade !== 'natural') f.kraft_shade = t.kraft_shade;
   return f;
 }
-const sizeOk = t => !testProblem(t);
+const sizeOk = t => [t.l, t.w, t.h].every(v => Number(v) > 0) && Number(t.quantity) >= 10;
 
 // ---- fields (a lead read or a saved job) into the form. Returns the form keys it set (the amber ones) and notes.
 // Keys follow POST …/test (BUILD.md contract); inner_dims → size, quantity_breaks → breaks, material → type.
-// "Lead asks for art card. You don't offer it, so this is priced on grey-back duplex." (8 Dec: was "carton board
-// art … so it is gd2"): option names, never internal keys; a dropped extra says it is left out, and where to turn it on.
-const leadWord = (k, v) => S.cat.choices?.[k]?.[v] ?? S.cat.enums?.[k]?.[v] ?? (k === 'ply' ? `${v}-ply` : k === 'flute' ? `${v}-flute`
-  : k === 'print_colours' ? `${v} colours` : String(v).replace(/_/g, ' '));
-const LEAD_WHERE = { extras: 'Factory & capability, Finishing techniques', finish: 'Factory & capability, Finishes',
-  carton_board: 'Quotation, Mono carton boards', ply: 'Factory & capability', flute: 'Factory & capability',
-  print_method: 'Factory & capability', design: 'Factory & capability, designs' };
-function leadMiss(k, v, got) {
-  const low = t => (/^[A-Z]{2}/.test(t) ? t : t.charAt(0).toLowerCase() + t.slice(1));
-  const asked = [].concat(v).filter(x => !(Array.isArray(got) && got.map(String).includes(String(x))));
-  const say = asked.map(x => low(leadWord(k, x))).join(', ');
-  const where = LEAD_WHERE[k] ? ` To quote it, turn it on under ${LEAD_WHERE[k]}.` : '';
-  if (Array.isArray(v)) return `Lead asks for ${say}. You don't offer it, so it's left out.${where}`;
-  return `Lead asks for ${say}. You don't offer it, so this is priced with ${got == null || got === '' ? 'none' : low(leadWord(k, got))}.${where}`;
-}
 const FORM_KEYS = ['design', 'style', 'quantity', 'ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'print_method', 'print_colours', 'print_sides',
   'coverage', 'finish', 'extras', 'insert', 'items_per_box', 'features', 'design_status', 'backing', 'carton_board', 'carton_gsm',
   'greyboard_mm', 'wrap', 'closure'];
@@ -3111,7 +3087,6 @@ function applyFields(f, { amber = true } = {}) {
   if (Array.isArray(f.inner_dims) && f.inner_dims.length === 3 && f.inner_dims.every(v => Number(v) > 0)) {
     [t.l, t.w, t.h] = f.inner_dims.map(v => Math.round(Number(v) * 10) / 10);
     if (f.dims_unit === 'in' || f.units === 'in') t.unit = 'in';
-    t.side = f.dims_side === 'outside' ? 'outside' : 'inside';
     set.add('size');
   }
   for (const k of FORM_KEYS) if (f[k] != null && f[k] !== '') { want[k] = f[k]; t[k] = Array.isArray(f[k]) ? f[k].slice() : f[k]; }
@@ -3133,7 +3108,7 @@ function applyFields(f, { amber = true } = {}) {
   for (const [k, v] of Object.entries(want)) {
     const got = t[k];
     if (Array.isArray(v) ? JSON.stringify(v) === JSON.stringify(got) : String(v) === String(got)) set.add(k);
-    else notes.push(leadMiss(k, v, got));
+    else notes.push(`Lead says ${String(k).replace(/_/g, ' ')} ${Array.isArray(v) ? v.join(', ') : v}; you don't offer that, so it is ${Array.isArray(got) ? got.join(', ') || 'none' : got ?? 'none'}.`);
   }
   if (amber) {
     const extra = Object.entries(f).filter(([k, v]) => !FORM_KEYS.includes(k) && !NOT_FORM.has(k) && v != null && v !== '' && typeof v !== 'object');
@@ -3210,7 +3185,11 @@ function testView() {
   if (!S.testOpts.types.length) return wrap.append(el('div', { class: 'panel-card empty' }, 'Tick the box types you make under Factory & capability first.')), wrap;
   const t = testState();
   head.append(el('div', { class: 'qjtools' }, jobsMenu(), el('button', { type: 'button', class: 'btn line sm', onclick: newJob }, '+ New')));
+  const f = testFactor();
   wrap.append(...[
+    f !== 1 ? el('div', { class: 'tcalband' }, el('span', {}, el('b', {}, `Calibration ×${f.toFixed(3)} is on. `),
+      `All your prices are ${f > 1 ? 'up' : 'down'} ${Math.abs((f - 1) * 100).toFixed(1)}%.`),
+      el('button', { type: 'button', class: 'btn line sm', onclick: () => resetFactor() }, 'Reset to ×1')) : null,
     leadBox(),
     el('div', { class: 'qjgrid' }, testForm(t), resultsPanel()),
     stickyBar()].filter(Boolean));
@@ -3235,7 +3214,7 @@ function jobsMenu() {
 
 // ---- paste lead + photos
 function leadBox() {
-  const ta = el('textarea', { rows: 3, class: 'qjta', placeholder: 'e.g. 1000 mailer boxes, 10 × 8 × 4 in, logo print, 1 colour', 'aria-label': 'Lead message',
+  const ta = el('textarea', { rows: 3, class: 'qjta', placeholder: 'Paste the lead\'s message, or add a photo', 'aria-label': 'Lead message',
     maxlength: 2000, oninput: e => { Q.lead = e.target.value; } });
   ta.value = Q.lead;
   const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: true, hidden: true,
@@ -3251,9 +3230,9 @@ function leadBox() {
     el('button', { type: 'button', 'aria-label': `Remove photo ${i + 1}`, onclick: () => { Q.photos.splice(i, 1); redrawLead(); } }, '×')))) : null;
   const photoBtn = el('button', { type: 'button', class: 'btn line sm qjphoto', disabled: Q.photos.length >= 3, onclick: () => file.click(),
     title: 'A photo gives style and print, not size.' }, '📷 Photo', Q.photos.length ? ` ${Q.photos.length}/3` : '');
-  const readBtn = el('button', { type: 'button', class: 'btn sm', disabled: Q.busy, onclick: () => readLead(false) }, Q.busy ? 'Working…' : 'Generate the quote');
+  const readBtn = el('button', { type: 'button', class: 'btn sm', disabled: Q.busy, onclick: () => readLead(false) }, Q.busy ? 'Reading…' : 'Read lead');
   return el('div', { class: 'panel-card qjlead', id: 'qjlead' },
-    el('div', { class: 'lrow' }, el('label', {}, 'Write the requirements of the lead'), infoBtn('test.lead', 'Lead requirements')),
+    el('div', { class: 'lrow' }, el('label', {}, 'Paste lead'), infoBtn('test.lead', 'Paste lead')),
     ta, thumbs,
     el('div', { class: 'qjleadbar' }, photoBtn, infoBtn('test.photo', 'Photo'), file,
       Q.photos.length ? el('span', { class: 'muted small qjhint' }, 'A photo gives style and print, not size.') : null,
@@ -3298,14 +3277,10 @@ async function readLead(ai) {
   if (!ai || !Q.undo) Q.undo = { tests: clone(S.tests), type: S.testType };       // one Undo for the whole read (AI included)
   const flds = { ...(r.fields || {}) };
   if (r.size?.unit === 'in' && flds.inner_dims) flds.dims_unit = 'in';             // show the size the way the lead gave it
-  const outer = r.size?.side === 'outer' && Array.isArray(r.size.outer_mm) && flds.inner_dims;
-  if (outer) { flds.inner_dims = r.size.outer_mm; flds.dims_side = 'outside'; }   // priced on this factory's own board
   const { set, notes } = applyFields(flds);
   if (!ai) Q.amber = new Set();
   set.forEach(k => Q.amber.add(k));
-  Q.amberType = S.testType;                       // "from lead" marks the box type the lead was read into
-  Q.read = { ...r, aiDone: !!ai || Q.read?.aiDone, notesAll: [...(r.notes || []).filter(x => !(outer && /^Outside size /.test(x))),
-    ...(outer ? ['The lead gives the outside size. Priced on your own board, inside size shown under the price.'] : []), ...notes] };
+  Q.read = { ...r, aiDone: !!ai || Q.read?.aiDone, notesAll: [...(r.notes || []), ...notes] };
   S.testResult = null;
   render();
 }
@@ -3338,9 +3313,8 @@ function testForm(t) {
   (Array.isArray(opts) ? opts : Object.entries(opts)).map(([v, l]) => el('option', { value: v, selected: String(t[k]) === String(v) }, l)));
   const inp = (k, attrs = {}) => el('input', { type: 'number', inputmode: 'numeric', value: t[k], ...attrs,
     oninput: e => { t[k] = e.target.value === '' ? '' : Number(e.target.value); changed(k); } });
-  const amb = k => Q.amber.has(k) && (!Q.amberType || Q.amberType === S.testType);     // not on another tab's form
-  const tag = k => (amb(k) ? el('span', { class: 'qjtag' }, 'from lead') : null);
-  const fld = (text, info, input, k) => el('div', { class: 'field' + (k && amb(k) ? ' amber' : ''), 'data-k': k || null },
+  const tag = k => (Q.amber.has(k) ? el('span', { class: 'qjtag' }, 'from lead') : null);
+  const fld = (text, info, input, k) => el('div', { class: 'field' + (k && Q.amber.has(k) ? ' amber' : ''), 'data-k': k || null },
     el('div', { class: 'lrow' }, el('label', {}, text), infoBtn(info, text), tag(k)), input);
   const labels = (keys, dict) => keys.map(k => [k, dict?.[k] || String(k).replace(/_/g, ' ')]);
   const chips = (k, list, dict) => el('div', { class: 'chips' }, list.map(x => el('button', { type: 'button', class: 'chip' + (t[k].includes(x) ? ' on' : ''),
@@ -3364,17 +3338,14 @@ function testForm(t) {
     oninput: e => { const v = e.target.value; t[k] = v === '' ? '' : Math.round(Number(v) * (inch ? MM_IN : 1) * 10) / 10; changed('size'); } });
   const unitSeg = el('div', { class: 'seg qjunit', role: 'group', 'aria-label': 'Size unit' }, ['mm', 'in'].map(u => el('button', { type: 'button',
     class: t.unit === u ? 'on' : '', 'aria-pressed': t.unit === u ? 'true' : 'false', onclick: () => { if (t.unit !== u) { t.unit = u; changed(null, true); } } }, u)));
-  const sideSeg = el('div', { class: 'seg qjunit', role: 'group', 'aria-label': 'Inside or outside size' }, [['inside', 'Inside'], ['outside', 'Outside']].map(([v, l]) =>
-    el('button', { type: 'button', class: t.side === v ? 'on' : '', 'aria-pressed': t.side === v ? 'true' : 'false',
-      onclick: () => { if (t.side !== v) { t.side = v; changed('size', true); } } }, l)));
   const boxGroup = [
     type === 'carton' && to.backings.length ? fld('Made as', 'capability.carton_backings', sel('backing', labels(to.backings, { card: 'Card only', flute: 'On flute (litho-lam)' }), { redraw: true }), 'backing') : null,
     ds.length ? fld('Design', 'test.design', designSel, 'design')
       : el('div', {}, fld('Box style', 'test.style', sel('style', labels(TEST_STYLES[type] || ['telescope'], E.style), { redraw: true }), 'style'),
         el('p', { class: 'muted small' }, 'No designs ticked yet. ', el('button', { type: 'button', class: 'linkish small', onclick: () => go('designs') }, 'Tick your designs'))),
     el('div', { class: 'field' + (Q.amber.has('size') ? ' amber' : ''), 'data-k': 'size' },
-      el('div', { class: 'lrow' }, el('label', {}, 'Size'), infoBtn('test.inner_dims', 'Size'), tag('size'),
-        el('span', { class: 'grow' }), sideSeg, unitSeg, infoBtn('test.unit', 'Size unit')),
+      el('div', { class: 'lrow' }, el('label', {}, 'Inside size'), infoBtn('test.inner_dims', 'Inside size'), tag('size'),
+        el('span', { class: 'grow' }), unitSeg, infoBtn('test.unit', 'Size unit')),
       el('div', { class: 'row3' }, dimIn('l', 'Length'), dimIn('w', 'Width'), dimIn('h', 'Height')),
       inch ? el('div', { class: 'muted small' }, `${[t.l, t.w, t.h].map(v => Math.round(Number(v) || 0)).join(' × ')} mm`) : null),
   ];
@@ -3396,10 +3367,9 @@ function testForm(t) {
     boardGroup = [
       el('div', { class: 'row2' },
         type === 'corrugated' ? fld('Ply', 'test.ply', sel('ply', t._plies.map(p => [p, `${p}-ply`]), { num: true, redraw: true }), 'ply') : null,
-        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, (x.length > 1 ? `${x} (double wall)` : `${x}-flute`)
-          + (t._usual && !t._usual.includes(x) ? ' · unusual for this box' : '')]))
+        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
-      fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.by_ply?.[String(t.ply)] || g.label])), 'strength'),
+      fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.label])), 'strength'),
       type === 'corrugated' && to.colours.length > 1 ? fld('Board colour', 'test.board_colour', sel('board_colour', labels(to.colours, E.board_colour), { redraw: true }), 'board_colour') : null,
       type === 'corrugated' && (to.shades || []).length > 1 && t.board_colour !== 'white'
         ? fld('Kraft shade', 'test.kraft_shade', sel('kraft_shade', labels(to.shades, C.kraft_shade || E.kraft_shade)), 'kraft_shade') : null,
@@ -3413,11 +3383,9 @@ function testForm(t) {
     o.finishes.length > 1 ? fld('Finish', 'test.finish', sel('finish', labels(o.finishes, E.finish)), 'finish') : null,
   ];
   const orderGroup = [
-    el('div', { class: 'row2' }, fld('Quantity', 'test.quantity', inp('quantity', { min: 10, max: QTY_MAX, step: 1, 'aria-label': 'Quantity' }), 'quantity'),
-      fld('Also price at', 'test.quantity_breaks', el('input', { type: 'text', inputmode: 'numeric', value: t.breaks, placeholder: 'e.g. 2000, 5k',
+    el('div', { class: 'row2' }, fld('Quantity', 'test.quantity', inp('quantity', { min: 10, 'aria-label': 'Quantity' }), 'quantity'),
+      fld('Also price at', 'test.quantity_breaks', el('input', { type: 'text', inputmode: 'numeric', value: t.breaks, placeholder: 'e.g. 2000, 5000',
         'aria-label': 'Also price at these quantities', oninput: e => { t.breaks = e.target.value; changed('breaks'); } }), 'breaks')),
-    fld('Die price, one-time (₹)', 'test.die', el('input', { type: 'number', min: 0, step: 1, inputmode: 'numeric', value: t.die ?? '', placeholder: 'Optional',
-      'aria-label': 'Die price in rupees, one-time', oninput: e => { t.die = e.target.value === '' ? '' : Math.max(0, Math.round(Number(e.target.value) || 0)); saveTests(); fillResult(); } }), 'die'),
   ];
   const moreKeys = ['coverage', 'print_sides', 'extras', 'insert', 'items_per_box', 'features', 'design_status'];
   const more = [
@@ -3427,6 +3395,7 @@ function testForm(t) {
     type === 'rigid' ? null : el('div', { class: 'row2' }, fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert'),
       fld('Items per box', 'test.items_per_box', inp('items_per_box', { min: 1, max: 48 }), 'items_per_box')),
     type === 'rigid' ? null : fld('Cut into the box', 'test.features', chips('features', Object.keys(S.cat.features), S.cat.features), 'features'),
+    fld('New or reorder', 'test.design_status', sel('design_status', E.design_status), 'design_status'),
   ];
   const grp = (title, kids) => el('div', { class: 'tgrp' }, el('h3', { class: 'tgh' }, title), ...kids.filter(Boolean));
   const moreOpen = moreKeys.some(k => Q.amber.has(k)) || S.testMoreOpen;
@@ -3455,22 +3424,19 @@ function resultsPanel() {
 }
 
 let viewer3d = null;
-const drawUnit = () => { DRAW.unit = S.tests[S.testType]?.unit === 'in' ? 'in' : 'mm'; };
 function fill3d() {
   const host = $('qj3d');
   if (!host) return;
   const t = S.tests[S.testType];
-  drawUnit();
   if (!t || ![t.l, t.w, t.h].every(v => Number(v) > 0)) { viewer3d = null; host.replaceChildren(ph('3D appears when the size is in')); return; }
   const q = S.testResult, outer = q?.can_make && q.geometry?.outer_mm ? q.geometry.outer_mm : [t.l, t.w, t.h].map(Number);
-  const inside = (t.side === 'outside' && q?.test?.spec?.inner_dims) || [t.l, t.w, t.h].map(Number);
   const d = t.design ? designByCode(t.design) : null;
   const colour = S.testType === 'corrugated' && t.board_colour !== 'white' ? (t.kraft_shade === 'golden' ? 'golden' : 'kraft') : 'white';
   const key = JSON.stringify([d?.code || t.style, colour]);
   try {
     if (d?.art_recipe) {
-      if (viewer3d?.key === key && viewer3d.host === host && host.isConnected) viewer3d.v.set(null, outer, { inner: inside });
-      else { host.replaceChildren(); viewer3d = { key, host, v: boxArtViewer(host, d.art_recipe, outer, { colour, inner: inside, yaw: -0.62, pitch: 0.42 }) }; }
+      if (viewer3d?.key === key && viewer3d.host === host && host.isConnected) viewer3d.v.set(null, outer, { inner: [t.l, t.w, t.h].map(Number) });
+      else { host.replaceChildren(); viewer3d = { key, host, v: boxArtViewer(host, d.art_recipe, outer, { colour, inner: [t.l, t.w, t.h].map(Number), yaw: -0.62, pitch: 0.42 }) }; }
     } else {
       if (!(viewer3d?.key === key && viewer3d.host === host)) { host.replaceChildren(); viewer3d = { key, host, v: createBoxViewer(host, { autoRotate: false }) }; }
       viewer3d.v.set({ style: t.style || 'mailer', dims: outer, colour, look: t.print_method === 'none' ? 'none' : 'logo' });
@@ -3483,24 +3449,18 @@ function staleResult() {
   const bar = $('qjbar'); if (bar) bar.classList.add('qjstale');
 }
 
-const priceSoon = debounce(() => runTest(), 250);
+const priceSoon = debounce(() => runTest(), 350);
 async function runTest() {
   const t = S.tests[S.testType];
   if (!t || S.view !== 'test') return;
-  const problem = testProblem(t);
-  if (problem) { ++Q.seq; S.testResult = null; fillResult(problem); return; }
+  if (!sizeOk(t)) { S.testResult = null; fillResult(); return; }
   const seq = ++Q.seq;
   saveTests();
   let r;
-  // the rate card goes along only when it has unpublished edits: the server prices the saved one in ~2 ms, so the
-  // wait an owner feels is the upload and the network (QA factory 17)
-  const body = { fields: testFields(), methods: t.prints };
-  if (JSON.stringify(S.draft) !== JSON.stringify(S.server?.data)) body.data = S.draft;
-  try { r = await req('POST', `/api/makers/${S.id}/test`, body); }
+  try { r = await req('POST', `/api/makers/${S.id}/test`, { data: S.draft, fields: testFields(), methods: t.prints }); }
   catch (e) {
     if (seq !== Q.seq) return;
-    S.testResult = null;
-    fillResult(e.message);
+    const p = $('qjprice'); if (p) { p.classList.remove('qjstale'); p.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Price'), el('div', { class: 'flag no' }, e.message))); }
     return;
   }
   if (seq !== Q.seq) return;
@@ -3509,22 +3469,13 @@ async function runTest() {
 }
 
 const adj = x => Math.round(Number(x) * (1 + (Q.adjust || 0) / 100) * 100) / 100;
-// the factory's own die price (Quote a job, Order): the quote's only one-time line. Never worked out from rates.
-const dieOf = () => Math.max(0, Math.round(Number(S.tests[S.testType]?.die) || 0));
-function withDie(q) {
-  const die = dieOf(), one = die ? [{ key: 'die', label: 'Die', inr: die }] : [];
-  const put = b => ({ ...b, one_time: one, one_time_total: die, landed_per_box: Math.round((b.per_box + die / b.qty) * 100) / 100 });
-  return { ...q, selected: put(q.selected), breaks: (q.breaks || []).map(put) };
-}
-function fillResult(problem) {
+function fillResult() {
   const q = S.testResult;
   fillMethods(q);
   ['qjdl', 'qjprice', 'qjsplit', 'qjtext'].forEach(id => $(id)?.classList.remove('qjstale'));
   if (!q) {
-    Q.text = '';                                   // nothing left to copy: a stale quote can't be sent (QA factory 1)
     $('qjdl')?.replaceChildren(ph('Dieline appears when the box and board are in'));
-    $('qjprice')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Price'),
-      problem ? el('div', { class: 'flag no', role: 'alert' }, problem) : ph('Price appears when the size and quantity are in')));
+    $('qjprice')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Price'), ph('Price appears when the size and quantity are in')));
     $('qjsplit')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Cost split'), ph('Cost split appears with the price', 'short')));
     $('qjtext')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Quote text'), ph('Quote text appears with the price', 'short')));
     $('qjmore')?.replaceChildren();
@@ -3542,18 +3493,16 @@ function fillResult(problem) {
   }
   fill3d();
   fillDieline(q);
-  const qd = withDie(q);
-  $('qjprice')?.replaceChildren(priceCard(qd));
+  $('qjprice')?.replaceChildren(priceCard(q));
   $('qjsplit')?.replaceChildren(splitCard(q));
   $('qjmore')?.replaceChildren(buildDetails(q));
-  fillText(qd);
+  fillText(q);
   fillBar();
 }
 
 function fillDieline(q) {
   const host = $('qjdl');
   if (!host) return;
-  drawUnit();
   const rigid = q.spec.route === 'rigid';
   const vd = el('div', { class: 'dl' }), sheet = el('div', { class: 'qjsheet' });
   host.replaceChildren(vd, rigid ? rigidParts(q.geometry?.rigid, 'wrap') : sheet);
@@ -3564,12 +3513,11 @@ function fillDieline(q) {
 // ---- price: per box (with this quote's adjustment), order, one-time, breaks; then Compare with your quote
 function priceCard(q) {
   const sel = q.selected, T = q.test || {}, terms = q.terms;
-  const pb = adj(sel.per_box), oneT = sel.one_time_total || 0;
+  const spread = sel.one_time.length && sel.one_time.every(o => o.included);
+  const pb = adj(sel.per_box), oneT = spread ? 0 : sel.one_time_total;
   const order = pb * sel.qty, before = order + oneT;
-  const inSize = (T.assumed || []).find(a => a.key === 'inner_dims'), rest = (T.assumed || []).filter(a => a !== inSize);
-  const assumed = [inSize ? el('div', { class: 'tassumed small' }, el('b', {}, `Inside size ${inSize.value}. `), `${inSize.why}.`) : null,
-    rest.length ? el('div', { class: 'tassumed small' }, el('b', {}, 'We assumed: '),
-      rest.map((a, i) => el('span', { title: a.why }, `${i ? ' · ' : ''}${a.label.toLowerCase()} ${a.value}`))) : null];
+  const assumed = (T.assumed || []).length ? el('div', { class: 'tassumed small' }, el('b', {}, 'We assumed: '),
+    T.assumed.map((a, i) => el('span', { title: a.why }, `${i ? ' · ' : ''}${a.label.toLowerCase()} ${a.value}`))) : null;
   return el('div', { class: 'panel-card tprice qjpricecard' },
     el('div', { class: 'qjk' }, 'Price'),
     el('div', { class: 'tp-top' },
@@ -3578,12 +3526,13 @@ function priceCard(q) {
         Q.adjust ? el('div', { class: 'small qjadjnote' }, `This quote ${signed(Q.adjust)} · rates give ${inr(sel.per_box, 2)}`) : null),
       el('dl', { class: 'tp-sum' },
         el('dt', {}, 'Boxes'), el('dd', { class: 'num' }, inr(order, 0)),
-        oneT ? el('dt', {}, 'Die (one-time)') : null, oneT ? el('dd', { class: 'num' }, inr(oneT, 0)) : null,
+        el('dt', {}, 'Die, plates (one-time)'), el('dd', { class: 'num' }, spread ? 'In box price' : inr(oneT, 0)),
         el('dt', {}, `Before GST (${terms.gst_pct}%)`), el('dd', { class: 'num' }, el('b', {}, inr(before, 0))))),
     q.breaks?.length > 1 ? el('table', { class: 'tbreaks' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'Order (before GST)'))),
+      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'With die, plates'))),
       el('tbody', {}, q.breaks.map(b => el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
-        el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(adj(b.per_box) * b.qty + (b.one_time_total || 0), 0)))))) : null,
+        el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(adj(b.per_box) + (spread ? 0 : b.one_time_total / b.qty), 2)))))) : null,
+    T.factor && T.factor !== 1 ? el('p', { class: 'small tp-cal' }, `Includes calibration ×${T.factor.toFixed(3)} (without: ${inr(T.uncalibrated_per_box, 2)}).`) : null,
     assumed,
     q.review.length ? el('div', { class: 'flags' }, q.review.map(r => el('div', { class: 'flag' }, r))) : null,
     el('p', { class: 'muted small' }, `${terms.freight != null ? `Freight ${inr(terms.freight, 0)}` : 'Ex-works'} · ${terms.payment} · valid ${terms.validity_days} days`),
@@ -3626,19 +3575,18 @@ function briefLine(q) {
   const print = s.print_method === 'none' ? 'no print' : `${printLabels(s.route === 'rigid' ? 'rigid' : s.material, s.backing)[s.print_method] || s.print_method}, ${s.print_colours} colour${s.print_colours > 1 ? 's' : ''}`;
   const extra = [s.finish && s.finish !== 'none' ? E.finish[s.finish] : null, ...(s.extras || []).map(x => S.cat.choices?.extras?.[x] || x),
     s.closure && s.closure !== 'none' ? E.closure[s.closure] : null, s.insert && s.insert !== 'none' ? E.insert[s.insert] : null].filter(Boolean);
-  const od = (q.test?.assumed || []).some(a => a.key === 'inner_dims') && q.geometry?.outer_mm;   // buyer gave the outside
-  const size = od ? `${od.map(Math.round).join('×')} mm outside (${s.inner_dims.map(Math.round).join('×')} inside)` : `${s.inner_dims.map(Math.round).join('×')} mm inner`;
-  return `${box}, ${size}, ${board}, ${print}${extra.length ? ', ' + extra.join(', ') : ''}`;
+  return `${box}, ${s.inner_dims.map(Math.round).join('×')} mm inner, ${board}, ${print}${extra.length ? ', ' + extra.join(', ') : ''}`;
 }
 
-// "Compare with your quote": your price → gap → This quote only; line by line folded inside
+// "Compare with your quote": your price → gap → This quote only | Apply as calibration; line by line folded inside
 function compareBox(q) {
-  const t = S.tests[S.testType], sel = q.selected;
+  const t = S.tests[S.testType], sel = q.selected, f = testFactor(), types = S.testOpts.types;
   const gap = el('span', { class: 'tgap' });
   const onlyBtn = el('button', { type: 'button', class: 'btn sm', onclick: () => thisQuoteOnly(q) }, 'This quote only');
+  const calBtn = el('button', { type: 'button', class: 'btn line sm', onclick: () => applyCalibration(q) }, 'Apply as calibration');
   const paint = () => {
     const v = Number(t.actual), ok = v > 0;
-    onlyBtn.disabled = !ok;
+    onlyBtn.disabled = !ok; calBtn.disabled = !ok;
     gap.className = 'tgap';
     if (!ok) { gap.textContent = ''; return; }
     const p = gapPct(sel.per_box, v);
@@ -3650,6 +3598,8 @@ function compareBox(q) {
   const status = [];
   if (Q.adjust) status.push(el('div', { class: 'qjok small' }, `This quote at ${inr(adj(sel.per_box), 2)} a box (${signed(Q.adjust)}). Your rates are unchanged. `,
     el('button', { type: 'button', class: 'linkish small', onclick: () => { Q.adjust = 0; fillResult(); } }, 'Clear')));
+  if (Q.applied) status.push(el('div', { class: 'tapplied small' }, el('b', {}, `Calibration ×${Q.applied.factor.toFixed(3)} applied. `), 'Publish to use it on brand quotes. ',
+    el('button', { type: 'button', class: 'linkish small', onclick: () => { const p = Q.applied.prev; Q.applied = null; setFactor(p, null); } }, `Undo (back to ×${Q.applied.prev.toFixed(3)})`)));
   const lines = el('details', { class: 'qjlines' }, el('summary', {}, 'Line by line'));
   lines.addEventListener('toggle', () => { if (lines.open && lines.children.length === 1) lines.append(compareCard(q, t)); });
   const d = el('details', { class: 'qjcmp', open: Q.cmpOpen || null },
@@ -3657,8 +3607,11 @@ function compareBox(q) {
     el('div', { class: 'qjcmpbody' },
       el('div', { class: 'qjyours' }, el('div', { class: 'lrow' }, el('label', {}, 'Your price a box'), infoBtn('test.actual', 'Your price')), yours, gap),
       el('div', { class: 'qjacts' },
-        el('span', { class: 'qjact' }, onlyBtn, infoBtn('test.adjust_pct', 'This quote only'))),
+        el('span', { class: 'qjact' }, onlyBtn, infoBtn('test.adjust_pct', 'This quote only')),
+        el('span', { class: 'qjact' }, calBtn, infoBtn('calibration.factor', 'Apply as calibration'))),
+      el('p', { class: 'muted small' }, `"This quote only" changes this quote's price. "Apply as calibration" changes all your prices${types.length > 1 ? ', every box type' : ''}.`),
       ...status,
+      f !== 1 ? el('div', { class: 'muted small' }, `Calibration now ×${f.toFixed(3)}. `, el('button', { type: 'button', class: 'linkish small', onclick: () => resetFactor() }, 'Reset to ×1')) : null,
       lines));
   d.addEventListener('toggle', () => { Q.cmpOpen = d.open; });
   return d;
@@ -3672,6 +3625,37 @@ function thisQuoteOnly(q) {
   toast(`This quote: ${inr(adj(q.selected.per_box), 2)} a box. Rates unchanged.`);
 }
 
+async function applyCalibration(q) {
+  const t = S.tests[S.testType], a = Number(t.actual);
+  if (!(a > 0)) return;
+  const types = S.testOpts.types.map(x => TAB_LABEL[x].toLowerCase());
+  const list = types.length > 1 ? `${types.slice(0, -1).join(', ')} and ${types[types.length - 1]}` : types[0];
+  if (!window.confirm(`This changes every price brands see from you: ${list}. Apply?`)) return;
+  try {
+    const r = await req('POST', `/api/makers/${S.id}/calibrate`, { fields: testFields(), actual_per_box: a, data: S.draft });
+    if (!r.ok) { toast((r.cannot || []).join(', ') || 'Cannot calibrate this box'); return; }
+    Q.adjust = 0;
+    Q.applied = { prev: testFactor(), factor: r.factor };
+    setFactor(r.factor, r);
+  } catch (e) { toast(e.message); }
+}
+
+function setFactor(f, r) {
+  setp(S.draft, 'calibration.factor', f);
+  if (r) {
+    const s = S.testResult?.spec || {}, d = (S.cat.designs || []).find(x => x.code === s.design);
+    const refs = (get(S.draft, 'calibration.references') || []).slice(-9);
+    refs.push({ note: `${d ? d.name : s.style}, ${(s.inner_dims || []).map(Math.round).join(' × ')} mm, ${num(r.qty)} boxes`,
+      actual_per_box: r.actual_per_box, model_per_box: r.model_per_box, factor: f, at: Math.round(Date.now() / 1000) });
+    setp(S.draft, 'calibration.references', refs);
+  }
+  saveDraft();
+  toast(r ? `Calibration ×${f.toFixed(3)} saved. Publish to use it.` : `Calibration back to ×${f.toFixed(3)}.`);
+  Q.cmpOpen = true;
+  S.testResult = null;
+  render();
+}
+function resetFactor() { Q.applied = null; setFactor(1, null); }
 
 function gapCell(ours, yours) {
   const c = el('td', { class: 'tgap' });
@@ -3724,22 +3708,17 @@ function splitCard(q) {
     el('div', { class: 'qjk' }, 'Cost split', el('span', { class: 'muted' }, ` · a box at ${num(q.selected.qty)}`)),
     el('div', { class: 'qjbarviz', role: 'img', 'aria-label': groups.map(g => `${g.label} ${Math.round(g.per_box / tot * 100)}%`).join(', ') },
       groups.map(g => el('span', { style: { width: `${g.per_box / tot * 100}%`, background: SPLIT_TONE[g.key] || '#A9AFBC' } }))),
-    el('div', { class: 'qjlegend' }, groups.map(g => {
-      // profit reads as the owner sets it: % on cost, not its share of the price (QA factory: "12%" showed as 11%)
-      const prof = g.key === 'margin' && tot > g.per_box;
-      return el('div', { class: 'qjlrow' },
-        el('i', { style: { background: SPLIT_TONE[g.key] || '#A9AFBC' } }), el('span', {}, prof ? 'Profit' : g.label),
-        el('span', { class: 'num' }, inr(g.per_box, 2)),
-        el('span', { class: 'muted num', title: prof ? 'Profit on cost' : 'Share of the price' },
-          prof ? `${Math.round(g.per_box / (tot - g.per_box) * 100)}% on cost` : `${Math.round(g.per_box / tot * 100)}%`));
-    })));
+    el('div', { class: 'qjlegend' }, groups.map(g => el('div', { class: 'qjlrow' },
+      el('i', { style: { background: SPLIT_TONE[g.key] || '#A9AFBC' } }), el('span', {}, g.label),
+      el('span', { class: 'num' }, inr(g.per_box, 2)), el('span', { class: 'muted num' }, `${Math.round(g.per_box / tot * 100)}%`)))));
 }
 
 // ---- quote text (POST …/quote-text from agent J; a local draft until it answers) and outputs
 function localQuoteText(q) {
   const sel = q.selected, terms = q.terms, name = get(S.draft, 'profile.name') || 'Quote';
+  const spread = sel.one_time.length && sel.one_time.every(o => o.included);
   const breaks = (q.breaks?.length ? q.breaks : [sel]).map(b => `${num(b.qty)} pcs: ${inr(adj(b.per_box), 2)}/box`).join(' · ');
-  const tool = sel.one_time_total ? `Die ${inr(sel.one_time_total, 0)} one-time · ` : '';
+  const tool = spread || !sel.one_time.length ? '' : `${sel.one_time.map(o => o.label.split(',')[0]).join(' + ')} ${inr(sel.one_time_total, 0)} one-time · `;
   return `*${name}* quote · ${briefLine(q)}\n${breaks}\n${tool}GST ${terms.gst_pct}% extra · ${terms.freight != null ? 'freight ' + inr(terms.freight, 0) : 'ex-works'} · ${terms.lead_days} working days · valid ${terms.validity_days} days`;
 }
 async function fillText(q) {
@@ -3752,17 +3731,17 @@ async function fillText(q) {
   host.replaceChildren(card);
   const m = await jobsMod();
   if (!outs.isConnected) return;
-  // the text the sticky Copy uses: the server's (J's quote-text, asked once, by jobs.js), else the local draft
-  const useText = text => { if (seq === Q.seq && text) { Q.text = text; if (pre?.isConnected) pre.textContent = text; } };
+  // the text the sticky Copy uses: the server's (J's quote-text), else the local draft
+  req('POST', `/api/makers/${S.id}/quote-text`, { form, result: q, adjust_pct: Q.adjust || 0 })
+    .then(r => { if (seq === Q.seq && r?.text) { Q.text = r.text; if (pre?.isConnected) pre.textContent = r.text; } }).catch(() => {});
   let pre = null;
   if (m) {
     try {
       m.renderOutputs(outs, jobsCtx(), { form, result: q, adjustPct: Q.adjust || 0, leadText: Q.lead || '', jobId: Q.jobId, name: Q.jobName,
-        onSaved: job => { Q.jobId = job.id; Q.jobName = job.name; }, onText: useText });
+        onSaved: job => { Q.jobId = job.id; Q.jobName = job.name; } });
       return;
     } catch { /* fall through to the basic buttons */ }
   }
-  req('POST', `/api/makers/${S.id}/quote-text`, { form, result: q, adjust_pct: Q.adjust || 0 }).then(r => useText(r?.text)).catch(() => {});
   pre = el('pre', { class: 'qjquote' }, Q.text);
   outs.before(pre);
   outs.replaceChildren(
@@ -3771,7 +3750,6 @@ async function fillText(q) {
     el('button', { type: 'button', class: 'btn line sm', disabled: true, title: 'Coming soon' }, 'Save'));
 }
 async function copyQuote() {
-  if (!Q.text || !S.testResult?.can_make) { toast('Fix the inputs first: there is no price to send'); return; }
   try { await navigator.clipboard.writeText(Q.text); toast('Copied. Paste it in WhatsApp.'); }
   catch { toast('Copy did not work: select the text and copy it'); }
 }

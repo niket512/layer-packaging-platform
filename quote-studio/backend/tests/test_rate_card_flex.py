@@ -201,12 +201,17 @@ class Fields(unittest.TestCase):
     def test_tooling_spread_choices(self):
         sp = {**self.sp, "style": "mailer", "inner_dims": [250, 180, 80], "flute": "E"}
         base = {"commercial": {"tooling": "spread"}, "making": {"min_job_value": 0}}
-        # die and plates are never charged (founder, 8 Dec): the old spread settings change nothing
         sep = price(sp, {"making": {"min_job_value": 0}})["selected"]
-        for extra in ({}, {"tooling_spread": "boxes", "tooling_spread_boxes": 5000}, {"tooling_margin": True}):
-            order = price(sp, pricing.deep_merge(base, {"commercial": extra}))["selected"]
-            self.assertFalse(any(l["key"] == "tooling" for l in order["lines"]))
-            self.assertEqual((order["one_time_total"], order["per_box"]), (0, sep["per_box"]))
+        die = sep["one_time_total"]
+        self.assertGreater(die, 0)
+        order = price(sp, base)["selected"]
+        tool = lambda s_: next(l["per_box"] for l in s_["lines"] if l["key"] == "tooling")
+        self.assertAlmostEqual(tool(order), die / 1000, delta=0.01)
+        fixed = price(sp, pricing.deep_merge(base, {"commercial": {"tooling_spread": "boxes", "tooling_spread_boxes": 5000}}))["selected"]
+        self.assertAlmostEqual(tool(fixed), die / 5000, delta=0.01)
+        marg = price(sp, pricing.deep_merge(base, {"commercial": {"tooling_margin": True}}))["selected"]
+        self.assertAlmostEqual(tool(marg), die * 1.15 / 1000, delta=0.01)
+        self.assertEqual(order["one_time_total"], 0)
 
     def test_a_and_f_take_up(self):
         rc = {"capability": {"flutes": ["E", "B", "C", "A", "F"]}}

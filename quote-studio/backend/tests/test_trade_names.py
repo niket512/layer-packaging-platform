@@ -18,9 +18,9 @@ class TradeNames(unittest.TestCase):
     def test_every_key_is_a_rate_card_field(self):
         self.assertEqual([k for k in catalog.TRADE_NAMES if k not in self.fields], [])
 
-    def test_tooling_has_no_trade_name(self):        # die, plates and blocks are not asked (founder, 8 Dec)
-        self.assertNotIn("printing.flexo_plate_per_cm2", catalog.TRADE_NAMES)
-        self.assertNotIn("printing.flexo_plate_per_cm2", self.fields)
+    def test_flexo_plate_is_stereo(self):
+        self.assertEqual(catalog.TRADE_NAMES["printing.flexo_plate_per_cm2"], "stereo")
+        self.assertEqual(self.fields["printing.flexo_plate_per_cm2"], "Flexo plate")
 
     def test_short_and_not_the_label_itself(self):
         for path, alias in catalog.TRADE_NAMES.items():

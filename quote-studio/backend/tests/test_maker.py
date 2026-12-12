@@ -40,7 +40,7 @@ def data_url(mime, raw):
 
 
 def die_line(q):
-    return next(o for o in q["selected"]["tooling_est"] if o["key"] == "die")
+    return next(o for o in q["selected"]["one_time"] if o["key"] == "die")
 
 
 class Grades(unittest.TestCase):

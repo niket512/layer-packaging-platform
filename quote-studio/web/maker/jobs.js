@@ -23,7 +23,7 @@ async function copyText(text) {
   return ok;
 }
 
-export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = null, name = '', leadText = '', onSaved, onText } = {}) {
+export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = null, name = '', leadText = '', onSaved } = {}) {
   const el = ctx.el || elDefault;
   let id = jobId, text = '', busy = false;
   const priced = !!(result && result.can_make && (result.breaks || []).length);
@@ -97,7 +97,7 @@ export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = 
 
   if (priced) {
     ctx.req('POST', `${base(ctx)}/quote-text`, { form, result, adjust_pct: adjustPct })
-      .then(r => { text = r.text; pre.textContent = r.text; onText && onText(r.text); })
+      .then(r => { text = r.text; pre.textContent = r.text; })
       .catch(e => { pre.textContent = e.message || 'Could not write the quote text'; copyBtn.disabled = true; });
   }
   return { jobId: () => id };

@@ -144,8 +144,8 @@ class Outputs(Base):
         self.assertIn("1-colour flexo", t)
         for b in self.result["breaks"]:
             self.assertIn(f"{b['qty']:,} pcs: ₹{b['per_box']:,.2f} a box", t)
-        self.assertNotIn("die", t.lower())               # never named or priced (founder, 8 Dec)
-        self.assertNotIn("plates", t.lower())
+        self.assertIn("Plates + die ₹", t)
+        self.assertIn("one-time", t)
         self.assertIn("GST 5% extra", t)
         self.assertIn(f"{self.result['terms']['lead_days']} working days", t)
         self.assertIn("valid 15 days", t)

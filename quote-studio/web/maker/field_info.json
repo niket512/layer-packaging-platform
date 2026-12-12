@@ -240,6 +240,11 @@
   "text": "Enter the extra ₹/kg your mill charges over natural kraft, or 0 if there's no extra. In material pricing, it applies to stocked shades on the outer and inner liners only."
  },
  {
+  "key": "materials.rates_updated",
+  "label": "Paper prices set on",
+  "text": "The date you last updated your paper prices. Kraft mill rates change often, sometimes every week. An old date means the prices may be out of date."
+ },
+ {
   "key": "materials.trim_pct",
   "label": "Corrugator trim",
   "text": "Corrugator trim is the board cut off the edges to get a clean, straight sheet. It also counts reel width that goes unused. It is a percentage of the board made, often about 3%."
@@ -1618,20 +1623,5 @@
   "key": "materials.grades.*.bs",
   "label": "Bursting strength",
   "text": "BS in kg/cm² as you sell this grade, per ply. Blank uses our estimate from the papers (GSM × BF ÷ 1000 per liner). Example: 180/140/180 at 20 BF ≈ 8."
- },
- {
-  "key": "materials.grades.*.check",
-  "label": "Board it makes",
-  "text": "The board this grade makes at this ply, as you type: its GSM, burst (kg/cm²), what a 300 × 200 × 200 mm box of it holds, and paper ₹/m². Standard should be the weakest."
- },
- {
-  "key": "materials.finish_wastage_pct",
-  "label": "Finishing wastage",
-  "text": "Extra sheets spoiled in lamination, varnish, UV, foil and other finishing, as a % of the run. Blank: finishing runs on the same sheets as print."
- },
- {
-  "key": "finishing.lam_unit",
-  "label": "Lamination priced",
-  "text": "How your lamination rate is counted: rupees per square inch of the printed sheet, or per square metre. One square metre is about 1,550 square inches."
  }
 ]

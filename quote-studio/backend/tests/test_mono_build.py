@@ -83,7 +83,7 @@ class Rates(unittest.TestCase):
         imp = s4["routing"][0]["units"] * 2            # 2 up at this size
         self.assertAlmostEqual(run(s4), imp * 2 * 3 * 0.1, delta=1)      # 2 × (2 + 1 in step) sq in a box
         self.assertGreater(run(s9), run(s4))
-        blk = next(o for o in s9["tooling_est"] if o["key"] == "foil_block")   # weighed, not charged (founder, 8 Dec)
+        blk = next(o for o in s9["one_time"] if o["key"] == "foil_block")
         self.assertEqual(blk["inr"], 1000)              # 9 sq in × ₹50 = 450, minimum 1,000
 
     def test_press_sheets_validated(self):

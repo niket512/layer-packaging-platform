@@ -16,8 +16,8 @@ def lam_inr(rc, finish="gloss_lam"):
 
 
 class LamUnit(unittest.TestCase):
-    def test_new_card_is_per_sq_inch(self):
-        self.assertEqual(pricing.full_rate_card({})["finishing"]["lam_unit"], "sqin")
+    def test_new_card_is_per_m2(self):
+        self.assertEqual(pricing.full_rate_card({})["finishing"]["lam_unit"], "m2")     # 12 Dec: per m², as Kasif's form asks
         self.assertEqual(pricing.validate_rate_card({}), [])
 
     def test_sq_inch_and_m2_price_alike(self):
