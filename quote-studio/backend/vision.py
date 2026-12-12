@@ -36,7 +36,7 @@ PRINT_LOOKS = ("none", "logo", "full")
 FINISHES = ("none", "gloss_lam", "matte_lam", "varnish")
 FINISH_IN = {"gloss": "gloss_lam", "glossy": "gloss_lam", "matte": "matte_lam", "matt": "matte_lam"}   # plain words in
 BOARD_COLOURS = ("kraft", "white")
-EXTRA_NOT_MADE = ("foil", "pillow box")             # with ask.UNSUPPORTED's names: what we tell the model we don't make
+EXTRA_NOT_MADE = ("foil",)             # with ask.UNSUPPORTED's names: what we tell the model we don't make
 TRIM = {"ribbon": "ribbon", "bow": "ribbon", "velvet": "soft touch", "fabric": "soft touch", "soft touch": "soft touch",
         "foil": "foil", "magnetic": "magnetic closure", "embossing": "embossing", "emboss": "embossing"}
 TIMEOUT, TOKENS = 15, 800
@@ -57,7 +57,8 @@ SHAPES = {
                          "taller box with a hinged top lid and a self-locking (pop-up) bottom you can see, tear strip"),
     "peel_seal_mailer": ("mailer", ["0885", "0886", "0427"], "mailer with an adhesive strip / tear strip to seal"),
     "book_wrap": ("mailer", ["0401", "0404"], "very flat wrap folder for books or flat items"),
-    "pizza": ("mailer", ["0462", "0747"], "very flat square box with a hinged lid, pizza or cake style"),
+    "pizza": ("mailer", ["0462", "0747", "CAKE"], "very flat square box with a hinged lid, pizza or cake style"),
+    "window_carton": ("product", ["WINDOW", "TUCK"], "thin paperboard carton with a clear plastic window to see the product"),
     "shipper": ("shipping", ["0201", "0711", "0202"], "brown corrugated carton, four top flaps meet in the middle, usually taped"),
     "lid_base": ("lidbase", ["0300", "0320", "0306", "0307"], "separate lid sits over a base (two pieces)"),
     "shoe_box": ("lidbase", ["0306", "0300"], "shoe box: base with a loose lid, long and low"),
@@ -69,10 +70,10 @@ SHAPES = {
     "handle": ("product", ["0217", "0222"], "carry box with a built-in handle on top"),
     "hexagon": ("product", ["0730"], "hexagonal carton"),
     "bottle_carrier": ("product", ["0717"], "carrier with dividers for bottles"),
-    "rigid": (None, ["0300", "0330", "0306"], "thick rigid chipboard/greyboard gift box wrapped in paper (often magnetic flap): we do not make"),
+    "rigid": (None, ["0300", "0330", "0306"], "thick rigid chipboard/greyboard gift box wrapped in paper (often magnetic flap)"),
     "neck": (None, ["0300", "0320"], "rigid shoulder-neck box: the lid sits on a raised inner collar, a band of the base "
              "shows below the lid (perfume, watch)"),
-    "pillow": (None, ["TUCK", "0503"], "curved pillow-shaped pack: we do not make"),
+    "pillow": ("product", ["PILLOW", "TUCK"], "curved pillow-shaped carton: the two ends close as curved flaps"),
     "bag": (None, [], "pouch, bag or envelope, not a box"),
     "unsure": (None, [], "can't tell"),
 }
@@ -92,6 +93,7 @@ REASON = {
     "0240": "Hang tab", "0222": "Carry handle", "0217": "Carry handle", "0717": "Bottle carrier",
     "0715": "Built-in dividers", "0730": "Hexagon", "0462": "Pizza style", "0747": "Pizza style",
     "0476": "Octagon", "0421": "Tray, tuck lid", "0401": "Wraps flat", "0404": "Wraps flat",
+    "PILLOW": "Curved ends", "WINDOW": "Clear window", "CAKE": "Cake style",
 }
 
 NOT_SEEN = "Couldn't spot a product or box. What do you ship?"
@@ -150,9 +152,16 @@ def prompt():
         "- box.build: rigid = thick (2-3 mm) greyboard walls wrapped in paper or fabric, hard square edges that do not "
         "flex, often a magnetic flap or a book-style lid. A folded paperboard or corrugated box is folded, even a premium "
         "printed lid-and-base box.\n"
-        "- box.board: card = thin printed paperboard, no flute at the cut edges (a mono carton or duplex box); "
-        "flute = a printed sheet on thin corrugated, small waves visible at an edge; corrugated = plain or "
-        "flexo-printed fluted board. null when you can't see an edge.\n"
+        "- box.board: WHAT THE BOX IS MADE OF. Always answer it when a box is visible; decide from the whole box, "
+        "not only a cut edge:\n"
+        "  card = a mono carton: thin paperboard (under 1 mm), very sharp crisp folds and corners, smooth coated "
+        "surface, light; shelf cartons for cosmetics, medicine, food, tea, perfume; tuck flaps with small dust flaps.\n"
+        "  corrugated = fluted board 2-5 mm thick: brown kraft or white liner, matte surface, slightly rounded or "
+        "crushed edges and walls that bulge a little, waves visible at a cut edge; e-commerce mailers with thick "
+        "rolled side walls, shipping cartons with flaps and tape, pizza boxes. Most mailer boxes are corrugated.\n"
+        "  flute = corrugated board with a glossy full-colour printed sheet laminated on it: thick walls like "
+        "corrugated but a printed, shiny surface.\n"
+        "  null only when no box is visible. If unsure between card and corrugated, judge by wall thickness.\n"
         "- box.trim: only what you clearly see: ribbon or bow, velvet or fabric cover, foil (shiny metallic gold or "
         "silver print), magnetic flap, embossing. Else [].\n"
         "- print_look: none = plain, logo = a logo or 1-2 colour print, full = full-colour artwork. On a sketch or "
@@ -305,6 +314,7 @@ def _clean_box(bx, nm_names):
            "finish": _one(FINISH_IN.get(fin, fin), FINISHES), "board_colour": _one(bx.get("board_colour"), BOARD_COLOURS),
            "not_made": nm}
     bd = BOARD_MATERIAL.get(str(bx.get("board") or "").strip().lower())
+    box["board"] = str(bx.get("board") or "").strip().lower() or None
     if bd:                                         # thin card / printed flute / corrugated: made of (photo source)
         box.update(bd)
     keys = ("family", "design", "print_look", "finish", "board_colour", "not_made")
@@ -611,8 +621,38 @@ def _closest_look(box):
     return {}
 
 
-BOARD_MATERIAL = {"card": {"material": "carton", "backing": "card"}, "flute": {"material": "carton", "backing": "flute"},
+# a printed sheet laminated on flute is corrugated to a buyer (founder, 11 Dec 2026: Mono carton lists card cartons only)
+BOARD_MATERIAL = {"card": {"material": "carton", "backing": "card"}, "flute": {"material": "corrugated"},
                   "corrugated": {"material": "corrugated"}}
+
+
+def fit_material(box, allowed, routes):
+    """The photo's material against this factory (founder, 12 Dec 2026: say clearly whether it is corrugated or a mono
+    carton). A mono carton leads with the shape's card designs (made on flute where the factory only laminates); a
+    shape with no carton version (a mailer read as thin card) stays corrugated. A pillow box is 'not made' only where
+    the factory doesn't make one. A material the factory doesn't make is not applied. Rigid is rigid_box's."""
+    if not box or box.get("material") == "rigid":
+        return box
+    out, routes = dict(box), list(routes or [])
+    cands = list(out.get("cands") or ([out["design"]] if out.get("design") else []))
+    card = lambda c: "card" in designs.materials_of(designs.get(c) or {})          # noqa: E731
+    if out.get("shape") == "pillow" and "PILLOW" in allowed and "card" in routes:
+        out["not_made"] = [n for n in out.get("not_made") or [] if n != "pillow box"]
+        out.update(material="carton", backing="card")
+    if out.get("material") == "carton":
+        firsts = [c for c in cands if card(c)]
+        if firsts and ("card" in routes or "litholam" in routes):
+            cands = firsts + [c for c in cands if c not in firsts]
+            if "card" not in routes:
+                out["backing"] = "flute"
+        else:
+            out["material"] = "corrugated"
+            out.pop("backing", None)
+    if out.get("material") == "corrugated" and "corrugated" not in routes:
+        out.pop("material", None)
+    out["cands"] = cands
+    out["design"] = cands[0] if cands else out.get("design")
+    return out
 
 
 RIGID_SHAPE = ["R-BOOK", "R-LID", "R-LIDF"]       # SHAPES["rigid"] at a factory that makes rigid boxes
@@ -674,10 +714,16 @@ def not_made_line(names, closest_label):
     return s + (f" Closest: {closest_label}." if closest_label else "")
 
 
+MATERIAL_WORDS = {"corrugated": "corrugated", "carton": "mono carton", "rigid": "rigid"}
+
+
 def box_words(code, look):
-    """'Mailer box · full colour, matte'."""
+    """'Mailer box · corrugated · full colour, matte': what it is, what it's made of, then the look."""
     d = designs.get(code) if code else None
     name = re.sub(r"\s*\(FEFCO[^)]*\)", "", d["name"]) if d else "Your box"
+    mat = MATERIAL_WORDS.get(look.get("material"))
+    if mat and mat not in name.lower():                 # 'Rigid lid and base box' already says rigid
+        name += " · " + mat
     bits = [LOOK_WORDS[look["print_look"]]] if look.get("print_look") else []
     if look.get("finish") in FINISH_WORDS:
         bits.append(FINISH_WORDS[look["finish"]])
@@ -847,6 +893,7 @@ def handle(row, b, H, level, text, images, raw, focus, pick=None):
     box = _box_of(imgs)
     if box:                                           # a rigid box at a factory that makes them (RIGID_SPEC §4)
         box = rigid_box(box, allowed)
+        box = fit_material(box, allowed, ask._routes(b, H))
     text_design = None
     for x in (raw or {}).get("matches") or []:          # "a mailer like this": their words name the box
         c = x["id"][7:]
