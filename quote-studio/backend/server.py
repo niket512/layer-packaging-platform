@@ -6,7 +6,7 @@ and the console. Python standard library only.
     HOST=0.0.0.0 ADMIN_KEY=... DATA_DIR=/data python3 backend/server.py     # on a public host
 
 Settings (environment or quote-studio/.env): HOST, PORT, DATA_DIR, ADMIN_KEY, FRAME_ANCESTORS, SEED_ONLY_DEMO,
-REQUIRE_CONTACT, AI_CAP_* (budget.py), OPENAI_* (llm.py). See README "Settings".
+AI_CAP_* (budget.py), OPENAI_* (llm.py). See README "Settings".
 """
 import base64
 import contextlib
@@ -2078,10 +2078,8 @@ def h_brief_submit(m, body=None):
     if miss:
         raise ApiError(400, "Still needed: " + ", ".join(miss), {"missing": miss})
     contact = None
-    if body.get("contact") is not None:
+    if body.get("contact") is not None:               # Review no longer asks (12 Dec 2026); never required
         contact = clean_contact(body["contact"])
-    elif os.environ.get("REQUIRE_CONTACT") == "1" and not db.contacts_for_brief(row["id"]):
-        raise ApiError(400, "Add your WhatsApp number to send", {"missing": ["contact"]})
     if contact:
         db.contact_add(row["id"], *contact)
         track.log("contact_submitted", row["id"], {})

@@ -408,9 +408,6 @@ function watchWidth(host, ctx) {
     if (mqHost?.isConnected && mqCtx?.level === 'review') renderReview(mqHost, mqCtx);
   });
 }
-// the Send form: typed values survive re-renders (memory only: the phone is never stored in the browser)
-const draft = { phone: '' };
-let contactEdit = false, contactShownFor = null;
 // a quantity typed and then Send tapped (phone bar or page): the quantity is saved first, then this Send runs once the
 // page has the new price (founder, Dec 9: the WhatsApp button never goes away while a quantity is typed)
 let sendAfterQty = 0;                              // when it was asked (ms); stale after 8 s
@@ -702,42 +699,13 @@ export function renderReview(host, ctx) {
       q.classList.remove('rv-pulse'); void q.offsetWidth; q.classList.add('rv-pulse');
     };
 
-    // the WhatsApp number only, and not a must (founder, 7 Dec: no name): asked on the first Send; later sends reuse it
-    const saved = data.contact || null;
-    const errPhone = el('p', { class: 'rv-err', id: 'rv-err-phone', role: 'alert' });
-    const phoneIn = el('input', { type: 'tel', id: 'rv-phone', name: 'phone', autocomplete: 'tel-national', inputmode: 'tel', maxlength: 20,
-      value: draft.phone, placeholder: '98765 43210', 'aria-describedby': 'rv-err-phone',
-      oninput: ev => { draft.phone = ev.target.value; errPhone.textContent = ''; phoneIn.removeAttribute('aria-invalid'); },
-      // said as soon as they leave the field, not only on Send (QA 13: "abcde" sat there with no word)
-      onblur: () => { if (draft.phone.trim() && !phoneOk(draft.phone)) { errPhone.textContent = 'Enter a 10-digit WhatsApp number, or leave it empty'; phoneIn.setAttribute('aria-invalid', 'true'); } } });
-    const form = el('div', { class: 'rv-contact', 'data-key': 'contact' },
-      el('div', { class: 'rv-cfields one' },
-        el('div', { class: 'field' }, el('label', { for: 'rv-phone' }, 'Your WhatsApp number ', el('span', { class: 'muted' }, '(optional)')),
-          el('div', { class: 'rv-tel' }, el('span', { 'aria-hidden': 'true' }, '+91'), phoneIn), errPhone)),
-      el('p', { class: 'muted small rv-notice' }, `${name} uses it only to confirm your quote on WhatsApp. Not shared with anyone else.`));
-    const asked = () => !saved || contactEdit;
-    const savedLine = saved ? el('p', { class: 'rv-as small' }, `Sending with WhatsApp number ending ${saved.phone_end} `,
-      el('button', { type: 'button', class: 'rv-link', onclick: () => { contactEdit = true; drawContact(); phoneIn.focus(); } }, 'Change')) : null;
+    // no number asked on Review (founder, 12 Dec 2026): Send opens WhatsApp, so the factory has the brand's number
+    // from the message itself. Before, an optional number box sat above Send.
     const contactBox = el('div', { class: 'rv-cbox' });
-    const drawContact = () => {
-      contactBox.replaceChildren(...(asked() ? [form] : [savedLine]));
-      if (asked() && contactShownFor !== id) { contactShownFor = id; track('contact_shown', { had_contact: !!saved }); }
-    };
-    if (!already && (canSend || (smp && !sampled))) drawContact();   // a sample request asks for them too
-    const bad = (input, err, msg) => { err.textContent = msg; input.setAttribute('aria-invalid', 'true');
-      form.scrollIntoView({ block: 'nearest' }); input.focus({ preventScroll: true }); };
-    const check = () => {
-      if (!asked()) return true;
-      if (draft.phone.trim() && !phoneOk(draft.phone)) { bad(phoneIn, errPhone, 'Enter a 10-digit WhatsApp number, or leave it empty'); return 'phone'; }
-      return true;
-    };
-    const contactBody = () => (asked() && draft.phone.trim() ? { contact: { phone: PHONE_DIGITS(draft.phone) } } : {});
-    // a Send the server refused for the number: show it on that field
-    const contactError = err => {
-      const field = err.data?.field || (err.data?.missing?.includes?.('contact') ? 'phone' : null);
-      if (field === 'phone') { if (!asked()) { contactEdit = true; drawContact(); } bad(phoneIn, errPhone, err.message); }
-      else ctx.toast(err.message);
-    };
+    const check = () => true;
+    const asked = () => false;
+    const contactBody = () => ({});
+    const contactError = err => ctx.toast(err.message);
     // the phone's sticky bar sends with this same button (one Send, one code path)
     const share = () => ctx.sendReady?.({ disabled: btn.disabled, sent: !!already, waAgain: !!(already && waUrl), busy: btn.textContent === 'Sending…',
       update: !!sent.length && !already, send: () => btn.click(), breakdown: () => root._openBd?.(false),
@@ -773,7 +741,6 @@ export function renderReview(host, ctx) {
         drawStatus((nb.quotes || []).filter(x => x.status !== 'superseded'));      // the order's quotes and an open sample request
         already = true; waUrl = nb.whatsapp?.url || null;
         btn.disabled = !waUrl; btn.replaceChildren(...face()); share();
-        draft.phone = ''; contactEdit = false;
         tellParent('quote_sent');                   // the snaplogo.in page may count it as a conversion; nothing personal
         ctx.toast(nb.whatsapp && !nb.whatsapp.direct ? `Sent. In WhatsApp, pick ${who}'s chat to send the details.`
           : `Sent. ${who} confirms the price in 6 hrs.`);
@@ -802,7 +769,6 @@ export function renderReview(host, ctx) {
         const nb = await ctx.api(`/api/briefs/${id}/submit`, { method: 'POST', body });
         waGo(waWin, nb.whatsapp);
         smpBtn.firstChild.textContent = 'Sample requested ✓';
-        draft.phone = ''; contactEdit = false;
         tellParent('quote_sent');
         ctx.toast(`Sample request sent. ${who} replies in 6 hrs.`);
         if (typeof ctx.refresh === 'function') ctx.refresh(nb, undefined, 'send');

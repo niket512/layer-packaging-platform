@@ -422,13 +422,10 @@ class SendAndContact(HttpCase):
         self.assertEqual(code, 200)
         self.assertEqual(db.contacts_for_brief(bid), [])
 
-    def test_require_contact_switch(self):
-        os.environ["REQUIRE_CONTACT"] = "1"
-        bid = self.ready()
-        code, out = self.jreq("POST", f"/api/briefs/{bid}/submit")
-        self.assertEqual((code, out["missing"]), (400, ["contact"]))
-        os.environ.pop("REQUIRE_CONTACT")
-        self.assertEqual(self.jreq("POST", f"/api/briefs/{bid}/submit")[0], 200)        # off by default
+    def test_review_asks_no_number(self):
+        js = (Path(__file__).resolve().parents[2] / "web" / "brand" / "look.js").read_text()
+        self.assertNotIn("rv-phone", js)                # the "Your WhatsApp number" box is gone (12 Dec 2026)
+        self.assertNotIn("Your WhatsApp number", js)
 
     def test_an_ask_is_an_action_and_an_event(self):
         bid = self.ready()

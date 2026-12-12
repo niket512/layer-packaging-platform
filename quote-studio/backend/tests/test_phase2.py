@@ -48,7 +48,8 @@ class TrackerContract(unittest.TestCase):
         # r4_instrumentation.md section 5 "Launch", plus the Phase 2 list in HANDOFF.md
         need = {"session_start", "step_view", "step_complete", "path_switch", "choice", "price_shown", "view",
                 "ask_sent", "ask_suggestion_tap", "ask_undo", "photo_upload", "logo_upload", "cant_make",
-                "factory_switch", "error", "idle", "active", "page_hidden", "send_click", "contact_shown"}
+                "factory_switch", "error", "idle", "active", "page_hidden", "send_click"}
+        # contact_shown: not sent since Review stopped asking for a number (12 Dec 2026); still read in old reports
         self.assertEqual(need - set(self.names_sent()), set())
 
     def test_tracker_loads_first_and_keeps_text_and_contacts_out(self):
@@ -171,20 +172,18 @@ class SendWithContact(HttpCase):
         self.assertEqual(rv["contact"], {"name": "Asha R", "phone_end": "3210"})
         self.assertNotIn("9876543210", json.dumps(rv))                 # the full number never goes back out
 
-    def test_require_contact_then_a_resend_reuses_it(self):
+    def test_no_number_is_ever_required(self):
+        # Review no longer asks for a WhatsApp number (founder, 12 Dec 2026); REQUIRE_CONTACT is ignored
         os.environ["REQUIRE_CONTACT"] = "1"
-        bid = self.ready()
-        code, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {})
-        self.assertEqual((code, out["missing"]), (400, ["contact"]))
-        code, _ = self.jreq("POST", f"/api/briefs/{bid}/submit", {"contact": {"name": "Asha", "phone": "9876543210"}})
-        self.assertEqual(code, 200)
-        self.jreq("POST", f"/api/briefs/{bid}/config", {"set": {"quantity": 2000}, "lite": True})
-        code, out = self.jreq("POST", f"/api/briefs/{bid}/submit", {})      # "Send the update": no form again
-        self.assertEqual(code, 200)
-        sent = db.rows("select props from events where name='quote_sent' order by ts")
-        self.assertEqual([json.loads(r["props"])["contact_captured"] for r in sent], [True, True])
-        self.assertEqual(len(db.contacts_for_brief(bid)), 1)
-
+        try:
+            bid = self.ready()
+            code, _ = self.jreq("POST", f"/api/briefs/{bid}/submit", {})
+            self.assertEqual(code, 200)
+            self.jreq("POST", f"/api/briefs/{bid}/config", {"set": {"quantity": 2000}, "lite": True})
+            self.assertEqual(self.jreq("POST", f"/api/briefs/{bid}/submit", {})[0], 200)   # the update too
+            self.assertEqual(db.contacts_for_brief(bid), [])
+        finally:
+            os.environ.pop("REQUIRE_CONTACT", None)
 
 if __name__ == "__main__":
     unittest.main()
