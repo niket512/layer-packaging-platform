@@ -93,6 +93,46 @@ export function readImage(file, max = 1600) {
   });
 }
 
+// A video, read in the browser (it is never uploaded): four frames spread over it, in time order, drawn as one
+// 2 x 2 JPEG so the photo reader sees the item or box from several angles in one picture (founder, 12 Dec 2026).
+export const VIDEO_FRAMES = 4;
+export function readVideo(file, max = 1280) {
+  return new Promise((resolve, reject) => {
+    if (!/^video\//.test(file.type) && !/\.(mp4|mov|m4v|webm|3gp)$/i.test(file.name)) return reject(new Error('Use an MP4, MOV or WebM video'));
+    if (file.size > 500 * 1024 * 1024) return reject(new Error('Video is larger than 500 MB'));
+    const url = URL.createObjectURL(file), v = document.createElement('video');
+    let done = false;
+    const end = (err, out) => { if (done) return; done = true; clearTimeout(t); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); err ? reject(err) : resolve(out); };
+    const t = setTimeout(() => end(new Error("Couldn't read that video. Send a photo or a screenshot instead.")), 20000);
+    const seek = s => new Promise((ok, no) => {
+      const on = () => { v.removeEventListener('seeked', on); ok(); };
+      v.addEventListener('seeked', on);
+      try { v.currentTime = s; } catch (e) { no(e); }
+    });
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+    v.onerror = () => end(new Error("Couldn't open that video here. Send a photo or a screenshot instead."));
+    v.addEventListener('loadeddata', async () => {
+      try {
+        const vw = v.videoWidth, vh = v.videoHeight, dur = isFinite(v.duration) ? v.duration : 0;
+        if (!vw || !vh) throw new Error("Couldn't read that video. Send a photo or a screenshot instead.");
+        const k = Math.min(1, max / 2 / Math.max(vw, vh)), cw = Math.round(vw * k), ch = Math.round(vh * k);
+        const c = document.createElement('canvas');
+        c.width = cw * 2; c.height = ch * 2;
+        const g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        for (let i = 0; i < VIDEO_FRAMES; i++) {
+          await seek(dur ? Math.min(dur - 0.05, dur * (0.1 + 0.8 * i / (VIDEO_FRAMES - 1))) : 0);
+          g.drawImage(v, (i % 2) * cw, Math.floor(i / 2) * ch, cw, ch);
+        }
+        end(null, { data_url: c.toDataURL('image/jpeg', 0.82), name: file.name, video: { secs: Math.round(dur), frames: VIDEO_FRAMES } });
+      } catch (e) { end(e instanceof Error && e.message ? e : new Error("Couldn't read that video. Send a photo or a screenshot instead.")); }
+    }, { once: true });
+    v.src = url;
+    v.load();
+  });
+}
+
 // Hover previews only where a real pointer hovers (phones fire mouseenter/focus on tap: research/mobile fix 4)
 export const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 // The phone layout (one column, bottom bar, sheets); 768 px and up is the two-pane layout

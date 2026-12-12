@@ -175,6 +175,13 @@ def prompt():
         "PRODUCTS: " + prods)
 
 
+# A video the brand chose is read in the browser as 4 frames on one 2 x 2 picture (web/shared/util.js readVideo):
+# one photo to the reader, seen from several angles (founder, 12 Dec 2026). Sound is not read.
+VIDEO_NOTE = ("4 frames from the brand's video, in time order: top-left, top-right, bottom-left, bottom-right. "
+              "It is ONE item or box seen as the video moves: describe it as one photo, using every frame (one may "
+              "show how it opens, another a cut edge, a label or a size). Count items in the frame that shows the most.")
+
+
 def read(images, text, H):
     """One call for the message's photos. {ok, why (no_key|cap|timeout|junk|error), images, model, usage, ms}."""
     t0 = time.time()
@@ -182,7 +189,9 @@ def read(images, text, H):
         return {"ok": False, "why": "no_key", "images": []}
     content = [{"type": "text", "text": "The brand wrote: " + json.dumps(text or "(photo only)", ensure_ascii=False)
                 + f"\n{len(images)} photo(s):"}]
-    for im in images[:2]:
+    for n, im in enumerate(images[:2], 1):
+        if im.get("video"):
+            content.append({"type": "text", "text": f"Photo {n} is {VIDEO_NOTE}"})
         content.append({"type": "image_url", "image_url": {"url": im["data_url"], "detail": "high"}})
     try:
         H.llm.LAST.clear() if hasattr(H.llm, "LAST") else None

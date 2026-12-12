@@ -1067,7 +1067,15 @@ def _save_images(images, bid, H):
         H.db.UPLOADS.mkdir(parents=True, exist_ok=True)
         name = f"{bid}-{H.db.new_id('ASK')}.{ext}"
         (H.db.UPLOADS / name).write_bytes(raw)
-        out.append({"url": "/uploads/" + name, "data_url": url, "name": str(im.get("name") or "")[:80]})
+        one = {"url": "/uploads/" + name, "data_url": url, "name": str(im.get("name") or "")[:80]}
+        v = im.get("video")
+        if isinstance(v, dict):                       # 4 frames of a video, read in the browser (web/shared/util.js)
+            try:
+                secs = max(0, min(int(float(v.get("secs") or 0)), 36000))
+            except (TypeError, ValueError):
+                secs = 0
+            one["video"] = {"secs": secs, "frames": 4}
+        out.append(one)
     return out
 
 
@@ -1083,7 +1091,7 @@ def keep_images(b, images, kind="chat"):
     seen = {i.get("url") for i in have if isinstance(i, dict)}
     for im in images:
         if im.get("url") and im["url"] not in seen:
-            have.append({"url": im["url"], "kind": kind, "name": im.get("name") or ""})
+            have.append({"url": im["url"], "kind": "video" if im.get("video") else kind, "name": im.get("name") or ""})
             seen.add(im["url"])
     del have[:-MAX_KEPT_IMAGES]
 

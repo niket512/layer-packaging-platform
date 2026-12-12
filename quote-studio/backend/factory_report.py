@@ -138,7 +138,9 @@ def _describe_event(e, asks):
         return ("chat", (f"Typed in chat: “{_short(text, 120)}”" if text else "Sent a chat message")
                 + photos + (f" → {out}" if out else ""))
     if n == "photo_upload":
-        return ("chat", "Uploaded a photo" + (" (could not be read)" if p.get("ok") is False else ""))
+        what = (f"a {p['secs']} s video" if isinstance(p.get("secs"), int) and p["secs"] > 0 else "a video") \
+            if p.get("video") else "a photo"
+        return ("chat", f"Uploaded {what}" + (" (could not be read)" if p.get("ok") is False else ""))
     if n == "photo_read":
         return ("chat", f"Photo read as: {p.get('kind') or 'nothing useful'}") if p.get("ok") else None
     if n == "logo_upload":

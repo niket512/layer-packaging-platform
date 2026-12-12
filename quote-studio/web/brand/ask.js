@@ -16,7 +16,7 @@
 // The answer clears as soon as the brand changes something through the tiles. "/" focuses the bar.
 // Backend: POST /api/briefs/<id>/ask (rules first, the AI only when unsure; it never prices), POST /api/asks/<id>/undo.
 import { track } from './track.js';
-import { readImage, unitFromText, setUnitPref } from '../shared/util.js';
+import { readImage, readVideo, unitFromText, setUnitPref } from '../shared/util.js';
 import { drawBox } from '../shared/boxart.js';
 
 const PLACEHOLDER = {   // founder (6 Dec): "I need …" framing, in the brand's own words
@@ -109,12 +109,12 @@ export function askBox(host, ctx, level, focus) {
   });
   // no `capture`: phones offer camera, photo library or files; desktops open the file picker
   // artwork too (QA 21): SVG is drawn to a picture; PDF and AI files go to the factory with the box (Spec page)
-  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml,.svg,application/pdf,.pdf,.ai,application/postscript,application/illustrator', hidden: true });
+  const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml,.svg,video/*,.mp4,.mov,.webm,application/pdf,.pdf,.ai,application/postscript,application/illustrator', hidden: true });
   const thumbs = el('div', { class: 'ak-thumbs' });
   const sendBtn = el('button', { type: 'submit', class: 'ak-send', 'aria-label': 'Send', html: ICON.send });
-  const camBtn = el('button', { type: 'button', class: 'ak-cam', 'aria-label': 'Add a design or a photo of your product or a box you like',
-    title: 'Add a design or a photo of your product or a box you like', onclick: () => file.click() },
-    el('span', { class: 'ak-cami', html: ICON.camera }), el('span', { class: 'ak-camt' }, 'Add design/photo'));   // labelled, not a bare icon (founder, Dec)
+  const camBtn = el('button', { type: 'button', class: 'ak-cam', 'aria-label': 'Add a design, or a photo or video of your product or a box you like',
+    title: 'Add a design, or a photo or video of your product or a box you like', onclick: () => file.click() },
+    el('span', { class: 'ak-cami', html: ICON.camera }), el('span', { class: 'ak-camt' }, 'Add design/photo', el('span', { class: 'ak-camv' }, '/video')));   // labelled, not a bare icon (founder, Dec)
   const spark = el('span', { class: 'ak-spark', 'aria-hidden': 'true' }, '✦');
   const form = el('form', { class: 'ak-form', autocomplete: 'off' }, spark, thumbs, input, camBtn, sendBtn, file);
   // the box looks like one text field: a tap on its blank part (below the text, around the buttons) types, not nothing
@@ -171,10 +171,12 @@ export function askBox(host, ctx, level, focus) {
   // a photo waiting to go: the box says what happens next, not the typing example (QA, 9 Dec)
   const drawThumbs = () => {
     thumbs.replaceChildren(...state.images.map((im, i) =>
-      el('span', { class: 'ak-thumb' }, el('img', { src: im.data_url, alt: '' }),
+      el('span', { class: 'ak-thumb' + (im.video ? ' vid' : '') }, el('img', { src: im.data_url, alt: '' }),
+        im.video ? el('span', { class: 'ak-vid', 'aria-hidden': 'true' }, '▶') : null,
         el('button', { type: 'button', 'aria-label': 'Remove photo', onclick: () => { state.images.splice(i, 1); drawThumbs(); } }, '×'))));
+    const what = state.images.every(im => im.video) ? 'Video' : 'Photo';
     input.placeholder = state.images.length
-      ? `${state.images.length > 1 ? 'Photos' : 'Photo'} added. Add the quantity or size if you know them, or just send ↑`
+      ? `${state.images.length > 1 ? what + 's' : what} added. Add the quantity or size if you know them, or just send ↑`
       : PLACEHOLDER[state.level] || PLACEHOLDER.P;
     root.classList.toggle('has-pic', state.images.length > 0);
   };
@@ -191,10 +193,13 @@ export function askBox(host, ctx, level, focus) {
     }
     for (const f of [...file.files].filter(f => !docs.includes(f)).slice(0, 2 - state.images.length)) {
       try {
-        const im = await readImage(f, 1280);
+        const vid = /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name);
+        if (vid) ctx.toast('Reading your video…');
+        const im = vid ? await readVideo(f, 1280) : await readImage(f, 1280);
         state.images.push(im);
-        track('photo_upload', { level: state.level, kb: Math.round((im.data_url?.length || 0) * 0.75 / 1024), auto_send: !!state.autoSend });
-      } catch (e) { ctx.toast(e.message); track('photo_upload', { level: state.level, ok: false, why: 'read_failed' }); }
+        track('photo_upload', { level: state.level, kb: Math.round((im.data_url?.length || 0) * 0.75 / 1024), auto_send: !!state.autoSend,
+          ...(vid ? { video: true, secs: im.video.secs, video_mb: Math.round(f.size / 1048576) } : {}) });
+      } catch (e) { ctx.toast(e.message); track('photo_upload', { level: state.level, ok: false, why: 'read_failed', video: /^video\//.test(f.type) || undefined }); }
     }
     file.value = '';
     drawThumbs();

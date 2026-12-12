@@ -138,6 +138,7 @@
 .ak-thumbs:empty { display: none; }
 .ak-thumb { position: relative; width: 30px; height: 30px; }
 .ak-thumb img { width: 30px; height: 30px; object-fit: cover; border-radius: 7px; }
+.ak-vid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 16px; height: 16px; border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 8px; line-height: 16px; text-align: center; pointer-events: none; }
 .ak-thumb button { position: absolute; top: -6px; right: -6px; width: 16px; height: 16px; border-radius: 50%; border: 0; background: var(--ink); color: #fff; font-size: 11px; line-height: 16px; padding: 0; }
 .ak.busy .ak-form { opacity: .8; }
 .ak-strip { display: none; gap: 6px; }
@@ -440,3 +441,6 @@
   .typerow::-webkit-scrollbar, .lk-row3::-webkit-scrollbar, .lk-swrow::-webkit-scrollbar { display: none; }
   .typerow > *, .lk-row3 > *, .lk-swrow > * { scroll-snap-align: start; }
 }
+
+/* "/video" on the upload button: dropped on the narrowest phones so it never runs under Send (12 Dec 2026) */
+@media (max-width: 359px) { .ak-camv { display: none; } }
