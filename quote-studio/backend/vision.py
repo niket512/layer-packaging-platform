@@ -155,10 +155,14 @@ def prompt():
         "- box.board: WHAT THE BOX IS MADE OF. Always answer it when a box is visible; decide from the whole box, "
         "not only a cut edge:\n"
         "  card = a mono carton: thin paperboard (under 1 mm), very sharp crisp folds and corners, smooth coated "
-        "surface, light; shelf cartons for cosmetics, medicine, food, tea, perfume; tuck flaps with small dust flaps.\n"
+        "surface, light; shelf cartons for cosmetics, medicine, food, tea, perfume; tuck flaps with small dust flaps. "
+        "The inside or back is plain grey or white board with no waves. A premium printed cosmetic box in two "
+        "pieces (a lid lifting off a base, often with a card insert) is card too, unless its walls are thick "
+        "greyboard (then build rigid).\n"
         "  corrugated = fluted board 2-5 mm thick: brown kraft or white liner, matte surface, slightly rounded or "
         "crushed edges and walls that bulge a little, waves visible at a cut edge; e-commerce mailers with thick "
-        "rolled side walls, shipping cartons with flaps and tape, pizza boxes. Most mailer boxes are corrugated.\n"
+        "rolled side walls, shipping cartons with flaps and tape, pizza boxes. Most mailer boxes are corrugated. "
+        "Only call it corrugated when the walls look thick and soft-edged or waves show at an edge.\n"
         "  flute = corrugated board with a glossy full-colour printed sheet laminated on it: thick walls like "
         "corrugated but a printed, shiny surface.\n"
         "  null only when no box is visible. If unsure between card and corrugated, judge by wall thickness.\n"
@@ -655,6 +659,15 @@ def fit_material(box, allowed, routes):
             if "card" not in routes:
                 out["backing"] = "flute"
         else:
+            # a mono carton the factory can't make as one: say so, then offer the box in corrugated (12 Dec 2026: a
+            # cream box video at Lakeview, which makes no cartons, came back as "Lid-and-base box, corrugated" with
+            # no word that the carton itself isn't made, and read as the AI getting the material wrong)
+            # mailers and shippers are corrugated: a thin-card reading of one is a misread, switched without a word
+            if (SHAPES.get(out.get("shape")) or (None,))[0] not in ("mailer", "shipping"):
+                d = designs.get(cands[0]) if cands and ("card" in routes or "litholam" in routes) else None
+                gone = "mono carton " + re.sub(r"\s*\(FEFCO[^)]*\)", "", d["name"]).lower() if d else "mono carton"
+                nm = list(out.get("not_made") or [])
+                out["not_made"] = nm + [gone] if gone not in nm else nm
             out["material"] = "corrugated"
             out.pop("backing", None)
     if out.get("material") == "corrugated" and "corrugated" not in routes:

@@ -34,6 +34,22 @@ class FitMaterial(unittest.TestCase):
         out = self.fit("mailer", "card")
         self.assertEqual((out["material"], out["design"]), ("corrugated", "0427"))
 
+    def test_a_mailer_read_as_card_gets_no_carton_note(self):
+        self.assertEqual(self.fit("mailer", "card", routes=("corrugated",))["not_made"], [])
+
+    def test_a_mono_carton_where_no_cartons_are_made_says_so(self):
+        # 12 Dec 2026: a cream box video at Lakeview (corrugated and rigid only) said "corrugated" with no word why
+        out = self.fit("lid_base", "card", allowed=["0300", "0320"], routes=("corrugated", "rigid"))
+        self.assertEqual((out["material"], out["design"]), ("corrugated", "0300"))
+        self.assertEqual(out["not_made"], ["mono carton"])
+        self.assertEqual(vision.not_made_line(out["not_made"], "lid-and-base box"),
+                         "We don't make mono cartons. Closest: lid-and-base box.")
+
+    def test_a_carton_shape_with_no_card_version_says_so(self):
+        out = self.fit("lid_base", "card", allowed=["0300", "TUCK"])
+        self.assertEqual((out["material"], out["not_made"]), ("corrugated", ["mono carton lid-and-base box"]))
+        self.assertIn("mono carton lid-and-base boxes", vision.not_made_line(out["not_made"], None))
+
     def test_a_tuck_carton_on_card_is_a_mono_carton(self):
         out = self.fit("tuck_carton", "card")
         self.assertEqual((out["material"], out["backing"], out["design"]), ("carton", "card", "TUCK"))
