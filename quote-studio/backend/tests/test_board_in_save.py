@@ -22,7 +22,7 @@ class BoardRidesOnTheSave(unittest.TestCase):
 class ThePageUsesIt(unittest.TestCase):
     def test_pick_line_and_cache(self):
         web = Path(__file__).resolve().parents[2] / "web" / "brand"
-        self.assertIn("bp-change", (web / "board.js").read_text())
+        self.assertIn("bchange", (web / "board.js").read_text())
         self.assertIn("boardNow", (web / "board.js").read_text())
         self.assertIn("board: true", (web / "brand.js").read_text())
 
@@ -96,3 +96,31 @@ class PackagingReviewRules(unittest.TestCase):
         self.assertTrue({"2-5", "5-7"} <= set(server.spec.ENUMS["weight_band"]))
         self.assertEqual(server.spec.design_kg("2-7"), 7)
         self.assertEqual(self.rec(weight_band="2-7")[0]["want_kg"], 7)
+
+
+class ThePageRePicksLikeTheServer(unittest.TestCase):
+    """A weight tap re-picks the board in the page before the save is back; it must be the server's board."""
+
+    def test_same_board(self):
+        import json, shutil, subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("no node")
+        js = Path(__file__).resolve().parents[2] / "web" / "brand" / "board.js"
+        cases = []
+        for band in ["lt0.5", "0.5-2", "2-5", "5-7", "7-15", "gt15"]:
+            for usage in ["retail", "courier"]:
+                for name in ["Face cream", "Perfume bottle"]:
+                    bid = brief()
+                    server.h_brief_config_set((bid,), {"set": {"design": "0427", "family": "mailer",
+                        "inner_dims": [250, 200, 100], "weight_band": band, "usage": usage, "product_name": name}, "lite": True})
+                    d = level_board.h_board((bid,), {}, H)
+                    rec = next(c for c in d["ladder"] if c.get("recommended"))
+                    cases.append({"ladder": d["ladder"], "band": band, "courier": usage == "courier",
+                                  "need": d.get("stack_need") or 0, "fragile": d["fragile"], "want": rec["id"]})
+        code = ("const m = await import(process.argv[1]); const cs = JSON.parse(require('fs').readFileSync(0, 'utf8'));"
+                "console.log(JSON.stringify(cs.map(c => (m.pickBoard(c.ladder, c) || {}).id)));")
+        out = subprocess.run([node, "--input-type=module", "-e", code.replace("require('fs')", "(await import('fs'))"),
+                              js.as_uri()], input=json.dumps(cases), capture_output=True, text=True, timeout=30)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout), [c["want"] for c in cases])

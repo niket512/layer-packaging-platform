@@ -462,10 +462,11 @@ class C13to15(unittest.TestCase):
         self.assertNotIn("rv-pane", css + (WEB / "brand" / "brand.js").read_text() + (WEB / "brand" / "look.js").read_text())
         self.assertIn("ctx.isPhone", (WEB / "brand" / "look.js").read_text())
 
-    def test_phone_step_3_folds_the_board_rows(self):
+    def test_phone_step_3_rows_are_one_line(self):
+        # 12 Dec 2026: the board, its colour and the packed weight are one line each with Change, so no fold is needed
         js = (WEB / "brand" / "board.js").read_text()
-        self.assertIn("'More options'", js)
-        self.assertIn("phone() && secondary.length", js)
+        self.assertNotIn("'More options'", js)
+        self.assertIn("oneLine('6', 'Board colour'", js)
 
     def test_tablet_chips_are_44px(self):
         css = (WEB / "brand" / "brand.css").read_text()
