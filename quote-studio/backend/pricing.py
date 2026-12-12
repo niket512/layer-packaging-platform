@@ -17,6 +17,7 @@ import re
 
 import designs
 import dieline
+from dielines import rigid as rigid_geo
 
 INCH = 39.37        # inches per metre
 
@@ -28,13 +29,19 @@ DEFAULT_RATE_CARD = {
         "styles": ["rsc", "hsc", "mailer", "tuck_end"],
         "plies": [3, 5],
         "flutes": ["E", "B", "C"],
+        "flute_combos": None,             # wall construction: explicit flute combinations ticked (E, BC, ABC ...);
+                                          # None = derived from plies + flutes by the old rule (old cards, same set)
         "print_methods": ["none", "flexo"],
         "max_colours": 2,
         "finishes": ["none"],
         "extras": [],
         "inserts": True,
         "board_colours": ["kraft", "white"],  # board colours offered (white = white-top liner)
+        "white_inside": False,            # C2: offers a white inner liner ("brown outside, white inside"); the paper is
+                                          # materials.inside_paper. False = brown inside only (today)
         "max_sheet_mm": [2000, 1400],     # largest corrugated sheet
+        "split_big_boxes": True,          # C12: a slotted box too long for the sheet is made in 2 (or 4) pieces
+        "litholam_seam": False,           # C12: a litho-lam top sheet over the press may be 2 sheets with a seam
         "press_max_mm": [1016, 711],      # offset press, 28 x 40 in
         "press_min_mm": [381, 508],       # 15 x 20 in
         "min_qty": 500,
@@ -42,16 +49,46 @@ DEFAULT_RATE_CARD = {
         "uses": ["courier", "retail", "gift", "bulk"],            # brand use cases served (spec usage keys)
         "categories": ["skincare", "food", "candles", "apparel", "electronics", "jewellery", "books",
                        "industrial", "pharma", "other"],
+        "board_make": "auto",             # reels: auto (corrugator line, finished board in one pass) | single_facer
+                                          # (2-ply off a single facer, liners pasted on a sheet pasting machine)
+        "litholam_make": "machine",       # litho-lam pasting: machine (flute laminator) | hand; lead time only
+        "materials": None,                # what it makes: corrugated | carton (mono carton) | rigid (soon); None = derived
+                                          # (old cards): corrugated, plus carton (on flute) when it prints offset
+        "carton_backings": None,          # mono carton made as: card (duplex/FBB, the carton line) and/or flute
+                                          # (litho-lam: offset sheet pasted onto E/F flute); None = derived
         "designs": None,                  # catalogue codes made; None = derived from styles + operations (old cards)
+        "designs_by_material": None,      # {corrugated: [...], carton: [...]}: codes ticked per box type; None = from
+                                          # designs (old cards: that list split by what each design can be made in)
         "design_files": [],               # the factory's own design PDFs / images: {name, url, at, status}
+        "rigid": {                        # rigid (set-up) boxes: read only when materials has "rigid" (RIGID_SPEC §2)
+            "designs": None,              # rigid designs made (R-LID, R-LIDF, R-BOOK, R-DRAW, R-NECK); None = all of them
+            "greyboard": ["1.5", "2.0", "2.5"],      # greyboard thicknesses stocked (mm, keys of rigid.greyboard)
+            "wraps": ["art", "kraft", "texture"],    # wrap papers offered (keys of rigid.wraps)
+            "closures": ["magnet", "ribbon"],        # closures fitted
+            "inserts": ["eva", "foam", "paperboard", "satin"],   # inserts made for rigid boxes
+            "make": "hand",               # hand | machine | both (both: the cheaper at each quantity)
+        },
     },
     "board_source": "reels",              # reels (makes its own board) | sheets (buys board) | both
     "method": "material",                 # material | weight
     "selling_rate_per_kg": 70,            # weight method only: ₹/kg of finished box
     "materials": {
         "paper_bf": {"16": 36, "18": 38, "20": 41, "22": 44, "25": 48},   # kraft ₹/kg by BF, delivered to the factory (its own input)
+        "paper_gsm_extra": {"lt120": 0, "lt140": 0},   # extra ₹/kg on light kraft: below 120 GSM, 120–139 GSM (flute: flat GSM)
+        "kraft_shade_extra": {"golden": 0},   # extra ₹/kg over natural for a kraft shade, on the visible kraft liners
+                                              # (top and inner) of a kraft board; middle liners and flute stay natural
+        "kraft_shades": None,             # kraft shades stocked besides natural (always stocked); None = natural only
         "white_top_per_kg": 52,
+        "white_top_by_bf": {},            # C3: white-top ₹/kg by BF ({bf: ₹}); a blank or missing row = white_top_per_kg
+        "duplex_per_kg": None,            # C3: duplex liner ₹/kg (grey back); None = top_sheet_per_kg, as before
+        "duplex_back": "grey",            # C3: the duplex stocked: grey back | white back
+        "duplex_white_back_per_kg": None,  # C3: white-back duplex ₹/kg; None = duplex_per_kg (then the top sheet price)
+        "inside_paper": "white_top",      # C2: the white inner liner's paper when capability.white_inside: white_top | duplex
+        "paper_bf_whole": None,           # C4: True = paper_bf is the factory's whole BF list (rows can be removed); None =
+                                          # an old card: its rows merge over the old defaults 16/18/20/22/25, as before
         "grades": {                       # board grades: GSM and BF of each layer; any number, keys [a-z0-9_]+
+                                          # optional middle_gsm/_bf (5, 7, 9-ply; missing = the inner liner) and
+                                          # middle2_gsm/_bf (7, 9-ply; missing = middle); see grade_layers()
             "standard": {"label": "Standard", "top_gsm": 150, "top_bf": 18, "medium_gsm": 120, "medium_bf": 18,
                          "inner_gsm": 150, "inner_bf": 18, "top_paper": "kraft"},
             "medium": {"label": "Medium", "top_gsm": 180, "top_bf": 20, "medium_gsm": 140, "medium_bf": 18,
@@ -61,18 +98,26 @@ DEFAULT_RATE_CARD = {
             "extra_heavy": {"label": "Extra heavy-duty", "top_gsm": 250, "top_bf": 25, "medium_gsm": 180,
                             "medium_bf": 22, "inner_gsm": 250, "inner_bf": 25, "top_paper": "kraft"},
         },
-        "takeup": {"E": 1.25, "B": 1.35, "C": 1.45, "A": 1.5, "F": 1.2},   # flute physics: kept as constants
+        "takeup": {"E": 1.25, "B": 1.35, "C": 1.45, "A": 1.5, "F": 1.2},   # paper used per m² of flute, by flute
         "trim_pct": 3,                    # corrugator reel and side trim on board made from reels
+        "startup_m": 0,                   # corrugator start-up, metres of board per order (reels, per-job wastage only)
         "rates_updated": "",              # date the paper prices were set (YYYY-MM-DD); flagged after 30 days
         "starch_gsm": 8,                  # per glue line
+        "starch_per_kg": 30,              # ₹/kg of corrugating starch
         "top_sheet_gsm": 280,             # printed duplex/art top sheet for litho-lam
         "top_sheet_per_kg": 46,
         "wastage_pct": 5,                 # old cards: one flat %, used when wastage.mode is "flat"
+        "print_wastage_pct": None,        # running % on print and finishing runs; None = same sheets as the board
+        "lamination_wastage_pct": None,   # running % on lamination runs; None = the print / finishing sheets
+        "pasting_waste_pct": None,        # single facer: extra board lost to misaligned / rejected pasted sheets; None = 0
+        "papers_stocked": None,           # GSMs kept per paper: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]};
+                                          # None = derived from the grades (a warning only, never a price)
         "wastage": {                      # set-up sheets per operation in the route + running % (new cards)
             "setup_sheets": {"slot_crease": 10, "die_cut": 15, "rotary_die": 60, "digital_cut": 3,     # fitted to the
-                             "flexo_per_colour": 20, "offset_per_colour": 15, "digital": 5, "lamination": 10},  # real quote
+                             "flexo_per_colour": 20, "offset_per_colour": 15, "digital": 5, "lamination": 10,  # real quote
+                             "screen_per_colour": 15},
             "run_pct": {"plain": 2.0, "flexo": 3.0, "offset": 2.0, "digital": 1.5, "die_cut": 1.0,
-                        "complex_die": 1.5},
+                        "complex_die": 1.5, "screen": 3.0},
         },
     },
     "board_rates": {                      # bought corrugated sheets, standard grade, before inward freight
@@ -82,20 +127,42 @@ DEFAULT_RATE_CARD = {
         "white_top_pct": 8,               # extra for white-top sheets over kraft
     },
     "making": {
-        "corrugation_per_kg": 9,          # converting paper reels into board, ₹ per kg
-        "pasting_per_m2": 7,              # litho-lam: printed sheet onto single-face flute
+        "corrugation_per_kg": 9,          # old single rate, ₹ per kg: read only to seed the first row of corrugation_by_qty
+        "corrugation_by_qty": [],         # the one corrugation input: [{min_qty (boxes), per_kg}], first row from 1 box
+        "pasting_per_m2": 7,              # litho-lam: printed sheet onto single-face flute (₹/m², or ₹/sheet: pasting_unit)
+        "pasting_unit": "m2",             # litho-lam pasting rate per m² of board (today) | per press sheet ("sheet")
+        "litholam_setup": None,           # litho-lam set-up per job (glue, rollers, first sheets); None = none
+        "litholam_setup_sheets": None,    # litho-lam set-up sheets per job (wastage); None = none
+        "sheet_pasting_per_m2": None,     # single facer: ₹/m² per pasted layer (3-ply 1, 5-ply 2, 7-ply 3); None = in
+                                          # the corrugation ₹/kg
+        "paster_sheets_hr": None,         # sheet pasting machine speed, sheets an hour per pass; lead time only
         "packing_per_box": 0.15,
         "min_job_value": 3000,            # smallest job worth running, ₹
     },
     "operations": {                       # cutting and joining: offered or not, and the factory's rates
-        "slot_crease": {"offered": True, "setup": 400, "per_1000": 450},
+        # cutting run: per 1,000 sheets (digital: per sheet) or per kg of board, the factory's choice ("basis":
+        # "sheets" | "kg"); None = a card saved before the choice: both rates are added, as they always were
+        "slot_crease": {"offered": True, "setup": 400, "per_1000": 450, "per_kg": 0, "basis": None},
         "die_cut": {"offered": True, "die_base": 1200, "cut_per_inch": 15, "crease_per_inch": 15,
-                    "perf_per_inch": 25, "setup": 800, "per_1000": 600},
-        "rotary_die": {"offered": False, "die_base": 8000, "rule_per_inch": 120, "setup": 1500, "per_1000": 250},
-        "digital_cut": {"offered": False, "setup": 300, "per_sheet": 30},
+                    "perf_per_inch": 25, "setup": 800, "per_1000": 600, "per_kg": 0, "basis": None},
+        "rotary_die": {"offered": False, "die_base": 8000, "rule_per_inch": 120, "setup": 1500, "per_1000": 250,
+                       "per_kg": 0, "basis": None},
+        "digital_cut": {"offered": False, "setup": 300, "per_sheet": 30, "per_kg": 0, "basis": None},
+        # the slotted line as separate machines (C8): ticked = the slotter route runs them as passes; none ticked =
+        # slot_crease above is the one combined creaser-slotter pass, as before. max_sheet_mm: the machine's
+        # largest sheet [width, length] (C12); None = capability.max_sheet_mm
+        "cutter_creaser": {"offered": False, "setup": 200, "per_1000": 250, "per_kg": 0, "basis": None},
+        "slotter": {"offered": False, "setup": 300, "per_1000": 300, "per_kg": 0, "basis": None},
+        "creaser": {"offered": False, "setup": 150, "per_1000": 150, "per_kg": 0, "basis": None},
+        "printer_slotter": {"offered": False, "setup": 600, "per_1000": 400, "per_kg": 0, "basis": None},
+        # handle / vent holes on a slotted box: an extra punching pass with a small die (C8); off = die-cut instead
+        "hole_punch": {"offered": False, "die": 1500, "setup": 300, "per_1000": 300, "per_kg": 0, "basis": None},
         "strip": {"offered": True, "per_1000": 150},          # per cut-out, per 1,000 boxes
         "side_glue": {"offered": True, "per_box": 0.40},
-        "stitch": {"offered": False, "per_box": 0.60},
+        # per_box: labour per joint. Wire (C7): ₹/kg per wire type (blank = not used), pin spacing along the joint
+        # and grams a pin; blank wire rates = the flat per_box only, as before
+        "stitch": {"offered": False, "per_box": 0.60, "gi_per_kg": None, "copper_per_kg": None, "nickel_per_kg": None,
+                   "pin_spacing_mm": None, "g_per_pin": None},
         "tape_joint": {"offered": False, "per_box": 0.50},
         "lock_bottom": {"offered": False, "per_box": 1.00},
         "window_patch": {"offered": False, "per_box": 1.20, "film_per_m2": 15},
@@ -106,10 +173,19 @@ DEFAULT_RATE_CARD = {
         "flexo_makeready": 500,           # per colour
         "flexo_per_1000": 250,            # per colour per 1,000 sheets
         "offset_plate": 800,              # per colour
+        "offset_plate_unit": "plate",     # plate (₹ a plate) | m2 (₹ per m² of press sheet, a plate a colour)
         "offset_makeready": 450,          # per colour
         "offset_per_1000": 300,           # per colour per 1,000 sheets
+        # offset run by sheet slab (NEO M5): ₹ per 1,000 sheets a colour for jobs up to 1,000 sheets (billed as at
+        # least 1,000), up to 3,000, and 5,000 and over; a blank slab uses offset_per_1000. None = the flat run
+        "offset_slabs": None,
         "digital_per_m2": 55,
         "digital_setup": 1200,
+        "digital_card_per_m2": None,      # digital on card cartons and rigid wraps (toner); None = digital_per_m2
+        "digital_card_setup": None,       # None = digital_setup
+        "digital_white_per_m2": None,     # white ink laid under colour on brown kraft, per m²; None = nothing charged
+        "screen_setup": 600,              # screen printing: set-up per colour (screen and ink)
+        "screen_per_1000": 400,           # per 1,000 impressions (sheets through the screen) per colour
     },
     "finishing": {
         "gloss_lam_per_m2": 9,
@@ -117,19 +193,125 @@ DEFAULT_RATE_CARD = {
         "varnish_per_m2": 4,
         "spot_uv_block": 2500,
         "spot_uv_per_m2": 30,
-        "foil_block": 2500,
+        "foil_block": 2500,               # hot foil (extras key "foil")
         "foil_per_1000": 1500,
+        "foil_per_sq_in": None,           # foil by area (R6/M7): ₹ per sq in of foil a box; blank = per impression
+        "foil_block_per_sq_in": None, "foil_min_block": None,   # foil block by area, with a minimum; blank = foil_block
+        # finishing techniques (TAB3 item 4): a one-time block or set-up, and a run per 1,000 boxes; used only when a
+        # brief asks for the extra, so a card that offers none prices as before
+        "cold_foil_block": 2000, "cold_foil_per_1000": 1200,
+        "emboss_block": 2000, "emboss_per_1000": 800,
+        "deboss_block": 2000, "deboss_per_1000": 800,
+        "metallic_ink_setup": 1500, "metallic_ink_per_1000": 600,
+        "metallic_paper_premium": 30, "metallic_paper_unit": "m2",     # extra over plain top paper: ₹ per m² or kg
+        "raised_uv_block": 3500, "raised_uv_per_1000": 1800,
+        "textured_block": 3000, "textured_per_1000": 1000,
     },
     "commercial": {
         "margin_pct": 15,
+        "margin_by_qty": [],              # optional MOQ-wise margin: [{min_qty, margin_pct}]; empty = margin_pct
         "gst_pct": 5,                     # HSN 4819, since 22 Sep 2025
         "tooling": "separate",            # separate | spread
+        "tooling_spread": "order",        # spread over: order (the ordered quantity) | boxes (a fixed number)
+        "tooling_spread_boxes": 1000,     # the fixed number of boxes, when tooling_spread is "boxes"
+        "tooling_margin": False,          # add margin to spread tooling
         "repeat_discount_pct": 0,         # off the box price on reorders of an existing design
         "payment": "50% advance, balance before dispatch",
         "validity_days": 15,
         "lead": {"plain": 7, "printed": 12, "new_die": 3},
+        # outward freight to the brand, by pincode zone (freight_zone): ₹ per kg of boxes or per box; a blank zone
+        # = ex-works, freight at actuals (the brand sees no freight line)
+        "freight": {"unit": "kg", "local": None, "state": None, "national": None},
+        # samples before the order: ₹ per box or per set and working days; blank price = samples not offered
+        "sample_inr": None, "sample_unit": "box", "sample_days": None,
         "review_rules": {"below_moq": True, "extras": True, "insert": False, "repeat": True},
         "auto_approve": False,
+    },
+    "geometry": {                         # how the blank and the sheet are sized (mm)
+        "blank_allowance_mm": None,       # added to both blank dimensions of slotted boxes; None = 4 × board thickness
+        "blank_allowance_by_ply": {       # C10: length (along 2L + 2W) and deckle (W + H) allowance by ply (9-ply reads
+            "3": {"length": None, "deckle": None},     # 7); a blank = blank_allowance_mm above, else 4 × thickness
+            "5": {"length": None, "deckle": None},
+            "7": {"length": None, "deckle": None},
+        },
+        "glue_flap_mm": 35,
+        "sheet_trim_mm": 10,              # corrugated sheet: trim on every edge
+        "sheet_gap_mm": 4,                # corrugated sheet: gap between blanks
+        "press_trim_mm": 8,               # litho-lam top sheet on the press
+        "press_gap_mm": 6,
+        "press_gripper_mm": 10,
+        "caliper_mm": {"E": 1.5, "B": 3.0, "C": 4.0, "A": 4.8, "F": 1.0,     # board thickness: sets the outside
+                       "BC": 7.0, "EB": 4.5, "BE": 4.5, "AC": 8.5,          # size (and the allowance when it is
+                       "BB": 6.0, "CC": 8.0, "EE": 3.0,                       # (same-flute double wall)
+                       "AB": 7.5, "ABC": 12.0, "BBC": 10.0,                   # (wall construction ticks)
+                       "ply_7": 10.0, "ply_9": 14.0},                        # left blank)
+    },
+    "other_charges": [],                  # [{name, basis: box|sheet|kg|m2|job, inr}]: misc costs, margin applies
+    "carton": {                           # mono cartons (folding carton): used only when capability.materials has carton
+        "boards": {                       # board grades: GSM made, ₹/kg delivered, thickness (mm per 100 GSM), offered
+            "gd2": {"label": "Grey-back duplex", "gsm": [250, 300, 350, 400], "per_kg": 40,
+                    "caliper_per_100gsm": 0.143, "offered": True},
+            "wb": {"label": "White-back duplex", "gsm": [300, 350], "per_kg": 48, "caliper_per_100gsm": 0.14,
+                   "offered": True},
+            "fbb": {"label": "FBB", "gsm": [250, 300, 350], "per_kg": 80, "caliper_per_100gsm": 0.155,
+                    "offered": True},
+            "sbs": {"label": "SBS", "gsm": [300, 350], "per_kg": 82, "caliper_per_100gsm": 0.125, "offered": False},
+            "kraft": {"label": "Kraft board", "gsm": [250, 300, 350], "per_kg": 55, "caliper_per_100gsm": 0.135,
+                      "offered": False},
+            # PE-coated food-grade board (NEO M11, e.g. ITC Filoserve): when food touches the board. Off by default
+            "pe": {"label": "PE-coated food board", "gsm": [280, 320], "per_kg": 120, "caliper_per_100gsm": 0.15,
+                   "offered": False},
+        },
+        "glue_flap_mm": 15,               # carton glue flap (corrugated keeps geometry.glue_flap_mm)
+        "folder_gluer": {"setup": 800, "per_1000": 250, "lock_per_1000": 150},   # straight-line; crash-lock extra
+        "hand_glue_per_box": None,        # hand gluing the side seam, ₹ a box; None = not offered (cheaper one is used)
+        "die": {"base": None, "rule_per_inch": None},   # carton die (flat): None = the die-cutting rates in operations
+        "min_qty": 1000,                  # carton MOQ: smaller orders come for review
+    },
+    "rigid": {                            # rigid (set-up) boxes: used only when capability.materials has rigid. Rates to
+                                          # verify (RIGID_SPEC §2): greyboard ₹41–45/kg, art paper ₹85–120/kg, ~₹700/day
+        "greyboard": {                    # by thickness (mm): GSM and ₹/kg delivered; board pieces are priced by weight
+            "1.5": {"gsm": 950, "per_kg": 44}, "2.0": {"gsm": 1250, "per_kg": 42},
+            "2.5": {"gsm": 1550, "per_kg": 42}, "3.0": {"gsm": 1850, "per_kg": 42},
+        },
+        "board_sheet_mm": [1016, 762],    # greyboard sheet bought (40 × 30 in); pieces are guillotine-cut from it
+        "board_waste_pct": 8,             # board lost beyond the sheet fit
+        "kappa": {},                      # premium kappa board by thickness {mm: {gsm, per_kg}}; empty = not offered (R1)
+        "wraps": {                        # wrap papers: ₹ per kg (needs GSM), per m², or per sheet (sheet_in), before
+                                          # printing; hand_factor: wrapping time × (faux leather is slower); blank = 1
+            "art": {"gsm": 128, "unit": "kg", "rate": 95},
+            "kraft": {"gsm": 120, "unit": "kg", "rate": 70},
+            "texture": {"gsm": 120, "unit": "m2", "rate": 70},
+            "velvet": {"gsm": 200, "unit": "m2", "rate": 180},
+            "speciality": {"gsm": 120, "unit": "sheet", "rate": 60, "sheet_in": [20, 30]},   # Sona, Cordenons ... (R2)
+            "leather": {"gsm": 300, "unit": "m2", "rate": 90},                               # faux leather, linen, cloth
+        },
+        "margin_pct": None,               # rigid margin %; blank = the factory's margin (premium runs 20-25%, X1)
+        "reject_pct": None,               # boxes rejected at QC, % of the box cost; blank = 0
+        "glue_per_m2": None,              # glue, ₹ per m² of paper wrapped or lined; blank = 0
+        "inside": {"paper_per_m2": None, "gold_per_m2": None, "fit_per_shell": None},   # inside lining (R4): paper
+                                          # (blank = the outside wrap's rate), gold paper (blank = not offered), fitting
+        "wrap_waste_pct": 5,              # running % on wrap sheets (print, lamination, die-cutting)
+        "turn_in_mm": 15,                 # wrap folded over the top edge into the box
+        "lid_clear_mm": 1.0,              # gap each side between the base and the lid (or sleeve)
+        "hand": {
+            "wrap_per_shell": {"s": 3, "m": 5, "l": 8},   # gluing and wrapping one piece, by wrap size: s < 0.06 m²,
+                                                          # m < 0.15 m², l larger (rigid.WRAP_BANDS)
+            "corner_stay_per_shell": 0.4,                 # taping a shell's four corners
+            "board_cut_setup": 300,                       # guillotine set-up per job
+            "board_cut_per_piece": 0.25,                  # per board piece cut
+            "assembly_per_box": 1.5,                      # fitting parts together, × the design's assembly factor
+            "labour_day_inr": None,                       # labour-minutes option (R7.2): a karigar's day (8 h), and
+            "minutes": {},                                # minutes a box by design; both set = replaces the wrapping,
+        },                                                # corner and assembly rates above (board cutting stays)
+        "machine": {"setup": 4000, "per_shell": 1.2},     # automatic line (capability.rigid.make machine | both)
+        "extras": {"magnet_pair": 6, "ribbon": 5, "liner_per_m2": 20,    # magnet pair and ribbon: material + fixing
+                   # material + fitting (R5); blank = the flat rates above. Rope handles need a rate to be quoted
+                   "ribbon_per_m": None, "ribbon_fit": None, "magnet_each": None, "magnet_fit": None,
+                   "rope_handle_pair": None, "handle_fit": None},
+        "inserts": {"eva_per_m2": 800, "foam_per_m2": 600, "satin_per_box": 8},   # EVA / foam per m² of floor
+        "min_qty": 200,                   # rigid MOQ: smaller orders come for review
+        "lead_days": 15,                  # working days from artwork approval (+ new-die days)
     },
     "calibration": {"factor": 1.0, "references": []},
     "dies": [],                           # dies the factory holds: {id, design, inner_mm, flute, ups, kind, client, ...}
@@ -187,7 +369,7 @@ def apply_design(geo, s):
 
 
 ROUTE_LABEL = {"slot_crease": "slotter (no die)", "die_cut": "flat die", "rotary_die": "rotary die",
-               "digital_cut": "digital cutting (no die)"}
+               "digital_cut": "digital cutting (no die)", "rigid_hand": "hand-made", "rigid_machine": "machine line"}
 OP_LABEL = {"slot_crease": "Slotting", "die_cut": "Die-cutting", "rotary_die": "Rotary die-cutting",
             "digital_cut": "Digital cutting", "strip": "Stripping cut-outs", "side_glue": "Side-seam gluing",
             "stitch": "Stitching", "tape_joint": "Taped joint", "lock_bottom": "Lock-bottom gluing",
@@ -196,10 +378,16 @@ OP_LABEL = {"slot_crease": "Slotting", "die_cut": "Die-cutting", "rotary_die": "
 # indicative machine speeds (sheets or boxes per hour) and set-up hours, for routing and lead time
 SPEED = {
     "corrugator": (1500, 0.5), "flexo": (2500, 0.5), "offset": (3500, 0.4), "digital": (250, 0.3),
-    "litholam": (1200, 0.5), "laminate": (1500, 0.5), "varnish": (2000, 0.3), "spot_uv": (1200, 0.5),
+    "litholam": (1200, 0.5), "litholam_hand": (400, 0.3), "paster": (1000, 0.3), "laminate": (1500, 0.5), "varnish": (2000, 0.3), "spot_uv": (1200, 0.5),
     "foil": (1000, 0.7), "diecut": (1000, 1.0), "rotary": (5000, 1.5), "plotter": (60, 0.2),
-    "slotter": (2500, 0.5), "glue": (5000, 0.5), "stitch": (600, 0.2), "tape": (400, 0.1),
+    "slotter": (2500, 0.5), "cutter_creaser": (3000, 0.3), "creaser": (3000, 0.3), "printer_slotter": (3000, 0.7),
+    "glue": (5000, 0.5), "stitch": (600, 0.2), "tape": (400, 0.1),
     "lockbottom": (4000, 1.0), "window": (3000, 0.7), "strip": (1500, 0.2), "partition": (800, 0.3),
+    "sheeter": (6000, 0.2), "folder_gluer": (8000, 0.7), "hand_glue": (600, 0.1),
+    "screen": (600, 0.5), "emboss": (1200, 0.7), "metallic_ink": (3000, 0.4),
+    # rigid: board pieces through the guillotine, shells wrapped by a hand team (~10 people at 20-30 an hour) or an
+    # automatic line (~2,100 boxes an hour), parts fitted by hand. Lead time only, never price.
+    "guillotine": (3000, 0.3), "rigid_hand": (250, 0.2), "rigid_machine": (2100, 1.5), "fitting": (400, 0.1),
 }
 
 COVERAGE = {"logo": 0.15, "partial": 0.45, "full": 0.95}
@@ -209,6 +397,27 @@ INSERT_STRIPS = {"partition", "divider"}
 INSERT_DIECUT = {"insert", "diecut_tray", "paperboard"}
 INSERT_CODE = {"partition": "0933", "insert": "0952", "diecut_tray": "0912", "paperboard": "0954"}   # drawn exactly
 INSERT_BOUGHT = {"foam": "Foam", "epe": "EPE foam", "eva": "EVA foam", "pulp": "Moulded pulp", "honeycomb": "Honeycomb"}
+
+
+NEW_CARD_PAPER_BF = {"16": 36, "18": 38, "20": 41, "22": 44, "24": 47}   # C4: a new factory's BF list (no 25 BF)
+NEW_CARD_TOP_BF = {"extra_heavy": 24}             # C4: Extra heavy-duty liners on new cards (old cards keep 25 BF)
+
+
+def new_card_papers(data):
+    """A new factory's paper list (C4): BFs 16/18/20/22/24 saved whole, and Extra heavy-duty at 24 BF. Fields the
+    factory sent win. Saved and demo cards never pass through here, so they keep 25 BF and their prices."""
+    mat = data.setdefault("materials", {})
+    if not isinstance(mat.get("paper_bf"), dict) or not mat["paper_bf"]:
+        mat["paper_bf"] = dict(NEW_CARD_PAPER_BF)
+    mat.setdefault("paper_bf_whole", True)
+    grades = mat.setdefault("grades", {})
+    for key, bf in NEW_CARD_TOP_BF.items():
+        g = grades.setdefault(key, {})
+        if isinstance(g, dict):
+            for f in ("top_bf", "inner_bf"):
+                if g.get(f) is None:
+                    g[f] = bf
+    return data
 
 
 def deep_merge(base, over):
@@ -230,6 +439,8 @@ def validate_rate_card(rc):
     def walk(d, f, path):
         for k, v in d.items():
             p = f"{path}.{k}" if path else k
+            if p == "materials.paper_bf":                # C4: the factory's own BF rows, checked below
+                continue
             if isinstance(v, dict):
                 walk(v, f.get(k) if isinstance(f.get(k), dict) else {}, p)
             elif isinstance(v, (int, float)) and not isinstance(v, bool):
@@ -237,15 +448,260 @@ def validate_rate_card(rc):
                 if isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0:
                     bad.append(p)
     walk(DEFAULT_RATE_CARD, full, "")
+    cdie = (full.get("carton") or {}).get("die")
+    cdie = cdie if isinstance(cdie, dict) else {}
+    for p, x in (("geometry.blank_allowance_mm", full["geometry"].get("blank_allowance_mm")),
+                 ("materials.print_wastage_pct", full["materials"].get("print_wastage_pct")),
+                 ("materials.lamination_wastage_pct", full["materials"].get("lamination_wastage_pct")),
+                 ("carton.hand_glue_per_box", (full.get("carton") or {}).get("hand_glue_per_box")),
+                 ("carton.die.base", cdie.get("base")), ("carton.die.rule_per_inch", cdie.get("rule_per_inch")),
+                 ("printing.digital_card_per_m2", full["printing"].get("digital_card_per_m2")),
+                 ("printing.digital_card_setup", full["printing"].get("digital_card_setup")),
+                 ("printing.digital_white_per_m2", full["printing"].get("digital_white_per_m2")),
+                 ("making.litholam_setup", full["making"].get("litholam_setup")),
+                 ("making.sheet_pasting_per_m2", full["making"].get("sheet_pasting_per_m2")),
+                 ("making.paster_sheets_hr", full["making"].get("paster_sheets_hr")),
+                 ("materials.pasting_waste_pct", full["materials"].get("pasting_waste_pct")),
+                 ("making.litholam_setup_sheets", full["making"].get("litholam_setup_sheets"))):
+        if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0):  # blank = default
+            bad.append(p)
+    if full["capability"].get("board_make") not in BOARD_MAKE:
+        bad.append("capability.board_make")
+    if full["capability"].get("litholam_make") not in LITHOLAM_MAKE:
+        bad.append("capability.litholam_make")
+    if full["making"].get("pasting_unit") not in PASTING_UNITS:
+        bad.append("making.pasting_unit")
+    if _isnum(full["making"].get("paster_sheets_hr")) and full["making"]["paster_sheets_hr"] == 0:
+        bad.append("making.paster_sheets_hr")                  # a speed: above zero, or blank
+    for key in CUT_BASIS_OPS:                                   # cutting run basis: a choice, or None (both, legacy)
+        if (full["operations"].get(key) or {}).get("basis") not in (None,) + CUT_BASIS:
+            bad.append(f"operations.{key}.basis")
+    for key in ("max_sheet_mm", "press_max_mm", "press_min_mm"):  # width × length: two sizes above zero
+        v = full["capability"].get(key)
+        if not isinstance(v, list) or len(v) != 2 or any(isinstance(x, bool) or not isinstance(x, (int, float))
+                                                         or x <= 0 for x in v):
+            bad.append(f"capability.{key}")
+    ps = full["capability"].get("press_sheets_in")             # mono carton sheet sizes bought: [[w, h] in inches]
+    if ps is not None and (not isinstance(ps, list) or any(not isinstance(x, list) or len(x) != 2 or any(
+            isinstance(y, bool) or not isinstance(y, (int, float)) or y <= 0 for y in x) for x in ps)):
+        bad.append("capability.press_sheets_in")
+    sl = full["printing"].get("offset_slabs")                  # offset run by sheet slab (NEO M5)
+    if sl is not None and (not isinstance(sl, dict) or any(k not in ("1000", "3000", "5000") or (v is not None and (
+            isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)) for k, v in sl.items())):
+        bad.append("printing.offset_slabs")
+    fr = full["commercial"].get("freight")
+    if not isinstance(fr, dict) or fr.get("unit") not in FREIGHT_UNITS:
+        bad.append("commercial.freight.unit")
+    for z in FREIGHT_ZONES:
+        x = fr.get(z) if isinstance(fr, dict) else None
+        if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0):
+            bad.append(f"commercial.freight.{z}")
+    cm_ = full["commercial"]
+    for p_ in ("sample_inr", "sample_days"):                  # blank = samples not offered
+        x = cm_.get(p_)
+        if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0):
+            bad.append(f"commercial.{p_}")
+    if cm_.get("sample_unit") not in SAMPLE_UNITS:
+        bad.append("commercial.sample_unit")
+    if full["printing"].get("offset_plate_unit") not in PLATE_UNITS:
+        bad.append("printing.offset_plate_unit")
+    if full["finishing"].get("metallic_paper_unit") not in METALLIC_UNITS:
+        bad.append("finishing.metallic_paper_unit")
+    cslabs = full["making"].get("corrugation_by_qty")
+    if cslabs is not None and not isinstance(cslabs, list):
+        bad.append("making.corrugation_by_qty")
+    for i, sl in enumerate(cslabs if isinstance(cslabs, list) else []):
+        q_, r_ = (sl.get("min_qty"), sl.get("per_kg")) if isinstance(sl, dict) else (None, None)
+        if not _isnum(q_) or q_ < 1 or not _isnum(r_) or r_ < 0:
+            bad.append(f"making.corrugation_by_qty.{i}")
+    slabs = full["commercial"].get("margin_by_qty")
+    if slabs is not None and not isinstance(slabs, list):
+        bad.append("commercial.margin_by_qty")
+    for i, sl in enumerate(slabs if isinstance(slabs, list) else []):
+        q_, m_ = (sl.get("min_qty"), sl.get("margin_pct")) if isinstance(sl, dict) else (None, None)
+        if not _isnum(q_) or q_ < 1 or not _isnum(m_) or m_ < 0:
+            bad.append(f"commercial.margin_by_qty.{i}")
+    combos = full["capability"].get("flute_combos")
+    if combos is not None:
+        if not isinstance(combos, list) or any(c not in COMBO_SPEC for c in combos):
+            bad.append("capability.flute_combos")
+        elif not combos and any(r in routes_offered(full) for r in ("corrugated", "litholam")):
+            bad.append("capability.flute_combos")                   # flute board needs at least one construction
+    ps = full["materials"].get("papers_stocked")
+    if ps is not None and not _papers_ok(ps):
+        bad.append("materials.papers_stocked")
+    sh = full["materials"].get("kraft_shades")
+    if sh is not None and (not isinstance(sh, list) or any(x not in KRAFT_SHADES for x in sh)):
+        bad.append("materials.kraft_shades")
+    se = full["materials"].get("kraft_shade_extra")
+    if not isinstance(se, dict):
+        bad.append("materials.kraft_shade_extra")
+    else:
+        bad += [f"materials.kraft_shade_extra.{k}" for k, v in se.items()
+                if (k not in KRAFT_SHADES or k == "natural" or not (v is None or _isnum(v) and v >= 0))
+                and f"materials.kraft_shade_extra.{k}" not in bad]
+    cm = full["commercial"]
+    if cm.get("tooling_spread") not in ("order", "boxes"):
+        bad.append("commercial.tooling_spread")
+    elif cm["tooling_spread"] == "boxes" and not (cm.get("tooling_spread_boxes") or 0) >= 1:
+        bad.append("commercial.tooling_spread_boxes")
+    oc = full.get("other_charges")
+    if not isinstance(oc, list):
+        bad.append("other_charges")
+    else:
+        for i, c in enumerate(oc):
+            x = c.get("inr") if isinstance(c, dict) else None
+            if not isinstance(c, dict) or c.get("basis") not in OTHER_BASIS \
+                    or isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0:
+                bad.append(f"other_charges.{i}")
+    mats = full["capability"].get("materials")
+    if mats is not None and (not isinstance(mats, list) or any(m not in MATERIALS for m in mats)
+                             or not any(m in mats for m in ("corrugated", "carton"))):   # at least one box type
+        bad.append("capability.materials")                    # (rigid alone isn't enough: outers, samples, shippers)
+    bad += _rigid_problems(full)
+    dbm = full["capability"].get("designs_by_material")
+    if dbm is not None and (not isinstance(dbm, dict) or any(k not in MATERIALS or not isinstance(v, list)
+                                                             for k, v in dbm.items())):
+        bad.append("capability.designs_by_material")
+    bks = full["capability"].get("carton_backings")
+    if bks is not None and (not isinstance(bks, list) or any(m not in BACKINGS for m in bks)
+                            or (isinstance(mats, list) and "carton" in mats and not bks)):   # cartons need a way
+        bad.append("capability.carton_backings")
+    boards = (full.get("carton") or {}).get("boards")
+    for key, bd in (boards.items() if isinstance(boards, dict) else []):
+        g = bd.get("gsm") if isinstance(bd, dict) else None
+        if not isinstance(g, list) or not g or any(isinstance(x, bool) or not isinstance(x, (int, float))
+                                                   or not CARTON_GSM_RANGE[0] <= x <= CARTON_GSM_RANGE[1] for x in g):
+            bad.append(f"carton.boards.{key}.gsm")
+        gp = bd.get("gsm_prices") if isinstance(bd, dict) else None
+        if gp is not None and (not isinstance(gp, dict) or any(not str(k).isdigit() or not (v is None or _isnum(v) and v >= 0)
+                                                               for k, v in gp.items())):
+            bad.append(f"carton.boards.{key}.gsm_prices")
+    bad += _paper_problems(full)                                 # C2-C5: BF list, white-top by BF, duplex, inside
     for key, g in full["materials"]["grades"].items():          # every grade, the factory's own ones too
         p = f"materials.grades.{key}"
         if not GRADE_KEY.fullmatch(str(key)) or not isinstance(g, dict):
             bad.append(p)
             continue
-        for f in GRADE_LAYERS:
+        for f in GRADE_LAYERS + GRADE_MIDDLE:
             x, (lo, hi) = g.get(f), (GSM_RANGE if f.endswith("gsm") else BF_RANGE)
+            if f in GRADE_MIDDLE and x is None:                 # optional: missing = the inner (or middle) liner
+                continue
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi:
                 bad.append(f"{p}.{f}")
+    return bad
+
+
+def _rigid_problems(full):
+    """Rigid fields beyond "every default number stays a non-negative number": thickness keys, sheet size, wrap units,
+    capability lists. Checked on every card (the defaults pass), so a bad saved value is caught before it prices."""
+    bad = []
+    r = full.get("rigid")
+    if not isinstance(r, dict):
+        return ["rigid"]
+    gb = r.get("greyboard")
+    if not isinstance(gb, dict) or not gb:
+        bad.append("rigid.greyboard")
+    else:
+        for k, v in gb.items():
+            key = _gb_key(k)
+            if key is None or not rigid_geo.BOARD_MM[0] <= float(key) <= rigid_geo.BOARD_MM[1] or not isinstance(v, dict) \
+                    or not (_isnum(v.get("gsm")) and v["gsm"] > 0) or not (_isnum(v.get("per_kg")) and v["per_kg"] >= 0):
+                bad.append(f"rigid.greyboard.{k}")
+    sh = r.get("board_sheet_mm")
+    if not isinstance(sh, list) or len(sh) != 2 or any(not _isnum(x) or x <= 0 for x in sh):
+        bad.append("rigid.board_sheet_mm")
+    wr = r.get("wraps")
+    if not isinstance(wr, dict):
+        bad.append("rigid.wraps")
+    else:
+        for k, v in wr.items():
+            if k not in WRAP_LABEL or not isinstance(v, dict) or v.get("unit") not in WRAP_UNITS \
+                    or not (_isnum(v.get("rate")) and v["rate"] >= 0) \
+                    or v.get("unit") == "kg" and not (_isnum(v.get("gsm")) and v["gsm"] > 0) \
+                    or v.get("unit") == "sheet" and not (isinstance(v.get("sheet_in"), list) and len(v["sheet_in"]) == 2
+                                                         and all(_isnum(x) and x > 0 for x in v["sheet_in"])) \
+                    or v.get("hand_factor") is not None and not (_isnum(v["hand_factor"]) and 0.5 <= v["hand_factor"] <= 5):
+                bad.append(f"rigid.wraps.{k}")
+    kp = r.get("kappa")
+    if kp is not None and not isinstance(kp, dict):
+        bad.append("rigid.kappa")
+    for k, v in (kp if isinstance(kp, dict) else {}).items():
+        key = _gb_key(k)
+        if key is None or not rigid_geo.BOARD_MM[0] <= float(key) <= rigid_geo.BOARD_MM[1] or not isinstance(v, dict) \
+                or not (_isnum(v.get("gsm")) and v["gsm"] > 0) or not (_isnum(v.get("per_kg")) and v["per_kg"] >= 0):
+            bad.append(f"rigid.kappa.{k}")
+    for path in ("margin_pct", "reject_pct", "glue_per_m2"):
+        v = r.get(path)
+        if v is not None and not (_isnum(v) and 0 <= v <= (60 if path != "glue_per_m2" else 1000)):
+            bad.append(f"rigid.{path}")
+    mins = (r.get("hand") or {}).get("minutes")
+    if mins is not None and (not isinstance(mins, dict) or any(c not in RIGID_DESIGNS or not (_isnum(v) and 0 <= v <= 600)
+                                                               for c, v in mins.items() if v is not None)):
+        bad.append("rigid.hand.minutes")
+    t_ = r.get("turn_in_mm")
+    if _isnum(t_) and not rigid_geo.TURN_IN_MM[0] <= t_ <= rigid_geo.TURN_IN_MM[1]:
+        bad.append("rigid.turn_in_mm")
+    c_ = r.get("lid_clear_mm")
+    if _isnum(c_) and c_ > 5:
+        bad.append("rigid.lid_clear_mm")
+    cap = (full.get("capability") or {}).get("rigid")
+    if not isinstance(cap, dict):
+        return bad + ["capability.rigid"]
+    for key, ok in (("greyboard", lambda x: _gb_key(x) is not None and rigid_geo.BOARD_MM[0] <= float(_gb_key(x)) <= rigid_geo.BOARD_MM[1]),
+                    ("wraps", lambda x: x in WRAP_LABEL), ("closures", lambda x: x in RIGID_CLOSURES[1:]),
+                    ("inserts", lambda x: x in RIGID_INSERTS)):
+        v = cap.get(key)
+        if not isinstance(v, list) or any(not ok(x) for x in v):
+            bad.append(f"capability.rigid.{key}")
+    if cap.get("make") not in RIGID_MAKE:
+        bad.append("capability.rigid.make")
+    by = (full.get("capability") or {}).get("designs_by_material")
+    if isinstance(by, dict) and isinstance(by.get("rigid"), list) and any(c not in RIGID_DESIGNS for c in by["rigid"]):
+        bad.append("capability.designs_by_material.rigid")
+    return bad
+
+
+def _paper_problems(full):
+    """C2-C5 checks: the BF list (whole, 10-45 BF), white-top by BF, duplex rates and back, the white inside paper, and
+    each grade's BS per ply. Blank optional rates are fine."""
+    m, bad = full["materials"], []
+    pb = m.get("paper_bf")
+    if not isinstance(pb, dict) or not pb:
+        bad.append("materials.paper_bf")
+    else:
+        for k, v in pb.items():
+            if not str(k).isdigit() or not BF_RANGE[0] <= int(k) <= BF_RANGE[1]:
+                bad.append(f"materials.paper_bf.{k}")
+            elif isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+                bad.append(f"materials.paper_bf.{k}")
+    if m.get("paper_bf_whole") not in (None, True, False):
+        bad.append("materials.paper_bf_whole")
+    wt = m.get("white_top_by_bf")
+    if wt is not None and not isinstance(wt, dict):
+        bad.append("materials.white_top_by_bf")
+    elif isinstance(wt, dict):
+        bad += [f"materials.white_top_by_bf.{k}" for k, v in wt.items()
+                if not str(k).isdigit() or (v is not None and (not _isnum(v) or v < 0))]
+    for f in ("duplex_per_kg", "duplex_white_back_per_kg"):
+        x = m.get(f)
+        if x is not None and (not _isnum(x) or x < 0):
+            bad.append(f"materials.{f}")
+    if m.get("duplex_back") not in ("grey", "white"):
+        bad.append("materials.duplex_back")
+    if m.get("inside_paper") not in ("white_top", "duplex"):
+        bad.append("materials.inside_paper")
+    if full["capability"].get("white_inside") not in (True, False, None):
+        bad.append("capability.white_inside")
+    for key, g in (m.get("grades") or {}).items():
+        bs = g.get("bs") if isinstance(g, dict) else None
+        if bs is None:
+            continue
+        if not isinstance(bs, dict):
+            bad.append(f"materials.grades.{key}.bs")
+            continue
+        bad += [f"materials.grades.{key}.bs.{k}" for k, v in bs.items()
+                if str(k) not in {str(p) for p in PLIES} or (v is not None and (not _isnum(v) or not BS_RANGE[0] <= v <= BS_RANGE[1]))]
     return bad
 
 
@@ -274,6 +730,11 @@ def full_rate_card(rc):
         num = isinstance(k, (int, float)) and not isinstance(k, bool)
         full["materials"]["paper_bf"] = {b: (k + d if num else k)            # non-numbers left for validation
                                          for b, d in (("16", -2), ("18", 0), ("20", 3), ("22", 6), ("25", 10))}
+    own_bf = old_mat.get("paper_bf")                 # C4 merge trap: the factory's whole BF list replaces the defaults
+    if old_mat.get("paper_bf_whole") is True and isinstance(own_bf, dict):
+        table = {str(k): v for k, v in own_bf.items() if v is not None}
+        if table:                                    # (an empty list can't price paper: keep the defaults)
+            full["materials"]["paper_bf"] = table
     if not isinstance(old_mat.get("wastage"), dict):     # saved before set-up sheets existed: keep the flat %
         full["materials"]["wastage"]["mode"] = "flat"
     raw_grades = old_mat.get("grades") if isinstance(old_mat.get("grades"), dict) else {}
@@ -286,19 +747,179 @@ def full_rate_card(rc):
         lg = old_mat.get("liner_gsm", 150)
         grades["standard"].update(top_gsm=lg, inner_gsm=lg, medium_gsm=old_mat.get("medium_gsm", 120))
     full["materials"]["grades"] = grades
+    cap = full["capability"]                         # what it makes, written out (old cards: derived, same routes)
+    if not isinstance(cap.get("materials"), list):
+        cap["materials"] = materials_offered({"capability": {**cap, "materials": None}})
+    if not isinstance(cap.get("carton_backings"), list):
+        cap["carton_backings"] = _backings({**cap, "carton_backings": None})
+    if not isinstance(cap.get("designs_by_material"), dict) and isinstance(cap.get("designs"), list):
+        cap["designs_by_material"] = split_designs(cap["designs"])     # old cards: same designs, per box type
+    # One corrugation input: the quantity ladder (FLOW_V2 Stage 2). A card with only the old single rate, or a ladder
+    # that starts above 1 box, gets that rate as its first row from 1 box, so it prices exactly as before.
+    lad = full["making"].get("corrugation_by_qty")
+    if isinstance(lad, list) and not any(isinstance(sl, dict) and sl.get("min_qty") == 1 for sl in lad):
+        full["making"]["corrugation_by_qty"] = [{"min_qty": 1, "per_kg": full["making"]["corrugation_per_kg"]}] + lad
     return full
 
 
+DESIGN_MATERIAL_ROUTES = {"corrugated": ("corrugated",), "carton": ("card", "litholam")}
+
+
+def design_material(route):
+    """The box type a route belongs to: corrugated, rigid, or carton (card and litho-lam, a mono carton on flute)."""
+    route = route or "corrugated"
+    return route if route in ("corrugated", "rigid") else "carton"
+
+
+def split_designs(codes):
+    """A single design list split by box type: each code under every type it can be made in (designs.json
+    `materials`), so the designs offered on each route are the ones offered before."""
+    out = {}
+    for mat, routes in DESIGN_MATERIAL_ROUTES.items():
+        out[mat] = [c for c in codes if designs.get(c) and any(r in designs.materials_of(designs.get(c)) for r in routes)]
+    return out
+
+
+OTHER_BASIS = {"box": "per box", "sheet": "per sheet", "kg": "per kg of board", "m2": "per m² of sheet", "job": "per job",
+               "pct": "% of cost"}     # pct: a % of the job's cost before margin (TAB3 item 9, misc extra)
+METALLIC_UNITS = {"m2": "₹ per m² of sheet", "kg": "₹ per kg of top paper"}
+
+
+def _isnum(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _papers_ok(ps):
+    """papers_stocked: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]}, GSMs in the grade range."""
+    if not isinstance(ps, dict) or any(k not in ("kraft", "white_top", "duplex", "prices") for k in ps):
+        return False
+    pr = ps.get("prices", {})
+    rate_ok = lambda d: isinstance(d, dict) and all(str(k).isdigit() and (v is None or _isnum(v) and v >= 0)
+                                                     for k, v in d.items())
+    if not isinstance(pr, dict) or any(k not in ("kraft", "white_top", "duplex") for k in pr):
+        return False
+    if not isinstance(pr.get("kraft", {}), dict) or not all(str(b).isdigit() and rate_ok(v) for b, v in pr.get("kraft", {}).items()):
+        return False
+    if not all(rate_ok(pr.get(k, {})) for k in ("white_top", "duplex")):
+        return False
+    gsm_ok = lambda lst: isinstance(lst, list) and all(_isnum(x) and GSM_RANGE[0] <= x <= GSM_RANGE[1] for x in lst)
+    kr = ps.get("kraft", {})
+    if not isinstance(kr, dict) or any(not str(b).isdigit() or not gsm_ok(v) for b, v in kr.items()):
+        return False
+    return all(gsm_ok(ps.get(k, [])) for k in ("white_top", "duplex"))
 GRADE_LAYERS = ("top_gsm", "top_bf", "medium_gsm", "medium_bf", "inner_gsm", "inner_bf")
+GRADE_MIDDLE = ("middle_gsm", "middle_bf", "middle2_gsm", "middle2_bf")     # optional, 5/7/9-ply middle liners
+PLATE_UNITS = {"plate": "Per plate", "m2": "Per m² of sheet"}
+CUT_BASIS_OPS = ("slot_crease", "die_cut", "rotary_die", "digital_cut")
+CUT_BASIS = ("sheets", "kg")                      # the cutting run: per 1,000 sheets (digital: per sheet) or per kg
+BOARD_MAKE = {"auto": "Automatic corrugator line", "single_facer": "Single facer + sheet pasting"}
+LITHOLAM_MAKE = {"machine": "Flute laminator (machine)", "hand": "By hand"}
+PASTING_UNITS = {"m2": "Per m² of board", "sheet": "Per press sheet"}
+FREIGHT_UNITS = {"kg": "₹ per kg", "box": "₹ per box"}
+FREIGHT_ZONES = ("local", "state", "national")
+FREIGHT_ZONE_LABEL = {"local": "local", "state": "in state", "national": "out of state"}
+SAMPLE_UNITS = {"box": "per box", "set": "per set"}
+COURIER = {"divisor": 5000, "slab_g": 500}       # platform setting, not a factory field: L×W×H cm ÷ divisor; 0.5 kg slabs
 TOP_PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex": "Duplex"}
 GRADE_KEY = re.compile(r"[a-z0-9_]{1,40}")
 GSM_RANGE, BF_RANGE = (60, 500), (10, 45)
+KRAFT_SHADES = {"natural": "Natural brown", "golden": "Golden yellow"}   # natural = the BF price; others add an extra
+CARTON_GSM_RANGE = (150, 600)
+
+# ---------------------------------------------------------------- materials (what the box is made of)
+
+MATERIALS = ("corrugated", "carton", "rigid")       # the three families brands and factories name
+MATERIAL_LABEL = {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"}
+BACKINGS = ("card", "flute")                      # a mono carton as card only, or on flute (litho-lam)
+BACKING_LABEL = {"card": "Card only", "flute": "On flute"}
+# the engine's routes: corrugated (plain, flexo or digital), litho-lam (offset sheet on flute), carton (card only)
+ROUTES = ("corrugated", "litholam", "card", "rigid")
+ROUTE_OF = {("corrugated", None): "corrugated", ("carton", "flute"): "litholam", ("carton", "card"): "card",
+            ("rigid", None): "rigid"}
+MATERIAL_OF = {"corrugated": ("corrugated", None), "litholam": ("carton", "flute"), "card": ("carton", "card"),
+               "rigid": ("rigid", None)}
+ROUTE_LABEL_BRAND = {"corrugated": "Corrugated", "litholam": "Mono carton on flute", "card": "Mono carton",
+                     "rigid": "Rigid"}
+
+
+def materials_offered(rc):
+    """Families this factory makes, in a stable order. Old cards (no capability.materials): corrugated, plus mono
+    carton (on flute, litho-lam) when it prints offset, so nothing they quoted before changes."""
+    cap = (rc or {}).get("capability") or {}
+    m = cap.get("materials")
+    if isinstance(m, list):
+        return [x for x in MATERIALS if x in m]
+    return ["corrugated"] + (["carton"] if "offset" in (cap.get("print_methods") or []) else [])
+
+
+def backings_offered(rc):
+    """How this factory makes mono cartons: card (its carton line) and/or flute (litho-lam). Old cards: flute when
+    it prints offset."""
+    cap = (rc or {}).get("capability") or {}
+    if "carton" not in materials_offered(rc):
+        return []
+    return _backings(cap)
+
+
+def _backings(cap):
+    b = cap.get("carton_backings")
+    if isinstance(b, list):
+        return [x for x in BACKINGS if x in b]
+    return ["flute"] if "offset" in (cap.get("print_methods") or []) else ["card"]
+
+
+def routes_offered(rc):
+    """Engine routes this factory runs: corrugated, litholam, card, rigid."""
+    out = ["corrugated"] if "corrugated" in materials_offered(rc) else []
+    bk = backings_offered(rc)
+    return out + (["litholam"] if "flute" in bk else []) + (["card"] if "card" in bk else []) \
+        + (["rigid"] if "rigid" in materials_offered(rc) else [])
+
+
+def _card(s):
+    return s.get("route") == "card"
+
+
+def carton_boards(rc):
+    """Carton board keys this factory offers, in its own order."""
+    bd = ((rc or {}).get("carton") or {}).get("boards") or {}
+    return [k for k, v in bd.items() if isinstance(v, dict) and v.get("offered", True) is not False and v.get("gsm")]
+
+
+def carton_gsm_default(gsms, dims):
+    """The GSM we pick for a carton: 300 for small cartons (longest side up to 150 mm), 350 up to 300 mm, else 400;
+    the nearest one the board is made in."""
+    m = max(dims or [0])
+    want = 300 if m <= 150 else 350 if m <= 300 else 400
+    return min(gsms, key=lambda g: (abs(g - want), -g)) if gsms else want
+
+
+def carton_caliper(s, rc):
+    """Carton board thickness (mm) from its GSM and the board's mm per 100 GSM."""
+    bd = ((rc or DEFAULT_RATE_CARD).get("carton") or DEFAULT_RATE_CARD["carton"]).get("boards") or {}
+    b = bd.get(s.get("carton_board")) or DEFAULT_RATE_CARD["carton"]["boards"].get(s.get("carton_board")) \
+        or DEFAULT_RATE_CARD["carton"]["boards"]["gd2"]
+    k = b.get("caliper_per_100gsm")
+    k = k if isinstance(k, (int, float)) and not isinstance(k, bool) and k > 0 else 0.143
+    return round(float(s.get("carton_gsm") or 350) * k / 100, 2)
+
+
+def design_materials(s):
+    """Routes a spec's design can be made on: the design's own list; a bare style: corrugated and litho-lam
+    (plus card for the folding-carton styles)."""
+    d = designs.get(s.get("design"))
+    if d:
+        return designs.materials_of(d)
+    return ["corrugated", "litholam"] + (["card"] if s.get("style") in CARTON_STYLES else [])
+
+
+CARTON_STYLES = {"tuck_end", "crash_lock", "sleeve", "tray", "mailer", "telescope"}
 
 
 def norm_grade(raw, base):
     """One board grade in the per-layer form. Old cards' liner_gsm / liner_bf mean both the top and the
     inner liner (so their prices do not move); top_/inner_ keys win when both are present."""
-    g = dict(base)
+    g = {k: v for k, v in base.items() if k not in GRADE_MIDDLE}     # a grade never inherits another's middle liner
     raw = raw if isinstance(raw, dict) else {}
     for k in ("liner_gsm", "liner_bf"):
         if raw.get(k) is not None:
@@ -326,27 +947,251 @@ def grades_offered(rc):
             if isinstance(g, dict) and (k == "standard" or g.get("offered", True) is not False)]
 
 
-def grade_label(rc, key):
-    """A grade is named by its papers: '150/120/150 GSM' (with the top paper when it isn't kraft)."""
+def grade_layers(g, ply=3):
+    """The flat liners of a grade at this ply, top to inner, as (gsm, bf). The one place the fallback lives:
+    3-ply top + inner; 5-ply adds the middle liner (missing: the inner liner, so old cards price as before);
+    7-ply adds the 2nd middle liner (missing: the middle liner); 9-ply uses the 2nd middle liner twice."""
+    ply = int(ply or 3)
+    top, inner = (g["top_gsm"], g["top_bf"]), (g["inner_gsm"], g["inner_bf"])
+    pick = lambda k, d: g.get(k) if g.get(k) is not None else d
+    mid = (pick("middle_gsm", inner[0]), pick("middle_bf", inner[1]))
+    mid2 = (pick("middle2_gsm", mid[0]), pick("middle2_bf", mid[1]))
+    middles = {1: [], 2: [mid], 3: [mid, mid2]}.get((ply - 1) // 2, [mid] + [mid2] * ((ply - 1) // 2 - 2))
+    return [top] + middles + [inner]
+
+
+def grade_layup(g, ply=3, what="gsm"):
+    """GSM (or BF) of every paper, outside to inside: liners and the flute paper between them."""
+    i = 0 if what == "gsm" else 1
+    out = []
+    for n, l in enumerate(grade_layers(g, ply)):
+        if n:
+            out.append(g["medium_" + what])
+        out.append(l[i])
+    return out
+
+
+def grade_label(rc, key, ply=3):
+    """A grade is named by its papers: '150/120/150 GSM' (with the top paper when it isn't kraft); at 5, 7 and
+    9-ply the whole layup with the ply: '5-ply · 150/120/120/120/150 GSM'."""
     g = rc["materials"]["grades"].get(key)
     if not isinstance(g, dict) or g.get("top_gsm") is None:
         return key.replace("_", " ").capitalize()
     paper = "" if g.get("top_paper", "kraft") == "kraft" else TOP_PAPERS.get(g["top_paper"], g["top_paper"]) + " top "
+    bs = grade_bs(g, ply)
+    paper = (f"BS {bs:g} kg/cm² · " if bs is not None else "") + paper      # C5: named by the factory's BS when set
+    if int(ply or 3) > 3:
+        return f"{int(ply)}-ply · {paper}" + "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM"
     return f"{paper}{g['top_gsm']:g}/{g['medium_gsm']:g}/{g['inner_gsm']:g} GSM"
 
 
-def grade_bf(g):
+# ---------------------------------------------------------------- C5: grades by bursting strength (BS kg/cm²)
+
+BS_RANGE = (1, 60)                                # kg/cm², a sane band for 3 to 9-ply board
+BS_WARN_OVER = 0.25                               # soft warning: stated BS more than 25% above the papers' estimate
+
+
+def grade_bs_est(g, ply=3):
+    """Our estimate of a grade's BS (kg/cm²) at a ply, the trade rule board_metrics uses: GSM × BF / 1000 per liner,
+    the flute paper at half."""
+    ply = int(ply or 3)
+    try:
+        liners = sum(gsm * bf / 1000 for gsm, bf in grade_layers(g, ply))
+        flutes = (ply - 1) // 2 * g["medium_gsm"] * g["medium_bf"] / 1000 * 0.5
+    except (KeyError, TypeError):
+        return None
+    return round(liners + flutes, 1)
+
+
+def grade_bs(g, ply=3):
+    """The factory's own BS for a grade at a ply (grade["bs"] = {"3": 8, "5": 14}), or None (not set: use our estimate)."""
+    bs = g.get("bs") if isinstance(g, dict) else None
+    v = bs.get(str(int(ply or 3))) if isinstance(bs, dict) else None
+    return float(v) if _isnum(v) and v > 0 else None
+
+
+def bs_warnings(rc):
+    """Grades whose stated BS is more than 25% above what their papers give: [{grade, ply, bs, est, text}]. Soft."""
+    rc = full_rate_card(rc)
+    out = []
+    for key, g in rc["materials"]["grades"].items():
+        if not isinstance(g, dict) or not isinstance(g.get("bs"), dict):
+            continue
+        for ply in PLIES:
+            bs, est = grade_bs(g, ply), grade_bs_est(g, ply)
+            if bs is not None and est and bs > est * (1 + BS_WARN_OVER):
+                out.append({"grade": key, "ply": ply, "bs": bs, "est": est,
+                            "text": f"{g.get('label') or key} {ply}-ply: BS {bs:g} is more than 25% above what these "
+                                    f"papers give (about {est:g} kg/cm²)"})
+    return out
+
+
+SUGGEST_GSMS = (100, 120, 140, 150, 180, 200, 230, 250, 300)   # liner GSMs tried when the factory lists no stock
+
+
+def suggest_papers(rc, bs, ply=3, k=3):
+    """C5: the cheapest papers from the factory's stocked BFs that reach a BS at a ply: [{top_gsm, top_bf, medium_gsm,
+    medium_bf, inner_gsm, inner_bf, est, inr_m2}]. Liners alike, one flute paper; priced at the factory's BF rates."""
+    rc = full_rate_card(rc)
+    m = rc["materials"]
+    ply = int(ply or 3)
+    try:
+        bfs = sorted({int(b) for b in m["paper_bf"]})
+    except (TypeError, ValueError):
+        return []
+    ps = m.get("papers_stocked") if isinstance(m.get("papers_stocked"), dict) else None
+    gsms_for = lambda b: sorted(set((ps.get("kraft") or {}).get(str(b)) or [])) if ps else list(SUGGEST_GSMS)
+    n_liners, n_flutes = len(grade_layers({"top_gsm": 1, "top_bf": 1, "inner_gsm": 1, "inner_bf": 1}, ply)), (ply - 1) // 2
+    tk = 1.35
+    out = []
+    for lb in bfs:
+        for lg in gsms_for(lb) or SUGGEST_GSMS:
+            for mb in bfs:
+                for mg in gsms_for(mb) or SUGGEST_GSMS:
+                    if mg > lg:
+                        continue
+                    g = {"top_gsm": lg, "top_bf": lb, "inner_gsm": lg, "inner_bf": lb, "medium_gsm": mg, "medium_bf": mb}
+                    est = grade_bs_est(g, ply)
+                    if est is None or est < bs:
+                        continue
+                    inr = (n_liners * lg * _bf_rate(m["paper_bf"], lb) + n_flutes * mg * tk * _bf_rate(m["paper_bf"], mb)) / 1000
+                    out.append({**g, "est": est, "inr_m2": round(inr, 2)})
+    out.sort(key=lambda x: (x["inr_m2"], x["est"]))
+    seen, best = set(), []
+    for x in out:
+        sig = (x["top_gsm"], x["top_bf"], x["medium_gsm"], x["medium_bf"])
+        if sig not in seen:
+            seen.add(sig)
+            best.append(x)
+        if len(best) >= k:
+            break
+    return best
+
+
+def grade_for_bs(rc, bs, ply=3):
+    """C5 leads: the cheapest offered grade whose BS at this ply (the factory's, else our estimate) is at or above the
+    ask; None when no grade reaches it."""
+    rc = rc if "materials" in rc and "grades" in rc["materials"] and "paper_bf" in rc["materials"] else full_rate_card(rc)
+    m = rc["materials"]
+    best = None
+    for key in grades_offered(rc):
+        g = m["grades"][key]
+        have = grade_bs(g, ply)
+        have = have if have is not None else grade_bs_est(g, ply)
+        if have is None or have < bs:
+            continue
+        cost = sum(gsm * _bf_rate(m["paper_bf"], bf) for gsm, bf in grade_layers(g, ply)) \
+            + (int(ply) - 1) // 2 * g["medium_gsm"] * 1.35 * _bf_rate(m["paper_bf"], g["medium_bf"])
+        if best is None or cost < best[0]:
+            best = (cost, key)
+    return best[1] if best else None
+
+
+def grade_bf(g, ply=3):
+    if int(ply or 3) > 3:
+        bfs = list(dict.fromkeys(grade_layup(g, ply, "bf")))
+        return "BF " + "/".join(f"{x:g}" for x in bfs)
     return (f"BF {g['top_bf']:g}/{g['medium_bf']:g}/{g['inner_bf']:g}" if len({g['top_bf'], g['medium_bf'], g['inner_bf']}) > 1
             else f"BF {g['top_bf']:g}")
 
 
-def grade_text(g):
-    """'150/120/150 GSM · BF 22/18/18', or with a white top: 'White-top 150 / 120 / 150 GSM ...'."""
-    gs = f"{g['top_gsm']:g}/{g['medium_gsm']:g}/{g['inner_gsm']:g} GSM"
-    bf = f"BF {g['top_bf']:g}/{g['medium_bf']:g}/{g['inner_bf']:g}" if len({g['top_bf'], g['medium_bf'], g['inner_bf']}) > 1 \
-        else f"BF {g['top_bf']:g}"
+def grade_text(g, ply=3):
+    """'150/120/150 GSM · BF 22/18/18', or with a white top: 'White-top 150 / 120 / 150 GSM ...'; at 5-ply and up
+    the whole layup: '150/120/120/120/150 GSM · BF 22/18'."""
+    if int(ply or 3) > 3:
+        gs = "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM"
+        bf = grade_bf(g, ply)
+    else:
+        gs = f"{g['top_gsm']:g}/{g['medium_gsm']:g}/{g['inner_gsm']:g} GSM"
+        bf = f"BF {g['top_bf']:g}/{g['medium_bf']:g}/{g['inner_bf']:g}" if len({g['top_bf'], g['medium_bf'], g['inner_bf']}) > 1 \
+            else f"BF {g['top_bf']:g}"
     paper = "" if g.get("top_paper", "kraft") == "kraft" else TOP_PAPERS[g["top_paper"]] + " top · "
     return paper + gs + " · " + bf
+
+
+# ---------------------------------------------------------------- papers stocked (TAB3 item 1): a warning, never a price
+
+def _grade_papers(g, plies, white):
+    """(paper, bf, gsm, layer) of every flat paper a grade uses at the plies made: the top liner as its top paper
+    (white-top too when the factory offers white board), the flute paper and the liners as kraft by BF."""
+    out = []
+    top = g.get("top_paper", "kraft")
+    out.append(("duplex" if top == "duplex" else "white_top" if top == "white_top" else "kraft",
+                g["top_bf"], g["top_gsm"], "Top liner"))
+    if white and top == "kraft":
+        out.append(("white_top", g["top_bf"], g["top_gsm"], "Top liner (white board)"))
+    out.append(("kraft", g["medium_bf"], g["medium_gsm"], "Flute paper"))
+    out.append(("kraft", g["inner_bf"], g["inner_gsm"], "Inner liner"))
+    ply = max([p for p in plies if p in PLIES] or [3])
+    names = ["Middle liner", "2nd middle liner"]
+    for i, (gsm, bf) in enumerate(grade_layers(g, ply)[1:-1][:2]):
+        out.append(("kraft", bf, gsm, names[i]))
+    return out
+
+
+def derived_papers(rc):
+    """An old card's paper stock: the GSMs its grades use, per paper (kraft by BF, white-top, duplex)."""
+    rc = full_rate_card(rc)
+    plies = rc["capability"].get("plies") or [3]
+    white = "white" in (rc["capability"].get("board_colours") or [])
+    out = {"kraft": {}, "white_top": [], "duplex": []}
+    for g in rc["materials"]["grades"].values():
+        if not isinstance(g, dict) or g.get("top_gsm") is None:
+            continue
+        try:
+            for paper, bf, gsm, _l in _grade_papers(g, plies, white):
+                if paper == "kraft":
+                    out["kraft"].setdefault(str(int(bf)), set()).add(gsm)
+                else:
+                    out[paper] = sorted(set(out[paper]) | {gsm})
+        except (KeyError, TypeError, ValueError):
+            continue
+    out["kraft"] = {b: sorted(v) for b, v in sorted(out["kraft"].items(), key=lambda x: int(x[0]))}
+    return out
+
+
+def stock_warnings(rc):
+    """Grade layers whose paper the factory doesn't list as stocked: [{grade, layer, paper, bf, gsm, text}].
+    A warning only: the grade still prices."""
+    rc = full_rate_card(rc)
+    ps = rc["materials"].get("papers_stocked")
+    if not isinstance(ps, dict):
+        return []
+    plies = rc["capability"].get("plies") or [3]
+    white = "white" in (rc["capability"].get("board_colours") or [])
+    out = []
+    for key, g in rc["materials"]["grades"].items():
+        if not isinstance(g, dict) or g.get("offered", True) is False or g.get("top_gsm") is None:
+            continue
+        try:
+            papers = _grade_papers(g, plies, white)
+        except (KeyError, TypeError, ValueError):
+            continue
+        for paper, bf, gsm, layer in papers:
+            have = (ps.get("kraft") or {}).get(str(int(bf)), []) if paper == "kraft" else ps.get(paper) or []
+            if gsm not in have:
+                what = f"{gsm:g} GSM {bf:g} BF kraft" if paper == "kraft" else f"{gsm:g} GSM {TOP_PAPERS[paper].lower()}"
+                out.append({"grade": key, "layer": layer, "paper": paper, "bf": bf, "gsm": gsm,
+                            "text": f"{grade_label(rc, key)}: {layer.lower()} {what} isn't in your stocked papers"})
+    return out
+
+
+def design_ops(d):
+    """Operations a catalogue design implies (TAB3 item 5, the Quotation's visibility rule): how it is cut and how
+    it is joined. The engine still prices from operations.*.offered; this only decides which rates are asked."""
+    if designs.materials_of(d) == ["rigid"]:      # rigid boxes: greyboard and wraps, priced in the Rigid tab
+        return []
+    st = d["base"]
+    die = d.get("cut") == "die" or st not in SLOTTED
+    out = set()
+    if st in SLOTTED and d.get("cut") != "die":
+        out.add("slot_crease")
+    if die:
+        out |= {"die_cut", "rotary_die", "digital_cut", "strip"}
+    out |= set(JOINT_OPS.get(d.get("joint"), JOINTS.get(st, [])))
+    if "window" in (d.get("features") or []) or "window" in str(d.get("name", "")).lower():
+        out.add("window_patch")
+    return sorted(out)
 
 
 def styles_ready(rc):
@@ -357,7 +1202,7 @@ def styles_ready(rc):
     for st in rc["capability"]["styles"]:
         if st not in CUT_ROUTES:
             continue
-        cut = any(ops[r]["offered"] for r in CUT_ROUTES[st])
+        cut = any(route_offered(ops, r) for r in CUT_ROUTES[st])
         joint = not JOINTS[st] or any(ops[j]["offered"] for j in JOINTS[st])
         if cut and joint:
             out.append(st)
@@ -371,8 +1216,13 @@ SPEC_DEFAULTS = {
     "ply": 3, "flute": None, "board_colour": "kraft", "strength": "standard", "print_method": "none",
     "print_colours": 0, "print_sides": "outside", "coverage": "logo", "finish": "none", "extras": [],
     "features": [], "insert": "none", "items_per_box": 1, "design_status": "new", "pincode": "", "city": "",
+    "material": None, "backing": None, "carton_board": None, "carton_gsm": None,
+    "greyboard_mm": None, "wrap": None, "closure": None,        # rigid only (dropped on other routes)
 }
-FLUTES_FOR_PLY = {3: ("E", "B", "C", "A", "F"), 5: ("BC", "EB", "BE", "AC"), 7: ("BC",), 9: ("BC",)}
+RIGID_KEYS = ("greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "foil_sq_in")   # (the last three: 12 Dec)
+FLUTES_FOR_PLY = {3: ("E", "B", "C", "A", "F"), 5: ("BC", "EB", "BE", "AC", "BB", "CC", "EE", "AB"),
+                  7: ("BC", "BB", "CC", "ABC", "BBC"), 9: ("BC",)}
+SAME_FLUTE = {"BB", "CC", "EE"}          # single-flute double wall: offered only when no mixed pair can be made
 PLIES = (3, 5, 7, 9)
 CALIPER_7PLY = 10.0
 CALIPER_9PLY = 14.0
@@ -381,6 +1231,49 @@ CALIPER_9PLY = 14.0
 def ply_caliper(ply):
     """Board thickness to hand the dieline for triple and quad wall (None: the flute decides)."""
     return {7: CALIPER_7PLY, 9: CALIPER_9PLY}.get(int(ply or 3))
+
+
+def _geo(rc, key):
+    """A geometry setting from the factory's card; a missing or blank one is the default."""
+    v = ((rc or {}).get("geometry") or {}).get(key)
+    return DEFAULT_RATE_CARD["geometry"][key] if v is None else v
+
+
+def caliper_for(rc, ply, flute):
+    """Board thickness (mm) from the factory's caliper table: by ply for 7 and 9-ply, else by flute."""
+    tab = {**DEFAULT_RATE_CARD["geometry"]["caliper_mm"], **(((rc or {}).get("geometry") or {}).get("caliper_mm") or {})}
+    key = f"ply_{int(ply or 3)}" if int(ply or 3) in (7, 9) else flute
+    if int(ply or 3) == 7 and flute and len(flute) == 3 and flute in tab:   # a named triple wall: its own thickness
+        key = flute
+    v = tab.get(key)
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else dieline.CALIPER.get(flute, 3.0)
+
+
+def geometry_for(s, rc):
+    """The box's dieline with this factory's board thickness, blank allowance and glue flap."""
+    if s.get("route") == "rigid":                 # greyboard pieces and wraps (dielines/rigid.py), drawn as the wrap
+        return rigid_dieline(s, rc)
+    if _card(s):                                  # thin board: its GSM sets the thickness, the carton glue flap
+        cb = ((rc or {}).get("carton") or {})
+        gf = cb.get("glue_flap_mm")
+        geo = dieline.generate(s["style"], s["inner_dims"], "none", carton_caliper(s, rc), s["features"], s["form"],
+                               design=s.get("design"),
+                               carton_glue_flap=gf if isinstance(gf, (int, float)) and not isinstance(gf, bool) else None)
+        return apply_design(geo, s)
+    geo = dieline.generate(s["style"], s["inner_dims"], s["flute"], caliper_for(rc, s["ply"], s["flute"]),
+                           s["features"], s["form"], design=s.get("design"), glue_flap=_geo(rc, "glue_flap_mm"),
+                           **allowance_for(rc, s["ply"]))
+    return apply_design(geo, s)
+
+
+def allowance_for(rc, ply):
+    """C10: the blank allowance for this ply, length and deckle: the factory's by-ply row (9-ply reads 7), else its
+    one blank_allowance_mm for every ply (as before), else None = 4 × board thickness, as drawn."""
+    g = (rc or {}).get("geometry") or {}
+    one = g.get("blank_allowance_mm")
+    row = (g.get("blank_allowance_by_ply") or {}).get(str(min(int(ply or 3), 7))) or {}
+    ln, dk = row.get("length"), row.get("deckle")
+    return {"allowance": one, "allowance_len": ln if _isnum(ln) else None, "allowance_deckle": dk if _isnum(dk) else None}
 
 
 def norm_spec(spec, rc=None):
@@ -400,19 +1293,107 @@ def norm_spec(spec, rc=None):
     elif not s.get("print_colours"):
         s["print_colours"] = 4 if s["print_method"] in ("offset", "digital") else 1
     s["print_colours"] = int(s["print_colours"])
+    if s.get("pantone") and s["print_method"] in ("flexo", "offset"):    # an exact brand colour: one more ink,
+        mx = ((rc or {}).get("capability") or {}).get("max_colours") if rc is not None else None   # up to the press
+        s["print_colours"] += 1 if not _isnum(mx) or s["print_colours"] < mx else 0
+        s["pantone"] = True
+    else:                                         # digital matches it closely at no cost; plain: nothing to match
+        s.pop("pantone", None)
     s["quantity"] = max(1, int(s["quantity"]))
     s["extras"] = list(s.get("extras") or [])
     s["features"] = [f for f in (s.get("features") or []) if f in dieline.FEATURES]
     if rc is not None:
         if s["strength"] not in grades_offered(rc):
             s["strength"] = "standard"
+        if _isnum(s.get("bs")) and s["bs"] > 0:   # C5: a lead's BS picks the cheapest grade at or above it
+            s["strength"] = grade_for_bs(rc, float(s["bs"]), s["ply"]) or s["strength"]
     elif not GRADE_KEY.fullmatch(str(s["strength"])):
         s["strength"] = "standard"
+    if not (_isnum(s.get("bs")) and s["bs"] > 0):
+        s.pop("bs", None)
     if s["style"] not in dieline.STYLES:
         raise ValueError(f"unknown box style {s['style']!r}")
-    # printed lid-and-base boxes are two die-cut trays; plain/flexo ones are slotted (FEFCO 0320)
-    s["form"] = "trays" if s["style"] == "telescope" and s.get("print_method") in ("offset", "digital") else None
+    _norm_material(s, rc)
+    if s["route"] == "rigid":
+        s["form"] = None
+        return s
+    for k in RIGID_KEYS:                          # rigid-only fields: a corrugated or carton spec is as before
+        if k == "foil_sq_in" and s["route"] == "card" and "foil" in s["extras"] and _isnum(s.get(k)) \
+                and 0 < s[k] <= 2000:             # a mono carton's foil area (NEO M7) is kept
+            continue
+        s.pop(k, None)
+    if s.get("inside_colour") != "white" or s["route"] != "corrugated" or (rc is not None and not white_inside(rc)):
+        s.pop("inside_colour", None)              # C2: white inside only on corrugated, where the factory offers it
+    if s.get("kraft_shade") not in KRAFT_SHADES or s["kraft_shade"] == "natural" or s["route"] != "corrugated" \
+            or s.get("board_colour") == "white" or (rc is not None and s["kraft_shade"] not in kraft_shades(rc)):
+        s.pop("kraft_shade", None)                # a shade only on a kraft corrugated board the factory stocks it for
+    if s["insert"] == "satin":                    # a satin lining is a rigid-box insert
+        s["insert"] = "none"
+    # printed lid-and-base boxes are two die-cut trays; plain/flexo ones are slotted (FEFCO 0320); cartons are trays
+    s["form"] = "trays" if s["style"] == "telescope" and (s.get("print_method") in ("offset", "digital")
+                                                          or _card(s)) else None
     return s
+
+
+def _norm_material(s, rc):
+    """material: corrugated | carton (mono carton), and for a carton its backing: card | flute. They pick the route:
+    corrugated, litholam (carton on flute: an offset sheet pasted onto E/F flute) or card (the carton line).
+    Missing means today's behaviour: offset print is litho-lam, else corrugated; a carton-only design is card.
+    On corrugated board offset and litho-lam are the same thing, so each sets the other. Card is printed offset
+    (or digitally), never flexo."""
+    mat, bk = s.get("material"), s.get("backing")
+    allowed = design_materials(s)
+    if mat == "rigid" and "rigid" not in allowed:          # a rigid ask on a folded design: its rigid twin
+        twin = designs.get((designs.get(s.get("design")) or {}).get("rigid_twin"))
+        if twin:
+            s.update(twin_of=s["design"], design=twin["code"], style=twin["base"])
+            allowed = design_materials(s)
+    if allowed == ["rigid"] or mat == "rigid" and "rigid" in allowed:    # a rigid design is always rigid
+        _norm_rigid(s, rc)
+        return
+    mat = mat if mat in ("corrugated", "carton") else None
+    bk = bk if bk in BACKINGS else None
+    if mat is None:
+        if allowed == ["card"]:
+            mat, bk = "carton", "card"
+        elif s["print_method"] == "offset":
+            mat, bk = "carton", "flute"
+        else:
+            mat = "corrugated"
+    if mat == "carton" and bk is None:
+        offered = routes_offered(rc if rc is not None else DEFAULT_RATE_CARD)
+        bk = "card" if "card" in allowed and ("card" in offered or not ("litholam" in offered and "litholam" in allowed)) \
+            else "flute"
+    if mat == "carton" and bk == "card" and "card" not in allowed and "litholam" in allowed:
+        bk = "flute"
+    if mat == "corrugated" and s["print_method"] == "offset":
+        mat, bk = "carton", "flute"
+    if mat == "corrugated":
+        bk = None
+    route = ROUTE_OF[(mat, bk)]
+    if route == "litholam" and s["print_method"] != "offset":
+        s["print_method"] = "offset"
+        s["print_colours"] = s.get("print_colours") or 4
+    s.update(material=mat, backing=bk, route=route)
+    if route != "card":
+        s.pop("carton_board", None)
+        s.pop("carton_gsm", None)
+        return
+    if s["print_method"] == "flexo":                       # carton print is offset; colours carry over
+        s["print_method"] = "offset"
+    s["flute"] = "none"
+    boards = carton_boards(rc if rc is not None else DEFAULT_RATE_CARD)
+    allb = (rc if rc is not None else DEFAULT_RATE_CARD).get("carton", {}).get("boards") or {}
+    if s.get("carton_board") not in boards:
+        s["carton_board"] = boards[0] if boards else (s.get("carton_board") if s.get("carton_board") in allb else "gd2")
+    gsms = sorted(x for x in ((allb.get(s["carton_board"]) or {}).get("gsm") or [300, 350])
+                  if isinstance(x, (int, float)) and not isinstance(x, bool))
+    try:
+        g = int(float(s.get("carton_gsm")))
+    except (TypeError, ValueError):
+        g = None
+    s["carton_gsm"] = g if g in gsms else carton_gsm_default(gsms, s["inner_dims"]) if g is None else \
+        min(gsms, key=lambda x: (abs(x - g), -x))
 
 
 def default_flute(style, dims, ply):
@@ -445,22 +1426,124 @@ def _bf_rate(paper_bf, bf):
     return rates[min(higher)] if higher else rates[max(rates)]
 
 
+def bf_listed(paper_bf, bf):
+    """C4: the listed BF a BF is priced at (itself when listed, else the next one up, else the highest)."""
+    try:
+        rates = sorted(int(k) for k in paper_bf)
+    except (TypeError, ValueError):
+        return bf
+    if not rates or bf in rates:
+        return bf
+    higher = [k for k in rates if k >= bf]
+    return min(higher) if higher else max(rates)
+
+
+def white_top_rate(m, bf):
+    """C3: white-top ₹/kg at a BF: the factory's row for that BF (materials.white_top_by_bf), blank = the flat rate."""
+    tab = m.get("white_top_by_bf")
+    try:
+        v = tab.get(str(int(bf))) if isinstance(tab, dict) else None
+    except (TypeError, ValueError):
+        v = None
+    return v if _isnum(v) else m["white_top_per_kg"]
+
+
+def duplex_rate(m):
+    """C3: duplex ₹/kg: white back (when stocked and priced) → duplex_per_kg → the top sheet price (old cards)."""
+    if m.get("duplex_back") == "white" and _isnum(m.get("duplex_white_back_per_kg")):
+        return m["duplex_white_back_per_kg"]
+    return m["duplex_per_kg"] if _isnum(m.get("duplex_per_kg")) else m["top_sheet_per_kg"]
+
+
+INSIDE_PAPERS = {"white_top": "White-top kraft", "duplex": "Duplex"}
+
+
+def white_inside(rc):
+    """C2: the inner liner paper a factory offers for a white inside (white_top | duplex), or None (brown only)."""
+    cap, m = (rc or {}).get("capability") or {}, (rc or {}).get("materials") or {}
+    if cap.get("white_inside") is not True:
+        return None
+    return m.get("inside_paper") if m.get("inside_paper") in INSIDE_PAPERS else "white_top"
+
+
 def _flutes(ply, flute):
+    if len(flute) == 3 and ply == 7:                             # triple wall named in full: ABC, BBC
+        return list(flute)
+    one = flute[0] if len(flute) == 2 and flute[0] == flute[1] else flute     # BB, CC, EE: the same flute twice
     if ply == 7:
-        return ["B", "C", "C"] if flute == "BC" else [flute] * 3
+        return ["B", "C", "C"] if flute == "BC" else [one] * 3
     if ply == 9:
-        return ["B", "C", "B", "C"] if flute == "BC" else [flute] * 4
+        return ["B", "C", "B", "C"] if flute == "BC" else [one] * 4
     if len(flute) == 2:                                          # double wall, e.g. BC, EB
         return list(flute)
     return [flute] * ((ply - 1) // 2)
 
 
-STARCH_PER_KG = 30          # ₹/kg of corrugating starch (a constant, named so the equation shows it)
+STARCH_PER_KG = 30          # default ₹/kg of corrugating starch (materials.starch_per_kg)
+
+
+def _num(x):
+    """A rate cell as a number: blank, text or a bool is 0."""
+    return float(x) if isinstance(x, (int, float)) and not isinstance(x, bool) else 0.0
+
+
+def carton_board(s, rc):
+    """One sheet of carton board (duplex, FBB, SBS or kraft board): kg/m² from its GSM, ₹/m² from the factory's ₹/kg."""
+    bd = (rc.get("carton") or {}).get("boards") or {}
+    key = s.get("carton_board") or "gd2"
+    b = bd.get(key) or DEFAULT_RATE_CARD["carton"]["boards"].get(key) or DEFAULT_RATE_CARD["carton"]["boards"]["gd2"]
+    gsm = float(s.get("carton_gsm") or 350)
+    per_kg = b.get("per_kg") if isinstance(b.get("per_kg"), (int, float)) else 0
+    own = (b.get("gsm_prices") or {}).get(f"{gsm:g}") if isinstance(b.get("gsm_prices"), dict) else None
+    if _isnum(own):                                   # this GSM's own ₹/kg (a chip price), else the board's
+        per_kg = own
+    label = b.get("label") or key
+    return {"material": "carton", "route": "card", "ply": s.get("ply", 3), "flute": "none", "strength": s.get("strength", "standard"),
+            "carton_board": key, "carton_gsm": gsm, "board_label": label,
+            "grade_label": f"{gsm:g} GSM {label}", "top_paper": "carton",
+            "layers": [{"role": f"{label} {gsm:g} GSM", "gsm": gsm, "per_kg": per_kg, "corrugated": False}],
+            "gsm": gsm, "kg_m2": round(gsm / 1000, 4), "corr_kg_m2": 0.0, "inr_m2": round(gsm / 1000 * per_kg, 3),
+            "corr_inr_m2": 0.0, "grade_factor": 1.0, "caliper_mm": carton_caliper(s, rc),
+            "label": f"{label} board, {gsm:g} GSM"}
+
+
+def paper_price_of(m):
+    """own(paper, bf, gsm, fallback): a stocked paper's own ₹/kg (materials.papers_stocked.prices) when the factory
+    set one for that GSM, else the fallback (kraft: the BF price plus the light-paper band). Blank = fallback."""
+    pr = (m.get("papers_stocked") or {}).get("prices") if isinstance(m.get("papers_stocked"), dict) else None
+
+    def own(paper, bf, gsm, fallback):
+        if not isinstance(pr, dict):
+            return fallback
+        try:
+            tab = (pr.get("kraft") or {}).get(str(int(bf))) if paper == "kraft" else pr.get(paper)
+            v = (tab or {}).get(f"{float(gsm):g}")
+        except (TypeError, ValueError, AttributeError):
+            return fallback
+        return v if _isnum(v) else fallback
+    return own
+
+
+def kraft_shades(rc):
+    """Kraft shades the factory stocks: natural always, then the ones ticked (materials.kraft_shades)."""
+    sh = ((rc or {}).get("materials") or {}).get("kraft_shades")
+    return ["natural"] + [x for x in KRAFT_SHADES if x != "natural" and isinstance(sh, list) and x in sh]
+
+
+def shade_extra(rc, shade):
+    """Extra ₹/kg over natural for a kraft shade the factory stocks; 0 for natural, blank or a shade not stocked."""
+    if not shade or shade == "natural" or shade not in kraft_shades(rc):
+        return 0
+    return _num((((rc or {}).get("materials") or {}).get("kraft_shade_extra") or {}).get(shade))
 
 
 def board_build(s, rc):
     """Layers of the board with GSM and BF per layer, kg/m² and ₹/m² (material only, from paper reels).
-    The grade gives the top liner, the flutes and the inner liner; middle liners (5, 7, 9-ply) take the inner spec."""
+    The grade gives the liners (grade_layers: top, middle liners on 5, 7 and 9-ply, inner) and the flute paper."""
+    if s.get("route") == "rigid":
+        return rigid_board(s, rc)
+    if _card(s):
+        return carton_board(s, rc)
     m = rc["materials"]
     grade = grade_of(rc, s["strength"])
     ply, flute = s["ply"], s["flute"]
@@ -468,23 +1551,42 @@ def board_build(s, rc):
     flutes = _flutes(ply, flute)
     paper = grade.get("top_paper", "kraft")
     medium_rate = _bf_rate(m["paper_bf"], grade["medium_bf"])
+    extra = m.get("paper_gsm_extra") or {}
+    light = lambda g_: _num(extra.get("lt120")) if g_ < 120 else _num(extra.get("lt140")) if g_ < 140 else 0
+    medium_rate += light(grade["medium_gsm"])               # the flute paper is priced on its flat GSM
+    own = paper_price_of(m)                                  # a stocked paper's own ₹/kg replaces base + band
+    medium_rate = own("kraft", grade["medium_bf"], grade["medium_gsm"], medium_rate)
     layers = []
-    n_liners = (ply + 1) // 2
-    for i in range(n_liners):
-        side = "top" if i == 0 else "inner"
-        gsm, bf = grade[side + "_gsm"], grade[side + "_bf"]
+    liners = grade_layers(grade, ply)
+    n_liners = len(liners)
+    shade = s.get("kraft_shade") if s.get("board_colour") != "white" else None
+    tint = shade_extra(rc, shade)                            # visible kraft liners only (top and inner): stacks on
+                                                             # the BF price + light-paper band, or on a chip price
+    inside = white_inside(rc) if s.get("inside_colour") == "white" and s.get("route", "corrugated") == "corrugated" else None
+    for i, (gsm, bf) in enumerate(liners):
         if i == 0 and litholam:
             layers.append({"role": "Printed top sheet", "gsm": m["top_sheet_gsm"], "per_kg": m["top_sheet_per_kg"],
                            "corrugated": False})
         elif i == 0 and paper == "duplex":
-            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": m["top_sheet_per_kg"],
+            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m)),
                            "corrugated": True, "paper": "duplex"})
         elif i == 0 and (s["board_colour"] == "white" or paper == "white_top"):
-            layers.append({"role": "White-top liner", "gsm": gsm, "bf": bf, "per_kg": m["white_top_per_kg"],
+            layers.append({"role": "White-top liner", "gsm": gsm, "bf": bf, "per_kg": own("white_top", bf, gsm, white_top_rate(m, bf)),
                            "corrugated": True, "paper": "white_top"})
+        elif i == n_liners - 1 and i and inside == "duplex":           # C2: white inside, priced at that paper's rate
+            layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m)),
+                           "corrugated": True, "paper": "duplex", "inside": True})
+        elif i == n_liners - 1 and i and inside == "white_top":
+            layers.append({"role": "White-top inner liner", "gsm": gsm, "bf": bf,
+                           "per_kg": own("white_top", bf, gsm, white_top_rate(m, bf)), "corrugated": True,
+                           "paper": "white_top", "inside": True})
         else:
-            layers.append({"role": f"Kraft liner {bf} BF", "gsm": gsm, "bf": bf,
-                           "per_kg": _bf_rate(m["paper_bf"], bf), "corrugated": True})
+            per_kg = own("kraft", bf, gsm, _bf_rate(m["paper_bf"], bf) + light(gsm))
+            if shade and shade != "natural" and (i == 0 or i == n_liners - 1):
+                layers.append({"role": f"Kraft liner {bf} BF, {KRAFT_SHADES.get(shade, shade).lower()}", "gsm": gsm,
+                               "bf": bf, "per_kg": per_kg + tint, "corrugated": True, "shade": shade})
+            else:
+                layers.append({"role": f"Kraft liner {bf} BF", "gsm": gsm, "bf": bf, "per_kg": per_kg, "corrugated": True})
         if i < len(flutes):
             f = flutes[i]
             tk = m["takeup"].get(f, 1.3)
@@ -492,16 +1594,28 @@ def board_build(s, rc):
                            "gsm": round(grade["medium_gsm"] * tk, 1), "flat_gsm": grade["medium_gsm"],
                            "bf": grade["medium_bf"], "per_kg": medium_rate, "corrugated": True, "takeup": tk})
     glue_lines = 2 * len(flutes) - (1 if litholam else 0)
-    layers.append({"role": "Starch", "gsm": m["starch_gsm"] * glue_lines, "per_kg": STARCH_PER_KG, "corrugated": True})
+    layers.append({"role": "Starch", "gsm": m["starch_gsm"] * glue_lines, "per_kg": m.get("starch_per_kg", STARCH_PER_KG),
+                   "corrugated": True})
     gsm = sum(l["gsm"] for l in layers)
     corr_gsm = sum(l["gsm"] for l in layers if l["corrugated"])
     std = grade_of(rc, "standard")
-    std_gsm = (std["top_gsm"] + (n_liners - 1) * std["inner_gsm"]
+    std_gsm = (sum(x[0] for x in grade_layers(std, ply))
                + sum(std["medium_gsm"] * m["takeup"].get(f, 1.3) for f in flutes))
     paper_gsm = sum(l["gsm"] for l in layers if l["role"] != "Starch" and l["corrugated"])
     key = s["strength"] if s["strength"] in rc["materials"]["grades"] else "standard"
     name = key.replace("_", " ") if key in DEFAULT_RATE_CARD["materials"]["grades"] else grade_label(rc, key)
-    return {"ply": ply, "flute": flute, "strength": key, "grade_label": grade_label(rc, key),
+    unlisted = sorted({l["bf"] for l in layers if "bf" in l and l.get("paper") is None
+                       and bf_listed(m["paper_bf"], l["bf"]) != l["bf"]})
+    extra_out = {}
+    if inside:
+        extra_out["inside_paper"] = inside
+    if unlisted:                                             # C4: a BF the factory doesn't list
+        extra_out["bf_notes"] = [f"{b:g} BF priced at your {bf_listed(m['paper_bf'], b):g} BF rate" for b in unlisted]
+    bs = grade_bs(grade, ply)
+    if bs is not None:                                       # C5: the factory's own BS for this grade at this ply
+        extra_out["bs"] = bs
+    return {"ply": ply, "flute": flute, "strength": key, "grade_label": grade_label(rc, key, ply) if bs is not None
+            else grade_label(rc, key), **extra_out,
             "top_paper": paper, "layers": layers, "gsm": round(gsm, 1),
             "kg_m2": round(gsm / 1000, 4), "corr_kg_m2": round(corr_gsm / 1000, 4),
             "inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers), 3),
@@ -521,10 +1635,14 @@ def sheet_board_rate(s, rc, board):
     elif unit == "kg":
         rate = rate * board["corr_kg_m2"]
     if unit != "kg":
-        base = board_build({**s, "strength": "standard", "print_method": "none", "board_colour": "kraft"}, rc)
+        base = board_build({**s, "strength": "standard", "print_method": "none", "board_colour": "kraft",
+                            "kraft_shade": None, "inside_colour": None}, rc)   # base = natural brown: a shade extra
+                                                                                # (or white inside) scales bought sheets
         rate = rate * (board["corr_inr_m2"] / base["corr_inr_m2"] if base.get("corr_inr_m2") else board["grade_factor"])
     white = s.get("board_colour") == "white" or board.get("top_paper") in ("white_top", "duplex")
     if white and s.get("print_method") != "offset":                                 # litho-lam covers the board
+        rate = rate * (1 + br.get("white_top_pct", 0) / 100)
+    if board.get("inside_paper"):                                                   # C2: a white inner liner, once more
         rate = rate * (1 + br.get("white_top_pct", 0) / 100)
     return rate * (1 + br.get("inward_freight_pct", 0) / 100)
 
@@ -539,14 +1657,65 @@ def board_sources(rc):
 # Which boards make sense for each kind of box: (ply, flute) pairs, thinnest first
 BOARD_KIND = {"mailer": "mailer", "tuck_end": "product", "crash_lock": "product", "sleeve": "product",
               "tray": "tray", "telescope": "lidbase", "rsc": "shipping", "hsc": "shipping", "fol": "shipping"}
+# Same-flute double wall (EE, BB, CC) is listed too; board_flutes() offers it only when no mixed pair can be made.
 DESIGN_BOARD = {
-    "mailer": [(3, "F"), (3, "E"), (3, "B"), (5, "EB")],
+    "mailer": [(3, "F"), (3, "E"), (3, "B"), (5, "EB"), (5, "EE")],
     "product": [(3, "F"), (3, "E"), (3, "B")],
-    "tray": [(3, "E"), (3, "B"), (3, "C"), (5, "EB"), (5, "BC")],
-    "lidbase": [(3, "E"), (3, "B"), (3, "C"), (5, "EB"), (5, "BC")],
-    "shipping": [(3, "E"), (3, "B"), (3, "C"), (3, "A"), (5, "EB"), (5, "BC"), (7, "BC"), (9, "BC")],
+    "tray": [(3, "E"), (3, "B"), (3, "C"), (5, "EB"), (5, "BC"), (5, "EE"), (5, "BB")],
+    "lidbase": [(3, "E"), (3, "B"), (3, "C"), (5, "EB"), (5, "BC"), (5, "EE"), (5, "BB")],
+    "shipping": [(3, "E"), (3, "B"), (3, "C"), (3, "A"), (5, "EB"), (5, "BC"), (5, "BB"), (5, "CC"), (7, "BC"),
+                 (7, "BB"), (7, "CC"), (9, "BC")],
 }
+# Offered only with explicit wall-construction ticks (old cards never offered them, so their offered set holds)
+DESIGN_BOARD_TICKED = {"lidbase": [(5, "AB")], "shipping": [(5, "AB"), (7, "ABC"), (7, "BBC")]}
 SHEET_FLUTES = {3: ("E", "B", "C"), 5: ("BC",), 7: ("BC",), 9: ("BC",)}      # what corrugated-sheet suppliers stock
+
+
+# ---------------------------------------------------------------- wall construction (TAB3 item 2)
+# A combination is named by its flutes outside to inside: "E" (single wall), "BC" (double), "ABC" (triple). Plies follow:
+# 1 flute = 3-ply, 2 = 5-ply, 3 = 7-ply (4 = the old 9-ply BC). Old 7-ply codes keep their spec flute ("BC" = B, C, C).
+def combo_key(ply, flute):
+    return "".join(_flutes(int(ply or 3), flute))
+
+
+COMBO_SPEC = {combo_key(p, f): (p, f) for p in (3, 5, 7, 9) for f in FLUTES_FOR_PLY[p]}
+# the ticks the form offers (TAB3 spec); the rest (EE, CC, BCC, BBB, CCC, BCBC) show only when a card holds them
+COMBO_TICKS = {"single": ["A", "B", "C", "E", "F"], "double": ["BC", "EB", "AC", "AB", "BE", "BB"],
+               "triple": ["ABC", "BBC"]}
+COMBO_ORDER = [c for g in COMBO_TICKS.values() for c in g] + [c for c in COMBO_SPEC if not any(c in g for g in COMBO_TICKS.values())]
+FLUTE_LETTERS = ("E", "B", "C", "A", "F")
+
+
+def flute_combos(rc):
+    """The combinations a factory ticked, in a stable order, or None (an old card: derived on the old rule)."""
+    v = ((rc or {}).get("capability") or {}).get("flute_combos")
+    return [c for c in COMBO_ORDER if c in v] if isinstance(v, list) else None
+
+
+def derived_combos(rc):
+    """Old cards as ticks: every combination the old rule offers some kind of box (plies + flutes run, same-flute
+    double wall only where no mixed pair can be made, sheet buyers' stock), so the offered set is the same."""
+    rc = full_rate_card(rc)
+    rc = {**rc, "capability": {**rc["capability"], "flute_combos": None}}
+    out = []
+    for ply in PLIES:
+        for f in FLUTES_FOR_PLY[ply]:
+            if any(f in _board_flutes_old(rc, k, ply) for k in DESIGN_BOARD):
+                out.append(combo_key(ply, f))
+    return [c for c in COMBO_ORDER if c in out]
+
+
+def card_for_form(rc):
+    """The full card the workspace edits: an old card's wall construction written out as ticks (same offered set),
+    and its paper stock derived from the grades. Its BF list is written out whole (same rows, same prices), so a
+    BF the factory removes stays removed (C4)."""
+    full = full_rate_card(rc)
+    full["materials"]["paper_bf_whole"] = True
+    if flute_combos(full) is None:
+        full["capability"]["flute_combos"] = derived_combos(full)
+    if full["materials"].get("papers_stocked") is None:
+        full["materials"]["papers_stocked"] = derived_papers(full)
+    return full
 # ladder rungs: (id, label, ply, flute, strength)
 LADDER_LIGHT = [("light", "Light", 3, "E", "standard"), ("everyday", "Everyday", 3, "B", "standard"),
                 ("sturdy", "Sturdy", 3, "B", "medium"), ("strong", "Strong", 5, "EB", "medium")]
@@ -562,8 +1731,8 @@ STACK_NEED = {"none": 3, "light": 3, "medium": 6, "heavy": 8}               # co
 BURST_TO_KG = [(4, 2), (6, 4), (8.8, 9), (10.5, 16), (12.3, 23), (14.1, 29), (19.3, 43), (24.6, 54)]
 
 
-def board_caliper(ply, flute):
-    return ply_caliper(ply) or dieline.CALIPER.get(flute, 3.0)
+def board_caliper(ply, flute, rc=None):
+    return caliper_for(rc, ply, flute) if rc else ply_caliper(ply) or dieline.CALIPER.get(flute, 3.0)
 
 
 def _interp(pts, x):
@@ -609,6 +1778,8 @@ def board_metrics(board, geo, kg):
     perim = 2 * (L + W) / 1000
     bct = 5.87 * ect * 1000 * math.sqrt(cal / 1000 * perim) / 9.81          # kg
     burst = sum(l["gsm"] * l["bf"] / 1000 * (1 if l["role"] == "liner" else 0.5) for l in layers)
+    if _isnum(board.get("bs")):                      # C5: the factory's stated BS for this grade and ply
+        burst = board["bs"]
     holds = max(0.0, _interp(BURST_TO_KG, burst))
     box_kg = (geo.get("net_m2") or 0) * board.get("kg_m2", 0)
     packed = max(0.05, (kg or 0) + box_kg)
@@ -622,14 +1793,25 @@ def board_metrics(board, geo, kg):
 
 
 def board_flutes(rc, style, ply):
-    """Flutes this factory can give this kind of box at this ply (hide what it can't make)."""
+    """Flutes this factory can give this kind of box at this ply (hide what it can't make). With wall construction
+    ticked (capability.flute_combos) exactly the ticked combinations; else the old rule from plies + flutes."""
     kind = BOARD_KIND.get(style, "shipping")
+    combos = flute_combos(rc)
+    if combos is not None:
+        return [f for p, f in DESIGN_BOARD[kind] + DESIGN_BOARD_TICKED.get(kind, [])
+                if p == ply and combo_key(p, f) in combos]
+    return _board_flutes_old(rc, kind, ply)
+
+
+def _board_flutes_old(rc, kind, ply):
     allowed = [f for p, f in DESIGN_BOARD[kind] if p == ply]
     if ply not in rc["capability"]["plies"]:
         return []
     if "reels" in board_sources(rc):
         runs = set(rc["capability"]["flutes"])
-        return [f for f in allowed if all(x in runs for x in _flutes(ply, f))]
+        out = [f for f in allowed if all(x in runs for x in _flutes(ply, f))]
+        mixed = [f for f in out if f not in SAME_FLUTE]
+        return mixed if mixed else out          # same flute twice only when it can't make a mixed pair (BC, EB)
     return [f for f in allowed if f in SHEET_FLUTES.get(ply, ())]
 
 
@@ -688,7 +1870,7 @@ def design_needs(rc, d):
     """Can this factory's operations make a catalogue design? (ok, why). Ignores which styles it ticked."""
     ops = rc["operations"]
     st = d["base"]
-    routes = [r for r in CUT_ROUTES.get(st, []) if ops[r]["offered"]]
+    routes = [r for r in CUT_ROUTES.get(st, []) if route_offered(ops, r)]
     if d.get("cut") == "die":
         routes = [r for r in routes if r != "slot_crease"]
     if not routes:
@@ -703,11 +1885,21 @@ def design_needs(rc, d):
 def maker_designs(rc):
     """Catalogue codes the factory makes: its own list, or (old cards) every design its styles and operations allow."""
     rc = full_rate_card(rc)
+    return _folded_designs(rc) + rigid_designs(rc)
+
+
+def _folded_designs(rc):
+    """Corrugated and mono carton codes made (rigid ones come from rigid_designs)."""
+    by = rc["capability"].get("designs_by_material")
+    folded = lambda c: designs.get(c) and designs.materials_of(designs.get(c)) != ["rigid"]   # noqa: E731
+    if isinstance(by, dict) and any(isinstance(v, list) for k, v in by.items() if k != "rigid"):   # each type's ticks
+        seen = list(dict.fromkeys(c for k, v in by.items() if k != "rigid" and isinstance(v, list) for c in v))
+        return [c for c in seen if folded(c)]
     own = rc["capability"].get("designs")
     if isinstance(own, list):
-        return [c for c in own if designs.get(c)]
+        return [c for c in own if folded(c)]
     ready = set(styles_ready(rc))
-    return [c for c, d in designs.DESIGNS.items() if d["base"] in ready and design_needs(rc, d)[0]]
+    return [c for c, d in designs.DESIGNS.items() if folded(c) and d["base"] in ready and design_needs(rc, d)[0]]
 
 
 def match_die(s, rc, route):
@@ -715,7 +1907,7 @@ def match_die(s, rc, route):
     ±3 mm per side (length and width sorted), same flute or a board within 1 mm of its caliper."""
     code = s.get("design") or designs.BASE_CODE.get(s["style"])
     want = sorted(float(x) for x in s["inner_dims"][:2]) + [float(s["inner_dims"][2])]
-    cal = board_caliper(s["ply"], s["flute"])
+    cal = board_caliper(s["ply"], s["flute"], rc)
     for die in rc.get("dies") or []:
         if not isinstance(die, dict) or str(die.get("design")) != str(code):
             continue
@@ -744,28 +1936,46 @@ def check(s, rc, geo):
     d = designs.get(s.get("design"))
     if d:
         name = f"{d['name'].lower()}, FEFCO {d['code']}"
+    route = s.get("route") or "corrugated"
+    carton = route == "card"
+    if route not in routes_offered(rc):
+        if route == "card":
+            cannot.append("Does not make mono cartons")
+        elif route == "corrugated":
+            cannot.append("Does not make corrugated boxes")
+        elif "offset" in cap["print_methods"]:     # no offset at all is named by the print check below
+            cannot.append("Does not laminate onto flute")
+    if route not in design_materials(s):
+        cannot.append(f"Not made as {ROUTE_LABEL_BRAND[route].lower()}" + (f" ({name})" if d else ""))
+    if carton and not carton_boards(rc):
+        cannot.append("No carton board offered")
     if s["style"] not in cap["styles"]:
         cannot.append(f"Does not make this style ({name})")
     routes = cut_routes(s, rc, geo)
     if s["style"] in cap["styles"] and not routes:
         cannot.append("No cutting operation for this box" +
                       (" (cut-outs or perforation need a die or digital cutting)" if geo["cutouts"] or geo["perf_m"] else ""))
-    if joint_ops_for(s) and not any(ops[j]["offered"] for j in joint_ops_for(s)):
+    if joint_ops_for(s) and not carton and not any(ops[j]["offered"] for j in joint_ops_for(s)):
         cannot.append({"crash_lock": "No lock-bottom gluing", "tuck_end": "No side-seam gluing",
                        "sleeve": "No side-seam gluing"}.get(s["style"], "No gluing, stitching or taping of box joints"))
-    if s["ply"] not in cap["plies"]:
+    combos = flute_combos(rc)
+    if not carton and s["ply"] not in cap["plies"]:   # plies and flutes: the form writes them out from the ticks
         cannot.append(f"Does not make {s['ply']}-ply board")
-    if "reels" in board_sources(rc):
+    if not carton and "reels" in board_sources(rc):
         for f in _flutes(s["ply"], s["flute"]):
             if f not in cap["flutes"]:
                 cannot.append(f"No {f}-flute")
                 break
+    if not carton and combos is not None and not cannot and combo_key(s["ply"], s["flute"]) not in combos:
+        cannot.append(f"Does not make {combo_key(s['ply'], s['flute'])} board")    # wall construction: only the ticks
     pm = s["print_method"]
     if pm != "none" and pm not in cap["print_methods"]:
         cannot.append({"flexo": "No flexo printing", "offset": "No offset / litho-lam printing",
-                       "digital": "No digital printing"}[pm])
-    if pm == "flexo" and s["print_colours"] > cap["max_colours"]:
+                       "digital": "No digital printing", "screen": "No screen printing"}[pm])
+    if (pm in ("flexo", "screen") or pm == "offset" and pm in cap["print_methods"]) and s["print_colours"] > cap["max_colours"]:
         cannot.append(f"Prints up to {cap['max_colours']} colours")
+    if _litho_inside(s) and "flexo" not in cap["print_methods"]:
+        cannot.append("Inside print on litho-lam needs flexo")       # the inside is the flute's kraft liner
     if geo["cutouts"] and not ops["strip"]["offered"]:
         cannot.append("Does not strip cut-outs (windows, handles, vents)")
     if geo["window_m2"] and not ops["window_patch"]["offered"]:
@@ -773,11 +1983,22 @@ def check(s, rc, geo):
     if s["finish"] != "none" and s["finish"] not in cap["finishes"]:
         review.append(f"{s['finish'].replace('_', ' ').replace('lam', 'lamination')} not in your finishes")
     allowed = cap.get("designs")
-    if isinstance(allowed, list) and d and d["code"] not in allowed:
+    by = cap.get("designs_by_material")
+    mat_list = by.get(design_material(route)) if isinstance(by, dict) else None
+    if isinstance(mat_list, list):                   # ticked per box type: only where it is ticked
+        if d and d["code"] not in mat_list:
+            ticked = isinstance(allowed, list) and d["code"] in allowed or any(
+                isinstance(v, list) and d["code"] in v for v in by.values())
+            cannot.append(f"Does not make this design as {MATERIAL_LABEL[design_material(route)].lower()} ({name})"
+                          if ticked else f"Does not make this design ({name})")
+    elif isinstance(allowed, list) and d and d["code"] not in allowed:
         cannot.append(f"Does not make this design ({name})")
     rules = rc["commercial"]["review_rules"]
-    if s["quantity"] < cap["min_qty"] and rules.get("below_moq", True):
-        review.append(f"Below your MOQ of {cap['min_qty']:,}")
+    # one minimum per box type: a mono carton must also clear its own minimum (FLOW_V2 change 3)
+    cmoq = (rc.get("carton") or {}).get("min_qty") or 0
+    _moq_review(review, s["quantity"], cap["min_qty"], rules)
+    if carton and s["quantity"] >= cap["min_qty"]:
+        _moq_review(review, s["quantity"], cmoq, rules, "carton ")
     for x in s["extras"]:
         if x not in cap["extras"] or rules.get("extras", True):
             review.append(f"{x.replace('_', ' ').title()} requested")
@@ -793,15 +2014,172 @@ def check(s, rc, geo):
     return cannot, review
 
 
+SLOT_MACHINES = ("cutter_creaser", "slotter", "creaser", "printer_slotter")     # C8: the slotted line, machine by machine
+SLOT_PASS = {"cutter_creaser": ("Cutter-creaser: trim and long creases", "cutter_creaser"),
+             "slot_crease": ("Slot and crease", "slotter"), "slotter": ("Slotting", "slotter"),
+             "creaser": ("Creasing", "creaser"), "printer_slotter": ("Printer-slotter", "printer_slotter")}
+HOLE_FEATURES = {"handle_holes", "vents"}         # the holes a punching pass adds to a slotted box
+
+
+def _on(ops, k):
+    return bool((ops.get(k) or {}).get("offered"))
+
+
+def route_offered(ops, r):
+    """Is this cutting route open? The slotter route runs on the combined creaser-slotter (slot_crease, today's one
+    step), a slotter, or a printer-slotter (C8)."""
+    if r == "slot_crease":
+        return _on(ops, "slot_crease") or _on(ops, "slotter") or _on(ops, "printer_slotter")
+    return _on(ops, r)
+
+
+def slot_lines(ops):
+    """C8: the machine lines that can slot a box, each a list of passes. A combined machine is one pass; the
+    cutter-creaser (when ticked) trims the sheet first. No machine ticked = [["slot_crease"]], today's one step."""
+    pre = ["cutter_creaser"] if _on(ops, "cutter_creaser") else []
+    out = []
+    if _on(ops, "printer_slotter"):
+        out.append(["printer_slotter"])
+    if _on(ops, "slot_crease"):
+        out.append(pre + ["slot_crease"])
+    if _on(ops, "slotter"):
+        out.append(pre + ["slotter"] + (["creaser"] if _on(ops, "creaser") else []))
+    return out
+
+
+def _pass_cost(o, sheets, board_kg):
+    """A cutting pass: set-up + run per 1,000 sheets and / or per kg (basis None: both, as old cards)."""
+    basis = o.get("basis")
+    per_kg = 0 if basis == "sheets" else board_kg * _num(o.get("per_kg"))
+    return _num(o.get("setup")), (0 if basis == "kg" else sheets) * _num(o.get("per_1000")) / 1000 + per_kg
+
+
+def hole_pass(s, rc, geo):
+    """C8: a slotted box whose only cut-outs are handle or vent holes can keep the slotter and take an extra
+    punching pass with a small die, when the factory ticks it."""
+    feats = set(s.get("features") or [])
+    return bool(_on(rc["operations"], "hole_punch") and geo["cutouts"] and feats and feats <= HOLE_FEATURES
+                and not geo["perf_m"] and not geo.get("window_m2") and geo.get("form") != "trays" and not _card(s))
+
+
+STITCH_WIRES = {"gi": "GI pin", "copper": "Copper-coated (brass) pin", "nickel": "Nickel-coated rust-proof pin"}
+PIN_SPACING_MM, PIN_G = 50, 0.25                  # C7 defaults, to confirm with factories
+
+
+def stitch_wire(s, rc, geo):
+    """C7: wire cost of one stitched joint: pins (joint height ÷ pin spacing + 1) × grams a pin × ₹/kg of wire.
+    The brief's wire (stitch_wire) if the factory prices it, else its cheapest; no wire rate = ₹0 (today)."""
+    o = rc["operations"].get("stitch") or {}
+    rates = {w: float(o[w + "_per_kg"]) for w in STITCH_WIRES if _isnum(o.get(w + "_per_kg"))}
+    if not rates:
+        return {"inr": 0.0, "wire": None, "pins": 0}
+    w = s.get("stitch_wire") if s.get("stitch_wire") in rates else min(rates, key=rates.get)
+    spacing = o.get("pin_spacing_mm") if _isnum(o.get("pin_spacing_mm")) and o["pin_spacing_mm"] > 0 else PIN_SPACING_MM
+    g = o.get("g_per_pin") if _isnum(o.get("g_per_pin")) else PIN_G
+    pins = math.ceil(float(geo["inner_mm"][2]) / spacing - 1e-9) + 1
+    return {"inr": pins * g / 1000 * rates[w], "wire": w, "pins": pins, "per_kg": rates[w]}
+
+
 def cut_routes(s, rc, geo):
     ops = rc["operations"]
-    routes = [r for r in CUT_ROUTES[s["style"]] if ops[r]["offered"]]
+    routes = [r for r in CUT_ROUTES[s["style"]] if route_offered(ops, r)]
     d = designs.get(s.get("design"))
     if d and d.get("cut") == "die":                                     # die-cut design: no slotter
         routes = [r for r in routes if r != "slot_crease"]
-    if geo["cutouts"] or geo["perf_m"] or geo.get("form") == "trays":   # a slotter can't cut holes, perforate or trays
+    if (geo["cutouts"] and not hole_pass(s, rc, geo)) or geo["perf_m"] or geo.get("form") == "trays" or _card(s):
+        # a slotter can't cut holes, perforate, trays or carton board
         routes = [r for r in routes if r != "slot_crease"]
     return routes
+
+
+ROUTE_MACHINES = {"slot_crease": SLOT_MACHINES + ("slot_crease",), "die_cut": ("die_cut",),
+                  "rotary_die": ("rotary_die",), "digital_cut": ("digital_cut",)}
+
+
+SPLIT_DESIGNS = {None, "0201", "0200", "0203"}   # C12: plain slotted boxes only; shaped ones (handles, locks) can't split
+
+
+def big_box(s, rc, geo):
+    """C12, only when no sheet takes the blank: a plain slotted box too long for the sheet is made in 2 pieces, then
+    4 (board, glue flaps, sheets, cutting and joints follow the pieces); a deckle too wide suggests a telescope; a
+    litho-lam top sheet over the press suggests flexo, or 2 sheets with a seam when the factory ticks it.
+    Returns (geometry or None, why not)."""
+    cap = rc["capability"]
+    if s["print_method"] == "offset" and not _card(s) and s.get("route") != "rigid":
+        if cap.get("litholam_seam"):
+            g = dict(geo, litho_seam=True)
+            g["big_notes"] = ["Top sheet printed as 2 sheets with a seam: the box is bigger than your offset press"]
+            if any(layout_options(s, rc, g, r) for r in cut_routes(s, rc, g)):
+                return g, None
+        if "flexo" in cap.get("print_methods", []):
+            return None, "Too big for your offset press: ★ flexo print instead"
+        return None, "Too big for your offset press"
+    if not cap.get("split_big_boxes", True) or s["style"] not in dieline.SPLIT_STYLES or _card(s) \
+            or s.get("design") not in SPLIT_DESIGNS or s.get("features") or "slot_crease" not in cut_routes(s, rc, geo):
+        return None, None
+    deep = False
+    for n in (2, 4):
+        pieces, draw = dieline.split_pieces(s["style"], s["inner_dims"], geo["caliper_mm"], n,
+                                            glue_flap=_geo(rc, "glue_flap_mm"), **allowance_for(rc, s["ply"]))
+        g = dict(geo)
+        g.update(blank_mm=pieces[0]["blank_mm"], blank_m2=round(sum(p_["blank_m2"] for p_ in pieces), 4),
+                 piece_blank_m2=pieces[0]["blank_m2"], net_m2=round(sum(p_["net_m2"] for p_ in pieces), 4),
+                 joints=n * max(1, geo["joints"]), split_pieces=n, segments=draw["segments"], panels=draw["panels"],
+                 drawing_mm=draw["blank_mm"], pieces_mm=[p_["blank_mm"] for p_ in pieces],
+                 **{k: round(sum(p_[k] for p_ in pieces), 2) for k in ("cut_m", "crease_m", "perf_m", "rule_m")})
+        g["big_notes"] = [f"Made in {n} pieces joined at the factory: the box is longer than your largest sheet"]
+        g["notes"] = list(geo.get("notes") or []) + g["big_notes"]
+        if layout_options(s, rc, g, "slot_crease"):
+            return g, None
+        mx = sorted(route_max_sheet(rc, "slot_crease"))
+        deep = deep or min(pieces[0]["blank_mm"]) > mx[0] - 2 * _geo(rc, "sheet_trim_mm")
+    if deep:
+        return None, "Too deep for your largest sheet: make it as a lid-and-base box (telescope, FEFCO 0320)"
+    return None, "Too big even in 4 pieces"
+
+
+def sizing_line(s, rc, geo, layout):
+    """C10/C11: board thickness, the blank allowance (yours or the default 4 × thickness) and the sheet, for the
+    Quote-a-job line and the brand's outside size."""
+    t = geo.get("caliper_mm")
+    slotted = s["style"] in SLOTTED and not _card(s) and s.get("route") != "rigid"
+    a = allowance_for(rc, s["ply"]) if slotted else {}
+    ln = a.get("allowance_len") if a.get("allowance_len") is not None else a.get("allowance")
+    dk = a.get("allowance_deckle") if a.get("allowance_deckle") is not None else a.get("allowance")
+    default = slotted and ln is None and dk is None
+    ln = round(4 * t, 1) if ln is None and slotted and t else ln
+    dk = round(4 * t, 1) if dk is None and slotted and t else dk
+    parts = [f"{s.get('flute') or ''} {t:g} mm".strip() if t else None]
+    if slotted:
+        al = f"{ln:g} mm" if ln == dk else f"{ln:g} × {dk:g} mm"
+        parts.append(f"allowance {al}" + (" (default)" if default else ""))
+    sh = layout["sheet_mm"] if layout else None
+    if sh:
+        parts.append(f"sheet {sh[0]:,.0f} × {sh[1]:,.0f} mm · {layout['sheet_m2']:.2f} m²")
+    if geo.get("split_pieces"):
+        parts.append(f"{geo['split_pieces']} pieces")
+    o = geo.get("outer_mm") or []
+    return {"caliper_mm": t, "allowance_len_mm": ln, "allowance_deckle_mm": dk, "allowance_default": default,
+            "sheet_mm": sh, "sheet_m2": layout["sheet_m2"] if layout else None, "outer_mm": o,
+            "pieces": geo.get("split_pieces") or 1, "text": " · ".join(p_ for p_ in parts if p_),
+            "outside_text": f"Outside ≈ {o[0]:.0f} × {o[1]:.0f} × {o[2]:.0f} mm" if len(o) == 3 else ""}
+
+
+def route_max_sheet(rc, route):
+    """C12: the largest corrugated sheet along a route: the smallest max_sheet_mm of its ticked machines that set
+    one, else the factory's capability.max_sheet_mm."""
+    cap = rc["capability"]["max_sheet_mm"]
+    ops = rc["operations"]
+    best = None
+    for k in ROUTE_MACHINES.get(route, ()):
+        m = (ops.get(k) or {}).get("max_sheet_mm")
+        if _on(ops, k) and isinstance(m, list) and len(m) == 2 and all(_isnum(x) and x > 0 for x in m):
+            m = sorted(m)
+            best = m if best is None else [min(best[0], m[0]), min(best[1], m[1])]
+    if best is None:
+        return cap
+    c = sorted(cap)
+    return [min(best[0], c[0]), min(best[1], c[1])]
 
 
 # ---------------------------------------------------------------- layout
@@ -810,20 +2188,22 @@ def layout_options(s, rc, geo, route=None):
     """Every sensible way to lay the blank out on a sheet this factory can run."""
     cap = rc["capability"]
     bw, bh = geo["blank_mm"]
-    if s["print_method"] == "offset":                       # litho-lam: printed top sheet on the press
+    if (s["print_method"] == "offset" and not geo.get("litho_seam")) or _card(s):   # litho-lam top sheet, or carton board, on the press
+        press = {"gap": _geo(rc, "press_gap_mm"), "trim": _geo(rc, "press_trim_mm"), "gripper": _geo(rc, "press_gripper_mm")}
         std = cap.get("press_sheets_in") or []
         out = []
         for w_in, h_in in std:                              # the factory buys standard sheet sizes
             w, h = w_in * 25.4, h_in * 25.4
             if any(a > b + 1 for a, b in zip(sorted((w, h)), sorted(cap["press_max_mm"]))):
                 continue
-            for lay in dieline.layouts(bw, bh, w, h, w, h, gap=6, trim=8, gripper=10):
+            for lay in dieline.layouts(bw, bh, w, h, w, h, **press):
                 lay["standard_sheet_in"] = [w_in, h_in]
                 out.append(lay)
         if out:
             return out
-        return dieline.layouts(bw, bh, *cap["press_max_mm"], *cap["press_min_mm"], gap=6, trim=8, gripper=10)
-    return dieline.layouts(bw, bh, *cap["max_sheet_mm"], gap=4, trim=10)
+        return dieline.layouts(bw, bh, *cap["press_max_mm"], *cap["press_min_mm"], **press)
+    mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
+    return dieline.layouts(bw, bh, *mx, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"))
 
 
 def choose_plan(s, rc, geo, board, q=None):
@@ -831,8 +2211,13 @@ def choose_plan(s, rc, geo, board, q=None):
     included. Returns the best plan and the best price for each cutting route, for the explanation."""
     q, best, per_route = q or s["quantity"], None, {}
     for route in cut_routes(s, rc, geo):
-        for src in board_sources(rc):
-            for lay in layout_options(s, rc, geo):
+        lays = layout_options(s, rc, geo, route)
+        held = match_die(s, rc, route) if route in ("die_cut", "rotary_die") else None
+        if held and held.get("ups"):                  # a die the factory holds: lay the sheet out at its ups, so the
+            fit = [l for l in lays if l["ups"] == int(held["ups"])]   # die is reused, not charged again (FIXES 3)
+            lays = fit or lays                        # (more ups than the sheet takes: a new die after all)
+        for src in (["carton"] if _card(s) else board_sources(rc)):
+            for lay in lays:
                 landed = _at_quantity(q, s, rc, geo, lay, board, route, src)["landed_per_box"]
                 key = (landed, -lay["ups"])
                 if best is None or key < best[0]:
@@ -875,18 +2260,705 @@ def freight_zone(maker_pin, maker_city, pin, city):
     return "national" if (pin or city) else None
 
 
-# ---------------------------------------------------------------- main
-
 FREIGHT_BASIS = "Ex-works. Freight at actuals, confirmed at dispatch"
+
+
+def freight_for(rc, zone, sel):
+    """Outward freight to the brand from the factory's zone rate (₹ per kg of boxes, or per box), or None when the
+    zone is unknown (no pincode) or the factory left that zone blank (ex-works, freight at actuals)."""
+    fr = (rc.get("commercial") or {}).get("freight")
+    if not zone or not isinstance(fr, dict) or "mode" in fr:     # "mode": an early shape that was never priced
+        return None
+    rate = fr.get(zone)
+    if rate is None or isinstance(rate, bool) or not isinstance(rate, (int, float)) or rate < 0:
+        return None
+    unit = fr.get("unit") if fr.get("unit") in FREIGHT_UNITS else "kg"
+    amt = rate * (sel["weight_kg_total"] if unit == "kg" else sel["qty"])
+    per = "kg" if unit == "kg" else "box"
+    return {"inr": round(amt), "rate": rate, "unit": unit, "zone": zone,
+            "basis": f"Freight {FREIGHT_ZONE_LABEL[zone]}: ₹{rate:g} per {per}, an estimate confirmed at dispatch"}
+
+
+def sample_terms(rc):
+    """Samples before the order: {inr, unit, days}, or None when the factory left the price blank (not offered).
+    A typed 0 is a free sample."""
+    cm = rc.get("commercial") or {}
+    inr = cm.get("sample_inr")
+    if inr is None or isinstance(inr, bool) or not isinstance(inr, (int, float)) or inr < 0:
+        return None
+    days = cm.get("sample_days")
+    days = days if isinstance(days, (int, float)) and not isinstance(days, bool) and days >= 0 else None
+    return {"inr": inr, "unit": cm.get("sample_unit") if cm.get("sample_unit") in SAMPLE_UNITS else "box", "days": days}
+
+
+# ---------------------------------------------------------------- rigid (set-up) boxes (RIGID_SPEC §2–3)
+# Greyboard pieces (guillotine-cut, priced by weight) wrapped in paper printed on the factory's offset press, wrapped
+# and assembled by hand or on a machine line. Geometry: dielines/rigid.py. Rates: rate card "rigid"; capability:
+# capability.rigid (thicknesses, wraps, closures, inserts, hand/machine) and capability.designs_by_material.rigid.
+
+RIGID_DESIGNS = tuple(rigid_geo.DESIGNS)
+WRAP_LABEL = {"art": "printed art paper", "kraft": "kraft paper", "texture": "textured paper", "velvet": "velvet",
+              "speciality": "coloured speciality paper", "leather": "faux leather or cloth"}
+WRAP_PRINTABLE = {"art", "kraft"}                 # textured paper and velvet take foil (or emboss), not print
+WRAP_UNITS = {"kg": "₹ per kg", "m2": "₹ per m²", "sheet": "₹ per sheet"}
+RIGID_CLOSURES = ("none", "magnet", "ribbon", "handles")   # handles: a pair of rope handles (R5)
+RIGID_FLAP = rigid_geo.FLAP_DESIGNS              # magnets sit in a hinged flap: the book box and the collapsible box
+RIGID_BOARD_KINDS = ("greyboard", "kappa")       # kappa: premium, flatter, priced in rigid.kappa (R1)
+RIGID_INSIDE = ("none", "paper", "gold")         # inside lining of each shell / sleeve (R4); none = turn-in only
+RIGID_LINED = ("shell", "fold_base", "sleeve", "collar")      # parts that take an inside lining
+RIGID_MINUTE_BAND = {"s": 0.85, "m": 1.0, "l": 1.25}          # labour minutes scale with the largest wrapped piece
+RIGID_RIBBON_MM = 300                            # a ribbon on a box whose drawing has none (lid and base)
+RIGID_FOIL_SQ_IN = 4                             # foil area when the brief gives none: a logo (R6)
+RIGID_INSERTS = ("eva", "foam", "paperboard", "satin")
+RIGID_MAKE = ("hand", "machine", "both")
+RIGID_INSERT_OF = {"partition": "paperboard", "divider": "paperboard", "insert": "paperboard",   # brief inserts on a
+                   "diecut_tray": "paperboard", "epe": "foam", "pulp": "foam", "honeycomb": "foam"}  # rigid box
+RIGID_EXTRAS_OK_PLAIN = {"foil", "cold_foil", "emboss", "deboss"}     # what an unprintable wrap still takes
+RIGID_BOARD_GAP_MM, RIGID_BOARD_TRIM_MM = 3, 5    # guillotine: kerf between pieces, trim on each sheet edge
+RIGID_INSERT_BOARD = "1.5"                       # paperboard inserts are cut from 1.5 mm greyboard
+RIGID_HOLDER_AREA = 1.6                          # paperboard holder ≈ 1.6 × floor area of board (as INSERT holder)
+RIGID_SPLIT = ("greyboard", "wrap_paper", "hand_work", "closures", "glue", "rejection")
+
+
+def _gb_key(x):
+    try:
+        return f"{float(x):.1f}"
+    except (TypeError, ValueError):
+        return None
+
+
+def _rigid_rc(rc):
+    r = (rc or {}).get("rigid")
+    return r if isinstance(r, dict) else DEFAULT_RATE_CARD["rigid"]
+
+
+def _rigid_cap(rc):
+    c = ((rc or {}).get("capability") or {}).get("rigid")
+    return c if isinstance(c, dict) else DEFAULT_RATE_CARD["capability"]["rigid"]
+
+
+def greyboards_offered(rc):
+    """Greyboard thicknesses this factory stocks (keys like "2.0"), thinnest first: ticked in capability.rigid.greyboard
+    and priced in rigid.greyboard."""
+    rates = _rigid_rc(rc).get("greyboard") or {}
+    have = {_gb_key(k): v for k, v in rates.items() if isinstance(v, dict) and _isnum(v.get("gsm")) and v["gsm"] > 0}
+    want = [_gb_key(x) for x in (_rigid_cap(rc).get("greyboard") or [])]
+    return sorted({k for k in want if k in have}, key=float)
+
+
+def greyboard_rate(rc, key):
+    rates = _rigid_rc(rc).get("greyboard") or {}
+    for k, v in rates.items():
+        if _gb_key(k) == key and isinstance(v, dict):
+            return v
+    return DEFAULT_RATE_CARD["rigid"]["greyboard"].get(key) or DEFAULT_RATE_CARD["rigid"]["greyboard"]["2.0"]
+
+
+def kappa_offered(rc):
+    """Kappa thicknesses priced in rigid.kappa (keys like "2.0"), thinnest first; empty = kappa not offered."""
+    rates = _rigid_rc(rc).get("kappa") or {}
+    return sorted({_gb_key(k) for k, v in rates.items() if _gb_key(k) and isinstance(v, dict)
+                   and _isnum(v.get("gsm")) and v["gsm"] > 0 and _isnum(v.get("per_kg"))}, key=float)
+
+
+def rigid_board_rate(rc, key, kind=None):
+    """{gsm, per_kg} of the rigid board: kappa from rigid.kappa when asked and priced there, else greyboard."""
+    if kind == "kappa":
+        for k, v in (_rigid_rc(rc).get("kappa") or {}).items():
+            if _gb_key(k) == key and isinstance(v, dict) and _isnum(v.get("gsm")) and v["gsm"] > 0:
+                return v
+    return greyboard_rate(rc, key)
+
+
+def wrap_m2_rate(wr):
+    """₹ per m² of a wrap row: per kg × GSM, per m², or per sheet over the sheet's area (sheet_in, inches)."""
+    rate = _num(wr.get("rate"))
+    if wr.get("unit") == "kg":
+        return _num(wr.get("gsm")) / 1000 * rate
+    if wr.get("unit") == "sheet":
+        sh = wr.get("sheet_in") or [20, 30]
+        a = _num(sh[0]) * _num(sh[1]) * 0.00064516 if isinstance(sh, list) and len(sh) == 2 else 0
+        return rate / a if a > 0 else 0.0
+    return rate
+
+
+def rigid_inside_offered(rc):
+    """Inside linings this factory can price: plain paper always; gold paper once its rate is set."""
+    ins = _rigid_rc(rc).get("inside") or {}
+    return ["paper"] + (["gold"] if _isnum(ins.get("gold_per_m2")) else [])
+
+
+def wraps_offered(rc):
+    rates = _rigid_rc(rc).get("wraps") or {}
+    return [w for w in (_rigid_cap(rc).get("wraps") or []) if isinstance(rates.get(w), dict)]
+
+
+def rigid_closures(rc):
+    return [c for c in (_rigid_cap(rc).get("closures") or []) if c in RIGID_CLOSURES]
+
+
+def rigid_inserts(rc):
+    return [c for c in (_rigid_cap(rc).get("inserts") or []) if c in RIGID_INSERTS]
+
+
+def rigid_make(rc):
+    m = _rigid_cap(rc).get("make")
+    return m if m in RIGID_MAKE else "hand"
+
+
+def rigid_designs(rc):
+    """Rigid designs this factory makes: capability.designs_by_material.rigid, or (missing) every rigid design. Empty
+    when it doesn't make rigid boxes."""
+    if "rigid" not in materials_offered(rc):
+        return []
+    by = ((rc or {}).get("capability") or {}).get("designs_by_material")
+    own = by.get("rigid") if isinstance(by, dict) else None
+    allc = [c for c, d in designs.DESIGNS.items() if designs.materials_of(d) == ["rigid"]]
+    return [c for c in own if c in allc] if isinstance(own, list) else allc
+
+
+def rigid_greyboard_default(offered, dims):
+    """Board by the longest side: up to 150 mm 1.5, up to 300 mm 2, up to 450 mm 2.5, else 3 (RIGID_SPEC §4); the
+    nearest thickness the factory stocks (the thicker on a tie)."""
+    m = max(dims or [0])
+    want = 1.5 if m <= 150 else 2.0 if m <= 300 else 2.5 if m <= 450 else 3.0
+    if not offered:
+        return want
+    return float(min(offered, key=lambda k: (abs(float(k) - want), -float(k))))
+
+
+def rigid_closure_default(design):
+    return {"R-BOOK": "magnet", "R-FOLD": "magnet", "R-DRAW": "ribbon"}.get(design, "none")
+
+
+def _norm_rigid(s, rc):
+    """Rigid brief fields: greyboard_mm snapped to a thickness the factory stocks (default by size), wrap (default
+    printed art), closure (default by design), insert as a rigid insert; print offset (flexo becomes offset)."""
+    card = rc if rc is not None else DEFAULT_RATE_CARD
+    s.update(material="rigid", backing=None, route="rigid", flute="none")
+    s.pop("carton_board", None)
+    s.pop("carton_gsm", None)
+    if s["print_method"] == "flexo":                       # rigid wraps print offset; colours carry over
+        s["print_method"] = "offset"
+    offered = greyboards_offered(card)
+    g = _gb_key(s.get("greyboard_mm"))
+    if g is None or not rigid_geo.BOARD_MM[0] <= float(g) <= rigid_geo.BOARD_MM[1]:
+        s["greyboard_mm"] = rigid_greyboard_default(offered, s["inner_dims"])
+    elif offered and g not in offered:
+        s["greyboard_mm"] = float(min(offered, key=lambda k: (abs(float(k) - float(g)), -float(k))))
+    else:
+        s["greyboard_mm"] = float(g)
+    if s.get("wrap") not in WRAP_LABEL:
+        w = wraps_offered(card)
+        s["wrap"] = "art" if "art" in w or not w else w[0]
+    if s.get("closure") not in RIGID_CLOSURES or s["closure"] == "magnet" and s.get("design") not in RIGID_FLAP:
+        s["closure"] = rigid_closure_default(s.get("design"))     # magnets sit in a hinged flap only
+    s["insert"] = RIGID_INSERT_OF.get(s["insert"], s["insert"])
+    for k, ok, dflt in (("board_kind", RIGID_BOARD_KINDS, "greyboard"), ("inside_wrap", RIGID_INSIDE, "none")):
+        if s.get(k) not in ok or s.get(k) == dflt:
+            s.pop(k, None)                                 # the default is left off, so older specs read the same
+    if not (_isnum(s.get("foil_sq_in")) and 0 < s["foil_sq_in"] <= 2000) or "foil" not in (s.get("extras") or []):
+        s.pop("foil_sq_in", None)
+
+
+def rigid_geometry_for(s, rc=None):
+    """dielines/rigid.py for a normalised rigid spec, with the factory's turn-in, lid clearance and board GSM."""
+    r = _rigid_rc(rc)
+    key = _gb_key(s.get("greyboard_mm")) or "2.0"
+    gb = rigid_board_rate(rc, key, s.get("board_kind"))
+    wr = (r.get("wraps") or {}).get(s.get("wrap")) or {}
+    d = s.get("design")
+    closure = (s.get("closure") if s.get("closure") in ("magnet", "ribbon", "none") else "none") if d in RIGID_FLAP else None
+    pull = "ribbon" if s.get("closure") == "ribbon" else "none"
+    T = r.get("turn_in_mm") if _isnum(r.get("turn_in_mm")) else rigid_geo.TURN_IN
+    c = r.get("lid_clear_mm") if _isnum(r.get("lid_clear_mm")) else rigid_geo.LID_CLEAR
+    return rigid_geo.rigid_geometry(d, s["inner_dims"], float(key), turn_in_mm=T, lid_clear_mm=c,
+                                    board_gsm=gb.get("gsm") if _isnum(gb.get("gsm")) and gb["gsm"] > 0 else None,
+                                    wrap_gsm=wr.get("gsm") if _isnum(wr.get("gsm")) and wr["gsm"] > 0 else None,
+                                    closure=closure, pull=pull)
+
+
+def rigid_dieline(s, rc=None):
+    """The rigid box drawn the way dieline.generate() returns a box (the wrap sheet: what the brand sees printed), with
+    the board sheet, parts, fittings and totals under "rigid". geometry_for() returns this on the rigid route."""
+    rg = rigid_geometry_for(s, rc)
+    geo = dict(rg["dielines"]["wrap"])
+    d = designs.get(s.get("design"))
+    geo.update(design_label=d["name"] if d else rg["label"], inner_mm=rg["inner_mm"], outer_mm=rg["outer_mm"],
+               rigid={"parts": rg["parts"], "fittings": rg["fittings"], "totals": rg["totals"],
+                      "board": rg["dielines"]["board"], "greyboard_mm": rg["greyboard_mm"],
+                      "turn_in_mm": rg["turn_in_mm"], "lid_clear_mm": rg["lid_clear_mm"]})
+    return geo
+
+
+def rigid_board(s, rc):
+    """The greyboard and wrap of a rigid spec, in the shape board_build() returns (label, kg/m², ₹/m² ...)."""
+    key = _gb_key(s.get("greyboard_mm")) or "2.0"
+    kappa = s.get("board_kind") == "kappa"
+    gb = rigid_board_rate(rc, key, s.get("board_kind"))
+    gsm, per_kg = _num(gb.get("gsm")), _num(gb.get("per_kg"))
+    wrap = s.get("wrap") or "art"
+    wr = (_rigid_rc(rc).get("wraps") or {}).get(wrap) or {}
+    if kappa:
+        return {"material": "rigid", "route": "rigid", "ply": None, "flute": "none", "strength": None,
+                "greyboard_mm": float(key), "board_kind": "kappa", "gsm": gsm, "per_kg": per_kg,
+                "kg_m2": round(gsm / 1000, 4), "inr_m2": round(gsm / 1000 * per_kg, 3), "corr_kg_m2": 0.0,
+                "corr_inr_m2": 0.0, "caliper_mm": float(key), "wrap": wrap, "wrap_label": WRAP_LABEL.get(wrap, wrap),
+                "wrap_gsm": _num(wr.get("gsm")) or None,
+                "layers": [{"role": f"Kappa board {float(key):g} mm", "gsm": gsm, "per_kg": per_kg, "corrugated": False}],
+                "grade_label": f"{float(key):g} mm kappa board", "board_label": "Kappa board",
+                "label": f"{float(key):g} mm kappa board, {WRAP_LABEL.get(wrap, wrap)} wrap"}
+    return {"material": "rigid", "route": "rigid", "ply": None, "flute": "none", "strength": None,
+            "greyboard_mm": float(key), "gsm": gsm, "per_kg": per_kg, "kg_m2": round(gsm / 1000, 4),
+            "inr_m2": round(gsm / 1000 * per_kg, 3), "corr_kg_m2": 0.0, "corr_inr_m2": 0.0, "caliper_mm": float(key),
+            "wrap": wrap, "wrap_label": WRAP_LABEL.get(wrap, wrap), "wrap_gsm": _num(wr.get("gsm")) or None,
+            "layers": [{"role": f"Greyboard {float(key):g} mm", "gsm": gsm, "per_kg": per_kg, "corrugated": False}],
+            "grade_label": f"{float(key):g} mm greyboard", "board_label": "Greyboard",
+            "label": f"{float(key):g} mm greyboard, {WRAP_LABEL.get(wrap, wrap)} wrap"}
+
+
+def check_rigid(s, rc, rg_err=None):
+    """(cannot, review) for a rigid spec at this factory."""
+    cap = rc["capability"]
+    cannot, review = [], []
+    d = designs.get(s.get("design"))
+    name = d["name"].lower() if d else "rigid box"
+    if "rigid" not in routes_offered(rc):
+        cannot.append("Does not make rigid boxes")
+    elif not d or s["design"] not in rigid_designs(rc):
+        cannot.append(f"Does not make this rigid design ({name})")
+    if rg_err:
+        cannot.append(rg_err)
+    gb = _gb_key(s["greyboard_mm"])
+    if s.get("board_kind") == "kappa":
+        if gb not in kappa_offered(rc):
+            cannot.append(f"Does not stock {float(gb):g} mm kappa board" if kappa_offered(rc) else "Does not offer kappa board")
+    elif not greyboards_offered(rc):
+        cannot.append("No greyboard thickness offered")
+    elif gb not in greyboards_offered(rc):
+        cannot.append(f"Does not stock {float(gb):g} mm greyboard")
+    if s.get("inside_wrap") and s["inside_wrap"] not in rigid_inside_offered(rc):
+        cannot.append("No rate for a gold inside lining")
+    if s["wrap"] not in wraps_offered(rc):
+        cannot.append(f"Does not wrap in {WRAP_LABEL.get(s['wrap'], s['wrap'])}")
+    plain = s["wrap"] not in WRAP_PRINTABLE
+    pm = s["print_method"]
+    if pm != "none":
+        if plain:
+            cannot.append(f"{WRAP_LABEL[s['wrap']].capitalize()} isn't printed (foil or emboss instead)")
+        elif pm not in cap["print_methods"]:
+            cannot.append({"offset": "No offset printing", "digital": "No digital printing",
+                           "screen": "No screen printing"}.get(pm, f"No {pm} printing"))
+        elif pm in ("offset", "screen") and s["print_colours"] > cap["max_colours"]:
+            cannot.append(f"Prints up to {cap['max_colours']} colours")
+    if s["finish"] != "none":
+        if plain:
+            cannot.append(f"{WRAP_LABEL[s['wrap']].capitalize()} isn't laminated or varnished")
+        elif s["finish"] not in cap["finishes"]:
+            review.append(f"{s['finish'].replace('_', ' ').replace('lam', 'lamination')} not in your finishes")
+    rules = rc["commercial"]["review_rules"]
+    for x in s["extras"]:
+        if plain and x not in RIGID_EXTRAS_OK_PLAIN:
+            cannot.append(f"{x.replace('_', ' ').capitalize()} isn't done on {WRAP_LABEL[s['wrap']]}")
+        elif x not in cap["extras"] or rules.get("extras", True):
+            review.append(f"{x.replace('_', ' ').title()} requested")
+    cl = s["closure"]
+    if cl in ("magnet", "ribbon", "handles") and cl not in rigid_closures(rc):
+        cannot.append({"magnet": "Does not fit magnets", "ribbon": "Does not fit ribbons",
+                       "handles": "Does not fit rope handles"}[cl])
+    elif cl == "handles" and not any(_isnum((_rigid_rc(rc).get("extras") or {}).get(k))
+                                     for k in ("rope_handle_pair", "handle_fit")):
+        cannot.append("No rate for rope handles")
+    ins = s["insert"]
+    if ins != "none":
+        if ins not in RIGID_INSERTS:
+            cannot.append("Insert not made for rigid boxes")
+        elif ins not in rigid_inserts(rc):
+            cannot.append(f"Does not make {'EVA' if ins == 'eva' else ins} inserts for rigid boxes")
+        elif rules.get("insert"):
+            review.append("Insert requested")
+    _moq_review(review, s["quantity"], _rigid_rc(rc).get("min_qty") or 0, rules, "rigid ")
+    if s["design_status"] in ("repeat", "modified") and rules.get("repeat", True):
+        review.append("Reorder: confirm you hold the wrap die and plates" if s["design_status"] == "repeat"
+                      else "Modified design: check whether the existing wrap die can be reused")
+    return cannot, review
+
+
+def _rigid_foil_area(s, fn, impressions, jobs):
+    """Foil by area on a rigid wrap (R6): with finishing.foil_per_sq_in set, the foil run is ₹ per sq in × the brief's
+    foil area (foil_sq_in; a logo by default) per box, and the block is ₹ per sq in (at least foil_min_block) when
+    foil_block_per_sq_in is set. Blank = per impression and the flat block, as before."""
+    if "foil" not in s["extras"] or not _isnum(fn.get("foil_per_sq_in")):
+        return jobs
+    sq = s.get("foil_sq_in") if _isnum(s.get("foil_sq_in")) else RIGID_FOIL_SQ_IN
+    for it in jobs:
+        if it["label"] == "Foil stamping":
+            it["run"] = impressions * sq * fn["foil_per_sq_in"]
+            if _isnum(fn.get("foil_block_per_sq_in")):
+                blk = max(sq * fn["foil_block_per_sq_in"], _num(fn.get("foil_min_block")))
+                it["tool"] = ("foil_block", f"Foil block, {sq:g} sq in", blk)
+    return jobs
+
+
+CARTON_FOIL_SQ_IN = 4                            # mono carton foil area when the brief gives none: a 2 × 2 in logo
+FOIL_STEP_IN = 1.0                               # foil pull: each hit advances the foil by its length plus ~1 in (NEO M7)
+
+
+def _carton_foil_area(s, fn, impressions, jobs):
+    """Foil by area on a mono carton (NEO M7): with finishing.foil_per_sq_in set, each box pays for the foil pulled,
+    not just the patch: width × (length + FOIL_STEP_IN) of a square patch of the brief's foil_sq_in (a logo by default).
+    The block is ₹ per sq in of the patch (at least foil_min_block) when foil_block_per_sq_in is set; one block per
+    design, kept for reorders. Blank = per impression and the flat block, as before."""
+    if "foil" not in s["extras"] or not _isnum(fn.get("foil_per_sq_in")):
+        return jobs
+    sq = float(s["foil_sq_in"]) if _isnum(s.get("foil_sq_in")) and s["foil_sq_in"] > 0 else CARTON_FOIL_SQ_IN
+    side = sq ** 0.5
+    pulled = round(side * (side + FOIL_STEP_IN), 2)
+    for it in jobs:
+        if it["label"] == "Foil stamping":
+            it["run"] = impressions * pulled * fn["foil_per_sq_in"]
+            if _isnum(fn.get("foil_block_per_sq_in")):
+                blk = max(sq * fn["foil_block_per_sq_in"], _num(fn.get("foil_min_block")))
+                it["tool"] = ("foil_block", f"Foil block, {sq:g} sq in", blk)
+    return jobs
+
+
+def _rigid_layouts(s, rc, rg):
+    """Board pieces on the greyboard sheet and wrap blanks on the press sheet, one layout per part (least sheet per
+    piece; the sheet is cut to the layout, so offcuts go to smaller pieces). None in a slot when a piece doesn't fit."""
+    r = _rigid_rc(rc)
+    sw, sh = (r.get("board_sheet_mm") or DEFAULT_RATE_CARD["rigid"]["board_sheet_mm"])[:2]
+    out = []
+    for p in rg["parts"]:
+        row = {"name": p["name"], "count": p["count"], "board": None, "wrap": None}
+        if p.get("board_mm"):
+            row["board"] = dieline.best_layout(p["board_mm"][0], p["board_mm"][1], sw, sh,
+                                               gap=RIGID_BOARD_GAP_MM, trim=RIGID_BOARD_TRIM_MM) or False
+        if p.get("wrap_mm"):
+            lays = layout_options({"print_method": "offset"}, rc, {"blank_mm": p["wrap_mm"]})
+            row["wrap"] = min(lays, key=lambda l: (round(l["m2_per_box"] * 100, 2), -l["ups"])) if lays else False
+        out.append(row)
+    return out
+
+
+def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
+    """One quantity of a rigid box: greyboard, wrap paper, print and finish, wrap die and cutting, hand work (or the
+    machine line, the cheaper unless make_choice pins one), closures and inserts, then the shared economics."""
+    r, m, pr, fn, ops, mk = _rigid_rc(rc), rc["materials"], rc["printing"], rc["finishing"], rc["operations"], rc["making"]
+    hand_r, mach_r = r.get("hand") or {}, r.get("machine") or {}
+    pm, cols = s["print_method"], s["print_colours"]
+    repeat = s["design_status"] == "repeat"
+    routing, one_time, cost = [], [], {}
+    box, printing, finish, insert, other = 0.0, 0.0, 0.0, 0.0, 0.0
+    tot = rg["totals"]
+
+    def add(key, inr):
+        cost[key] = cost.get(key, 0.0) + inr
+
+    def op(name, machine, units, setup, run, note=""):
+        speed, setup_h = SPEED[machine]
+        routing.append({"op": name, "machine": machine, "units": units, "setup_inr": round(setup), "run_inr": round(run),
+                        "hours": round(setup_h + units / speed, 2), "note": note})
+
+    def tool(key, label, inr):
+        one_time.append({"key": key, "label": label + (" (existing, not charged)" if repeat else ""),
+                         "inr": 0 if repeat else round(inr), "reused": repeat})
+
+    # greyboard: each part's pieces on the board sheet, by weight, + board waste
+    gb = rigid_board(s, rc)
+    bwaste = 1 + _num(r.get("board_waste_pct")) / 100
+    board_sheets, board_m2 = 0, 0.0
+    for p, lay in zip(rg["parts"], lays):
+        if lay["board"]:
+            n = math.ceil(q * p["count"] / lay["board"]["ups"])
+            board_sheets += n
+            board_m2 += n * lay["board"]["sheet_m2"]
+    board_kg = board_m2 * gb["kg_m2"]
+    greyboard = board_kg * gb["per_kg"] * bwaste
+    box += greyboard
+    add("greyboard", greyboard)
+    op("Cut greyboard", "guillotine", tot["board_pieces"] * q, 0, greyboard,
+       f"{gb['grade_label']}, {board_sheets:,} sheets")
+
+    # wrap: blanks on the press sheet (every wrap of the box ganged on one print job), paper, print, finish, die
+    wpct = _num(r.get("wrap_waste_pct")) / 100
+    w = m.get("wastage") or {}
+    ss = (w.get("setup_sheets") or {}) if w.get("mode") != "flat" else {}
+    net_sheets, net_area, big = 0.0, 0.0, None
+    for p, lay in zip(rg["parts"], lays):
+        if lay["wrap"]:
+            n = q * p["count"] / lay["wrap"]["ups"]
+            net_sheets += n
+            net_area += n * lay["wrap"]["sheet_m2"]
+            big = lay["wrap"] if big is None or lay["wrap"]["sheet_m2"] > big["sheet_m2"] else big
+    setup_sheets = 0
+    if pm in ("offset", "screen"):
+        setup_sheets += _num(ss.get(pm + "_per_colour")) * cols
+    elif pm == "digital":
+        setup_sheets += _num(ss.get("digital"))
+    if s["finish"] in ("gloss_lam", "matte_lam"):
+        setup_sheets += _num(ss.get("lamination"))
+    setup_sheets += _num(ss.get("die_cut"))
+    setup_sheets = int(round(setup_sheets))
+    psheets = math.ceil(net_sheets * (1 + wpct)) + setup_sheets if big else 0
+    avg_m2 = net_area / net_sheets if net_sheets else 0.0
+    parea = psheets * avg_m2
+    wr = (r.get("wraps") or {}).get(s["wrap"]) or {}
+    paper = parea * wrap_m2_rate(wr)
+    liner = q * tot["liner_m2"] * _num((r.get("extras") or {}).get("liner_per_m2"))
+    # inside lining (R4): each shell, folding base, sleeve and neck lined inside, + running wrap waste; blank = none
+    ins_r, inside_m2, inside = r.get("inside") or {}, 0.0, 0.0
+    lined = [p for p in rg["parts"] if p.get("kind") in RIGID_LINED]
+    if s.get("inside_wrap") in ("paper", "gold"):
+        inside_m2 = sum(_num(p.get("board_net_m2")) * p["count"] for p in lined)
+        k_ = "gold_per_m2" if s["inside_wrap"] == "gold" else "paper_per_m2"
+        irate = _num(ins_r.get(k_)) if _isnum(ins_r.get(k_)) else wrap_m2_rate(wr)
+        inside = q * inside_m2 * (1 + wpct) * irate
+    box += paper + liner + inside
+    add("wrap_paper", paper + liner + inside)
+    op("Wrap paper", "sheeter", psheets, 0, paper + liner + inside,
+       f"{WRAP_LABEL.get(s['wrap'], s['wrap'])}" + (f" + liner {tot['liner_m2']:.3f} m² a box" if liner else "")
+       + (f" + {'gold ' if s.get('inside_wrap') == 'gold' else ''}inside lining {inside_m2:.3f} m² a box" if inside else ""))
+    glue = q * (tot["wrap_m2"] + tot["liner_m2"] + inside_m2) * _num(r.get("glue_per_m2"))
+    if glue:
+        box += glue
+        add("glue", glue)
+    if pm != "none" and big:
+        pj = _print_job(pm, cols, 1, psheets, parea, big["sheet_m2"], pr, card=True)
+        printing += pj["setup"] + pj["run"]
+        if pj["plates"] is not None:
+            tool("plates", pj["plate_label"], pj["plates"])
+        op(pj["label"] + " wrap", pm, psheets, pj["setup"], pj["run"], pj["note"])
+    for it in _rigid_foil_area(s, fn, q * (1 + wpct), _finish_jobs(s, fn, psheets, parea, q * (1 + wpct), psheets, parea)):
+        finish += it["run"]
+        if it["setup"]:
+            finish += it["setup"]
+        if it["tool"]:
+            tool(*it["tool"])
+        op(it["label"], it["machine"], it["units"], it["setup"], it["run"])
+    # wrap dies: one one-up die per wrap blank (printed sheets are guillotined into blanks, then die-cut), the drawn
+    # rule shared out by wrap area, at the die-cutting rates; the run is per blank
+    dc = ops["die_cut"]
+    wrap_parts = [(p, lay) for p, lay in zip(rg["parts"], lays) if lay["wrap"]]
+    wdl = rg["dielines"]["wrap"]
+    w_tot = sum(p["wrap_m2"] * p["count"] for p, _l in wrap_parts) or 1
+    die = 0.0
+    for p, _lay in wrap_parts:
+        share = p["wrap_m2"] * p["count"] / w_tot
+        die += dc["die_base"] + share * INCH * (wdl["cut_m"] * dc["cut_per_inch"] + wdl["crease_m"] * dc["crease_per_inch"])
+    if wrap_parts:
+        n = len(wrap_parts)
+        tool("die", f"Wrap die{'s' if n > 1 else ''}, {n} blank{'s' if n > 1 else ''}, {wdl['rule_m'] * INCH:,.0f} in of rule",
+             die)
+        blanks = math.ceil(q * sum(p["count"] for p, _l in wrap_parts) * (1 + wpct))
+        cut = n * dc["setup"] + blanks * dc["per_1000"] / 1000
+        box += cut
+        add("cutting", cut)
+        op("Die-cut wraps", "diecut", blanks, n * dc["setup"], cut - n * dc["setup"], "one-up")
+
+    # hand work: wrapping and corner staying per piece (or the machine line), board cutting, assembly
+    d = designs.get(s["design"]) or {}
+    factor = _num(((d.get("materials") or {}).get("rigid") or {}).get("assembly"))
+    wrapped = [p for p in rg["parts"] if p["wrapped"]]
+    bands = hand_r.get("wrap_per_shell") or {}
+    hf = _num(wr.get("hand_factor")) if _isnum(wr.get("hand_factor")) and wr["hand_factor"] > 0 else 1.0
+    wrap_hand = q * sum(_num(bands.get(p["wrap_band"])) * p["count"] for p in wrapped) * hf
+    stay = q * _num(hand_r.get("corner_stay_per_shell")) * sum(p["count"] for p in wrapped if p["kind"] == "shell")
+    hand_total = wrap_hand + stay
+    # labour-minutes option (R7.2): a day's wage and minutes a box for this design replace wrapping, corners and
+    # assembly; the largest wrapped piece's size band and the wrap's hand factor scale the minutes
+    mins = (hand_r.get("minutes") or {}).get(s["design"]) if isinstance(hand_r.get("minutes"), dict) else None
+    by_minutes = _isnum(hand_r.get("labour_day_inr")) and _isnum(mins)
+    if by_minutes:
+        band = max((p["wrap_band"] for p in wrapped), key=lambda b_: "sml".index(b_), default="m")
+        hand_total = q * mins * RIGID_MINUTE_BAND[band] * hf * hand_r["labour_day_inr"] / 480
+    fit_in = q * _num(ins_r.get("fit_per_shell")) * sum(p["count"] for p in lined) if inside else 0.0
+    hand_total += fit_in
+    mach_total = _num(mach_r.get("setup")) + q * tot["wrapped_pieces"] * _num(mach_r.get("per_shell"))
+    make = rigid_make(rc)
+    use = make_choice or ("machine" if make == "machine" or make == "both" and mach_total < hand_total else "hand")
+    shells = q * tot["wrapped_pieces"]
+    if use == "machine":
+        box += mach_total
+        add("hand_work", mach_total)
+        op("Wrap on the machine line", "rigid_machine", shells, _num(mach_r.get("setup")),
+           mach_total - _num(mach_r.get("setup")), f"{tot['wrapped_pieces']} a box")
+    else:
+        box += hand_total
+        add("hand_work", hand_total)
+        op("Wrap by hand", "rigid_hand", shells, 0, hand_total,
+           f"{tot['wrapped_pieces']} a box; size " + "/".join(p["wrap_band"] for p in wrapped)
+           + (f"; {mins:g} min a box at ₹{hand_r['labour_day_inr']:g} a day" if by_minutes else "")
+           + (f"; × {hf:g} for the wrap" if hf != 1 else ""))
+    bcut = _num(hand_r.get("board_cut_setup")) + q * tot["board_pieces"] * _num(hand_r.get("board_cut_per_piece"))
+    asm = 0.0 if by_minutes and use == "hand" else q * _num(hand_r.get("assembly_per_box")) * factor
+    box += bcut + asm
+    add("hand_work", bcut + asm)
+    routing[0]["setup_inr"] += round(_num(hand_r.get("board_cut_setup")))
+    if asm:
+        op("Assemble", "fitting", q, 0, asm, f"× {factor:g}")
+
+    # closures and inserts
+    ex, ins_r = r.get("extras") or {}, r.get("inserts") or {}
+    clos = 0.0
+    if s["closure"] == "magnet" and tot["magnet_pairs"]:     # material + fitting when either is set (R5)
+        pair = (2 * _num(ex.get("magnet_each")) + _num(ex.get("magnet_fit"))) \
+            if _isnum(ex.get("magnet_each")) or _isnum(ex.get("magnet_fit")) else _num(ex.get("magnet_pair"))
+        clos += q * tot["magnet_pairs"] * pair
+    elif s["closure"] == "ribbon":
+        rib = (max(tot.get("ribbon_mm") or 0, 0) or RIGID_RIBBON_MM) / 1000 * _num(ex.get("ribbon_per_m")) \
+            + _num(ex.get("ribbon_fit")) if _isnum(ex.get("ribbon_per_m")) or _isnum(ex.get("ribbon_fit")) \
+            else _num(ex.get("ribbon"))
+        clos += q * rib
+    elif s["closure"] == "handles":
+        clos += q * (_num(ex.get("rope_handle_pair")) + _num(ex.get("handle_fit")))
+    L, W = sorted(s["inner_dims"][:2], reverse=True)
+    floor = L * W / 1e6
+    kind = s["insert"]
+    if kind == "eva":
+        insert += q * floor * _num(ins_r.get("eva_per_m2"))
+    elif kind == "foam":
+        insert += q * floor * _num(ins_r.get("foam_per_m2"))
+    elif kind == "satin":
+        insert += q * _num(ins_r.get("satin_per_box"))
+    elif kind == "paperboard":
+        ib = greyboard_rate(rc, RIGID_INSERT_BOARD)
+        insert += q * floor * RIGID_HOLDER_AREA * _num(ib.get("gsm")) / 1000 * _num(ib.get("per_kg")) * bwaste
+    insert += clos
+    add("closures", insert)
+    if clos:
+        op("Fit " + {"magnet": "magnets", "handles": "rope handles"}.get(s["closure"], "ribbon"), "fitting", q, 0, clos)
+    if kind != "none" and kind in RIGID_INSERTS:
+        op("Make inserts", "fitting", q, 0, insert - clos, {"eva": "EVA", "paperboard": "1.5 mm greyboard"}.get(kind, kind))
+    rej_pct = _num(r.get("reject_pct"))
+    if rej_pct:                                    # boxes rejected at QC: their whole cost, spread over the good ones
+        rej = (box + printing + finish + insert) * rej_pct / 100
+        box += rej
+        add("rejection", rej)
+    box += q * mk["packing_per_box"]
+    add("packing", q * mk["packing_per_box"])
+    add("print", printing)
+    add("finishing", finish)
+
+    units = {"box": q, "sheet": psheets, "kg": board_kg, "m2": parea, "job": 1,
+             "pct": (box + printing + finish + insert) / 100}
+    other_rows = []
+    for c in rc.get("other_charges") or []:
+        if not isinstance(c, dict) or c.get("basis") not in units:
+            continue
+        amt = float(c.get("inr") or 0) * units[c["basis"]]
+        if amt:
+            other += amt
+            other_rows.append({"key": "other", "label": str(c.get("name") or "Other").strip()[:40] or "Other", "inr": amt})
+    rc_e = rc if not _isnum(r.get("margin_pct")) else \
+        {**rc, "commercial": {**rc["commercial"], "margin_pct": r["margin_pct"], "margin_by_qty": None}}   # rigid margin
+    lines, per_box, split, one_time_total = _economics(q, s, rc_e, [
+        ("box", "Box (greyboard, wrap, hand work)", box), ("printing", "Printing", printing),
+        ("finish", "Lamination and finish", finish), ("insert", "Closures and inserts", insert),
+        ("other", "Other charges", other)], cost, other_rows, one_time)
+    weight = tot["greyboard_net_kg"] + tot.get("wrap_kg", 0.0)
+    return {
+        "qty": q, "sheets": psheets, "lines": lines, "per_box": per_box, "cost_split": split,
+        "order_value": round(per_box * q), "one_time": one_time, "one_time_total": round(one_time_total),
+        "landed_per_box": round(per_box + one_time_total / q, 2),
+        "weight_kg_box": round(weight, 3), "weight_kg_total": round(weight * q, 1),
+        "routing": routing, "machine_hours": round(sum(x["hours"] for x in routing), 1),
+        "wastage": {"mode": "rigid", "setup_sheets": setup_sheets, "run_pct": round(wpct * 100, 2),
+                    "board_pct": _num(r.get("board_waste_pct")), "net_sheets": math.ceil(net_sheets),
+                    "text": f"Wrap wastage: {setup_sheets} set-up sheets + {wpct * 100:g}% running; "
+                            f"board {_num(r.get('board_waste_pct')):g}% beyond the sheet fit", "detail": ""},
+        "die_reuse": None,
+        "rigid": {"make": use, "hand_inr": round(hand_total), "machine_inr": round(mach_total) if make != "hand" else None,
+                  "board_sheets": board_sheets, "board_kg": round(board_kg, 2), "wrap_sheets": psheets,
+                  "shells": shells},
+    }
+
+
+def _quote_rigid(s, rc, maker, breaks):
+    """quote() on the rigid route: same output shape (breaks, selected, terms, explain), no cutting-route plan."""
+    rg, err = None, None
+    try:
+        rg = rigid_geometry_for(s, rc)
+    except ValueError as e:
+        err = str(e)[:1].upper() + str(e)[1:]
+    cannot, review = check_rigid(s, rc, err)
+    geo = rigid_dieline(s, rc) if rg else None
+    board = rigid_board(s, rc)
+    out = {
+        "maker": maker or {"name": rc["profile"].get("name") or "Your factory", "city": rc["profile"].get("city")},
+        "spec": s, "geometry": geo, "board": board, "layout": None,
+        "can_make": not cannot, "cannot": cannot, "review": review,
+        "status_hint": "cannot" if cannot else ("needs_review" if review else "auto"),
+    }
+    if cannot:
+        return out
+    lays = _rigid_layouts(s, rc, rg)
+    if any(l["board"] is False for l in lays):
+        out.update(can_make=False, cannot=["A board piece is larger than your greyboard sheet"], status_hint="cannot")
+        return out
+    if any(l["wrap"] is False for l in lays):
+        out.update(can_make=False, cannot=["Wrap is larger than your press sheet"], status_hint="cannot")
+        return out
+    big = max((l["wrap"] for l in lays if l["wrap"]), key=lambda l: l["sheet_m2"])
+    out["layout"] = {**big, "parts": [{"name": l["name"], "count": l["count"],
+                                      "board": {k: l["board"][k] for k in ("ups", "sheet_mm", "utilisation")} if l["board"] else None,
+                                      "wrap": {k: l["wrap"][k] for k in ("ups", "sheet_mm", "utilisation")} if l["wrap"] else None}
+                                     for l in lays]}
+    q_main = s["quantity"]
+    br = breaks or s.get("quantity_breaks") or default_breaks(q_main)
+    br = sorted(set([q_main] + [int(b) for b in br if b]))
+    out["breaks"] = [_rigid_at_quantity(q, s, rc, rg, lays) for q in br]
+    sel = out["selected"] = next(b for b in out["breaks"] if b["qty"] == q_main)
+    make = rigid_make(rc)
+    out["route"] = "rigid_" + sel["rigid"]["make"]
+    out["board_source"] = "greyboard"
+    opts = [sel] if make != "both" else [_rigid_at_quantity(q_main, s, rc, rg, lays, c) for c in ("hand", "machine")]
+    out["route_options"] = sorted(({"route": "rigid_" + o["rigid"]["make"], "label": ROUTE_LABEL["rigid_" + o["rigid"]["make"]],
+                                    "landed_per_box": o["landed_per_box"]} for o in opts), key=lambda x: x["landed_per_box"])
+    out["routing"] = sel["routing"]
+    new_die = s["design_status"] != "repeat"
+    lead_days = int(_num(_rigid_rc(rc).get("lead_days"))) + (rc["commercial"]["lead"]["new_die"] if new_die else 0)
+    _terms(out, s, rc, sel, lead_days)
+    out["explain"] = _explain_rigid(s, rg, board, sel, rc, out["route_options"])
+    if out["terms"].get("freight") is not None:
+        out["explain"] = [f"{out['terms']['freight_basis']}: ₹{out['terms']['freight']:,} to this pincode."
+                          if x.startswith("Prices are ex-works") else x for x in out["explain"]]
+    return out
+
+
+def _explain_rigid(s, rg, board, sel, rc, route_options):
+    L, W, H = rg["inner_mm"]
+    tot, rr = rg["totals"], sel["rigid"]
+    others = [f"{o['label']} ₹{o['landed_per_box']:.2f}" for o in route_options if o["route"] != "rigid_" + rr["make"]]
+    out = [
+        f"Inside {L:.0f} × {W:.0f} × {H:.0f} mm → outside {rg['outer_mm'][0]:.0f} × {rg['outer_mm'][1]:.0f} × "
+        f"{rg['outer_mm'][2]:.0f} mm ({rg['greyboard_mm']:g} mm greyboard).",
+        f"{len(rg['parts'])} parts: " + ", ".join(f"{p['name'].lower()}" + (f" × {p['count']}" if p["count"] > 1 else "")
+                                                  for p in rg["parts"])
+        + f"; {tot['board_pieces']} board pieces, {tot['wrapped_pieces']} wrapped.",
+        f"Greyboard: {tot['greyboard_m2']:.3f} m² a box ({tot['greyboard_kg'] * 1000:.0f} g), "
+        f"{rr['board_sheets']:,} sheets for {sel['qty']:,} boxes.",
+        f"Wrap: {board['wrap_label']}, {tot['wrap_m2']:.3f} m² a box, {rr['wrap_sheets']:,} press sheets. "
+        + sel["wastage"]["text"] + ".",
+        ("Hand-made" if rr["make"] == "hand" else "Wrapped on the machine line")
+        + (f", the cheaper at {sel['qty']:,} boxes ({'; '.join(others)})." if others else "."),
+        (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
+         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
+        + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else "spread into the box price."),
+        "Prices are ex-works; freight at actuals, confirmed at dispatch. Ships in an outer carton by courier.",
+    ]
+    return out
+
+# ---------------------------------------------------------------- main
 
 
 def quote(spec, rate_card, maker=None, breaks=None):
     """Price a spec with a rate card. Returns the itemised quote (dict)."""
     rc = full_rate_card(rate_card)
     s = norm_spec(spec, rc)
-    geo = dieline.generate(s["style"], s["inner_dims"], s["flute"], ply_caliper(s["ply"]),
-                           s["features"], s["form"], design=s.get("design"))
-    geo = apply_design(geo, s)
+    if s["route"] == "rigid":                          # its own engine: greyboard pieces, wraps, hand work
+        return _quote_rigid(s, rc, maker, breaks)
+    geo = geometry_for(s, rc)
     board = board_build(s, rc)
     cannot, review = check(s, rc, geo)
     out = {
@@ -898,9 +2970,17 @@ def quote(spec, rate_card, maker=None, breaks=None):
     if cannot:
         return out
     plan, per_route = choose_plan(s, rc, geo, board)
-    if plan is None:
-        out.update(can_make=False, cannot=["Box is larger than the biggest sheet"], status_hint="cannot")
-        return out
+    if plan is None:                                   # C12: in pieces, or with a seam, before giving up
+        geo2, why = big_box(s, rc, geo)
+        if geo2:
+            plan, per_route = choose_plan(s, rc, geo2, board)
+        if plan is None:                               # the reason stays; what to do instead is a suggestion
+            out.update(can_make=False, cannot=["Box is larger than the biggest sheet"], status_hint="cannot",
+                       **({"suggest": why} if why else {}))
+            return out
+        geo = out["geometry"] = geo2
+        out["review"] = review = review + [n for n in geo2["big_notes"]]
+        out["status_hint"] = "needs_review"
     _, route, src, layout = plan
     out.update(layout=layout, route=route, board_source=src,
                route_options=[{"route": r, "label": ROUTE_LABEL[r], "landed_per_box": round(v, 2)}
@@ -927,22 +3007,66 @@ def quote(spec, rate_card, maker=None, breaks=None):
     lead = rc["commercial"]["lead"]["printed" if s["print_method"] != "none" else "plain"]
     prod_days = math.ceil(sum(r["hours"] for r in sel["routing"]) / 16)       # two shifts
     lead_days = lead + (rc["commercial"]["lead"]["new_die"] if new_die else 0) + max(0, prod_days - 3)
-    zone = freight_zone(rc["profile"].get("pincode"), rc["profile"].get("city"), s.get("pincode"), s.get("city"))
-    gst = rc["commercial"]["gst_pct"]
-    order = sel["order_value"] + sel["one_time_total"]                     # ex-works: freight at actuals
-    out["terms"] = {
-        "gst_pct": gst, "validity_days": rc["commercial"]["validity_days"],
-        "payment": rc["commercial"]["payment"], "lead_days": lead_days,
-        "freight_zone": zone, "freight": None,
-        "freight_basis": FREIGHT_BASIS,
-        "tooling": rc["commercial"]["tooling"],
-        "total_before_gst": round(order), "gst": round(order * gst / 100), "total_with_gst": round(order * (1 + gst / 100)),
-    }
+    fr = _terms(out, s, rc, sel, lead_days)
     out["explain"] = _explain(s, geo, layout, board, sel, rc, route, src, out["route_options"])
+    if fr:                                             # the factory's zone rate replaces "freight at actuals"
+        out["explain"] = [f"{fr['basis']}: ₹{fr['inr']:,} to this pincode." if x.startswith("Prices are ex-works")
+                          else x for x in out["explain"]]
+    out["sizing"] = sizing_line(s, rc, geo, layout)
+    if geo.get("big_notes"):
+        out["notes"] = list(out.get("notes") or []) + geo["big_notes"]
     out["rates_age_days"] = rates_age(rc)
     if out["rates_age_days"] is not None and out["rates_age_days"] > 30:
         out["explain"].append(f"Paper prices were set {out['rates_age_days']} days ago: the factory should refresh them.")
     return out
+
+
+def _terms(out, s, rc, sel, lead_days):
+    """out["terms"]: GST, validity, payment, lead time, freight to the brief's pincode (or ex-works), totals and the
+    sample offer. Returns the freight dict (None: ex-works). Shared by every route."""
+    zone = freight_zone(rc["profile"].get("pincode"), rc["profile"].get("city"), s.get("pincode"), s.get("city"))
+    gst = rc["commercial"]["gst_pct"]
+    fr = freight_for(rc, zone, sel)                    # None: ex-works, freight at actuals (no rate, or no pincode)
+    order = sel["order_value"] + sel["one_time_total"] + (fr["inr"] if fr else 0)
+    out["terms"] = {
+        "gst_pct": gst, "validity_days": rc["commercial"]["validity_days"],
+        "payment": rc["commercial"]["payment"], "lead_days": lead_days,
+        "freight_zone": zone, "freight": fr["inr"] if fr else None,
+        "freight_basis": fr["basis"] if fr else FREIGHT_BASIS,
+        "tooling": rc["commercial"]["tooling"],
+        "total_before_gst": round(order), "gst": round(order * gst / 100), "total_with_gst": round(order * (1 + gst / 100)),
+    }
+    if fr:
+        out["terms"].update(freight_rate=fr["rate"], freight_unit=fr["unit"])
+    smp = sample_terms(rc)
+    if smp:
+        out["terms"]["sample"] = smp
+    return fr
+
+
+def ways(spec, rate_card, k=3):
+    """Ways this factory can make the box (material + backing, i.e. engine route), each priced, cheapest first:
+    [{route, material, backing, label, landed_per_box, per_box}] (+ design: the rigid twin a folded design becomes on
+    the rigid route). Rules and the factory's rates only."""
+    rc = full_rate_card(rate_card)
+    base = norm_spec(spec, rc)
+    allowed = design_materials(base)
+    out = []
+    for route in routes_offered(rc):
+        twin = route == "rigid" and route not in allowed and designs.rigid_twin(base.get("design"))
+        if route not in allowed and not twin:      # rigid: a folded design is priced through its rigid twin
+            continue
+        mat, bk = MATERIAL_OF[route]
+        sp = {**spec, "material": mat, "backing": bk}
+        if route == "corrugated" and base["print_method"] == "offset":     # full colour on plain board
+            prints = rc["capability"]["print_methods"]
+            sp["print_method"] = "digital" if "digital" in prints else "flexo"
+        q = quote(sp, rc, breaks=[base["quantity"]])
+        if q["can_make"]:
+            out.append({"route": route, "material": mat, "backing": bk, "label": ROUTE_LABEL_BRAND[route],
+                        "landed_per_box": q["selected"]["landed_per_box"], "per_box": q["selected"]["per_box"],
+                        **({"design": q["spec"]["design"]} if twin else {})})
+    return sorted(out, key=lambda w: w["landed_per_box"])[:k]
 
 
 def rates_age(rc):
@@ -958,7 +3082,7 @@ def rates_age(rc):
 COMPLEX_RULE_M2 = 26       # metres of rule per m² of blank above which a die counts as complex
 WASTE_LABEL = {"slot_crease": "slotter", "die_cut": "flat die", "rotary_die": "rotary die",
                "digital_cut": "digital cutting", "flexo": "flexo", "offset": "offset", "digital": "digital print",
-               "lamination": "lamination"}
+               "lamination": "lamination", "screen": "screen print"}
 
 
 def complex_die(geo):
@@ -980,7 +3104,13 @@ def wastage_plan(s, rc, geo, route):
     pm, cols = s["print_method"], s["print_colours"]
     sides = 2 if s["print_sides"] == "both" and pm != "none" else 1
     parts = [{"key": route, "sheets": ss.get(route, 0)}]
-    if pm in ("flexo", "offset"):
+    lss = _num((rc.get("making") or {}).get("litholam_setup_sheets"))
+    if s["print_method"] == "offset" and not _card(s) and s.get("route") != "rigid" and lss:
+        parts.append({"key": "litholam", "sheets": int(lss)})                       # litho-lam set-up sheets
+    if _litho_inside(s):                          # litho-lam: offset outside, 1-colour flexo on the inner liner
+        parts.append({"key": "offset", "sheets": ss.get("offset_per_colour", 0) * cols, "colours": cols})
+        parts.append({"key": "flexo", "sheets": ss.get("flexo_per_colour", 0), "colours": 1})
+    elif pm in ("flexo", "offset", "screen"):
         parts.append({"key": pm, "sheets": ss.get(pm + "_per_colour", 0) * cols * sides, "colours": cols * sides})
     elif pm == "digital":
         parts.append({"key": "digital", "sheets": ss.get("digital", 0)})
@@ -1002,24 +3132,100 @@ def wastage_plan(s, rc, geo, route):
             "text": f"Wastage: {setup} set-up sheets + {round(run, 2):g}% running", "detail": detail}
 
 
+def startup_m2(rc, layout):
+    """Board (m²) the corrugator runs while it comes up to speed: metres per order × the sheet's width (its shorter
+    side, a conservative web width). Per-job wastage only: a flat % already covers it."""
+    m = rc["materials"]
+    if (m.get("wastage") or {}).get("mode") == "flat":
+        return 0.0
+    metres = _num(m.get("startup_m"))
+    return metres * min(layout["sheet_mm"]) / 1000 if metres > 0 else 0.0
+
+
+def courier_slab(outer_mm, packed_g, inner_mm=None, fits_mm=None, max_trim_mm=10):
+    """What a courier bills: the larger of the packed weight and the volume weight (L×W×H cm ÷ divisor), rounded
+    UP to the next slab (0.57 kg bills 1 kg). A trim hint when a few mm off one side drops a slab and the inside
+    still clears fits_mm (the product, when known). Platform settings (COURIER), never a factory field."""
+    if not outer_mm or len(outer_mm) < 3:
+        return None
+    div, slab = COURIER["divisor"], COURIER["slab_g"] / 1000
+    o = [float(x) for x in outer_mm[:3]]
+    kg = max(0.0, float(packed_g or 0)) / 1000
+    vol = o[0] * o[1] * o[2] / 1000 / div
+    bill = lambda v: max(slab, math.ceil(round(max(kg, v) / slab, 6)) * slab)
+    out = {"kg": round(bill(vol), 2), "volume_kg": round(vol, 2), "packed_kg": round(kg, 2),
+           "by": "volume" if vol > kg else "weight", "divisor": div, "slab_kg": slab, "trim": None}
+    target = out["kg"] - slab
+    if vol > kg and target >= max(slab, kg) - 1e-9:
+        best = None
+        for i in range(3):                       # the side that needs the fewest mm off
+            rest = vol / o[i]
+            mm = math.ceil(o[i] - target / rest - 1e-9) if rest else None
+            if mm is None or mm < 1 or mm > max_trim_mm:
+                continue
+            if inner_mm and fits_mm:                     # the trimmed inside must still clear the product
+                cut = [float(x) - (mm if j == i else 0) for j, x in enumerate(inner_mm[:3])]
+                if any(a < b for a, b in zip(sorted(cut), sorted(float(x) for x in fits_mm[:3]))):
+                    continue
+            if best is None or mm < best["mm"]:
+                best = {"mm": mm, "side": ("length", "width", "height")[i], "index": i, "kg": round(target, 2)}
+        out["trim"] = best
+    return out
+
+
+def courier_for(spec, rate_card=None, product_g=None, fits_mm=None):
+    """The courier slab of a brief's box: its real outside (this factory's board thickness, or the default card's)
+    and the box's own weight plus the product's when known (box path: 'bills at least')."""
+    try:
+        rc = full_rate_card(rate_card)
+        s = norm_spec(spec, rc)
+        geo = geometry_for(s, rc)
+        box_g = geo["net_m2"] * board_build(s, rc)["kg_m2"] * 1000
+    except Exception:
+        return None
+    out = courier_slab(geo["outer_mm"], box_g + float(product_g or 0), s["inner_dims"], fits_mm)
+    if out:
+        out.update(box_g=round(box_g), product_known=product_g is not None, outer_mm=geo["outer_mm"])
+    return out
+
+
 def _at_quantity(q, s, rc, geo, layout, board, route, src):
     m, mk, pr, fn, cm, ops = (rc["materials"], rc["making"], rc["printing"], rc["finishing"], rc["commercial"],
                               rc["operations"])
     ups, sheet_m2 = layout["ups"], layout["sheet_m2"]
+    if geo.get("split_pieces"):                       # C12: a box made in pieces takes that many blanks
+        ups = ups / geo["split_pieces"]
     wp = wastage_plan(s, rc, geo, route)
     waste = wp["run_pct"] / 100
     sheets = math.ceil(q / ups * (1 + waste)) + wp["setup_sheets"]
     ws = {p_["key"]: p_["sheets"] for p_ in wp["parts"]}
     area = sheets * sheet_m2
+    board_kg = area * board["kg_m2"]                  # board through the cutting machine, wastage included
+    pw = m.get("print_wastage_pct")                   # print and finishing runs: their own running %, or the board's sheets
+    if pw is None:
+        psheets = sheets
+    else:
+        psheets = math.ceil(q / ups * (1 + pw / 100)) + sum(ws.get(k_, 0) for k_ in ("flexo", "offset", "digital", "lamination",
+                                                                                    "screen"))
+    parea = psheets * sheet_m2
+    if geo.get("litho_seam"):                         # C12: each big sheet's top is printed as 2 press sheets
+        psheets *= 2
     pm, cols = s["print_method"], s["print_colours"]
     sides = 2 if s["print_sides"] == "both" and pm != "none" else 1
     repeat = s["design_status"] == "repeat"
-    by_weight = rc["method"] == "weight"
+    carton = _card(s)
+    by_weight = rc["method"] == "weight" and not carton
     routing, one_time = [], []
-    box, printing, finish, feats, insert = 0.0, 0.0, 0.0, 0.0, 0.0
+    box, printing, finish, feats, insert, other = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+    cost = {}                                         # cost split before margin: paper, corrugation, cutting, ...
+
+    def add(key, inr):
+        cost[key] = cost.get(key, 0.0) + inr
 
     def op(name, machine, units, setup, run, note="", waste_key=None):
         speed, setup_h = SPEED[machine]
+        if machine == "paster" and _num(mk.get("paster_sheets_hr")) > 0:
+            speed = _num(mk["paster_sheets_hr"])            # the factory's own paster speed (lead time only)
         r = {"op": name, "machine": machine, "units": units, "setup_inr": round(setup),
              "run_inr": round(run), "hours": round(setup_h + units / speed, 2), "note": note}
         if ws.get(waste_key):
@@ -1029,7 +3235,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     held = match_die(s, rc, route) if route in ("die_cut", "rotary_die") else None
     if held and held.get("ups") and int(held["ups"]) != ups:          # the die is laid out for another sheet
-        held = None
+        held = None                                   # (choose_plan lays the sheet out at the die's ups when it can)
 
     def tool(key, label, inr, existing=None):
         if existing:
@@ -1040,101 +3246,188 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                          "inr": 0 if repeat else round(inr), "reused": repeat})
 
     # board: made from paper reels, or bought as sheets
-    if by_weight:                     # selling ₹/kg of the finished box covers board, making and margin
-        box += q * geo["net_m2"] * board["kg_m2"] * rc["selling_rate_per_kg"] / (1 + cm["margin_pct"] / 100)
+    if carton:                        # carton board sheets, bought by the kg (wastage included)
+        material = area * board["inr_m2"]
+        box += material
+        add("carton_board", material)
+        op("Carton board sheets", "sheeter", sheets, 0, material, board["label"])
+    elif by_weight:                   # selling ₹/kg of the finished box covers board, making and margin
+        # the whole blank rectangle goes through the factory (trim-outs included); the box weight shown stays net
+        bw_ = q * geo["blank_m2"] * board["kg_m2"] * rc["selling_rate_per_kg"] / (1 + margin_for(cm, q) / 100)
+        box += bw_
+        add("weight", bw_)
         op("Board", "corrugator", sheets, 0, 0, "priced by weight")
     elif src == "sheets":
         material = area * sheet_board_rate(s, rc, board)
         if pm == "offset":                                       # printed top sheet on bought board
             material += area * m["top_sheet_gsm"] / 1000 * m["top_sheet_per_kg"]
         box += material
+        add("bought", material)
         op("Buy corrugated sheets", "corrugator", sheets, 0, material, board["label"])
     else:
         trim = 1 + m.get("trim_pct", 0) / 100
-        material = area * board["inr_m2"] * trim
-        corr = area * board["corr_kg_m2"] * mk["corrugation_per_kg"] * trim
+        startup = startup_m2(rc, layout)              # corrugator start-up board, once per order (per-job wastage)
+        area_r = area + startup
+        lines = paste_lines(s, rc)                    # single facer: pasted layers (3-ply 1, 5-ply 2, 7-ply 3)
+        if lines and _num(m.get("pasting_waste_pct")):
+            area_r *= 1 + _num(m["pasting_waste_pct"]) / 100           # misaligned / rejected pasted sheets
+        material = area_r * board["inr_m2"] * trim
+        starch = area_r * sum(l_["gsm"] / 1000 * l_["per_kg"] for l_ in board["layers"] if l_["role"] == "Starch") * trim
+        corr = area_r * board["corr_kg_m2"] * corrugation_rate(mk, q) * trim
         box += material + corr
-        op("Corrugate board", "corrugator", sheets, 0, corr, board["label"])
-    if pm == "offset":
-        box += area * mk["pasting_per_m2"]
+        add("paper", material - starch)
+        add("starch", starch)
+        add("corrugation", corr)
+        op("Corrugate board", "corrugator", sheets, 0, corr, board["label"]
+           + (f" · start-up {_num(m.get('startup_m')):g} m" if startup else "")
+           + (f" · ₹{corrugation_rate(mk, q):g}/kg at {q:,} boxes" if len(mk.get("corrugation_by_qty") or []) > 1 else ""))   # a ladder, not the one seeded rate
+        if lines:                                     # single facer: each pasted layer is its own pass on the paster
+            paste = area_r * lines * _num(mk.get("sheet_pasting_per_m2")) * trim
+            box += paste
+            add("sheet_pasting", paste)
+            op("Paste board", "paster", sheets * lines, 0, paste, f"{lines} pasted layer{'s' if lines > 1 else ''}"
+               + (f" · {_num(m.get('pasting_waste_pct')):g}% pasting waste" if _num(m.get("pasting_waste_pct")) else ""))
+    if pm == "offset" and not carton:
+        lpaste = litholam_paste(mk, area, sheets)
+        box += lpaste
+        add("pasting", lpaste)
 
     # printing
     if pm == "flexo":
         print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups
         mr = cols * sides * pr["flexo_makeready"]
-        run = sheets * cols * sides * pr["flexo_per_1000"] / 1000
+        run = psheets * cols * sides * pr["flexo_per_1000"] / 1000
         printing += mr + run
         tool("plates", f"Flexo plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else ""),
              cols * sides * print_area_cm2 * pr["flexo_plate_per_cm2"])
-        op("Flexo print", "flexo", sheets * sides, mr, run, f"{cols} colour", "flexo")
-    elif pm == "offset":
-        mr = cols * sides * pr["offset_makeready"]
-        run = sheets * cols * sides * pr["offset_per_1000"] / 1000
-        printing += mr + run
-        tool("plates", f"Offset plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else ""),
-             cols * sides * pr["offset_plate"])
-        op("Offset print top sheet", "offset", sheets * sides, mr, run, f"{cols} colour", "offset")
-        op("Litho-laminate to flute", "litholam", sheets, 0, area * mk["pasting_per_m2"])
-    elif pm == "digital":
-        run = area * pr["digital_per_m2"] * sides
-        printing += pr["digital_setup"] + run
-        op("Digital print", "digital", sheets * sides, pr["digital_setup"], run, "no plates", "digital")
+        op("Flexo print", "flexo", psheets * sides, mr, run, f"{cols} colour", "flexo")
+    elif pm in ("offset", "screen", "digital"):
+        inside = _litho_inside(s)                 # litho-lam inside print: the top sheet once, flexo on the inner liner
+        pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr, card=carton)
+        printing += pj["setup"] + pj["run"]
+        if pj["plates"] is not None:
+            tool("plates", pj["plate_label"], pj["plates"])
+        if pm == "digital" and _num(pr.get("digital_white_per_m2")) and \
+                (s.get("board_colour") != "white" if not carton else s.get("carton_board") == "kraft"):
+            white = parea * _num(pr["digital_white_per_m2"]) * sides          # white under colour on brown kraft
+            printing += white
+            op("White underlay", "digital", psheets * sides, 0, white, "white ink on kraft", None)
+        if pm == "offset" and not carton:
+            op("Offset print top sheet", "offset", psheets * (1 if inside else sides), pj["setup"], pj["run"], pj["note"], "offset")
+            op("Litho-laminate to flute", "litholam_hand" if rc["capability"].get("litholam_make") == "hand" else "litholam",
+               sheets, _num(mk.get("litholam_setup")), litholam_paste(mk, area, sheets) - _num(mk.get("litholam_setup")),
+               "per press sheet" if mk.get("pasting_unit") == "sheet" else "", "litholam")
+            if inside:
+                print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups
+                mr, run = pr["flexo_makeready"], psheets * pr["flexo_per_1000"] / 1000
+                printing += mr + run
+                tool("plates", "Flexo plate, inside, 1 colour", print_area_cm2 * pr["flexo_plate_per_cm2"])
+                op("Flexo print inside", "flexo", psheets, mr, run, "1 colour, inner liner", "flexo")
+        else:
+            op(pj["label"], pm, psheets * sides, pj["setup"], pj["run"], pj["note"], pm)
 
     # surface finish
     f = s["finish"]
-    if f in ("gloss_lam", "matte_lam"):
-        lam = area * fn[f + "_per_m2"]
-        finish += lam
-        op(("Gloss" if f == "gloss_lam" else "Matte") + " lamination", "laminate", sheets, 0, lam, "", "lamination")
-    elif f == "varnish":
-        v = area * fn["varnish_per_m2"]
-        finish += v
-        op("Varnish", "varnish", sheets, 0, v)
-    if "spot_uv" in s["extras"]:
-        uv = area * 0.3 * fn["spot_uv_per_m2"]
-        finish += uv
-        tool("spot_uv_block", "Spot UV screen", fn["spot_uv_block"])
-        op("Spot UV", "spot_uv", sheets, 0, uv)
-    if "foil" in s["extras"]:
-        fo = sheets * ups * fn["foil_per_1000"] / 1000
-        finish += fo
-        tool("foil_block", "Foil block", fn["foil_block"])
-        op("Foil stamping", "foil", sheets, 0, fo)
+    lw = m.get("lamination_wastage_pct")               # its own running %, or blank: the print / finishing sheets
+    lsheets = psheets if lw is None else math.ceil(q / ups * (1 + lw / 100)) + ws.get("lamination", 0)
+    larea = parea if lw is None else lsheets * sheet_m2
+    jobs = _finish_jobs(s, fn, psheets, parea, psheets * ups, lsheets, larea)
+    for it in (_carton_foil_area(s, fn, psheets * ups, jobs) if carton else jobs):
+        finish += it["run"]
+        if it["setup"]:                                # a set-up per job, not a tool kept for reorders
+            finish += it["setup"]
+        if it["tool"]:
+            tool(*it["tool"])
+        op(it["label"], it["machine"], it["units"], it["setup"], it["run"], "", it["waste_key"])
+    if "metallic_paper" in s["extras"]:                # metallic top paper: a premium per m² of sheet or per kg of it
+        top_kg_m2 = (board["layers"][0]["gsm"] if board.get("layers") else 0) / 1000
+        mp = parea * _num(fn.get("metallic_paper_premium")) * (top_kg_m2 if fn.get("metallic_paper_unit") == "kg" else 1)
+        finish += mp
+        op("Metallic paper", "sheeter", psheets, 0, mp)
 
     # cutting: the chosen route
     rule_in = {k: geo[k + "_m"] * INCH for k in ("cut", "crease", "perf")}
     o = ops[route]
-    if route == "slot_crease":
-        run = o["setup"] + sheets * o["per_1000"] / 1000
+    basis = o.get("basis")                             # per sheets or per kg; None (saved before the choice) = both
+    per_kg = 0 if basis == "sheets" else board_kg * (o.get("per_kg") or 0)
+    cut_sheets = 0 if basis == "kg" else sheets                  # sheets the per-sheet rate charges
+    if route == "slot_crease" and slot_lines(ops) != [["slot_crease"]]:
+        # C8: the factory's own machines, pass by pass; the cheapest line it ticked at this quantity
+        line = min(slot_lines(ops), key=lambda ln: sum(sum(_pass_cost(ops[k], sheets, board_kg)) for k in ln))
+        run = 0.0
+        for i, k in enumerate(line):
+            su, rn = _pass_cost(ops[k], sheets, board_kg)
+            run += su + rn
+            op(SLOT_PASS[k][0], SLOT_PASS[k][1], sheets, su, rn, "", route if i == 0 else None)
+    elif route == "slot_crease":
+        run = o["setup"] + cut_sheets * o["per_1000"] / 1000 + per_kg
         op("Slot and crease", "slotter", sheets, o["setup"], run - o["setup"], "", route)
     elif route == "die_cut":
         die = o["die_base"] + ups * (rule_in["cut"] * o["cut_per_inch"] + rule_in["crease"] * o["crease_per_inch"]
                                      + rule_in["perf"] * o["perf_per_inch"])
+        cd = (rc.get("carton") or {}).get("die") if carton else None      # the carton line's own die rates, if set
+        if isinstance(cd, dict) and (cd.get("base") is not None or cd.get("rule_per_inch") is not None):
+            rule = (ups * sum(rule_in.values()) * _num(cd["rule_per_inch"]) if cd.get("rule_per_inch") is not None
+                    else die - o["die_base"])
+            die = (_num(cd["base"]) if cd.get("base") is not None else o["die_base"]) + rule
         tool("die", f"Cutting die, {sum(rule_in.values()) * ups:,.0f} in of rule", die, held)
-        run = o["setup"] + sheets * o["per_1000"] / 1000
+        run = o["setup"] + cut_sheets * o["per_1000"] / 1000 + per_kg
         op("Die-cut and crease", "diecut", sheets, o["setup"], run - o["setup"], f"{ups} up", route)
     elif route == "rotary_die":
         die = o["die_base"] + ups * sum(rule_in.values()) * o["rule_per_inch"]
         tool("die", f"Rotary die, {sum(rule_in.values()) * ups:,.0f} in of rule", die, held)
-        run = o["setup"] + sheets * o["per_1000"] / 1000
+        run = o["setup"] + cut_sheets * o["per_1000"] / 1000 + per_kg
         op("Rotary die-cut", "rotary", sheets, o["setup"], run - o["setup"], f"{ups} up", route)
     else:                                                        # digital cutting table, no die
-        run = o["setup"] + sheets * o["per_sheet"]
+        run = o["setup"] + cut_sheets * o["per_sheet"] + per_kg
         op("Digital cutting", "plotter", sheets, o["setup"], run - o["setup"], "no die", route)
+    if route == "slot_crease" and geo["cutouts"] and hole_pass(s, rc, geo):
+        hp = ops["hole_punch"]                       # C8: handle / vent holes punched after slotting, a small die
+        su, rn = _pass_cost(hp, sheets, board_kg)
+        run += su + rn
+        holes = " and ".join(x for x, f in (("handle holes", "handle_holes"), ("vent holes", "vents"))
+                             if f in s["features"])
+        tool("hole_die", f"Small punching die, {holes}", _num(hp.get("die")), None)
+        op("Punch " + holes, "diecut", sheets, su, rn, "small die", None)
     if not by_weight:
         box += run
+        add("cutting", run)
 
     # joints
     joint_ops = [j for j in joint_ops_for(s) if ops[j]["offered"]]
+    if carton and joint_ops_for(s):                  # the carton line's folder-gluer: set-up + run (+ crash-lock bottom)
+        fg = (rc.get("carton") or {}).get("folder_gluer") or {}
+        lock = "lock_bottom" in joint_ops_for(s)
+        pieces = max(1, int(geo.get("pieces") or 1))
+        jc = (fg.get("setup") or 0) + q * pieces * ((fg.get("per_1000") or 0) + (fg.get("lock_per_1000") or 0 if lock else 0)) / 1000
+        hand = (rc.get("carton") or {}).get("hand_glue_per_box")
+        hc = q * pieces * _num(hand) if hand is not None and not lock else None    # crash-lock: always the machine
+        if hc is not None and hc < jc:                 # hand gluing the side seam is cheaper at this quantity
+            box += hc
+            add("joining", hc)
+            op("Hand gluing, side seam", "hand_glue", q * pieces, 0, hc)
+        else:
+            box += jc
+            add("joining", jc)
+            op("Folder-gluer" + (", crash-lock bottom" if lock else ""), "folder_gluer", q * pieces, fg.get("setup") or 0, jc)
+        joint_ops = []
+    elif carton:
+        joint_ops = []
     if joint_ops:
-        j = min(joint_ops, key=lambda k: ops[k]["per_box"])
-        jc = q * ops[j]["per_box"] * (1 if j == "lock_bottom" else geo["joints"])
+        jpb = {k: ops[k]["per_box"] + (stitch_wire(s, rc, geo)["inr"] if k == "stitch" else 0) for k in joint_ops}
+        j = min(joint_ops, key=lambda k: jpb[k])
+        jc = q * jpb[j] * (1 if j == "lock_bottom" else geo["joints"])
         if not by_weight:
             box += jc
+            add("joining", jc)
+        sw = stitch_wire(s, rc, geo) if j == "stitch" else None
         op(OP_LABEL[j], {"side_glue": "glue", "stitch": "stitch", "tape_joint": "tape", "lock_bottom": "lockbottom"}[j],
-           q, 0, jc)
+           q, 0, jc, f"{sw['pins']} {STITCH_WIRES[sw['wire']].lower()}s a joint" if sw and sw["wire"] else "")
     if not by_weight:
         box += q * mk["packing_per_box"]
+        add("packing", q * mk["packing_per_box"])
+    add("print", printing)
+    add("finishing", finish)
 
     # cut-outs and windows
     if geo["cutouts"]:
@@ -1157,7 +3450,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             cols_ = max(2, math.ceil(math.sqrt(n))); rows_ = max(1, math.ceil(n / cols_))
             form = f"cells:{cols_}x{rows_}" if kind in ("partition", "insert") and n > 1 else None
             try:
-                ig = dieline.generate(designs.get(code)["base"], s["inner_dims"], s["flute"], ply_caliper(s["ply"]),
+                ig = dieline.generate(designs.get(code)["base"], s["inner_dims"], s["flute"], caliper_for(rc, s["ply"], s["flute"]),
                                       (), form, design=code)
             except Exception:
                 ig = None
@@ -1172,10 +3465,12 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             strip_m2 = (L + 2 * H) * (W + 2 * H) * 0.5 / 1e6
         else:                                                   # die-cut holder / paperboard; bought-in kinds priced alike
             strip_m2 = L * W * 1.6 / 1e6
-        if src == "sheets":
+        if carton:
+            ins_m2 = board["inr_m2"]
+        elif src == "sheets":
             ins_m2 = sheet_board_rate({**s, "print_method": "none"}, rc, board)
         else:
-            ins_m2 = (board["corr_inr_m2"] + board["corr_kg_m2"] * mk["corrugation_per_kg"]) * (1 + m.get("trim_pct", 0) / 100)
+            ins_m2 = (board["corr_inr_m2"] + board["corr_kg_m2"] * corrugation_rate(mk, q)) * (1 + m.get("trim_pct", 0) / 100)
         ins = q * strip_m2 * (1 + waste) * ins_m2 + q * ops["hand_assembly"]["per_box"]
         insert += ins
         if kind in INSERT_DIECUT:
@@ -1188,19 +3483,51 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             else:
                 tool("insert_die", "Insert die", ops["die_cut"]["die_base"] * 1.5)
         op("Make " + ("partitions" if kind in INSERT_STRIPS else "inserts"), "partition", q, 0, ins)
+    add("features", feats)
+    add("insert", insert)
+
+    # other charges: the factory's own misc lines, each per box, sheet, kg of board, m² of sheet or job
+    units = {"box": q, "sheet": sheets, "kg": board_kg, "m2": area, "job": 1,
+             "pct": (box + printing + finish + feats + insert) / 100}     # % of the job's cost before margin
+    other_rows = []
+    for c in rc.get("other_charges") or []:
+        if not isinstance(c, dict) or c.get("basis") not in units:
+            continue
+        amt = float(c.get("inr") or 0) * units[c["basis"]]
+        if amt:
+            other += amt
+            other_rows.append({"key": "other", "label": str(c.get("name") or "Other").strip()[:40] or "Other", "inr": amt})
 
     # economics
-    margin = 1 + cm["margin_pct"] / 100
+    lines, per_box, split, one_time_total = _economics(q, s, rc, [
+        ("box", "Box (board, cutting, joining)", box), ("printing", "Printing", printing),
+        ("finish", "Lamination and finish", finish), ("features", "Cut-outs and window", feats),
+        ("insert", "Insert", insert), ("other", "Other charges", other)], cost, other_rows, one_time)
+    weight_box = geo["net_m2"] * board["kg_m2"]
+    if routing:
+        routing[0]["note"] = (routing[0]["note"] + " · " if routing[0]["note"] else "") + wp["text"]
+    return {
+        "qty": q, "sheets": sheets, "lines": lines, "per_box": per_box, "cost_split": split,
+        **({"print_sheets": psheets} if psheets != sheets and (printing or finish) else {}),
+        "order_value": round(per_box * q), "one_time": one_time, "one_time_total": round(one_time_total),
+        "landed_per_box": round(per_box + one_time_total / q, 2),
+        "weight_kg_box": round(weight_box, 3), "weight_kg_total": round(weight_box * q, 1),
+        "routing": routing, "machine_hours": round(sum(r["hours"] for r in routing), 1),
+        "wastage": {**wp, "net_sheets": math.ceil(q / ups)},
+        "die_reuse": {"id": held["id"], "design": held.get("design"), "ups": held.get("ups")} if held else None,
+    }
+
+
+def _economics(q, s, rc, amounts, cost, other_rows, one_time):
+    """Margin, calibration and repeat discount on each cost line, the minimum-job top-up and tooling (separate lines
+    or spread), then the cost split. amounts: [(line key, label, ₹ before margin)]. Marks spread tooling `included`
+    in one_time. Returns (lines, per_box, cost split, one-time total). Shared by every route."""
+    cm, mk = rc["commercial"], rc["making"]
+    margin = 1 + margin_for(cm, q) / 100
     calib = float(rc["calibration"].get("factor") or 1.0)
     disc = 1 - (cm.get("repeat_discount_pct", 0) / 100 if s["design_status"] == "repeat" else 0)
     k = margin * calib * disc
-    lines = [
-        {"key": "box", "label": "Box (board, cutting, joining)", "per_box": box * k / q},
-        {"key": "printing", "label": "Printing", "per_box": printing * k / q},
-        {"key": "finish", "label": "Lamination and finish", "per_box": finish * k / q},
-        {"key": "features", "label": "Cut-outs and window", "per_box": feats * k / q},
-        {"key": "insert", "label": "Insert", "per_box": insert * k / q},
-    ]
+    lines = [{"key": key, "label": label, "per_box": inr * k / q} for key, label, inr in amounts]
     lines = [l for l in lines if l["per_box"] > 0.0005]
     per_box = sum(l["per_box"] for l in lines)
     min_job = mk.get("min_job_value") or 0
@@ -1210,25 +3537,169 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         per_box += top
     one_time_total = sum(o_["inr"] for o_ in one_time)
     if cm["tooling"] == "spread" and one_time_total:
-        lines.append({"key": "tooling", "label": "Tooling spread over the order", "per_box": one_time_total / q})
+        n_box = cm.get("tooling_spread_boxes") if cm.get("tooling_spread") == "boxes" else None
+        n_box = n_box if isinstance(n_box, (int, float)) and not isinstance(n_box, bool) and n_box >= 1 else None
+        tk = margin if cm.get("tooling_margin") else 1
+        lines.append({"key": "tooling", "per_box": one_time_total * tk / (n_box or q),
+                      "label": (f"Tooling spread over {n_box:,.0f} boxes" if n_box else "Tooling spread over the order")
+                               + (", with margin" if tk != 1 else "")})
         one_time_total = 0
         for o_ in one_time:
             o_["included"] = True
     for l in lines:
         l["per_box"] = round(l["per_box"], 2)
     per_box = round(sum(l["per_box"] for l in lines), 2)
-    weight_box = geo["net_m2"] * board["kg_m2"]
-    if routing:
-        routing[0]["note"] = (routing[0]["note"] + " · " if routing[0]["note"] else "") + wp["text"]
-    return {
-        "qty": q, "sheets": sheets, "lines": lines, "per_box": per_box,
-        "order_value": round(per_box * q), "one_time": one_time, "one_time_total": round(one_time_total),
-        "landed_per_box": round(per_box + one_time_total / q, 2),
-        "weight_kg_box": round(weight_box, 3), "weight_kg_total": round(weight_box * q, 1),
-        "routing": routing, "machine_hours": round(sum(r["hours"] for r in routing), 1),
-        "wastage": {**wp, "net_sheets": math.ceil(q / ups)},
-        "die_reuse": {"id": held["id"], "design": held.get("design"), "ups": held.get("ups")} if held else None,
-    }
+    split = cost_split(cost, other_rows, lines, q, "Margin" + (", calibration" if abs(calib - 1) > 1e-9 else "")
+                       + (", less repeat discount" if disc != 1 else ""))
+    return lines, per_box, split, one_time_total
+
+
+SPOT_UV_SHARE = 0.3        # share of the sheet a spot UV screen covers
+# finishing techniques priced per 1,000 boxes with a one-time block (kept on reorders) or a per-job set-up:
+# extras key: (routing label, machine, block or set-up rate, run rate, one-time line label)
+FINISH_EXTRAS = {
+    "cold_foil": ("Cold foil", "foil", "cold_foil_block", "cold_foil_per_1000", "Cold foil plate"),
+    "emboss": ("Embossing", "emboss", "emboss_block", "emboss_per_1000", "Emboss block"),
+    "deboss": ("Debossing", "emboss", "deboss_block", "deboss_per_1000", "Deboss block"),
+    "metallic_ink": ("Metallic ink", "metallic_ink", "metallic_ink_setup", "metallic_ink_per_1000", ""),
+    "raised_uv": ("Raised UV", "spot_uv", "raised_uv_block", "raised_uv_per_1000", "Raised UV screen"),
+    "textured": ("Textured effect", "emboss", "textured_block", "textured_per_1000", "Texture plate"),
+}
+EXTRAS = ("spot_uv", "foil", "cold_foil", "emboss", "deboss", "metallic_ink", "metallic_paper", "raised_uv", "textured")
+
+
+def paste_lines(s, rc):
+    """Pasted layers on a single-facer plant (capability.board_make): 3-ply 1, 5-ply 2, 7-ply 3, 9-ply 4; a litho-lam
+    box pastes one fewer (its top sheet is the litho-lam pasting). 0 on a corrugator line or bought sheets."""
+    if (rc.get("capability") or {}).get("board_make") != "single_facer" or s.get("route") in ("card", "rigid"):
+        return 0
+    n = {3: 1, 5: 2, 7: 3, 9: 4}.get(int(s.get("ply") or 3), 1)
+    return max(0, n - (1 if s.get("print_method") == "offset" else 0))
+
+
+def litholam_paste(mk, area, sheets):
+    """Litho-lam pasting: ₹/m² of board (today) or ₹ per press sheet (making.pasting_unit), plus a set-up per job."""
+    run = sheets * mk["pasting_per_m2"] if mk.get("pasting_unit") == "sheet" else area * mk["pasting_per_m2"]
+    return run + _num(mk.get("litholam_setup"))
+
+
+def _litho_inside(s):
+    """Inside print on a litho-lam box (offset top sheet on flute, both sides): the inside is the flute's kraft inner
+    liner, printed 1-colour flexo (founder's correction, 12 Dec 2026; was offset twice on the top sheet)."""
+    return s.get("print_method") == "offset" and s.get("print_sides") == "both" and s.get("route") == "litholam"
+
+
+def offset_run(pr, psheets):
+    """Sheets × ₹ per 1,000 sheets (one colour, one side): the flat offset_per_1000, or with printing.offset_slabs the
+    slab the job falls in (NEO M5: 1,000 / 3,000 / 5,000 sheets); the 1,000 slab bills at least 1,000 sheets."""
+    sl = pr.get("offset_slabs") if isinstance(pr.get("offset_slabs"), dict) else {}
+    key = "1000" if psheets <= 1000 else "3000" if psheets <= 3000 else "5000"
+    rate = sl.get(key) if _isnum(sl.get(key)) else pr["offset_per_1000"]
+    return (max(psheets, 1000) if key == "1000" and _isnum(sl.get("1000")) else psheets) * rate
+
+
+def _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr, card=False):
+    """Offset, screen or digital print on psheets press sheets (parea m²): set-up, run and plates (offset only;
+    None otherwise). Shared by every route that prints sheets (litho-lam, card, the rigid wrap). Flexo stays in
+    _at_quantity: its plates are sized from the box's own print area."""
+    if pm == "offset":
+        per_m2 = pr.get("offset_plate_unit") == "m2"         # ₹ per m² of press sheet: a plate is the sheet's size
+        return {"label": "Offset print", "setup": cols * sides * pr["offset_makeready"],
+                "run": offset_run(pr, psheets) * cols * sides / 1000, "note": f"{cols} colour",
+                "plates": cols * sides * pr["offset_plate"] * (sheet_m2 if per_m2 else 1),
+                "plate_label": f"Offset plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else "")}
+    if pm == "screen":                                 # set-up per colour (screens and ink), run per 1,000 impressions
+        return {"label": "Screen print", "setup": cols * sides * _num(pr.get("screen_setup")),
+                "run": psheets * cols * sides * _num(pr.get("screen_per_1000")) / 1000, "note": f"{cols} colour",
+                "plates": None, "plate_label": None}
+    rate, setup = pr["digital_per_m2"], pr["digital_setup"]
+    if card:                                           # card cartons and rigid wraps: the card digital rate, if set
+        rate = rate if pr.get("digital_card_per_m2") is None else pr["digital_card_per_m2"]
+        setup = setup if pr.get("digital_card_setup") is None else pr["digital_card_setup"]
+    return {"label": "Digital print", "setup": setup, "run": parea * rate * sides,
+            "note": "no plates", "plates": None, "plate_label": None}
+
+
+def _finish_jobs(s, fn, psheets, parea, impressions, lsheets, larea):
+    """Lamination or varnish, spot UV, foil and the finishing techniques of a spec, on psheets press sheets (parea m²);
+    lamination on lsheets (larea m²); per-1,000 runs on `impressions` (boxes through the machine). Each item:
+    {label, machine, units, setup (₹ per job, charged), run, tool (key, label, ₹) or None, waste_key}."""
+    out, f = [], s["finish"]
+
+    def job(label, machine, units, run, setup=0, tool=None, waste_key=None):
+        out.append({"label": label, "machine": machine, "units": units, "setup": setup, "run": run, "tool": tool,
+                    "waste_key": waste_key})
+    if f in ("gloss_lam", "matte_lam"):
+        job(("Gloss" if f == "gloss_lam" else "Matte") + " lamination", "laminate", lsheets, larea * fn[f + "_per_m2"],
+            waste_key="lamination")
+    elif f == "varnish":
+        job("Varnish", "varnish", psheets, parea * fn["varnish_per_m2"])
+    if "spot_uv" in s["extras"]:
+        job("Spot UV", "spot_uv", psheets, parea * SPOT_UV_SHARE * fn["spot_uv_per_m2"],
+            tool=("spot_uv_block", "Spot UV screen", fn["spot_uv_block"]))
+    if "foil" in s["extras"]:
+        job("Foil stamping", "foil", psheets, impressions * fn["foil_per_1000"] / 1000,
+            tool=("foil_block", "Foil block", fn["foil_block"]))
+    for x, (label, machine, block_key, run_key, tool_label) in FINISH_EXTRAS.items():
+        if x not in s["extras"]:
+            continue
+        run_ = impressions * _num(fn.get(run_key)) / 1000
+        if block_key.endswith("_setup"):                # a set-up per job, not a tool kept for reorders
+            job(label, machine, psheets, run_, setup=_num(fn.get(block_key)))
+        else:
+            job(label, machine, psheets, run_, tool=(block_key, tool_label, _num(fn.get(block_key))))
+    return out
+
+SPLIT_LABEL = {"greyboard": "Greyboard", "wrap_paper": "Wrap paper", "hand_work": "Hand work",
+               "closures": "Closures and inserts", "glue": "Glue", "rejection": "Rejection", "carton_board": "Carton board", "paper": "Paper", "bought": "Board (bought sheets)", "weight": "Board, making and margin (by weight)",
+               "starch": "Starch", "corrugation": "Corrugation", "sheet_pasting": "Sheet pasting", "pasting": "Litho-lam pasting", "cutting": "Cutting",
+               "joining": "Joining", "packing": "Packing", "print": "Print", "finishing": "Finishing",
+               "features": "Cut-outs and window", "insert": "Insert"}
+
+
+def _moq_review(review, qty, moq, rules, kind=""):
+    """The one 'below your minimum' line, per box type: "Below your MOQ", "your carton MOQ", "your rigid MOQ"."""
+    if moq and qty < moq and rules.get("below_moq", True):
+        review.append(f"Below your {kind}MOQ of {moq:,}")
+
+
+def _slab_value(slabs, q, key, single):
+    """A quantity ladder's value at q (FLOW_V2 change 17): the slab with the largest "from" at or below q, read at `key`.
+    No slab at or below q = `single`, as before."""
+    best = None
+    for sl in slabs or []:
+        if isinstance(sl, dict) and _isnum(sl.get("min_qty")) and _isnum(sl.get(key)) and sl["min_qty"] <= q:
+            if best is None or sl["min_qty"] >= best["min_qty"]:
+                best = sl
+    return best[key] if best else single
+
+
+def corrugation_rate(mk, q):
+    """₹/kg to corrugate at a quantity: the slab with the largest "from" at or below q (making.corrugation_by_qty),
+    else the single rate. It covers the whole order's board (start-up board and inserts too); start-up waste itself is
+    materials.startup_m. No slabs = making.corrugation_per_kg, as before."""
+    return _slab_value(mk.get("corrugation_by_qty"), q, "per_kg", mk["corrugation_per_kg"])
+
+
+def margin_for(cm, q):
+    """The margin % at a quantity: the MOQ-wise slab with the largest minimum at or below q
+    (commercial.margin_by_qty), else the single margin. No slabs = the single margin, as before."""
+    return _slab_value(cm.get("margin_by_qty"), q, "margin_pct", cm["margin_pct"])
+
+
+def cost_split(cost, other_rows, lines, q, margin_label="Margin"):
+    """Per-box cost before margin (paper, corrugation, cutting, joining, packing, print, finishing and the rest),
+    then margin, so a factory can line the model up with its own costing sheet. Rows sum to the price."""
+    core = ("corrugation", "cutting", "joining", "packing", "print", "finishing")    # always shown, even at ₹0
+    rows = [{"key": key, "label": SPLIT_LABEL[key], "per_box": round(cost.get(key, 0) / q, 2)}
+            for key in SPLIT_LABEL if cost.get(key, 0) / q >= 0.005 or key in core and key in cost
+            or key == "paper" and "corrugation" in cost]
+    rows += [{"key": "other", "label": r["label"], "per_box": round(r["inr"] / q, 2)} for r in other_rows]
+    scaled = sum(l["per_box"] for l in lines if l["key"] not in ("min_job", "tooling"))
+    rows.append({"key": "margin", "label": margin_label,
+                 "per_box": round(scaled - sum(r["per_box"] for r in rows), 2)})
+    rows += [{"key": l["key"], "label": l["label"], "per_box": l["per_box"]} for l in lines if l["key"] in ("min_job", "tooling")]
+    return rows
 
 
 def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
@@ -1243,15 +3714,23 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
         f"Sheet: {layout['ups']} up on {layout['sheet_mm'][0]:.0f} × {layout['sheet_mm'][1]:.0f} mm "
         f"({layout['m2_per_box']:.3f} m² a box, {layout['utilisation'] * 100:.0f}% used).",
         f"Board: {board['label']}, {board['kg_m2'] * 1000:.0f} g/m², about {sel['weight_kg_box'] * 1000:.0f} g a box; "
-        + ("bought as corrugated sheets." if src == "sheets" else "made from paper reels."),
+        + ("bought as corrugated sheets." if src == "sheets" else "carton board sheets." if src == "carton"
+           else "made from paper reels."),
         f"Cutting: {ROUTE_LABEL[route]}, the cheapest this factory offers at {s['quantity']:,} boxes"
         + (f" (landed per box: {'; '.join(others)})." if others else "."),
         f"{sel['sheets']:,} sheets for {sel['qty']:,} boxes. {sel['wastage']['text']}"
         + (f" ({sel['wastage']['detail']})" if sel["wastage"].get("detail") else "")
-        + f"; about {sel['machine_hours']} machine hours.",
-        f"Margin {rc['commercial']['margin_pct']}%"
+        + f"; about {sel['machine_hours']} machine hours."
+        + (f" Print and finishing run on {sel['print_sheets']:,} sheets ({rc['materials']['print_wastage_pct']:g}% running)."
+           if sel.get("print_sheets") else ""),
+        (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
+         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
         + (f", calibration × {rc['calibration']['factor']:.2f}" if abs(float(rc['calibration'].get('factor') or 1) - 1) > 0.005 else "")
-        + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else "spread into the box price."),
+        + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else
+                          "spread into the box price"
+                          + (f" over {rc['commercial']['tooling_spread_boxes']:,.0f} boxes"
+                             if rc["commercial"].get("tooling_spread") == "boxes" else "")
+                          + (", with margin." if rc["commercial"].get("tooling_margin") else ".")),
     ]
     if sel.get("die_reuse"):
         out.append(f"Uses your existing die {sel['die_reuse']['id']}: no die charge and no die-making days.")
@@ -1281,4 +3760,5 @@ def calibrate(spec, rate_card, actual_per_box, qty=None):
     if any(l["key"] == "min_job" for l in sel["lines"]):
         note = "Your minimum job value sets the price at this quantity, so calibration has little effect. Test a larger order."
     factor = round(max(0.2, (actual_per_box - fixed) / scaled), 3) if scaled > 0 else 1.0
-    return {"ok": True, "model_per_box": model, "actual_per_box": actual_per_box, "factor": factor, "note": note}
+    return {"ok": True, "model_per_box": model, "actual_per_box": actual_per_box, "factor": factor, "note": note,
+            "cost_split": sel.get("cost_split")}

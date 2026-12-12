@@ -1,0 +1,53 @@
+/* Shared quote page (/q/<token>), served by backend/maker_jobs.py. Print stylesheet for Save as PDF. */
+:root { --ink: #172036; --ink-500: #5B6478; --ink-200: #DADDE4; --ink-100: #ECEEF2; --paper: #F5F5F1; --sheet: #fff;
+  --kraft: #D9B48A; --kraft-d: #B98550; --kraft-dd: #9C6E40; --accent: #176B4B; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink);
+  font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.q { max-width: 760px; margin: 0 auto; padding: 24px 16px 40px; }
+.qh { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+.eyebrow { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { margin: 2px 0 0; font-size: 28px; line-height: 1.15; letter-spacing: -.01em; }
+.sub { margin: 4px 0 0; color: var(--ink-500); }
+.ph { color: inherit; }
+.qmeta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 13px; color: var(--ink-500); }
+.pr { margin-top: 8px; height: 40px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--ink); background: var(--ink);
+  color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.card { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 14px; padding: 16px 18px; margin-top: 12px; }
+h2 { margin: 0 0 10px; font-size: 17px; }
+.kv { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.kv dt { color: var(--ink-500); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.art { display: grid; grid-template-columns: 1fr 2fr; gap: 16px; align-items: center; margin-top: 14px;
+  border-top: 1px solid var(--ink-100); padding-top: 14px; }
+.art svg { width: 100%; height: auto; max-height: 260px; display: block; }
+.iso polygon { stroke: var(--kraft-dd); stroke-width: 1; stroke-linejoin: round; }
+.iso.kraft .t { fill: #E6C79F; } .iso.kraft .l { fill: var(--kraft); } .iso.kraft .r { fill: #C99A68; }
+.iso.white { --kraft-dd: #9AA1B0; } .iso.white .t { fill: #FFFFFF; } .iso.white .l { fill: #F0F1F4; } .iso.white .r { fill: #E2E4EA; }
+.dl { color: var(--ink); } .dl .cr { color: #C0392B; stroke: #C0392B; }
+.br { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.br th { text-align: left; font-size: 12.5px; font-weight: 600; color: var(--ink-500); padding: 0 0 6px; border-bottom: 1px solid var(--ink-200); }
+.br td { padding: 9px 0; border-bottom: 1px solid var(--ink-100); }
+.br .n { text-align: right; }
+.br b { font-size: 16px; }
+.note { margin: 8px 0 0; font-size: 13px; color: var(--ink-500); }
+.gone { text-align: center; padding-top: 80px; }
+@media (max-width: 560px) {
+  h1 { font-size: 23px; }
+  .qmeta { align-items: flex-start; }
+  .kv { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .kv dt { margin-top: 8px; font-size: 13px; }
+  .art { grid-template-columns: 1fr; }
+  .art .iso { max-width: 200px; margin: 0 auto; }
+}
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { background: #fff; font-size: 12pt; }
+  .q { max-width: none; padding: 0; }
+  .pr { display: none; }
+  .card { border: 0; border-top: 1px solid #ccc; border-radius: 0; padding: 10px 0; break-inside: avoid; }
+  .art svg { max-height: 200px; }
+  .ph { text-decoration: none; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

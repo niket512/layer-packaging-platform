@@ -82,6 +82,34 @@ class Look(unittest.TestCase):
         self.assertTrue(all(c["days"] > 0 for c in q["curve"]))
         self.assertTrue(q["curve"][0]["below_moq"])
 
+    def test_review_quantity_chips(self):
+        """Review's chips (SPEC 3): priced all-in, at or above the factory's minimum, none picked until the brand picks."""
+        b = server.h_brief_create(None, {"maker": "MK-KAVERI"})
+        server.h_brief_config_set((b["id"],), {"set": {"design": "0427"}, "lite": True,
+                                               "assume": {"inner_dims": [250, 180, 80], "quantity": 1000, "print_look": "logo"}})
+        q = level_look.h_review((b["id"],), {}, H)["quantity"]
+        moq = q["moq"]
+        self.assertEqual(moq, 500)                                    # Kaveri's corrugated minimum
+        self.assertEqual([c["qty"] for c in q["chips"]], [x for x in level_look.QTY_CHIPS if x >= moq])
+        self.assertFalse(q["picked"])
+        self.assertIsNone(q["current"])
+        self.assertFalse(any(c["on"] for c in q["chips"]))            # nothing pre-selected
+        landed = [c["landed_per_box"] for c in q["chips"]]
+        self.assertTrue(all(p > 0 for p in landed))
+        self.assertEqual(landed, sorted(landed, reverse=True))
+        self.assertEqual(q["from"], min(landed))
+        e = server.estimate(server.spec.effective(db.brief_get(b["id"])["data"])[0], "MK-KAVERI")
+        self.assertEqual(next(c for c in q["chips"] if c["qty"] == 1000)["landed_per_box"], e["landed_min"])
+        server.h_brief_config_set((b["id"],), {"set": {"quantity": 1500}, "lite": True})     # the brand's own number
+        q = level_look.h_review((b["id"],), {}, H)["quantity"]
+        self.assertTrue(q["picked"])
+        self.assertEqual((q["current"], q["custom"]["qty"]), (1500, 1500))
+        self.assertFalse(any(c["on"] for c in q["chips"]))
+        server.h_brief_config_set((b["id"],), {"set": {"quantity": 2000}, "lite": True})
+        q = level_look.h_review((b["id"],), {}, H)["quantity"]
+        self.assertIsNone(q["custom"])
+        self.assertEqual([c["qty"] for c in q["chips"] if c["on"]], [2000])
+
     def test_review_groups_sources_and_levels(self):
         bid = brief("MK-NANDI")
         r = level_look.h_review((bid,), {}, H)

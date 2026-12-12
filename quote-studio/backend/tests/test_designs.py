@@ -16,7 +16,8 @@ import server  # noqa: E402
 import spec  # noqa: E402
 from test_engine import fresh_db  # noqa: E402
 
-RECIPES = {"slotted", "mailer", "carton", "telescope", "tray", "sleeve", "folder", "bliss", "wrap", "shipper", "insert", "prism"}
+RECIPES = {"slotted", "mailer", "carton", "telescope", "tray", "sleeve", "folder", "bliss", "wrap", "shipper", "insert", "prism",
+           "rigid"}    # rigid: boxart.js draws it with thick walls (until then it falls back to slotted)
 MAKERS = dict(catalog.DEMO_MAKERS)
 BASE_SPEC = {"inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "flexo", "print_colours": 1}
 

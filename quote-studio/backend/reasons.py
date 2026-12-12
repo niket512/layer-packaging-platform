@@ -196,6 +196,86 @@ def board_reason(eff, fields=None):
     return None
 
 
+def material_reason(eff, material=None, cheapest=False):
+    """Why this family (Made of): mono carton for a light shelf product, corrugated to ship."""
+    m = material or eff.get("material")
+    if m == "carton":
+        if eff.get("backing") == "flute" or (eff.get("print_method") == "offset" and eff.get("backing") != "card"
+                                            and eff.get("usage") in ("courier", "gift")):
+            return fit("full colour, ships")
+        if cheapest:
+            return fit("cheapest here")
+        return fit("light, for shelf") if eff.get("usage") == "retail" else fit("thin printed card")
+    if m == "corrugated":
+        return fit("ships safe") if eff.get("usage") in (None, "courier", "bulk", "gift") else fit("sturdier")
+    return None
+
+
+def backing_reason(eff, backing=None):
+    """Card only or on flute."""
+    b = backing or eff.get("backing")
+    if b == "flute":
+        return fit("ships safe")
+    if b == "card":
+        return fit("light, for shelf") if eff.get("usage") == "retail" else fit("lightest, cheapest")
+    return None
+
+
+CARTON_BOARD_REASON = {"gd2": "budget, prints well", "wb": "white inside", "fbb": "bright, premium",
+                       "sbs": "finest print", "kraft": "natural look"}
+
+
+def carton_board_reason(key):
+    return fit(CARTON_BOARD_REASON.get(key))
+
+
+def carton_gsm_reason(eff, gsm=None):
+    return fit("fits this size")
+
+
+# rigid boxes (RIGID_SPEC §4): board by size, wrap by look, closure by design, insert by what is packed
+RIGID_KEYS = ("greyboard_mm", "wrap", "closure", "insert")
+RIGID_INSERT_FOR = {"jewellery", "electronics"}
+
+
+def rigid_picks(eff, fields=None, offered=None):
+    """{key: (value, reason)} for a rigid box: what the rules pick for board, wrap, closure and insert, snapped to what
+    the factory offers (offered: {greyboard: [mm], wraps, closures, inserts}). Never the AI; the brand's own values
+    keep no reason (the pick is still marked)."""
+    offered = offered or {}
+    out = {}
+    gbs = [float(x) for x in offered.get("greyboard") or []]
+    gb = pricing.rigid_greyboard_default([f"{x:.1f}" for x in gbs], eff.get("inner_dims"))
+    out["greyboard_mm"] = (gb, "light, small" if gb <= 1.5 else "standard" if gb <= 2 else "holds its shape")
+    wraps = offered.get("wraps") or list(pricing.WRAP_LABEL)
+    look = eff.get("print_look") or ("full" if eff.get("print_method") in ("offset", "digital") else
+                                     "logo" if eff.get("print_method") == "flexo" else "none")
+    eco = _source(fields, "board_colour") in OWN and eff.get("board_colour") == "kraft"
+    foil = bool(set(eff.get("extras") or []) & {"foil", "cold_foil"})
+    if eco and "kraft" in wraps:
+        w = ("kraft", "natural look")
+    elif look == "none" and foil and "texture" in wraps:
+        w = ("texture", "premium feel")
+    else:
+        w = ("art", "prints full colour" if look == "full" else "prints your logo" if look == "logo" else "smooth, clean")
+    if w[0] not in wraps and wraps:
+        w = (wraps[0], None)
+    out["wrap"] = w
+    cl = pricing.rigid_closure_default(eff.get("design"))
+    closures = offered.get("closures") or list(pricing.RIGID_CLOSURES)
+    out["closure"] = (cl if cl in closures else "none",
+                      {"magnet": "holds the flap", "ribbon": "pulls the drawer"}.get(cl, "lid lifts off"))
+    ins = offered.get("inserts") or ["none", *pricing.RIGID_INSERTS]
+    n = eff.get("items_per_box") or 1
+    if (eff.get("category") in RIGID_INSERT_FOR or eff.get("fragility") == "high") and "eva" in ins:
+        out["insert"] = ("eva", "holds it still")
+    elif n > 1 and "paperboard" in ins:
+        out["insert"] = ("paperboard", "keeps items apart")
+    else:
+        out["insert"] = ("none", None)
+    return {k: (v, fit(r) if r else None) for k, (v, r) in out.items()}
+
+
 def design_reason(d, eff, cheapest=False):
     """T2: why the top-ranked design is our pick, from the brand's own inputs first."""
     if not d:
@@ -225,7 +305,12 @@ def field_reason(k, value, eff, fields=None, usecase=None):
     eff = {**(eff or {}), k: value}
     if _source(fields, k) == PHOTO and k in PHOTO_LOOK:
         return fit("like your photo")
-    if _source(fields, k) in OWN or k in TAUTOLOGY:
+    if _source(fields, k) in OWN:
+        return None
+    if k in RIGID_KEYS and eff.get("material") == "rigid":
+        v, r = rigid_picks(eff, fields)[k]
+        return r if v == value else None
+    if k in TAUTOLOGY:
         return None
     if k in FILTER_KEYS:
         return typical_for(eff)
@@ -246,6 +331,14 @@ def field_reason(k, value, eff, fields=None, usecase=None):
         return flute_reason(eff, value)
     if k == "print_look":
         return look_reason(eff, value, relaxed=bool((usecase or {}).get("print_note")))
+    if k == "material":
+        return material_reason(eff, value)
+    if k == "backing":
+        return backing_reason(eff, value)
+    if k == "carton_board":
+        return carton_board_reason(value)
+    if k == "carton_gsm":
+        return carton_gsm_reason(eff, value)
     return None
 
 
@@ -288,6 +381,12 @@ def summary(eff, card_name, relaxed=False, fields=None):
         look_r = look_reason(eff, look)
     board_r = board_reason(eff, fields)
     ply = f"{eff.get('ply') or 3}-ply"
+    if eff.get("material") == "carton":             # made of: "mono carton" / "mono carton on flute" leads the board
+        ply = "mono carton" + (" on flute" if eff.get("backing") == "flute" else "")
+        board_r = None if eff.get("backing") == "flute" else board_r
+    if eff.get("material") == "rigid" or designs.rigid_only(designs.get(eff.get("design")) or {}):
+        gb = eff.get("greyboard_mm") or pricing.rigid_greyboard_default([], eff.get("inner_dims"))
+        ply, board_r = f"{float(gb):g} mm greyboard", None   # a rigid box: no ply (RIGID_SPEC §4)
 
     def build(br, lr):
         parts = [box, ply + (f" {br}" if br else "")]
@@ -314,6 +413,11 @@ def pick_text(part, eff, fields=None):
     if part == "print":
         return {"none": "no print", "logo": "logo print", "full": "full colour"}.get(eff.get("print_look") or "none")
     if part == "board":
+        if eff.get("route") == "card":            # made_of text "Mono carton · 300 GSM grey-back duplex" -> its board
+            t = str(eff.get("text") or "")
+            return t.split(" · ", 1)[1] if " · " in t else f"{eff.get('carton_gsm') or ''} GSM card".strip()
+        if eff.get("route") == "rigid":           # never a ply: "2 mm greyboard"
+            return f"{float(eff.get('greyboard_mm') or 2):g} mm greyboard"
         return f"{eff.get('ply') or 3}-ply {eff.get('flute') or ''}".strip()
     return None
 

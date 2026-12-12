@@ -5,6 +5,7 @@
 .levelbody { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .askdock { position: relative; z-index: 30; border-top: 1px solid var(--ink-100); padding: 10px 16px 12px; background: var(--paper); }
 .askdock:empty { display: none; }
+.askdock.off, .askdock[hidden] { display: none !important; }   /* chat only on L1 / P (ask.js) */
 
 /* stepper */
 .stepper { display: flex; gap: 4px; padding: 10px 14px; border-bottom: 1px solid var(--ink-100); overflow-x: auto; scrollbar-width: none; background: var(--paper); }
@@ -148,6 +149,8 @@
 .stage3d { position: absolute; inset: 8px; }
 .artstage { display: grid; place-items: center; padding: 28px; cursor: grab; }
 .artstage svg { width: 100%; height: 100%; }
+.stagenone { display: grid; place-items: center; align-content: center; gap: 10px; padding: 28px; text-align: center; }
+.stagenone svg { width: 42%; max-height: 62%; opacity: .75; }
 .stagetoggle { position: absolute; left: 12px; top: 12px; }
 .stage-hint { position: absolute; right: 12px; bottom: 10px; font-size: 11.5px; color: var(--ink-400); }
 .stage-cap { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 14px; }
@@ -200,8 +203,8 @@
 
 /* mobile: one column, price bar at the bottom, studio as a sheet */
 .mbar { display: none; }
-@media (max-width: 860px) {
-  .studio { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 56px - 60px); }
+@media (max-width: 767px) {
+  .studio { grid-template-columns: minmax(0, 1fr); height: calc(100dvh - 56px - var(--mbar-h, 64px)); }
   .flowpane { border-right: 0; }
   .level { padding: 14px 16px 20px; }
   .lhead h2 { font-size: 21px; }
@@ -299,7 +302,7 @@
 .sechead.flash { animation: chipFlash 1.8s ease-out; }
 .ak-next { border: 0; background: none; padding: 0 2px; font-size: 13px; font-weight: 700; color: var(--words); }
 .ak-next:hover { text-decoration: underline; text-underline-offset: 3px; }
-@media (max-width: 860px) {
+@media (max-width: 767px) {
   .sec:not(.open) { padding: 10px 12px; }
   .sec.open { padding: 12px 12px 14px; }
   .sect { font-size: 13.5px; }
@@ -334,7 +337,6 @@
 .ak .ak-form.pulse { animation: akpulse 1.1s ease-out 1; }
 @keyframes akpulse { 0% { box-shadow: 0 0 0 0 rgba(107,79,187,.45); } 100% { box-shadow: 0 0 0 14px rgba(107,79,187,0); } }
 @media (prefers-reduced-motion: reduce) { .ak .ak-form.pulse { animation: none; } }
-.ak-label { flex: none; font-size: 13px; font-weight: 650; color: var(--words); white-space: nowrap; margin-right: 8px; }
 .ak-i.no { color: var(--ink-500); font-weight: 700; }
 .ak-txt.no { color: var(--ink-700); }
 
@@ -387,3 +389,491 @@
 .pupload .pupicon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: rgba(107,79,187,.08); margin-bottom: 6px; }
 .pupload b { color: var(--ink); }
 .chgtag .chgwhy { font-style: normal; color: var(--words); font-weight: 600; }
+
+/* photo answers (vision.py v2): "What goes in it?" chips and "Which is closest?" 3D cards under the answer line */
+.ak-pick { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.ak-opt.other { border-style: dashed; color: var(--ink-500); }
+.ak-cards { flex-basis: 100%; display: flex; gap: 8px; }
+.ak-card { flex: 0 1 168px; min-width: 0; display: grid; justify-items: center; gap: 1px; padding: 6px 10px 8px; border: 1px solid var(--ink-200); border-radius: 12px; background: #fff; text-align: center; transition: border-color .15s, box-shadow .15s; }
+.ak-card:hover, .ak-card:focus-visible { border-color: var(--words); box-shadow: 0 0 0 3px rgba(107,79,187,.12); }
+.ak-card .art { width: 100%; height: 74px; display: grid; place-items: center; }
+.ak-card .art svg { width: 100%; height: 100%; }
+.ak-card b { font-size: 13px; line-height: 1.2; }
+.ak-card .why { font-size: 12px; color: var(--ask); }
+.dcard .tag.photo { background: var(--words); }
+@media (max-width: 560px) { .ak-card { flex: 1 1 0; } .ak-card .art { height: 64px; } }
+
+/* courier slab (research/structure item 6): slab kg and a trim chip, both paths */
+.courier { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--ink-500); }
+.courier b { color: var(--ink); }
+.ctrim { font: inherit; font-size: 12.5px; font-weight: 600; border: 1px dashed var(--kraft-700); color: var(--kraft-700);
+  background: var(--kraft-50); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.ctrim:hover, .ctrim:focus-visible { border-style: solid; }
+
+/* ======================================================================================================== */
+/* research/mobile DECISION (6 Dec 2026): mobile and visual-first Review                                     */
+/* ======================================================================================================== */
+
+/* tablet (768-1099): two panes, a narrower studio (not the phone layout) */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .studio { grid-template-columns: minmax(0, 1fr) minmax(300px, 40%); }
+  .drawer { width: 60%; }
+  .level { padding: 16px 16px 22px; }
+  .tabs { padding: 8px 10px 0; gap: 0; }
+  .tabs button { padding: 0 9px; font-size: 13.5px; }
+  .tabs .tlong { display: none; }
+  .specrow { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+  .specrow .k { grid-column: 1 / -1; font-size: 12.5px; }
+  .factory select { min-width: 0; max-width: 190px; }
+}
+/* Spec: never one word per line (audit 9) */
+.specrow .v { min-width: 0; overflow-wrap: break-word; }
+.specrow .acts .btn.sm { padding: 0 8px; }
+
+/* boot guard and retry (audit 1) */
+.bootfail { position: fixed; inset: 56px 0 0 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px; text-align: center; background: var(--paper); font-size: 15px; }
+.bootfail span { color: var(--ink-500); }
+.bootfail .btn { min-width: 140px; height: 48px; }
+.error-box.retry { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.error-box.retry .btn { min-height: 40px; }
+
+/* the box drawings: dimension lines and 12 px labels (boxart.js annot) */
+.boxart .dimline { stroke: var(--ink-500); stroke-width: 1.1; vector-effect: non-scaling-stroke; fill: none; }
+.boxart .dimlabel, .box3d .dimlabel { fill: var(--ink); font-weight: 650; font-family: var(--font, inherit); paint-order: stroke; stroke: rgba(255,255,255,.92); stroke-linejoin: round; font-variant-numeric: tabular-nums; }
+
+/* the brand dieline (dieline.js renderBrandDieline) */
+.bdl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; margin-bottom: 6px; }
+.bdl-leg { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-500); }
+.bdl-leg i { display: inline-block; width: 20px; border-top: 2px solid var(--ink); margin-left: 6px; }
+.bdl-leg i.crease { border-top: 2px dashed #C2410C; }
+.bdl { position: relative; height: calc(100% - 30px); min-height: 160px; overflow: hidden; touch-action: pan-y; }
+.bdl.zoomed { cursor: grab; }
+.bdl .dlabel { fill: var(--ink-500); font-weight: 600; font-family: var(--font, inherit); }
+.bdl-hint { margin-top: 4px; text-align: center; }
+.dlwrap { display: flex; flex-direction: column; }
+.dlwrap .bdl { flex: 1; }
+.dlfactory { margin-top: 8px; font-size: 13px; }
+.dlfactory summary { cursor: pointer; font-weight: 600; color: var(--ink-700); min-height: 32px; display: flex; align-items: center; }
+
+/* sheet close and other small targets: 44 px (audit 8) */
+.iconbtn { display: inline-grid; place-items: center; min-width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; font-size: 18px; color: var(--ink-700); cursor: pointer; }
+.iconbtn:hover { background: var(--ink-100); }
+.sheetbg { display: none; }
+
+/* ---------------------------------------------------------------- phone */
+@media (max-width: 767px) {
+  body { --mbar-h: 64px; }
+  body.on-review { --mbar-h: 92px; }
+  body.kb { --mbar-h: 0px; }
+  body.kb .mbar { display: none; }
+
+  /* the bottom bar: "₹x a box [thumb] [Next →]"; on Review "[thumb] [Send to Kaveri →]" + the confirms line */
+  .mbar { height: var(--mbar-h); padding: 0 12px calc(env(safe-area-inset-bottom, 0px)); gap: 10px; }
+  .mbar .mprice { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 4px; line-height: 1.15; }
+  .mbar .mprice b { font-size: 19px; }
+  .mbar .pdelta { margin-left: 2px; font-size: 11.5px; }
+  .mthumb { flex: none; width: 48px; height: 48px; padding: 3px; border-radius: 12px; border: 1px solid var(--ink-200); background: radial-gradient(ellipse at 50% 55%, #fff, var(--kraft-50) 75%); display: grid; place-items: center; cursor: pointer; }
+  .mthumb svg { width: 100%; height: 100%; display: block; }
+  .mthumb.ghost svg { opacity: .45; }
+  .mthumb.pulse { animation: thumbPulse 1.2s ease-out; }
+  @keyframes thumbPulse { 0% { box-shadow: 0 0 0 0 rgba(185,133,80,.65); transform: scale(1.08); border-color: var(--kraft); } 100% { box-shadow: 0 0 0 12px rgba(185,133,80,0); transform: scale(1); } }
+  .mbar .mnext { height: 48px; min-width: 104px; padding: 0 16px; font-size: 15px; border-radius: 12px; }
+  body.on-review .mbar { flex-direction: column; align-items: stretch; justify-content: center; gap: 3px; }
+  .mbar .mrow { display: flex; gap: 10px; align-items: center; }
+  .mbar .msend { flex: 1; height: 50px; font-size: 16px; border-radius: 12px; }
+  .mbar .mconf { text-align: center; font-size: 12.5px; color: var(--ink-500); line-height: 16px; }
+  .mbar .mrow .mtap { flex: none; display: flex; flex-direction: column; justify-content: center; height: 50px; padding: 0 2px; line-height: 1.15; white-space: nowrap; }
+  .mbar .mrow .mtap .small { font-size: 12px; }
+  .mbar .msend { white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+
+  /* the sheet: [3D | Dieline] from the bottom; full screen when opened from Review's Dieline chip */
+  .workpane { top: auto; height: 86dvh; border-radius: 18px 18px 0 0; box-shadow: 0 -18px 40px -16px rgba(23,32,54,.45); }
+  body.sheet-full .workpane { height: 100dvh; border-radius: 0; }
+  body.show-studio .sheetbg { display: block; position: fixed; inset: 0; z-index: 45; background: rgba(23,32,54,.38); }
+  .wphead { padding: 6px 8px 0 16px; }
+  .tabs { padding: 4px 12px 0; }
+  .tabs button { height: 44px; padding: 0 14px; }
+  .tabs [data-tab="spec"], .tabs [data-tab="quotes"] { display: none; }
+  body.has-quotes .tabs [data-tab="quotes"] { display: inline-flex; }
+  .tabs .tlong { display: none; }
+  .tabpanels { padding: 12px 14px; }
+  .stage { height: min(52dvh, 440px); }
+  .dlwrap { height: calc(100% - 80px); min-height: 300px; border-radius: 12px; padding: 8px; }
+  body.sheet-full .dlwrap { height: calc(100dvh - 230px); }
+  #tab-dieline { height: 100%; display: flex; flex-direction: column; }
+  #tab-dieline.hidden { display: none; }
+  /* one line of price in the sheet (audit 8) */
+  .estimate { flex-wrap: nowrap; padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); gap: 10px; }
+  .estimate .estbody { display: flex; align-items: baseline; gap: 6px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; }
+  .estimate .estbody > .sub:first-child, .estimate .pending, .estimate .estbody > div.sub:last-child { display: none; }
+  .estimate .price { font-size: 20px; }
+  .estimate .btn.lg { height: 44px; padding: 0 14px; font-size: 14px; }
+
+  /* step fields have the keyboard: the chat folds to a pill (founder: never disappears) */
+  body.kb-step .askdock { padding: 6px 12px; }
+  body.kb-step .ak > :not(.ak-pill) { display: none !important; }
+  body.kb-step .ak-pill { display: flex; }
+
+  /* one decision per screen: earlier steps are one tappable line */
+  .sec.done { padding: 0 12px; min-height: 48px; display: flex; align-items: center; cursor: pointer; }
+  .sec.done .sechead { flex: 1; min-width: 0; }
+  .sec.done .secgo { display: inline; font-size: 12.5px; }
+  .sec.later { min-height: 44px; display: flex; align-items: center; }
+  .sec.later .sechead { flex: 1; min-width: 0; }
+
+  /* design list: a compact two-column grid, prices on one line (audit 10) */
+  .dgrid { gap: 8px; }
+  .dcard { padding: 8px 9px 9px; gap: 2px; }
+  .dcard .art { height: 78px; margin-bottom: 2px; }
+  .dcard b { font-size: 13.5px; }
+  .dcard .why { font-size: 11.5px; }
+  .dcard .rec { font-size: 10.5px; }
+  .dcard .rec .rr { display: none; }
+  .dcard .price { padding-right: 0; padding-top: 4px; white-space: nowrap; font-size: 11.5px; }
+  .dcard .price b { font-size: 15px; }
+  .dinfo { top: 4px; right: 4px; bottom: auto; width: 36px; height: 36px; padding: 0; font-size: 0; border-radius: 50%; background: rgba(255,255,255,.9); }
+  .dinfo::before { content: "i"; font-size: 14px; font-weight: 700; font-style: italic; font-family: Georgia, serif; }
+  .dinfo::after { content: ""; position: absolute; inset: -4px; }
+  .badge-cheap { top: 6px; left: 6px; }
+  .dcard .tag { top: 46px; right: 6px; }
+
+  /* small targets (audit 8) */
+  .backpill { height: 40px; }
+  .typeit { min-height: 32px; }
+  .factory select { max-width: 150px; }
+  .stepper { padding: 6px 10px; }
+  .step { min-height: 40px; }
+}
+@media (max-width: 380px) { .mbar .mprice span.small { display: none; } .mbar .mnext { min-width: 92px; } }
+
+/* ---------------------------------------------------------------- the chat bar (founder note: stays easy to find) */
+.ak-first { display: none; font-size: 12.5px; color: var(--words); font-weight: 600; padding: 0 4px; }
+.ak.fresh-first .ak-first { display: block; }
+.ak-tips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ak-tips:empty { display: none; }
+.ak-try { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--words); margin-right: 2px; }
+.ak-tip { height: 32px; padding: 0 11px; border-radius: 999px; border: 1px dashed var(--words); background: var(--sheet); color: var(--ink); font: inherit; font-size: 13px; font-weight: 550; white-space: nowrap; cursor: pointer; }
+.ak-tip:hover, .ak-tip:focus-visible { background: var(--words-bg); }
+.ak-pill { display: none; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 14px; border-radius: 999px; border: 2px solid var(--words); background: #fff; color: var(--words); font: inherit; font-size: 14px; font-weight: 650; box-shadow: 0 4px 14px -6px rgba(107,79,187,.45); cursor: pointer; }
+.ak-pill-i { display: grid; place-items: center; }
+.askdock { box-shadow: 0 -10px 24px -18px rgba(23,32,54,.35); }
+@media (max-width: 767px) {
+  .askdock { padding: 8px 12px 8px; }
+  .ak .ak-form { height: 48px; }
+  .ak-cam, .ak-send, .ak .ak-send { width: 40px; height: 40px; }
+  .ak-cam { color: var(--words); background: var(--words-bg); }
+  .ak-tips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding-right: 12px; }
+  .ak-tips::-webkit-scrollbar { display: none; }
+  .ak-tip { height: 34px; flex: none; }
+  /* the answer: one line (sideways scroll), its Undo a 44 px target */
+  .ak-answer.on { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; white-space: nowrap; min-height: 36px; padding: 0 2px; }
+  .ak-answer::-webkit-scrollbar { display: none; }
+  .ak-answer.on:has(.ak-pick) { flex-wrap: wrap; white-space: normal; }
+  .ak-undo, .ak-next { min-height: 44px; min-width: 44px; padding: 0 8px; flex: none; }
+  .ak-opt { height: 36px; flex: none; }
+}
+
+/* ---------------------------------------------------------------- Review: the box is the page */
+.rv-root { gap: 10px; container-type: inline-size; grid-template-columns: minmax(0, 1fr); }
+.rv-root > * { min-width: 0; }
+.rv-stage { display: grid; gap: 12px; }
+.rv-herowrap { position: relative; border-radius: 16px; background: radial-gradient(ellipse at 50% 45%, #fff 0%, var(--kraft-50) 72%); border: 1px solid var(--ink-100); }
+.rv-hero { height: 300px; display: grid; place-items: center; padding: 8px; cursor: grab; touch-action: pan-y; }
+.rv-hero svg { width: 100%; height: 100%; display: block; }
+.rv-zoom { position: absolute; top: 4px; right: 4px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent; font-size: 20px; color: var(--ink-500); cursor: pointer; }
+.rv-zoom:hover { background: rgba(255,255,255,.8); color: var(--ink); }
+.rv-call { display: none; }
+.rv-dl { display: none; }
+.rv-cap { justify-self: center; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; padding: 0 10px; margin-top: -4px; border: 0; border-radius: 999px; background: none; font: inherit; font-size: 15px; color: var(--ink-700); cursor: pointer; }
+.rv-cap b { color: var(--ink); font-weight: 700; }
+.rv-cap:hover, .rv-cap:focus-visible { background: var(--ink-100); }
+.rv-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rv-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ink-200); background: var(--sheet); font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; max-width: 100%; }
+.rv-chip:hover, .rv-chip:focus-visible { border-color: var(--ink); }
+.rv-chip .rv-ct { font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.rv-chip .rv-rec, .rv-chip .rv-typ { font-size: 12px; }
+.rv-dlchip { border-style: dashed; }
+.rv-dlbtn { position: absolute; right: 8px; bottom: 8px; z-index: 2; background: rgba(255,255,255,.94); border-color: var(--ink-300); }
+.rv-dlicon { font-size: 16px; color: var(--ink-500); }
+.rv-go { color: var(--ink-400); font-weight: 700; }
+.rv-trust { display: grid; gap: 0; padding-top: 4px; }
+.rv-trust .rv-totals { font-size: 15px; line-height: 24px; }
+.rv-trust .rv-totals b { font-size: 18px; }
+.rv-trust .rv-meta { font-size: 13.5px; line-height: 24px; gap: 0; margin: 0; }
+.rv-trust .rv-totals { margin: 0; }
+.rv-trust .rv-link { min-height: 32px; }
+.rv-more { display: flex; }
+.rv-more .rv-optlink { margin-left: 0; min-height: 40px; }
+.rv-spec { border-top: 1px solid var(--ink-100); padding-top: 4px; }
+.rv-spec > summary { list-style: none; display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer; font-size: 14px; font-weight: 650; color: var(--ink-700); }
+.rv-spec > summary::-webkit-details-marker { display: none; }
+.rv-spec > summary::after { content: "▾"; color: var(--ink-400); transition: transform .15s; }
+.rv-spec[open] > summary::after { transform: rotate(180deg); }
+.rv-spec .rv-line:first-of-type { border-top: 0; }
+.rv-specnote { margin: 6px 0 0; }
+.rv-sendbox { display: grid; gap: 4px; margin-top: 4px; }
+.rv-conf { margin: 0; text-align: center; font-size: 13px; color: var(--ink-500); }
+.rv-send { margin-top: 0; min-height: 50px; }
+@media (max-width: 767px) {
+  .rv-sendbox .rv-send, .rv-sendbox .rv-conf { display: none; }
+  #sec-review .sechint { display: none; }          /* the chips carry the ★ tags; the line cost a row */
+  .rv-root { gap: 8px; }
+  .rv-hero { height: 290px; }
+  .rv-chips { gap: 6px; }
+  .rv-chip { padding: 0 12px; font-size: 13.5px; }
+  .rv-trust .rv-totals { font-size: 14px; } .rv-trust .rv-totals b { font-size: 16.5px; }
+  .rv-trust .rv-meta { font-size: 13px; }
+  .rv-spec .rv-line { display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.4; padding: 6px 0; }
+  .rv-spec .rv-lab { line-height: 20px; }
+  .rv-spec .rv-vals { display: flex; line-height: 22px; }
+  .rv-spec .rv-val { padding: 6px 3px; }
+}
+/* a wide column (desktop, ≥ 560 px): 3D and dieline side by side, corner callouts edit, the chip row steps back */
+@container (min-width: 560px) {
+  .rv-stage { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
+  .rv-hero { height: 340px; padding: 44px 16px; }
+  .rv-call { display: grid; position: absolute; z-index: 2; gap: 0; max-width: 46%; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--ink-200); background: rgba(255,255,255,.94); font: inherit; text-align: left; cursor: pointer; box-shadow: 0 4px 14px -8px rgba(23,32,54,.3); }
+  .rv-call:hover, .rv-call:focus-visible { border-color: var(--ink); }
+  .rv-call .rv-ck { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-400); }
+  .rv-call b { font-size: 13.5px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rv-call .rv-rec, .rv-call .rv-typ { font-size: 11.5px; white-space: normal; }
+  .rv-call.tl { top: 8px; left: 8px; } .rv-call.tr { top: 8px; right: 52px; } .rv-call.bl { bottom: 8px; left: 8px; }
+  .rv-dl { display: block; border: 1px solid var(--ink-100); border-radius: 16px; background: #fff; padding: 10px 12px; cursor: zoom-in; min-height: 0; }
+  .rv-dl .bdl { height: 290px; }
+  .rv-dl:hover, .rv-dl:focus-visible { border-color: var(--ink-300); }
+  .rv-chips > :not([data-key="design"]):not([data-key="finish"]) { display: none; }
+  .rv-dlbtn { display: none; }
+}
+/* 360: the header never pushes the page sideways (the factory picker shrinks to fit) */
+@media (max-width: 420px) {
+  .top .grow { display: none; }
+  .top .factory { flex: 1 1 auto; min-width: 0; }
+  .top .factory select { width: 100%; max-width: none; min-width: 0; }
+  .top .logo, .top .btn { flex: none; }
+}
+
+/* ---------------------------------------------------------------- design review (research/design-review/REVIEW.md) */
+/* markers: the stepper alone carries numbers; done = a green ✓ (kraft means Recommended) */
+.step.done .n { background: var(--fit-bg); color: var(--fit); }
+/* the step in hand is an underline, not a card that looks chosen */
+.step.on { background: none; box-shadow: none; border: 0; border-bottom: 2px solid var(--ink); border-radius: 0; }
+.step:hover:not(:disabled) { background: none; border-color: transparent; }
+.step.on:hover:not(:disabled) { border-bottom-color: var(--ink); }
+.secn { background: var(--fit-bg); color: var(--fit); }
+.sec.open .secn, .sechead.isdone .secn { background: var(--fit-bg); color: var(--fit); }
+/* L3: sub-questions are a 15 px label over a hairline, no numbered circles */
+.bcard .bt .num { display: none; }   /* board.css loads after this file */
+.bcard > .bsec + .bsec, .bcard > .bsec + .bmore { border-top: 1px solid var(--ink-100); padding-top: 14px; }
+.bt { font-size: 15px; }
+/* the two segmented controls on Size no longer touch */
+.bt .seg + .seg { margin-left: 16px; }
+@media (max-width: 767px) { .bt .grow { flex-basis: 100%; height: 0; } .bt .seg + .seg { margin-left: 12px; } }
+/* no card inside a card: the open step is the card */
+.sec.open .bcard, .sec.open .pcard-q, .sec.open .filters { border: 0; padding: 0; background: none; box-shadow: none; }
+.sec.open .filters { padding-bottom: 4px; }
+/* "Typical": one look — a small tag beside the label; the dashed outline only on the assumed (not decided) choice */
+.pform.dash input.pnum { border: 1.5px dashed var(--kraft) !important; background: var(--kraft-50); }
+.plabel .typ, .bt .assumed { font-size: 10px; vertical-align: middle; }
+/* Review values: text links with ✎ (not pills that read as unselected chips); still 44 px tap boxes */
+.rv-chips { gap: 0 18px; }
+.rv-chip { border: 0; background: none; padding: 0 2px; border-radius: 6px; min-height: 44px; }
+.rv-chip .rv-ct { text-decoration: underline; text-decoration-color: var(--ink-300); text-underline-offset: 4px; }
+.rv-chip::after { content: "✎"; font-size: 13px; color: var(--ink-400); }
+.rv-chip:hover .rv-ct, .rv-chip:focus-visible .rv-ct { text-decoration-color: var(--ink); }
+.rv-chip.rv-dlchip::after { content: none; }
+.rv-chip.rv-dlbtn { top: 6px; left: 6px; right: auto; bottom: auto; border: 1px solid var(--ink-300); padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,.95); }   /* top-left: clear of the size labels */
+.rv-dlbtn .rv-ct { text-decoration: none; }
+.rv-caprow { justify-self: center; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: -4px; }
+.rv-caprow .rv-cap { margin-top: 0; }
+.rv-caprow .rv-chip.rv-dlbtn { position: static; min-height: 36px; }
+/* L1: the chat's door, a tile of its own */
+.famdoor { border: 1.5px solid var(--words); background: var(--words-bg); justify-items: start; align-content: center; min-height: 140px; }
+.famdoor .fdi { font-size: 30px; width: 56px; height: 56px; border-radius: 50%; background: #fff; display: grid; place-items: center; margin-bottom: 6px; }
+.famdoor b { color: var(--words); }
+.famdoor:hover, .famdoor:focus-visible { border-color: var(--words); box-shadow: 0 0 0 3px rgba(107,79,187,.15); }
+/* the chat dock: purple-tinted, so it never reads as part of the white price bar */
+.askdock { background: var(--words-bg); border-top: 1.5px solid var(--words); }
+.ak-tip { border-style: solid; border-color: rgba(107,79,187,.45); }
+.ak .ak-cam { width: 40px; height: 40px; color: var(--words); background: var(--words-bg); border-radius: 10px; }   /* look.css loads later: .ak lifts it */
+.ak .ak-cam svg { width: 22px; height: 22px; }
+.ak .ak-cam:hover { background: #e2daf7; color: var(--words); }
+/* chat changed something: "✓ 5-ply · Undo" as a green pill */
+.ak { grid-template-columns: minmax(0, 1fr); }
+.ak-answer.on.ok { justify-self: start; max-width: 100%; min-width: 0; background: var(--fit-bg); border-radius: 999px; padding: 0 4px 0 12px; color: var(--ink); }
+.ak-answer.ok .ak-txt { font-weight: 650; }
+@media (max-width: 767px) {
+  /* fixed chrome: 238 → about 200 px of 844 */
+  .top { height: 48px; }
+  .studio { height: calc(100dvh - 48px - var(--mbar-h, 60px)); }
+  body { --mbar-h: 60px; }
+  .stepper { padding: 2px 10px; }
+  .step { min-height: 40px; padding: 4px 6px; }
+  .askdock { padding: 6px 12px; }
+  .ak .ak-form { height: 46px; }
+  .mthumb { width: 46px; height: 46px; }
+  .mbar .mnext { height: 46px; }
+  .bootfail { inset: 48px 0 0 0; }
+  .famdoor { min-height: 0; }
+  .famdoor .fdi { width: 44px; height: 44px; font-size: 24px; }
+  .ak-answer.on.ok { min-height: 36px; }
+  /* QA B10: a long answer wraps to two lines so Undo and "↓ Step" stay on screen (no sideways scroll to find them);
+     an answer with options keeps its one sideways-scrolling line */
+  .ak-answer.on:not(:has(.ak-opt)) > .ak-txt { flex: 0 1 auto; min-width: 0; white-space: normal; overflow: hidden;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
+  .ak-answer.on.ok { border-radius: 18px; padding-top: 2px; padding-bottom: 2px; }
+}
+
+/* ---------------------------------------------------------------- FIXES_SPEC (6 Dec 2026) */
+/* C14 phone L3: the board rows our pick answers fold under "More options" (one decision a row stays open) */
+.bcard > .bfold { border-top: 1px solid var(--ink-100); padding-top: 4px; }
+.bfold > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; cursor: pointer; font-size: 15px; font-weight: 650; }
+.bfold > summary::-webkit-details-marker { display: none; }
+.bfold > summary::after { content: "›"; margin-left: auto; font-size: 20px; color: var(--ink-400); transition: transform .15s; }
+.bfold[open] > summary::after { transform: rotate(90deg); }
+.bfold .bf-s { font-weight: 500; font-size: 13px; color: var(--ink-500); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bfold > .bsec { border-top: 1px solid var(--ink-100); padding-top: 14px; margin-top: 10px; }
+/* desktop Review (round 2, 6 Dec 2026): the right pane keeps its 3D | Dieline | Spec | Quotes tabs and the price on
+   Review too; Review drops its own 3D on desktop (look.js renderReview). The old hiding of the pane tabs is gone. */
+.bdl-parts { margin-top: 6px; display: grid; gap: 2px; line-height: 1.4; }
+.bdl-sizes { display: flex; flex-wrap: wrap; gap: 0 12px; }
+.bdl-pc { white-space: nowrap; }
+.bdl-pc b { font-weight: 600; }
+/* C15 tablet: every chip and option is a 44 px target */
+@media (min-width: 768px) and (max-width: 1099px) {
+  .chip, .bopt, .rv-chip, .lk-chip, .seg button, .tabs button, .linkbtn, .rv-link, .ctrim, .fchip, .sizechip { min-height: 44px; }
+  .seg.sm button { min-height: 44px; }
+}
+@media (min-width: 768px) and (max-width: 1099px) {
+  .ak-tip, .dinfo, #level .btn, .qother, .dims input, .bmore > summary, .top .btn, .top select, .swatches .btn,
+  .ak .ak-cam, .ak .ak-send, .ak-input { min-height: 44px; }
+  .ak .ak-cam, .ak .ak-send { min-width: 44px; }
+  .bmore > summary { display: flex; align-items: center; }
+}
+@media (min-width: 768px) and (max-width: 1099px) { .filters > summary { min-height: 44px; display: flex; align-items: center; } }
+/* Box type: the "Made of" switch above the box types (only at a factory that makes 2+ materials) */
+.mofrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.mofseg button { height: 34px; padding: 0 14px; }
+.mofseg button.soon { color: var(--ink-400); font-weight: 500; cursor: help; }
+@media (max-width: 767px) {
+  .mofrow { display: grid; gap: 6px; }
+  .mofseg { display: flex; width: 100%; }
+  .mofseg button { flex: 1 1 0; min-width: 0; min-height: 44px; height: auto; padding: 0 6px; }
+}
+@media (min-width: 768px) and (max-width: 1099px) { .mofseg button { min-height: 44px; } }
+
+/* ---------------------------------------------------------------- the chat, more prominent (founder, 6 Dec 2026; visual only)
+   No label (the placeholder is the hint; founder, 6 Dec), ✦ at its start, a 68 px bar (60 px on a phone) with a solid 2 px
+   purple border and a soft glow, a darker purple band behind the dock, 50 px camera and send (46 px on a phone). Steps and tiles are unchanged. (look.css loads later: .ak lifts these.) */
+.askdock { background: #E4DCF8; border-top: 1.5px solid var(--words); padding: 12px 18px 14px; }
+.ak { gap: 8px; }
+.ak .ak-form { height: 68px; gap: 10px; padding: 0 8px 0 18px; align-items: center; border: 2px solid var(--words); border-radius: 16px; background: #fff;
+  box-shadow: 0 0 0 4px rgba(107,79,187,.14), 0 8px 22px -10px rgba(107,79,187,.55); }
+.ak .ak-form:focus-within { border-color: var(--words); box-shadow: 0 0 0 5px rgba(107,79,187,.24), 0 8px 22px -10px rgba(107,79,187,.6); }
+.ak .ak-spark { flex: none; font-size: 22px; line-height: 1; color: var(--words); }
+.ak .ak-input { font-size: 18px; height: 56px !important; align-self: center; }
+.ak .ak-input::placeholder { color: #8A84A3; }
+.ak .ak-cam, .ak .ak-send { width: 50px; height: 50px; border-radius: 13px; }
+.ak .ak-cam { background: var(--words); color: #fff; }
+.ak .ak-cam:hover { background: #5A3FA8; color: #fff; }
+.ak .ak-cam svg { width: 22px; height: 22px; }
+.ak .ak-send { background: var(--words); color: #fff; }
+.ak .ak-send svg { width: 20px; height: 20px; }
+.ak-first { display: none !important; }
+/* the first visit: one gentle pulse of the border (ask.js sets the flag; never repeats) */
+.ak .ak-form.pulse { animation: akpulse2 1.4s ease-out 1; }
+@keyframes akpulse2 { 0% { box-shadow: 0 0 0 0 rgba(107,79,187,.55), 0 8px 22px -10px rgba(107,79,187,.55); }
+  100% { box-shadow: 0 0 0 16px rgba(107,79,187,0), 0 8px 22px -10px rgba(107,79,187,.55); } }
+@media (prefers-reduced-motion: reduce) { .ak .ak-form.pulse { animation: none; } }
+/* the answer shows the effect: "✓ 5-ply · +₹2.10 · Undo" */
+.ak-sep { color: var(--ink-400); font-weight: 600; }
+.ak-answer .ak-delta { font-size: 13.5px; color: var(--below); }
+.ak-answer .ak-delta.down { color: var(--fit); }
+.ak-answer.ok .ak-sep + .ak-delta + .ak-sep:last-child { display: none; }
+/* desktop 3D stage flashes when the chat changed the box (the phone thumbnail reuses .mthumb.pulse) */
+.stage.chatflash { animation: stageFlash 1.3s ease-out; }
+@keyframes stageFlash { 0% { box-shadow: 0 0 0 4px rgba(107,79,187,.45); border-color: var(--words); } 100% { box-shadow: 0 0 0 4px rgba(107,79,187,0); } }
+@media (prefers-reduced-motion: reduce) { .stage.chatflash { animation: none; } }
+/* step 1's chat tile: "Easier: just type it ↓" */
+.famdoor .fdi { color: var(--words); font-size: 28px; }
+@media (max-width: 767px) {
+  .askdock { padding: 8px 12px 10px; }
+  .ak { gap: 6px; }
+  .ak .ak-form { height: 60px; padding: 0 6px 0 14px; gap: 6px; }
+  .ak .ak-spark { font-size: 20px; }
+  .ak .ak-input { font-size: 17px; height: 50px !important; }
+  .ak .ak-cam, .ak .ak-send { width: 46px; height: 46px; min-width: 46px; }
+  .famdoor .fdi { font-size: 22px; }
+  /* step 1: the price bar waits for a price, so the chat gets the room */
+  body.no-price { --mbar-h: 0px; }
+  body.no-price .mbar { display: none; }
+  .askdock { padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)); }
+}
+
+/* ---- restructure: steps 1-2 (builder 1) ---- */
+/* step 1: Made of, large choice cards with a picture and a short line */
+.mocards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.mocards.one { grid-template-columns: minmax(0, 260px); }
+.mocard { position: relative; display: grid; gap: 2px; justify-items: center; text-align: center; background: var(--sheet); border: 1px solid var(--ink-200); border-radius: var(--radius); padding: 14px 12px 16px; transition: transform .15s, box-shadow .15s, border-color .15s; }
+.mocard:hover, .mocard:focus-visible { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--ink-300); }
+.mocard.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.mocard .art { width: 100%; height: 118px; display: grid; place-items: center; margin-bottom: 6px; background: radial-gradient(ellipse at 50% 60%, var(--kraft-50), transparent 70%); border-radius: 10px; }
+.mocard .art svg { width: 100%; height: 100%; }
+.mocard b { font-size: 17px; }
+.mocard .moline { font-size: 13px; color: var(--ink-500); line-height: 1.3; }
+.mocard .motick { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 50%; background: var(--ink); color: #fff; font-style: normal; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+.mocard.soon { opacity: .62; border-style: dashed; }
+.mocard.soon:hover { transform: none; box-shadow: none; }
+/* step 2: the box-type filter row, one line (sideways scroll when it doesn't fit) */
+.typewrap { position: relative; min-width: 0; }
+/* step 2: Used for and Packed weight, always in view under the box types (they rank the designs) */
+.pfilters { display: grid; gap: 6px; }
+.pfilters .frow { grid-template-columns: 104px minmax(0, 1fr); gap: 4px 10px; }
+.pfilters .flabel { font-size: 13px; }
+.pfilters .fopts { display: flex; flex-wrap: wrap; gap: 6px; }
+.pfilters .chip { min-height: 32px; padding: 4px 10px; font-size: 12.5px; }
+.pfilters .chip svg { width: 16px; height: 16px; }
+.typerow { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; padding: 2px 2px 6px; margin: 0 -2px; }
+.tchip { flex: 1 0 84px; max-width: 120px; display: grid; align-content: start; justify-items: center; gap: 2px; padding: 6px 6px 7px; border-radius: 12px; border: 1px solid var(--ink-200); background: var(--sheet); font-size: 12px; font-weight: 600; color: var(--ink-700); line-height: 1.2; text-align: center; }
+.tchip:hover { border-color: var(--ink-400); }
+.tchip.on { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); color: var(--ink); background: var(--kraft-50); }
+.tchip .art { width: 64px; height: 44px; display: grid; place-items: center; }
+.tchip .art svg { width: 100%; height: 100%; }
+.tchip .tl { max-width: 100%; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+@media (prefers-reduced-motion: reduce) { .mocard { transition: none; } .mocard:hover { transform: none; } }
+@media (max-width: 767px) {
+  .mocards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .mocards.one { grid-template-columns: minmax(0, 1fr); }
+  .mocard { grid-template-columns: 96px minmax(0, 1fr); grid-template-rows: auto auto; justify-items: start; text-align: left; column-gap: 12px; padding: 10px 12px; min-height: 84px; align-items: center; }
+  .mocard .art { grid-row: span 2; height: 64px; margin: 0; }
+  .mocard b { align-self: end; font-size: 16px; }
+  .mocard .moline { align-self: start; }
+  .tchip { flex: 0 0 76px; padding: 5px 4px 6px; font-size: 11.5px; min-height: 44px; }
+  .tchip .art { width: 52px; height: 36px; }
+  .pfilters .frow { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .pfilters .fopts { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+  .pfilters .chip { flex: 0 0 auto; min-height: 40px; }
+}
+
+/* founder (6 Dec, priority): no coloured band, ring or glow around the chat; the bar itself is as tall as the band was */
+.askdock { background: var(--bg, #F6F5F1); border-top: 1px solid var(--line, #E6E2D8); padding: 10px 18px 12px; }
+.ak .ak-form, .ak .ak-form:focus-within { height: 88px; box-shadow: none; border: 2px solid var(--words); border-radius: 18px; background: #fff; }
+.ak .ak-input { height: 76px !important; font-size: 19px; }
+.ak .ak-cam, .ak .ak-send { width: 60px; height: 60px; border-radius: 15px; }
+.ak .ak-form.pulse { animation: none; }
+@media (max-width: 767px) {
+  .askdock { padding: 8px 12px max(10px, env(safe-area-inset-bottom, 0px)); }
+  .ak .ak-form, .ak .ak-form:focus-within { height: 74px; }
+  .ak .ak-input { height: 64px !important; font-size: 17px; }
+  .ak .ak-cam, .ak .ak-send { width: 52px; height: 52px; min-width: 52px; }
+}
+
+/* founder (6 Dec): a taller chat box, grown up to the closed steps above; multi-line, text from the top */
+.ak .ak-form, .ak .ak-form:focus-within { height: 204px; align-items: flex-start; padding: 14px 12px 12px 18px; }
+.ak .ak-spark { margin-top: 6px; }
+.ak .ak-input { height: 176px !important; resize: none; border: 0; outline: none; background: transparent; font: inherit;
+  font-size: 19px; line-height: 1.45; padding: 4px 0; overflow-y: auto; }
+.ak .ak-cam, .ak .ak-send { align-self: flex-end; }
+@media (max-width: 767px) {
+  .ak .ak-form, .ak .ak-form:focus-within { height: 132px; padding: 10px 8px 8px 14px; }
+  .ak .ak-input { height: 110px !important; font-size: 17px; }
+}

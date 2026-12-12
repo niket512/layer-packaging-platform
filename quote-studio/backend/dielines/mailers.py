@@ -8,6 +8,7 @@ Shared edges between neighbouring parts are drawn once; small reliefs (2 mm) kee
 """
 import math
 
+import dieline
 from dieline import Geometry, _shoelace, register
 
 GAP = 20.0                       # gap between the pieces of a multi-piece design
@@ -741,7 +742,7 @@ def d0720(L, W, H, t, form=None):
     lid hinged on the back with dust flaps and a rolled front lip locked by tabs."""
     g = _new("crash_lock")
     PL, PW, BH = L + t, W + t, H + t
-    gl = 15.0 if t <= 0.6 else 20.0 + t
+    gl = dieline.carton_glue_flap() if t <= 0.6 else 20.0 + t
     xs = [gl, gl + PL, gl + PL + PW, gl + 2 * PL + PW, gl + 2 * PL + 2 * PW]
     yt, yb = 0.0, BH
     g.poly([(gl, yt), (0, yt + 8), (0, yb - 8), (gl, yb)], ["cut"] * 3)

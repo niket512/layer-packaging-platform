@@ -139,6 +139,10 @@ class Grammar(unittest.TestCase):
         self.assertEqual([x["text"] for x in p], ["logo print", "mailer box", "typical size"])
         self.assertEqual(p[0]["go"], ["L4", "look"])
         self.assertEqual(reasons.pick_text("board", eff), "3-ply E")
+        # a rigid box or a mono carton never reads as a ply (the brief's made_of merged in, as brief_view does)
+        self.assertEqual(reasons.pick_text("board", {**eff, "route": "rigid", "greyboard_mm": 2.0}), "2 mm greyboard")
+        self.assertEqual(reasons.pick_text("board", {**eff, "route": "card", "carton_gsm": 350,
+                                                     "text": "Mono carton · 350 GSM grey-back duplex"}), "350 GSM grey-back duplex")
 
 
 class BoxPath(unittest.TestCase):
@@ -319,7 +323,7 @@ class ReviewLines(unittest.TestCase):
         self.assertEqual(ln["box"]["rows"][0]["key"], "design")           # the box name leads
         self.assertTrue(rows["inner_dims"]["phrase"].endswith("cm inside"))
         self.assertEqual((rows["inner_dims"]["level"], rows["inner_dims"]["focus"]), ("L3", "size"))
-        self.assertEqual((rows["quantity"]["level"], rows["quantity"]["focus"]), ("L3", "quantity"))
+        self.assertEqual((rows["quantity"]["level"], rows["quantity"]["focus"]), ("review", "quantity"))   # Review's chips
         self.assertEqual((rows["design"]["level"], rows["design"]["focus"]), ("L2", "design"))
         self.assertEqual((rows["ply"]["level"], rows["ply"]["focus"]), ("L3", "ply"))
         self.assertEqual(rows["print_look"]["level"], "L4")
@@ -355,7 +359,7 @@ class ReviewLines(unittest.TestCase):
         self.assertEqual((rows["inner_dims"]["level"], rows["inner_dims"]["focus"]), ("P", "size"))
         self.assertEqual(rows["usage"]["phrase"], "as a gift")
         q = next(x for x in ln["look"]["rows"] if x["key"] == "quantity")
-        self.assertEqual((q["level"], q["focus"]), ("P", "quantity"))
+        self.assertEqual((q["level"], q["focus"]), ("review", "quantity"))      # Review's chips (SPEC 3)
         self.assertEqual(ln["board"]["rows"][0]["level"], "L3")
 
     def test_optional_values_get_a_phrase(self):

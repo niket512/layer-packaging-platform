@@ -65,6 +65,11 @@ const stadium = (cu, cv, w, h) => {               // handle hole outline in uv
   for (let i = 0; i <= 8; i++) { const t = Math.PI / 2 + Math.PI * i / 8; pts.push([cu - w / 2 + r + Math.cos(t) * r * 0.5, cv + Math.sin(t) * r]); }
   return pts;
 };
+const notch = (cu, cv, ru, rv) => {               // half disc cut down from an edge (thumb notch) in uv
+  const pts = [];
+  for (let i = 0; i <= 10; i++) { const t = Math.PI * i / 10; pts.push([cu + Math.cos(t) * ru, cv - Math.sin(t) * rv]); }
+  return pts;
+};
 const HOLE = (cu = 0.5, cv = 0.75) => ({ type: 'hole', pts: stadium(cu, cv, 0.34, 0.12) });
 const WIN = (u0, v0, u1, v1) => ({ type: 'window', pts: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] });
 const LINE = (u0, v0, u1, v1, dash) => ({ type: 'line', pts: [[u0, v0], [u1, v1]], dash });
@@ -116,14 +121,23 @@ export const RECIPES = {
   },
   // straight / reverse tuck carton, or crash-lock bottom; tall by default
   carton(L, W, H, p) {
-    const b = body(L, W, H, [0, 0, 0], { frontDecals: p.window ? [WIN(0.22, 0.3, 0.78, 0.72)] : [] });
+    if (p.pillow) return pillow(L, W, H);
+    const front = [...(p.window ? [WIN(0.22, 0.3, 0.78, 0.72)] : []),        // tear-open front (multipack): a dashed U
+      ...(p.tear ? [LINE(0.25, 1, 0.25, 0.55, true), LINE(0.25, 0.55, 0.75, 0.55, true), LINE(0.75, 0.55, 0.75, 1, true)] : []),
+      // closed tuck top: the thumb notch on the front edge shows where the tuck flap goes in (NEO M1)
+      ...(p.closed && !p.seal && !p.hanger ? [{ type: 'hole', pts: notch(0.5, 1, 0.13, 0.13 * L / H) }] : [])];
+    const b = body(L, W, H, [0, 0, 0], { frontDecals: front });
     const out = [b.walls.front, b.walls.back, b.walls.left, b.walls.right];
     const bot = P([0, 0, 0], [L, 0, 0], [0, 0, 1], [0, -1, 0], W, { decals: p.bottom === 'crash' ? [LINE(0, 0, 1, 1), LINE(1, 0, 0, 1)] : [] });
     out.push(bot);
-    const lid = child(b.walls.back, W, p.closed ? 90 : -20, { face: 'top' });
+    if (p.bottom === 'snap' && !p.closed) {         // snap-lock bottom (0215): its interlocking flaps shown folded out below
+      out.push(child(bot, W * 0.62, -62, { shape: [[0, 0], [1, 0], [0.82, 0.7], [0.58, 1], [0.18, 1], [0.18, 0.55]], u0: 0.02, u1: 0.98 }));
+    }
+    // open: the lid half-raised so its tuck flap (rounded, about 0.4 W deep) hangs in view (NEO M1: no tuck showed)
+    const lid = child(b.walls.back, W, p.closed ? 90 : 35, { face: 'top', decals: p.seal ? [LINE(0.04, 0.55, 0.96, 0.55)] : [] });
     out.push(lid);
     if (!p.closed) {
-      out.push(child(lid, Math.min(W * 0.5, H * 0.3), 60, { shape: roundTuck, u0: 0.03, u1: 0.97 }));
+      out.push(child(lid, Math.min(W * 0.4, H * 0.3), 80, { shape: roundTuck, u0: 0.03, u1: 0.97 }));
       out.push(child(b.walls.left, W * 0.55, -10, { shape: taper(0.35) }));
       out.push(child(b.walls.right, W * 0.55, 0, { shape: taper(0.35) }));
     }
@@ -138,12 +152,14 @@ export const RECIPES = {
   telescope(L, W, H, p) {
     const out = [];
     const t = 0.04 * Math.max(L, W);
-    const base = body(L, W, H, [0, 0, 0], { sideDecals: p.handle ? [HOLE(0.5, 0.6)] : [] });
+    // lock corners (0307): the die-cut corner tabs; double wall (0330): the folded-in rim line
+    const marks = [...(p.lockCorner ? [LINE(0, 0.5, 0.07, 0.92), LINE(1, 0.5, 0.93, 0.92)] : []), ...(p.doubleWall ? [LINE(0, 0.86, 1, 0.86)] : [])];
+    const base = body(L, W, H, [0, 0, 0], { sideDecals: p.handle ? [HOLE(0.5, 0.6)] : [], frontDecals: marks });
     out.push(...base.list);
     const lh = H * (p.lidDepth || 0.35);
     const lift = p.closed ? H + t * 0.3 : H + Math.max(lh * 1.6, H * 0.55);
     const lo = [-t / 2, lift - lh, -t / 2];
-    const lid = body(L + t, W + t, lh, lo);
+    const lid = body(L + t, W + t, lh, lo, { frontDecals: marks });
     // lid is an upside-down tray: walls + top
     const top = P(add(lo, [0, lh, W + t]), add(lo, [L + t, lh, W + t]), [0, 0, -1], UP, W + t, { face: 'top', decals: p.window ? [WIN(0.25, 0.25, 0.75, 0.75)] : [] });
     out.push(...Object.values(lid.walls), top);
@@ -253,13 +269,129 @@ export const RECIPES = {
     for (let j = 0; j <= nz; j++) out.push(P([0, 0, W * j / nz], [L, 0, W * j / nz], UP, [0, 0, 1], H));
     return out;
   },
+  // rigid set-up boxes (greyboard, paper-wrapped): thick square walls (a rim on each top edge, inner faces set in
+  // by the board), the wrap's turn-in band inside. kind 'lid' (partial lid) | 'lidf' (full lid) | 'neck'
+  // (shoulder-neck, neck band showing) | 'book' (hinged cover, magnet) | 'drawer' (tray in a sleeve); closed.
+  rigid(L, W, H, p) { return rigidBox(L, W, H, p); },
 };
+
+// ------------------------------------------------------------------ rigid boxes
+// Board thickness is drawn exaggerated (2 mm would be a hairline) so the walls read as thick and square.
+// A panel takes the inside colour when its normal faces away from the camera; inner faces below keep the wall's
+// outward normal for that reason (and the neck's outer faces are turned inward so the neck reads as a band).
+const rigidT = (L, W, H) => Math.max(0.16, 0.026 * Math.max(L, W, H));
+const WALLS4 = ['front', 'back', 'right', 'left'];
+function rigidRims(l, w, h, o, t, { down = false, skip = [] } = {}) {      // board edge on each wall's top
+  const c = (x, y, z) => add(o, [x, y, z]), n = down ? [0, -1, 0] : UP;
+  const r = { front: P(c(0, h, w), c(l, h, w), [0, 0, -1], n, t), back: P(c(l, h, 0), c(0, h, 0), [0, 0, 1], n, t),
+              right: P(c(l, h, w), c(l, h, 0), [-1, 0, 0], n, t), left: P(c(0, h, 0), c(0, h, w), [1, 0, 0], n, t) };
+  return WALLS4.filter(k => !skip.includes(k)).map(k => r[k]);
+}
+function rigidInside(l, w, h, o, t, band, skip = []) {                     // inner wall faces + turn-in band
+  const c = (x, y, z) => add(o, [x, y, z]), out = [];
+  const walls = { front: [c(t, 0, w - t), c(l - t, 0, w - t), [0, 0, 1]], back: [c(l - t, 0, t), c(t, 0, t), [0, 0, -1]],
+                  right: [c(l - t, 0, w - t), c(l - t, 0, t), [1, 0, 0]], left: [c(t, 0, t), c(t, 0, w - t), [-1, 0, 0]] };
+  for (const k of WALLS4) {
+    if (skip.includes(k)) continue;
+    const [a, b, n] = walls[k];
+    out.push(P(a, b, UP, n, h));
+    if (band > 0) {
+      const e = add(mul(n, -0.01), [0, h - band, 0]);                         // a hair inside so it sorts in front
+      out.push(P(add(a, e), add(b, e), UP, mul(n, -1), band));
+    }
+  }
+  return out;
+}
+const rigidShell = (l, w, h, o, t, band = Math.min(0.24 * h, 1.1)) =>
+  [...body(l, w, h, o).list, ...rigidInside(l, w, h, o, t, band), ...rigidRims(l, w, h, o, t)];
+function rigidLid(l, w, lh, lo, decals = []) {                             // upside-down shell: walls + top
+  const b = body(l, w, lh, lo);
+  return [...Object.values(b.walls), P(add(lo, [0, lh, w]), add(lo, [l, lh, w]), [0, 0, -1], UP, w, { face: 'top', decals })];
+}
+function rigidBox(L, W, H, p) {
+  const kind = p.kind || 'lid', t = rigidT(L, W, H), out = [];
+  if (kind === 'book') {
+    // back board under the tray, spine up the back, front board hinged on the spine top (opens like a book)
+    const ov = Math.max(0.12, 0.5 * t), Ht = H - 2 * t;
+    out.push(...shut(L, W - t, t, [0, 0, t]));                               // back board
+    out.push(...shut(L, t, H, [0, 0, 0]));                                    // spine
+    const tray = [L - 2 * ov, W - t - ov, Ht, [ov, t, t]];
+    out.push(...(p.closed ? body(...tray).list : rigidShell(...tray, t)));     // shut: the tray's inside is hidden
+    const spine = P([L, 0, 0], [0, 0, 0], UP, [0, 0, -1], H);
+    const lid = child(spine, W, p.closed ? 90 : (p.lidAngle ?? -24), { face: 'top' });
+    const off = mul(lid.n, -t), inner = { ...lid, a: add(lid.a, off), b: add(lid.b, off), face: null };
+    out.push(inner, lid, child(lid, t, 90), side(lid, 'left', t, 90), side(lid, 'right', t, 90));
+    if (!p.closed && p.magnet !== false) {                                    // magnet under the liner, near the free edge
+      const e = mul(lid.n, -t - 0.02), disc = circle(0.5, 0.9, 0.045);
+      out.push({ ...lid, a: add(lid.a, e), b: add(lid.b, e), n: mul(lid.n, -1), shape: disc, face: null,
+                 decals: [{ type: 'hole', pts: disc }] });
+    }
+    return out;
+  }
+  if (kind === 'drawer') {
+    // sleeve open at the +x end (board edges show as a frame), drawer tray slid out with a ribbon pull
+    out.push(P([0, 0, 0], [L, 0, 0], [0, 0, 1], [0, -1, 0], W), P([L, 0, 0], [0, 0, 0], UP, [0, 0, -1], H));
+    out.push(P([L - t, t, t], [0, t, t], UP, [0, 0, -1], H - 2 * t), P([0, t, t], [L - t, t, t], [0, 0, 1], [0, -1, 0], W - 2 * t));
+    out.push(P([0, 0, W], [L, 0, W], UP, [0, 0, 1], H), P([0, H, W], [L, H, W], [0, 0, -1], UP, W, { face: 'top' }));
+    out.push(P([L, H - t, W], [L, H - t, 0], UP, [1, 0, 0], t), P([L, 0, W], [L, 0, 0], UP, [1, 0, 0], t),
+             P([L, 0, 0], [L, H, 0], [0, 0, 1], [1, 0, 0], t), P([L, 0, W], [L, H, W], [0, 0, -1], [1, 0, 0], t));
+    const dw = W - 2 * t, dh = H - 2 * t, e = p.closed ? 0 : L * 0.42, o = [L, t, t];
+    const pull = x => P([x, t + dh * 0.45, t + dw * 0.32], [x, t + dh * 0.45, t + dw * 0.68], [1, 0, 0], [0, 1, 0], L * 0.07, { kind: 'ribbon' });
+    if (!e) return [...out, P([L, t, W - t], [L, t, t], UP, [1, 0, 0], dh), ...(p.pull === false ? [] : [pull(L)])];
+    const b = body(e, dw, dh, o);                                             // only the part outside the sleeve
+    out.push(b.bottom, b.walls.front, b.walls.back, b.walls.right,
+             ...rigidInside(e + t, dw, dh, add(o, [-t, 0, 0]), t, Math.min(0.24 * dh, 1.1), ['left']),
+             ...rigidRims(e, dw, dh, o, t, { skip: ['left'] }));
+    if (p.pull !== false) out.push(pull(L + e));
+    return out;
+  }
+  if (kind === 'neck') {
+    // base, a neck collar set in by the board and standing proud, lid down to just above the base
+    const lh = H * 0.3, band = H * 0.07, hb = H - lh - band, nh = H - t - hb, g = 0.15 * t;
+    out.push(...body(L, W, hb).list, ...rigidRims(L, W, hb, [0, 0, 0], t));
+    const l = L - 2 * t, w = W - 2 * t, c = (x, z) => [x, hb, z];
+    out.push(P(c(t, W - t), c(L - t, W - t), UP, [0, 0, -1], nh), P(c(L - t, t), c(t, t), UP, [0, 0, 1], nh),
+             P(c(L - t, W - t), c(L - t, t), UP, [-1, 0, 0], nh), P(c(t, t), c(t, W - t), UP, [1, 0, 0], nh));
+    if (!p.closed) out.push(...rigidInside(l, w, nh, [t, hb, t], t, 0), ...rigidRims(l, w, nh, [t, hb, t], t, { down: true }));
+    const y = p.closed ? H - lh : H + Math.max(0.4 * H, 1.2);
+    out.push(...rigidLid(L + 2 * g, W + 2 * g, lh, [-g, y, -g]));
+    return out;
+  }
+  // lid & base: partial lid, or a full lid as deep as the base
+  const full = kind === 'lidf' || kind === 'lid_full', g = 1.15 * t;      // designs.json names it lid_full
+  if (!p.closed) out.push(...rigidShell(L, W, H, [0, 0, 0], t));
+  else if (!full) out.push(...body(L, W, H).list);                           // shut: inside hidden; a full lid hides it all
+  const lh = full ? H + (p.closed ? t : 0) : H * (p.lidDepth || 0.32);
+  const y = p.closed ? (full ? 0 : H + t - lh) : H + Math.max(0.45 * H, 1.2);
+  out.push(...rigidLid(L + 2 * g, W + 2 * g, lh, [-g, y, -g], p.window ? [WIN(0.25, 0.25, 0.75, 0.75)] : []));
+  return out;
+}
+// pillow box lying flat: two curved faces meeting at the long edges, pinched ends (x = L, depth z = H, bulge y = W)
+function pillow(L, W, H) {
+  const t = W, d = H, n = 6, out = [P([0, 0, 0], [L, 0, 0], [0, 0, 1], [0, -1, 0], d)];
+  const pt = k => { const a = Math.PI * k / n; return [d / 2 + (d / 2) * Math.cos(a), t * Math.sin(a)]; };   // [z, y]
+  const inset = k => 0.08 * (1 - Math.sin(Math.PI * k / n));          // the curved scores pinch the ends
+  for (let k = 0; k < n; k++) {                    // the curved top from the front edge over to the back edge
+    const [z0, y0] = pt(k), [z1, y1] = pt(k + 1), len = Math.hypot(z1 - z0, y1 - y0);
+    const f = [0, (y1 - y0) / len, (z1 - z0) / len], nrm = [0, -(z1 - z0) / len, (y1 - y0) / len];
+    const i0 = inset(k), i1 = inset(k + 1);
+    out.push(P([0, y0, z0], [L, y0, z0], f, nrm[1] < 0 ? [0, -nrm[1], -nrm[2]] : nrm, len,
+      { shape: [[i0, 0], [1 - i0, 0], [1 - i1, 1], [i1, 1]], face: k === n / 2 - 1 ? 'top' : null }));
+  }
+  const lens = Array.from({ length: n + 1 }, (_, k) => { const [z, y] = pt(k); return [z / d, y / t]; });
+  out.splice(1, 0, P([0, 0, 0], [0, 0, d], UP, [-1, 0, 0], t, { shape: lens.map(([u, v]) => [1 - u, v]), tone: 'end' }),
+    P([L, 0, d], [L, 0, 0], UP, [1, 0, 0], t, { shape: lens, tone: 'end' }));
+  return out;
+}
 const circle = (cu, cv, r) => Array.from({ length: 14 }, (_, i) => [cu + Math.cos(i / 14 * 2 * Math.PI) * r * 0.75, cv + Math.sin(i / 14 * 2 * Math.PI) * r]);
 
 // ------------------------------------------------------------------ renderer
 const COL = {
   kraft: { out: [233, 211, 178], in: [214, 178, 128], end: [222, 195, 155] },
+  golden: { out: [240, 222, 172], in: [226, 198, 134], end: [234, 212, 160] },     // golden-yellow kraft: lighter, yellower
   white: { out: [250, 248, 243], in: [224, 196, 152], end: [240, 236, 228] },
+  duplex: { out: [250, 248, 243], in: [196, 196, 190], end: [228, 227, 222] },     // mono carton, grey-back duplex
+  card: { out: [250, 248, 243], in: [238, 236, 230], end: [236, 234, 228] },       // mono carton, white both sides
 };
 const rgb = (c, k = 1) => `rgb(${c.map(x => Math.max(0, Math.min(255, Math.round(x * k)))).join(',')})`;
 
@@ -275,7 +407,9 @@ function palette(colour) {
 
 // opts: yaw, pitch, colour ('kraft' | 'white' | '#hex'), stroke, sw (stroke weight; thicker for heavier board),
 // logo (image url drawn on the top face when it is closed and level), title
-export function drawBox(art, dims = [3, 2, 1.2], { yaw = -0.62, pitch = 0.5, colour = 'kraft', stroke = '#172036', sw = 1.1, title, logo = null, logoText = null, inside = null, finish = 'none' } = {}) {
+// annot (optional): { inner: [L, W, H] mm, box: [widthPx, heightPx] } draws dimension lines in cm on the three nearest
+// edges of the box's bounding block, labels a fixed 12 px on screen; a label is dropped when its edge is too short.
+export function drawBox(art, dims = [3, 2, 1.2], { yaw = -0.62, pitch = 0.5, colour = 'kraft', stroke = '#172036', sw = 1.1, title, logo = null, logoText = null, inside = null, finish = 'none', annot = null } = {}) {
   const [L0, W0, H0] = dims, m = Math.max(L0, W0, H0);
   const L = L0 / m * 10, W = W0 / m * 10, H = H0 / m * 10;
   const recipe = RECIPES[art?.r] || RECIPES.slotted;
@@ -311,6 +445,8 @@ export function drawBox(art, dims = [3, 2, 1.2], { yaw = -0.62, pitch = 0.5, col
 
   let minx = Infinity, miny = Infinity, maxx = -Infinity, maxy = -Infinity;
   for (const it of items) for (const q of it.pv) { minx = Math.min(minx, q[0]); maxx = Math.max(maxx, q[0]); miny = Math.min(miny, q[1]); maxy = Math.max(maxy, q[1]); }
+  const dimMarks = annot && annot.inner && annot.box?.[0] > 0 ? dimensionMarks(art, L, W, H, view, ctr, annot, [minx, miny, maxx, maxy]) : null;
+  if (dimMarks) [minx, miny, maxx, maxy] = dimMarks.bbox;
   const pad = 0.6, w = maxx - minx + 2 * pad, h = maxy - miny + 2 * pad;
   const root = svg('svg', { viewBox: `${(minx - pad).toFixed(2)} ${(miny - pad).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`,
     class: 'boxart', role: 'img', 'aria-label': title || 'Box illustration' });
@@ -361,23 +497,92 @@ export function drawBox(art, dims = [3, 2, 1.2], { yaw = -0.62, pitch = 0.5, col
         fill: (pal.out[0] * 0.3 + pal.out[1] * 0.59 + pal.out[2] * 0.11) < 120 ? 'rgba(255,255,255,.75)' : 'rgba(23,32,54,.35)', 'font-family': 'Bricolage Grotesque, system-ui, sans-serif', transform: tf }, logoText));
     }
   }
+  if (dimMarks) root.append(...dimMarks.nodes(svg));
   return root;
 }
 
+// Dimension lines on the bounding block (non-cuboid designs take their bounding box). Two passes: the label size in
+// drawing units depends on the final viewBox, which grows to hold the labels.
+function dimensionMarks(art, L, W, H, view, ctr, annot, bbox0) {
+  const pillow = art?.r === 'carton' && art?.pillow;            // a pillow lies flat: x = L, y = W (bulge), z = H
+  const [eX, eY, eZ] = pillow ? [L, W, H] : [L, H, W];
+  const [iL, iW, iH] = annot.inner;
+  const [tX, tY, tZ] = (pillow ? [iL, iW, iH] : [iL, iH, iW]).map(mm => `${+(mm / 10).toFixed(1)} cm`);
+  const c = (x, y, z) => view([x, y, z]);
+  const mean = (a, b) => (a[1] + b[1]) / 2;
+  const lowest = (p, q) => (mean(...p) >= mean(...q) ? p : q);
+  const xE = lowest([c(0, 0, 0), c(eX, 0, 0)], [c(0, 0, eZ), c(eX, 0, eZ)]);
+  const zE = lowest([c(0, 0, 0), c(0, 0, eZ)], [c(eX, 0, 0), c(eX, 0, eZ)]);
+  const corners = [[0, 0], [eX, 0], [0, eZ], [eX, eZ]].map(([x, z]) => [x, z, c(x, 0, z)]);
+  const left = corners.sort((a, b) => a[2][0] - b[2][0])[0];
+  const yE = [left[2], c(left[0], eY, left[1])];
+  const cen = view(ctr);
+  const [bw, bh] = annot.box;
+  let box = bbox0, out = null;
+  for (let pass = 0; pass < 2; pass++) {
+    const vw = box[2] - box[0] + 1.2, vh = box[3] - box[1] + 1.2;
+    const u = Math.max(vw / bw, vh / (bh || bw));               // drawing units per screen px (preserveAspectRatio meet)
+    const fs = 12 * u, marks = [];
+    let [x0, y0, x1, y1] = bbox0;
+    for (const [[a, b], text] of [[xE, tX], [zE, tZ], [yE, tY]]) {
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]) / u, tw = text.length * 6.9;
+      if (len < tw + 8) continue;                                 // too short for its label: the caption carries it
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      let dx = m[0] - cen[0], dy = m[1] - cen[1];
+      const d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d;
+      const off = 9 * u, ext = Math.abs(dx) * tw / 2 * u + Math.abs(dy) * 7 * u;
+      const la = [a[0] + dx * off, a[1] + dy * off], lb = [b[0] + dx * off, b[1] + dy * off];
+      const tp = [m[0] + dx * (off + 5 * u + ext), m[1] + dy * (off + 5 * u + ext)];
+      marks.push({ la, lb, tp, text, fs, u });
+      x0 = Math.min(x0, la[0], lb[0], tp[0] - tw / 2 * u); x1 = Math.max(x1, la[0], lb[0], tp[0] + tw / 2 * u);
+      y0 = Math.min(y0, la[1], lb[1], tp[1] - 8 * u); y1 = Math.max(y1, la[1], lb[1], tp[1] + 8 * u);
+    }
+    box = [x0, y0, x1, y1];
+    out = marks;
+  }
+  return {
+    bbox: box,
+    nodes: svg => out.flatMap(({ la, lb, tp, text, fs, u }) => {
+      const tick = (p, q) => { const vx = q[0] - p[0], vy = q[1] - p[1], n = Math.hypot(vx, vy) || 1, k = 4 * u;
+        return svg('path', { d: `M${p[0] - vy / n * k} ${p[1] + vx / n * k}L${p[0] + vy / n * k} ${p[1] - vx / n * k}`, class: 'dimline' }); };
+      return [svg('line', { x1: la[0], y1: la[1], x2: lb[0], y2: lb[1], class: 'dimline' }), tick(la, lb), tick(lb, la),
+        svg('text', { x: tp[0], y: tp[1] + fs * 0.36, 'font-size': fs, 'text-anchor': 'middle', class: 'dimlabel', 'stroke-width': 3.5 * u }, text)];
+    }),
+  };
+}
+
 // Interactive version for the detail view: drag to turn, optional open/closed toggle handled by caller.
+// pan-y: a vertical swipe scrolls the page; a sideways drag turns the box; pitch follows a mouse only. One redraw per
+// frame while dragging. opts.inner (mm) adds dimension lines (redrawn at the host's size).
 export function boxArtViewer(host, art, dims, opts = {}) {
-  let yaw = opts.yaw ?? -0.62, pitch = opts.pitch ?? 0.5, cur = { art, dims };
-  const draw = () => { host.replaceChildren(drawBox(cur.art, cur.dims, { ...opts, yaw, pitch })); };
+  let yaw = opts.yaw ?? -0.62, pitch = opts.pitch ?? 0.5, cur = { art, dims }, queued = 0;
+  const draw = () => {
+    let annot = null;
+    if (opts.inner && host.clientWidth) {           // the content box: labels are 12 px at the size the svg really gets
+      const cs = getComputedStyle(host);
+      const w = host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const h = host.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      annot = { inner: opts.inner, box: [w, h] };
+    }
+    host.replaceChildren(drawBox(cur.art, cur.dims, { ...opts, yaw, pitch, annot }));
+  };
+  const redraw = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; draw(); }); };
   let drag = null;
-  host.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, yaw, pitch]; host.setPointerCapture?.(e.pointerId); });
+  host.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY, yaw, pitch, e.pointerType === 'mouse']; host.setPointerCapture?.(e.pointerId); });
   host.addEventListener('pointermove', e => {
     if (!drag) return;
     yaw = drag[2] + (e.clientX - drag[0]) * 0.01;
-    pitch = Math.max(-0.2, Math.min(1.3, drag[3] + (e.clientY - drag[1]) * 0.01));
-    draw();
+    if (drag[4]) pitch = Math.max(-0.2, Math.min(1.3, drag[3] + (e.clientY - drag[1]) * 0.01));
+    redraw();
   });
-  host.addEventListener('pointerup', () => { drag = null; });
-  host.style.touchAction = 'none';
+  const end = () => { drag = null; };
+  host.addEventListener('pointerup', end);
+  host.addEventListener('pointercancel', end);
+  host.style.touchAction = 'pan-y';
+  if (opts.inner && typeof ResizeObserver === 'function') {
+    let lw = 0;
+    new ResizeObserver(() => { const w = host.clientWidth; if (w && Math.abs(w - lw) > 1) { lw = w; redraw(); } }).observe(host);
+  }
   draw();
   return { set(a, d, o) { cur = { art: a ?? cur.art, dims: d ?? cur.dims }; if (o) Object.assign(opts, o); draw(); } };
 }

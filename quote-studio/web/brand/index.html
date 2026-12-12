@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Box Studio · Snaplogo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -11,6 +11,36 @@
 <link rel="stylesheet" href="/brand/brand.css">
 <link rel="stylesheet" href="/brand/board.css">
 <link rel="stylesheet" href="/brand/look.css">
+<script>
+/* Boot guard (research/mobile fix 1): if the studio's scripts fail to load (a flaky phone network), reload once by
+   itself; if that fails too, say so with a Retry button instead of a blank screen. */
+(function () {
+  var K = 'qs.boot.retry';
+  function show() {
+    if (window.__qsBooted || document.getElementById('bootfail')) return;
+    var d = document.createElement('div');
+    d.id = 'bootfail'; d.className = 'bootfail'; d.setAttribute('role', 'alert');
+    d.innerHTML = '<b>Couldn\u2019t load the box studio.</b><span>Check your connection and try again.</span>';
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'btn'; b.textContent = 'Retry';
+    b.onclick = function () { try { sessionStorage.removeItem(K); } catch (e) {} location.reload(); };
+    d.appendChild(b);
+    (document.body || document.documentElement).appendChild(d);
+  }
+  window.__qsBootFail = function () {
+    if (window.__qsBooted) return;
+    var tried = false;
+    try { tried = sessionStorage.getItem(K) === '1'; sessionStorage.setItem(K, '1'); } catch (e) { tried = true; }
+    if (!tried) { location.reload(); return; }
+    if (document.body) show(); else addEventListener('DOMContentLoaded', show);
+  };
+  // a script that loads but will not parse (e.g. a syntax error in shared/dieline.js) never fires onerror: catch it here
+  addEventListener('error', function (e) {
+    if (!window.__qsBooted && e && /\/(brand|shared)\/[^/]+\.js/.test(e.filename || '')) window.__qsBootFail();
+  });
+  addEventListener('load', function () { setTimeout(function () { if (!window.__qsBooted) window.__qsBootFail(); }, 8000); });
+})();
+</script>
 </head>
 <body>
 <header class="top">
@@ -32,7 +62,7 @@
   <section class="workpane" aria-label="Your box">
     <div class="wphead"><b>Your box</b><button type="button" class="iconbtn closesheet" id="closeStudio" aria-label="Close">✕</button></div>
     <div class="tabs" role="tablist">
-      <button role="tab" data-tab="preview" class="on">3D preview</button>
+      <button role="tab" data-tab="preview" class="on">3D<span class="tlong"> preview</span></button>
       <button role="tab" data-tab="dieline">Dieline</button>
       <button role="tab" data-tab="spec">Spec</button>
       <button role="tab" data-tab="quotes">Quotes <span id="quoteCount" class="badge"></span></button>
@@ -47,9 +77,8 @@
       </div>
       <div class="tabpanel hidden" id="tab-dieline">
         <div class="dlwrap" id="dieline"></div>
-        <div class="legend"><span><i></i>Cut</span><span><i class="crease"></i>Crease (fold)</span><span><i class="perf"></i>Perforation</span></div>
-        <div id="dlStats" class="dlstats"></div>
         <p class="muted small" id="dlNote">Closest standard dieline. Factory draws the exact die.</p>
+        <details class="dlfactory"><summary>Factory details</summary><div id="dlStats" class="dlstats"></div></details>
       </div>
       <div class="tabpanel hidden" id="tab-spec"><div id="spec"></div></div>
       <div class="tabpanel hidden" id="tab-quotes"><div id="quotes"></div></div>
@@ -58,9 +87,10 @@
   </section>
 </main>
 
+<div class="sheetbg" id="sheetBg"></div>
 <div class="mbar" id="mbar"></div>
 <div class="drawer hidden" id="drawer" role="dialog" aria-modal="true" aria-label="Design details"></div>
 <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
-<script type="module" src="/brand/brand.js"></script>
+<script type="module" src="/brand/brand.js" onerror="window.__qsBootFail && window.__qsBootFail()"></script>
 </body>
 </html>
