@@ -101,7 +101,7 @@ export async function renderBoard(host, ctx) {
   const ply = ft.plies?.length ? row('4', 'Material', ft.plies.map(o => chip(o, o.set || { ply: o.value }, o.label))) : null;
   const grade = ft.grades?.length ? row('5', 'Strength', ft.grades.map(o => chip(o, o.set || { strength: o.value }, o.label))) : null;
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
-  const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, { board_colour: o.value }, o.label))) : null;
+  const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, o.set || { board_colour: o.value }, o.label))) : null;
   const more = ft.flutes?.length > 1 ? el('details', { class: 'bmore' }, el('summary', {}, 'Flute (thickness)'),
     el('div', { class: 'bopts' }, ft.flutes.map(o => chip(o, o.set || { flute: o.value }, `${o.label}-flute`)))) : null;
 

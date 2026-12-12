@@ -153,7 +153,7 @@ class TestRules(unittest.TestCase):
             same(self, fields, want, lead)
 
     def test_fields_are_test_form_names(self):
-        allowed = {"material", "design", "style", "inner_dims", "ply", "flute", "strength", "board_colour", "backing",
+        allowed = {"material", "design", "style", "inner_dims", "ply", "flute", "strength", "board_colour", "kraft_shade", "backing",
                    "carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure", "print_method", "print_colours",
                    "print_sides", "coverage", "finish", "extras", "insert", "features", "items_per_box", "quantity",
                    "quantity_breaks", "design_status", "board"}

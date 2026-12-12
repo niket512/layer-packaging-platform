@@ -292,7 +292,7 @@ class DynamicQuotation(unittest.TestCase):
     def test_box_types_board_source_and_plies(self):
         kav = MAKERS["MK-KAVERI"]
         no_corr = self.vis(with_(kav, **{"capability.materials": ["carton"], "capability.carton_backings": ["card"]}))
-        self.assertFalse({"materials.paper_bf", "printing.flexo_makeready", "making.corrugation_per_kg"} & no_corr)
+        self.assertFalse({"materials.paper_bf", "printing.flexo_makeready", "making.corrugation_by_qty"} & no_corr)
         self.assertIn("carton.boards", no_corr)
         no_card = self.vis(with_(kav, **{"capability.carton_backings": ["flute"]}))
         self.assertFalse({"carton.boards", "carton.folder_gluer.setup"} & no_card)
@@ -389,7 +389,9 @@ class BrandSide(unittest.TestCase):
     def test_only_ticked_touches_and_screen(self):
         g = {x["key"]: x for x in self.look("MK-NANDI")["groups"]}
         self.assertNotIn("extras", g)
-        self.assertNotIn("print_method", g)
+        # Printing row (12 Dec, research/print-methods): any factory with 2+ suitable methods, not only screen
+        pm = pricing.full_rate_card(MAKERS["MK-NANDI"])["capability"]["print_methods"]
+        self.assertTrue(set(o["value"] for o in g.get("print_method", {}).get("options", [])) <= set(pm))
         db.maker_put("MK-NANDI", with_(MAKERS["MK-NANDI"], **{"capability.extras": ["emboss"],
                                                               "capability.print_methods": ["none", "flexo", "screen"]}))
         g = {x["key"]: x for x in self.look("MK-NANDI")["groups"]}

@@ -14,6 +14,8 @@ ROUTES = []
 GRADE_LABEL = {"standard": "Standard", "medium": "Medium", "heavy": "Heavy-duty", "extra_heavy": "Extra heavy-duty"}
 COLOUR_LABEL = {"kraft": "Kraft", "white": "White-top"}
 COLOUR_DESC = {"kraft": "Natural brown", "white": "Brighter print"}
+SHADE_LABEL = {"natural": "Kraft · natural brown", "golden": "Kraft · golden"}    # kraft split by shade, when stocked
+SHADE_DESC = {"natural": "Darker brown", "golden": "Lighter, yellower"}
 PRINT_TEXT = {"crisp": "Crisp print", "good": "Good for logos", "bold": "Bold logos only"}
 FALLBACK_QTY = 1000
 WALL = {3: "Single wall", 5: "Double wall", 7: "Triple wall", 9: "Quad wall"}
@@ -208,13 +210,22 @@ def made_of(b0, H, rc, eff, base):
     return out, cur
 
 
-RIGID_ROW = {"greyboard_mm": "Board thickness", "wrap": "Wrap", "closure": "Closure", "insert": "Insert"}
+RIGID_ROW = {"board_kind": "Board", "greyboard_mm": "Board thickness", "wrap": "Wrap", "inside_wrap": "Inside",
+             "closure": "Closure", "insert": "Insert"}
 WRAP_CHIP = {"art": ("Printed", "Art paper, full colour"), "kraft": ("Kraft", "Natural brown paper"),
-             "texture": ("Textured", "Linen feel, takes foil"), "velvet": ("Velvet", "Soft-touch fabric")}
+             "texture": ("Textured", "Linen feel, takes foil"), "velvet": ("Velvet", "Soft-touch fabric"),
+             "speciality": ("Coloured paper", "Rich unprinted colour, takes foil"),
+             "leather": ("Leather-feel", "Faux leather or cloth, takes foil")}
+BOARD_CHIP = {"greyboard": ("Standard", "Greyboard"), "kappa": ("Premium", "Kappa board, flatter and stiffer")}
+INSIDE_CHIP = {"none": ("Plain", "Board edge turned in"), "paper": ("Lined", "Paper lining inside"),
+               "gold": ("Gold", "Gold paper inside")}
 CLOSURE_CHIP = {"none": ("None", "Lid lifts off"), "magnet": ("Magnet", "Hidden magnets in the flap"),
-                "ribbon": ("Ribbon", "Ribbon pull or tie")}
+                "ribbon": ("Ribbon", "Ribbon pull or tie"), "handles": ("Rope handles", "A pair of rope handles")}
 INSERT_CHIP = {"none": ("None", "Empty box"), "eva": ("EVA", "Cut-out foam, snug fit"), "foam": ("Foam", "Soft cushion"),
                "paperboard": ("Paperboard", "Card holder, keeps items apart"), "satin": ("Satin", "Satin lining")}
+
+
+DEFAULT_OF = {"board_kind": "greyboard", "inside_wrap": "none"}     # left off a normalised spec when default
 
 
 def rigid_rows(b0, H, rc, eff, cur, base, offered):
@@ -225,15 +236,17 @@ def rigid_rows(b0, H, rc, eff, cur, base, offered):
     own = lambda k: (f.get(k) or {}).get("source") in reasons.OWN        # noqa: E731
     picks = reasons.rigid_picks({**eff, "design": cur.get("design"), "inner_dims": cur.get("inner_dims")}, f, offered)
     design = cur.get("design")
+    flap = design in H.pricing.RIGID_FLAP          # the book and collapsible boxes: the magnet is fixed
     values = {"greyboard_mm": offered["greyboard"], "wrap": offered["wraps"],
-              "closure": ([c for c in offered["closures"] if c == "magnet"] if design == "R-BOOK" and "magnet" in
+              "closure": ([c for c in offered["closures"] if c == "magnet"] if flap and "magnet" in
                           offered["closures"] else [c for c in offered["closures"] if c != "magnet"]),
               "insert": offered["inserts"]}
     rows = []
     for k, vals in values.items():
         opts = []
         for v in vals:
-            now = cur.get(k) == v or (k == "greyboard_mm" and float(cur.get(k) or 0) == float(v))
+            now = cur.get(k) == v or (k == "greyboard_mm" and float(cur.get(k) or 0) == float(v)) \
+                or (k in DEFAULT_OF and not cur.get(k) and v == DEFAULT_OF[k])
             p = base if now else _price(b0, H, {k: v})
             if p is None:
                 continue
@@ -241,7 +254,8 @@ def rigid_rows(b0, H, rc, eff, cur, base, offered):
                 lab, desc = f"{float(v):g} mm", {1.5: "Light, small boxes", 2.0: "Standard", 2.5: "Stiffer",
                                                  3.0: "Heavy, large boxes"}.get(float(v), "")
             else:
-                lab, desc = {"wrap": WRAP_CHIP, "closure": CLOSURE_CHIP, "insert": INSERT_CHIP}[k].get(v, (v, ""))
+                lab, desc = {"wrap": WRAP_CHIP, "closure": CLOSURE_CHIP, "insert": INSERT_CHIP, "board_kind": BOARD_CHIP,
+                             "inside_wrap": INSIDE_CHIP}[k].get(v, (v, ""))
             pv, why = picks.get(k, (None, None))
             rec = pv is not None and (float(v) == float(pv) if k == "greyboard_mm" else v == pv)
             o = {"value": v, "label": lab, "desc": desc, "price": p, "set": {k: v}, "current": now,
@@ -273,9 +287,10 @@ def board_view(b, H):
     opts = P.board_options(rc, style)
     mo, mcur = made_of(b0, H, rc, eff, base)
     if mcur["route"] == "rigid":                  # rigid: board, wrap, closure and insert rows; no corrugated cards
-        cur_r = {k: mcur.get(k) for k in ("greyboard_mm", "wrap", "closure", "insert")}
+        cur_r = {k: mcur.get(k) for k in ("greyboard_mm", "wrap", "closure", "insert", "board_kind", "inside_wrap")}
         offered = {"greyboard": [float(k) for k in P.greyboards_offered(rc)], "wraps": P.wraps_offered(rc),
-                   "closures": ["none"] + P.rigid_closures(rc), "inserts": ["none"] + P.rigid_inserts(rc)}
+                   "closures": ["none"] + P.rigid_closures(rc), "inserts": ["none"] + P.rigid_inserts(rc),
+                   "kappa": P.kappa_offered(rc), "inside": P.rigid_inside_offered(rc)}
         rows, rec = rigid_rows(b0, H, rc, eff, mcur, base, offered)
         return {"made_of": mo, "ladder": [], "colour": [], "finetune": {"plies": [], "flutes": [], "grades": []},
                 "board": {"material": "rigid", **cur_r}, "current": {"material": "rigid", **cur_r},
@@ -337,13 +352,20 @@ def board_view(b, H):
         rec = ladder[i]
         rec["recommended"] = True
     # colour: hidden under a printed top sheet, and only colours the factory offers
+    # a factory that stocks a kraft shade besides natural gets one kraft chip per shade ("Kraft · golden" +₹x)
     colours = []
+    shades = P.kraft_shades(rc)
+    shade = eff.get("kraft_shade") if eff.get("kraft_shade") in shades else "natural"
     if not litholam:
         for val in opts["colours"]:
-            p = base if val == colour else _price(b0, H, {"board_colour": val})
-            if p is not None:
-                colours.append({"value": val, "label": COLOUR_LABEL[val], "price": p, "current": val == colour,
-                                "delta": round(p - base, 2) if base is not None else None})
+            for sh in (shades if val == "kraft" and len(shades) > 1 else [None]):
+                now = val == colour and (sh is None or colour != "kraft" or sh == shade)
+                upd = {"board_colour": val, **({"kraft_shade": sh} if sh else {})}
+                p = base if now else _price(b0, H, upd)
+                if p is not None:
+                    colours.append({"value": val, "label": SHADE_LABEL[sh] if sh else COLOUR_LABEL[val], "price": p,
+                                    "current": now, "delta": round(p - base, 2) if base is not None else None,
+                                    **({"shade": sh, "set": upd} if sh else {})})
 
     # fine-tune: each chip priced; plies with their nearest flute, flutes at this ply, grades at this board
     def chip(updates, value, label, extra=None):
@@ -405,10 +427,10 @@ def board_view(b, H):
         o["desc"] = f"{o['caliper_mm']:g} mm · {o['hint']}"
         if o["recommended"]:
             o["reason"] = reasons.flute_reason(rsn, o["value"], cur[0], eff.get("inner_dims"))
-    by_colour = {o["value"]: o.get("delta") or 0 for o in colours}
+    by_colour = {o["value"]: o.get("delta") or 0 for o in colours if o.get("shade") in (None, "natural")}
     for o in colours:
-        o["recommended"] = o["value"] == rec_colour[0]
-        o["desc"] = COLOUR_DESC[o["value"]]
+        o["recommended"] = o["value"] == rec_colour[0] and o.get("shade") in (None, "natural")
+        o["desc"] = SHADE_DESC[o["shade"]] if o.get("shade") else COLOUR_DESC[o["value"]]
         if o["recommended"]:
             o["reason"] = reasons.colour_reason(rsn, o["value"],
                                                 kraft_cheaper=by_colour.get("kraft", 0) <= by_colour.get("white", 0))
@@ -426,7 +448,8 @@ def board_view(b, H):
                                                  "board_colour": rec_colour[0]},
             "product_kg": kg, "product_kg_set": bool(kg_set),
             "stack_need": need, "price": base, "current": {"ply": cur[0], "flute": cur[1], "strength": cur[2],
-                                                          "board_colour": colour},
+                                                          "board_colour": colour,
+                                                          **({"kraft_shade": shade} if len(shades) > 1 else {})},
             "litholam": litholam, "notes": notes,
             "moq": (rc.get("capability") or {}).get("min_qty")}
 

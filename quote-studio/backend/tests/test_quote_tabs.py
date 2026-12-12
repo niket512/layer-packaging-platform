@@ -38,9 +38,21 @@ TAB3_FIELDS = {"capability.flute_combos", "materials.papers_stocked", "commercia
                    ("cold_foil", "block"), ("cold_foil", "per_1000"), ("emboss", "block"), ("emboss", "per_1000"),
                    ("deboss", "block"), ("deboss", "per_1000"), ("metallic_ink", "setup"), ("metallic_ink", "per_1000"),
                    ("raised_uv", "block"), ("raised_uv", "per_1000"), ("textured", "block"), ("textured", "per_1000"))}
-TAB3_REMOVED = {"capability.plies", "capability.flutes"}
+TAB3_REMOVED = {"capability.plies", "capability.flutes", "making.corrugation_per_kg",
+                "method", "selling_rate_per_kg"}   # material consumption only (founder, 12 Dec)   # + FLOW_V2: one ladder
 # RIGID_SPEC phase 2a (6 Dec 2026): the Rigid tab's inputs (read only on the rigid route; see test_rigid.py)
-RIGID_FIELDS = {"capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
+KRAFT_SHADE_FIELDS = {*{"materials.white_top_by_bf", "materials.duplex_per_kg", "materials.duplex_back", "materials.duplex_white_back_per_kg", "capability.white_inside", "materials.inside_paper"}, "materials.kraft_shades", "materials.kraft_shade_extra",   # kraft shade (12 Dec)
+                      "making.corrugation_by_qty",           # corrugation by quantity (12 Dec)
+                      "printing.digital_card_per_m2", "printing.digital_card_setup",   # print methods (12 Dec)
+                      "printing.digital_white_per_m2",
+                      "capability.board_make", "making.sheet_pasting_per_m2", "materials.pasting_waste_pct",   # sheet
+                      "making.paster_sheets_hr", "making.pasting_unit", "making.litholam_setup",               # pasting
+                      "making.litholam_setup_sheets", "capability.litholam_make"}                              # (12 Dec)
+RIGID_FIELDS = {"rigid.kappa", "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2", "rigid.glue_per_m2",   # RIGID_BUILD
+                "rigid.hand.labour_day_inr", "rigid.hand.minutes", "rigid.inside.fit_per_shell", "rigid.reject_pct",
+                "rigid.extras.magnet_each", "rigid.extras.magnet_fit", "rigid.extras.ribbon_per_m", "rigid.extras.ribbon_fit",
+                "rigid.extras.rope_handle_pair", "rigid.extras.handle_fit", "rigid.margin_pct",
+                "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
                 "capability.rigid.inserts", "rigid.min_qty", "rigid.greyboard", "rigid.wraps", "rigid.hand.wrap_per_shell",
                 "rigid.hand.corner_stay_per_shell", "rigid.hand.board_cut_setup", "rigid.hand.board_cut_per_piece",
                 "rigid.hand.assembly_per_box", "rigid.machine.setup", "rigid.machine.per_shell", "rigid.extras.magnet_pair",
@@ -96,6 +108,15 @@ def sample(sid):
     return next(s["spec"] for s in catalog.SAMPLE_SPECS if s["id"] == sid)
 
 
+# FLOW_V2 (12 Dec, other laptop): minimum orders moved to one Factory card and renamed per box type; the pricing basis,
+# kraft shade premium and corrugation ladder reworded. Labels and gates only: prices are checked elsewhere.
+# mono carton build (12 Dec, MONO_BUILD.md): new carton rows, and BOPP / aqueous named on the finish labels
+MONO_FIELDS = {"capability.press_sheets_in", "printing.offset_slabs", "finishing.foil_per_sq_in",
+               "finishing.foil_block_per_sq_in", "finishing.foil_min_block"}
+MONO_RELABELED = {"finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2", "finishing.varnish_per_m2"}
+FLOW_V2_RELABELED = {"capability.min_qty", "carton.min_qty", "rigid.min_qty", "making.min_job_value", "method",
+                     "materials.kraft_shade_extra", "making.corrugation_by_qty", "selling_rate_per_kg"}
+
 class Allocation(unittest.TestCase):
     def test_every_key_has_one_input(self):
         paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"]]
@@ -121,7 +142,7 @@ class Allocation(unittest.TestCase):
         self.assertEqual({s["id"]: s["tab"] for s in fac[2:]},
                          {"corrugated": "corrugated", "designs": "corrugated", "carton_line": "carton",
                           "designs_carton": "carton", "rigid_make": "rigid", "designs_rigid": "rigid",
-                          "capability": "common"})   # dies section removed (founder, 6 Dec)
+                          "minimum_order": "common", "capability": "common"})   # dies section removed (founder, 6 Dec)
         # TAB3 item 5: no "operations you run" toggles here; every operation's rates (and switch) sit in Quotation
         self.assertFalse([k for s in fac for k in s.get("op_keys", [])])
         rates = [k for s in QUOTE for k in s.get("op_keys", [])]
@@ -154,11 +175,11 @@ class Allocation(unittest.TestCase):
         old = {f[1]: f for f in json.loads(r.stdout)}
         new = {f[0]: f for s in catalog.RATE_SECTIONS for f in s["fields"]}
         self.assertEqual(set(new) - set(old), {"calibration.factor"} | STRUCTURE_FIELDS | FIXES_FIELDS | TAB3_FIELDS
-                         | RIGID_FIELDS)
+                         | RIGID_FIELDS | KRAFT_SHADE_FIELDS | MONO_FIELDS)
         # never read by the engine or the brand side: no longer asked (values kept in saved cards and the defaults)
         self.assertEqual(set(old) - set(new), REMOVED_FIELDS | TAB3_REMOVED)
         for p, f in old.items():
-            if p in REMOVED_FIELDS | TAB3_REMOVED | TAB3_CHANGED:
+            if p in REMOVED_FIELDS | TAB3_REMOVED | TAB3_CHANGED | FLOW_V2_RELABELED | MONO_RELABELED:
                 continue
             n = 3 if p in {"materials.grades"} | FIXES_HELP else 4   # grades help names the middle liners (structure 1)
             self.assertEqual(list(new[p][1:n]), f[2:n + 1], p)                # label, unit, help unchanged
@@ -231,15 +252,15 @@ class TabRule(unittest.TestCase):
         rc = copy.deepcopy(MAKERS["MK-KAVERI"])
         homes = lambda r: {s["id"]: catalog.section_home(s, r) for s in QUOTE}     # noqa: E731
         h = homes(rc)
-        self.assertEqual([h[i] for i in ("price", "board", "joints", "geometry", "flexo")], ["corrugated"] * 5)
+        self.assertEqual([h[i] for i in ("board", "joints", "geometry", "flexo")], ["corrugated"] * 4)
         self.assertEqual([h[i] for i in ("carton", "offset", "litholam", "press")], ["carton"] * 4)
         rc["capability"].update(materials=["carton"], carton_backings=["flute"])
         h = homes(rc)
-        self.assertEqual([h[i] for i in ("price", "board", "joints", "geometry")], ["carton"] * 4)
+        self.assertEqual([h[i] for i in ("board", "joints", "geometry")], ["carton"] * 3)
         self.assertIsNone(h["flexo"])                                  # litho-lam prints offset, never flexo
         rc["capability"]["carton_backings"] = ["card"]
         h = homes(rc)
-        self.assertEqual([h[i] for i in ("price", "board", "joints", "geometry", "flexo")], [None] * 5)
+        self.assertEqual([h[i] for i in ("board", "joints", "geometry", "flexo")], [None] * 4)
         self.assertTrue(all(h[s["id"]] == "common" for s in QUOTE if s["tab"] == "common"))
         fh = {s["id"]: catalog.section_home(s, rc) for s in FACTORY}          # card only
         self.assertEqual((fh["make"], fh["corrugated"], fh["carton_line"], fh["profile"]),
@@ -329,6 +350,7 @@ class ZeroChangeSamples(unittest.TestCase):
             for sid, sp in specs:
                 for card in (rc, pricing.full_rate_card(rc)):          # as saved, and as the editor loads and publishes it
                     now = json.loads(json.dumps(pricing.quote(sp, card, breaks=[500, 1000, 2000, 5000]), default=str))
+                    now.pop("sizing", None)                    # 12 Dec: the sizing line (sheet, allowance) is new info
                     with self.subTest(maker=mid, sample=sid):
                         self.assertEqual(now, before[f"{mid}|{sid}"])
                 made += bool(before[f"{mid}|{sid}"]["can_make"])

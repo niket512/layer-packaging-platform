@@ -13,6 +13,7 @@ os.environ["OPENAI_API_KEY"] = ""
 os.environ.setdefault("QS_QUIET", "1")
 
 import ask  # noqa: E402
+import designs  # noqa: E402
 import server  # noqa: E402
 import vision  # noqa: E402
 from test_engine import fresh_db  # noqa: E402
@@ -38,7 +39,7 @@ class Words(unittest.TestCase):
                 bid = new(mk)
                 say(bid, w)
                 e = eff(bid)
-                self.assertEqual((e["design"], e.get("material"), e.get("family")), (code, "rigid", "rigid"))
+                self.assertEqual((e["design"], e.get("material"), e.get("family")), (code, "rigid", designs.get(code)["family"]))
 
     def test_generic_words_open_the_rigid_family_at_ivory(self):
         for w in OPEN_FAMILY:

@@ -26,11 +26,15 @@ def carton_glue_flap(default=15.0):
     return default if v is None else float(v)
 
 
-def allow_per_side(t):
+def allow_per_side(t, axis=None):
     """What each panel (and each flap edge) adds to the inside size on a slotted box. Today's rule is the board
-    thickness t, so the blank grows by 4t both ways; a factory's blank allowance (mm, both dimensions) replaces
-    4t when set."""
-    a = _OPTS.get().get("allowance")
+    thickness t, so the blank grows by 4t both ways; a factory's blank allowance (mm) replaces 4t when set.
+    axis "len" (along the blank: 2L + 2W) or "deckle" (across it: W + H) reads that direction's allowance (C10),
+    falling back to the one value for both."""
+    o = _OPTS.get()
+    a = o.get("allowance_" + axis) if axis else None
+    if a is None:
+        a = o.get("allowance")
     return t if a is None else float(a) / 4
 
 # Board caliper by flute (mm). "none" is a single board (duplex/carton).
@@ -167,14 +171,21 @@ def _outer(L, W, H, t):
 
 # ---------------------------------------------------------------- slotted family (FEFCO 02xx)
 
-def _slotted(style, L, W, H, t, top_flap, bottom_flap, names=("Side", "End", "Side", "End")):
-    """Four panels and a glue flap, with flaps of the given heights top and bottom (0 = none)."""
+def _slotted(style, L, W, H, t, top_flap, bottom_flap, names=("Side", "End", "Side", "End"), panels=None):
+    """Four panels and a glue flap, with flaps of the given heights top and bottom (0 = none). panels: the panel
+    widths to draw instead, as fractions of the box (C12 pieces): ("L", "W") or ("L",) or ("W",)."""
     g = Geometry(style)
-    ta = allow_per_side(t)                  # t by default: panels L + t, body H + 2t
-    PL, PW, BH = L + ta, W + ta, H + 2 * ta
+    ta, td = allow_per_side(t, "len"), allow_per_side(t, "deckle")     # t by default: panels L + t, body H + 2t
+    PL, PW, BH = L + ta, W + ta, H + 2 * td
     gl = glue_flap()
     s = max(6.0, 2 * t + 2)                 # slot width
-    xs = [gl, gl + PL, gl + PL + PW, gl + 2 * PL + PW, gl + 2 * PL + 2 * PW]
+    if panels:
+        xs = [gl]
+        for k in panels:
+            xs.append(xs[-1] + (PL if k == "L" else PW))
+    else:
+        xs = [gl, gl + PL, gl + PL + PW, gl + 2 * PL + PW, gl + 2 * PL + 2 * PW]
+    n = len(xs) - 1
     X = xs[-1]
     y0, y1 = top_flap, top_flap + BH        # body top and bottom
     Y = y1 + bottom_flap
@@ -185,10 +196,10 @@ def _slotted(style, L, W, H, t, top_flap, bottom_flap, names=("Side", "End", "Si
         g.line(gl, y0, gl, y1, "crease")
     else:                                   # no glue flap (taped or stitched edge to edge)
         g.line(0, y0, 0, y1, "cut")
-    for i in range(4):
+    for i in range(n):
         a, b = xs[i], xs[i + 1]
         li = s / 2 if i > 0 else 0
-        ri = s / 2 if i < 3 else 0
+        ri = s / 2 if i < n - 1 else 0
         g.rect(a, y0, b - a, BH, names[i])
         for top, f in ((True, top_flap), (False, bottom_flap)):
             edge = y0 if top else y1
@@ -201,32 +212,32 @@ def _slotted(style, L, W, H, t, top_flap, bottom_flap, names=("Side", "End", "Si
             g.line(a + li, ya, a + li, edge, "cut")
             g.line(b - ri, ya, b - ri, edge, "cut")
             g.area_mm2 += (b - a - li - ri) * f
-            if i < 3:
+            if i < n - 1:
                 g.line(b - s / 2, edge, b + s / 2, edge, "cut")   # slot bottom
-        if i < 3:
+        if i < n - 1:
             g.line(b, y0, b, y1, "crease")
     g.line(X, y0, X, y1, "cut")
     return g
 
 
 def rsc(L, W, H, t):
-    f = (W + 2 * allow_per_side(t)) / 2                                        # flaps meet in the middle
+    f = (W + 2 * allow_per_side(t, "deckle")) / 2                                        # flaps meet in the middle
     return _slotted("rsc", L, W, H, t, f, f), [L, W, H], _outer(L, W, H, t), t
 
 
 def hsc(L, W, H, t):
-    f = (W + 2 * allow_per_side(t)) / 2
+    f = (W + 2 * allow_per_side(t, "deckle")) / 2
     return _slotted("hsc", L, W, H, t, 0, f), [L, W, H], _outer(L, W, H, t), t
 
 
 def fol(L, W, H, t):
-    f = W + allow_per_side(t)                                   # outer flaps cover the full width
+    f = W + allow_per_side(t, "deckle")                         # outer flaps cover the full width
     return _slotted("fol", L, W, H, t, f, f), [L, W, H], _outer(L, W, H, t), t
 
 
 def telescope(L, W, H, t):
     """Two open trays: the base, and a shallower lid that slides over it (FEFCO 0320)."""
-    ta = allow_per_side(t)
+    ta = allow_per_side(t, "deckle")
     base = _slotted("telescope", L, W, H, t, 0, (W + 2 * ta) / 2)
     lid_h = max(30.0, min(0.4 * H, 80.0))
     Lo, Wo = L + 2 * t + 2, W + 2 * t + 2                        # lid fits over the base
@@ -235,6 +246,43 @@ def telescope(L, W, H, t):
     _, _, _, by = base.bounds()
     base.merge(lid, 0, by + 20)                                  # lid blank laid out below the base
     return base, [L, W, H], [round(Lo + 2 * t, 1), round(Wo + 2 * t, 1), round(H + 2 * t, 1)], t
+
+
+SPLIT_STYLES = ("rsc", "hsc", "fol")      # C12: slotted boxes that can be made in 2 or 4 pieces
+
+
+def split_pieces(style, inner_mm, caliper, n, allowance=None, glue_flap=None, allowance_len=None,
+                 allowance_deckle=None):
+    """C12: a slotted box too long for the sheet, made in n pieces joined by the factory: 2 pieces of L + W, or 4
+    single panels, each with its own glue flap. Returns (pieces, drawing): each piece as generate() returns a blank
+    (the largest first), and all the pieces drawn one under the other for the dieline."""
+    L, W, H = (float(v) for v in inner_mm)
+    if W > L:
+        L, W = W, L
+    t = float(caliper)
+    token = _OPTS.set({"allowance": allowance, "glue_flap": glue_flap, "allowance_len": allowance_len,
+                       "allowance_deckle": allowance_deckle})
+    try:
+        td = allow_per_side(t, "deckle")
+        f = {"rsc": ((W + 2 * td) / 2,) * 2, "hsc": (0, (W + 2 * td) / 2),
+             "fol": ((W + td),) * 2}[style]
+        kinds = [("L", "W")] * 2 if n == 2 else [("L",), ("W",), ("L",), ("W",)]
+        names = {"L": "Side", "W": "End"}
+        out = []
+        for k in kinds:
+            g = _slotted(style, L, W, H, t, f[0], f[1], names=tuple(names[x] for x in k), panels=k)
+            out.append(g)
+        drawing = Geometry(style)
+        y = 0.0
+        for g in out:
+            drawing.merge(g, 0, y)
+            y = drawing.bounds()[3] + 20
+        outer = _outer(L, W, H, t)
+        pieces = [g.finish([L, W, H], outer, t) for g in out]
+        draw = drawing.finish([L, W, H], outer, t)
+        return pieces, draw
+    finally:
+        _OPTS.reset(token)
 
 
 def telescope_trays(L, W, H, t):
@@ -501,11 +549,13 @@ def register(code, base):
 
 
 def generate(style, inner_mm, flute="E", caliper=None, features=(), form=None, design=None,
-             allowance=None, glue_flap=None, carton_glue_flap=None):
+             allowance=None, glue_flap=None, carton_glue_flap=None, allowance_len=None, allowance_deckle=None):
     """allowance: mm added to both blank dimensions of a slotted box (None: 4 × board thickness, as drawn);
+    allowance_len / allowance_deckle: the same for one direction only (C10: the factory's by-ply table);
     glue_flap: glue flap width in mm (None: 35). Other styles keep their drawn allowances.
     carton_glue_flap: glue flap on carton board (None: 15 mm)."""
-    token = _OPTS.set({"allowance": allowance, "glue_flap": glue_flap, "carton_glue_flap": carton_glue_flap})
+    token = _OPTS.set({"allowance": allowance, "glue_flap": glue_flap, "carton_glue_flap": carton_glue_flap,
+                       "allowance_len": allowance_len, "allowance_deckle": allowance_deckle})
     try:
         return _generate(style, inner_mm, flute, caliper, features, form, design)
     finally:
