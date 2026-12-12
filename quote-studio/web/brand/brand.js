@@ -58,6 +58,20 @@ function need(step, key, label, list) {
   const cur = live.find(o => o.current);
   n[key] = { label, picked: !!cur, single: live.length === 1, set: live.length === 1 ? (live[0].set || { [key]: live[0].value }) : null };
 }
+// the Material & size step's data (GET /board), kept for the brief as it stands: fetched ahead while Look is open and
+// returned with each save there, so the step opens and redraws with no wait (founder, 12 Dec 2026)
+const BOARD = { key: null, data: null, p: null, pkey: null };
+const boardKey = b => b ? `${b.id}|${JSON.stringify(b.fields)}|${b.made_of?.route || ''}` : null;
+function boardKeep(b, data) { BOARD.key = boardKey(b); BOARD.data = data; }
+function boardFetch(b) {
+  const k = boardKey(b);
+  if (BOARD.key === k) return Promise.resolve(BOARD.data);
+  if (BOARD.pkey === k && BOARD.p) return BOARD.p;
+  BOARD.pkey = k;
+  BOARD.p = call(`/api/briefs/${b.id}/board`).then(d => { if (boardKey(S.brief) === k) boardKeep(b, d); return d; })
+    .finally(() => { if (BOARD.pkey === k) { BOARD.p = null; BOARD.pkey = null; } });
+  return BOARD.p;
+}
 let viewer, levelSeq = 0;
 const mods = {};
 
@@ -93,9 +107,11 @@ const ctx = {
   async set(updates, label, { source, ...extra } = {}) {
     const how = source || S.source || 'tap'; S.source = null;
     try {
-      const r = await call(`/api/briefs/${S.brief.id}/config`, { method: 'POST', body: { set: updates || {}, lite: true, ...extra } });
+      const wantBoard = S.level === 'L3' || S.level === 'L4';   // the Material step's data rides on the save: no second trip
+      const r = await call(`/api/briefs/${S.brief.id}/config`, { method: 'POST', body: { set: updates || {}, lite: true, ...extra, ...(wantBoard ? { board: true } : {}) } });
       const prev = S.brief;
       S.brief = r.brief; S.live = false;
+      if (r.board) boardKeep(r.brief, r.board);
       choices(prev, S.brief, how);
       track(prev, S.brief, false);
       render();
@@ -104,6 +120,8 @@ const ctx = {
     } catch (e) { toast(e.message); throw e; }
   },
   async clear(fields) { return ctx.set({}, null, { clear: fields }); },
+  boardNow: () => (BOARD.key === boardKey(S.brief) ? BOARD.data : null),
+  board: () => boardFetch(S.brief),
   preview: (updates, tag) => livePreview(updates, 120, tag),
   endPreview: () => endPreview(),
   go: (level, focus, opts) => go(level, focus, opts),     // opts.from 'review': that step shows "Back to review"
@@ -655,6 +673,7 @@ function render() {
   syncFlow();
   applyLanding();
   renderStepper();
+  if (S.level === 'L4' && S.brief && !S.brief.usecase) boardFetch(S.brief).catch(() => {});   // the next step, ahead of the tap
   renderLevel();
   renderStudio();
   renderAsk();

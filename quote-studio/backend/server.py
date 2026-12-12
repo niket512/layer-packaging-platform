@@ -804,6 +804,9 @@ def h_brief_config_set(m, body):
     out = {"brief": brief_view(db.brief_get(row["id"]))}
     if not body.get("lite"):
         out["config"] = config(b)
+    if body.get("board"):                             # the Material step's data in the same trip (12 Dec 2026)
+        import level_board
+        out["board"] = reasons.fill(level_board.board_view(b, H), spec.effective(b)[0])
     return out
 
 

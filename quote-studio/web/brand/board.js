@@ -9,16 +9,20 @@ const phone = () => matchMedia('(max-width: 767px)').matches;
 const hovers = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 // a phone chip shows "5-ply · 150/120/…"; the whole layup is in the chip's title and on Review (Spec as text)
 const short = t => (phone() ? String(t).replace(/(\d+\/\d+)(\/\d+){2,}(\s*GSM)?/, '$1/…') : t);
-let unit = null, mode = null, foldOpen = false;
+let unit = null, mode = null, foldOpen = false, changeFor = null;   // changeFor: the brief whose ply/strength rows are open
 const MIN_MM = 5, MIN_BOX_MM = 20, MAX_MM = 1500;     // what the brief accepts (backend spec.clean): a box 2 cm a side at least
 
 export async function renderBoard(host, ctx) {
   unit = unit || unitPref();
   const { el, inr } = ctx;
   const b = ctx.brief, eff = b.effective, f = b.fields;
-  host.replaceChildren(el('div', { class: 'bcard loading' }, el('div', { class: 'muted' }, 'Loading…')));
+  // no wait (founder, 12 Dec 2026): the step's data is fetched ahead (on Look) and comes back with each save, so the card
+  // draws at once; "Loading…" shows only when it is not here yet
+  const ready = ctx.boardNow?.();
+  if (!ready) host.replaceChildren(el('div', { class: 'bcard loading' }, el('div', { class: 'muted' }, 'Loading…')));
   let d;
-  try { d = await ctx.api(`/api/briefs/${b.id}/board`); } catch (e) { host.replaceChildren(el('div', { class: 'error-box' }, e.message)); return; }
+  try { d = ready || await (ctx.board ? ctx.board() : ctx.api(`/api/briefs/${b.id}/board`)); } catch (e) { host.replaceChildren(el('div', { class: 'error-box' }, e.message)); return; }
+  d = JSON.parse(JSON.stringify(d));               // the cached copy stays as the server sent it
   if (ctx.brief.id !== b.id) return;
   // only the brand's own picks show selected (or a choice with one option); our guess carries "★ Recommended", and
   // Continue waits until each choice shown here is picked
@@ -28,7 +32,14 @@ export async function renderBoard(host, ctx) {
     return l;
   };
   ctx.resetNeed?.('L3');
-  if (d.finetune) d.finetune = { ...d.finetune, plies: M(d.finetune.plies, 'ply', 'Material (ply)'), grades: M(d.finetune.grades, 'strength', 'Strength'),
+  // Material and strength as one strong pick (founder, 12 Dec 2026): "★ 3-ply · 150/120/150 GSM / Holds up to 5 kg ·
+  // lowest cost  [Change]". Continue takes it as it is; Change opens the two rows (no wait: the options are here).
+  const own0 = k => f[k] && !['suggested', 'preset'].includes(f[k].source);
+  const recP = (d.finetune?.plies || []).find(o => o.recommended), recG = (d.finetune?.grades || []).find(o => o.recommended);
+  const pickLine = !!(recP && recG) && changeFor !== b.id && !own0('ply') && !own0('strength') && !['ply', 'strength'].includes(ctx.focus);
+  if (pickLine) { M([recP], 'ply', 'Material (ply)'); M([recG], 'strength', 'Strength'); }
+  if (d.finetune) d.finetune = { ...d.finetune, plies: pickLine ? d.finetune.plies : M(d.finetune.plies, 'ply', 'Material (ply)'),
+    grades: pickLine ? d.finetune.grades : M(d.finetune.grades, 'strength', 'Strength'),
     flutes: M(d.finetune.flutes, 'flute', d.finetune.flutes?.length > 1 ? 'Flute' : null) };
   if (d.colour && !['card', 'litholam'].includes(ctx.brief.made_of?.route)) d.colour = M(d.colour, 'board_colour', 'Board colour');
   if (d.made_of) {
@@ -134,6 +145,20 @@ export async function renderBoard(host, ctx) {
   const ft = d.finetune || {};
   const ply = ft.plies?.length ? row('4', 'Material', ft.plies.map(o => chip(o, o.set || { ply: o.value }, o.label))) : null;
   const grade = ft.grades?.length ? row('5', 'Strength', ft.grades.map(o => chip(o, o.set || { strength: o.value }, o.label))) : null;
+  let pick = null;
+  if (pickLine) {
+    const cap = (recG.desc || '').match(/up to [\d.]+\s*kg/i)?.[0] || (recP.desc || '').match(/up to [\d.]+\s*kg/i)?.[0];
+    const why = [recG.reason, recP.reason].find(r => r && !/cost|lightest|most|more weight/i.test(r));
+    const parts = [cap ? 'Holds ' + cap.toLowerCase() : null, (why || 'lowest cost').replace(/^rated /, '')].filter(Boolean);
+    parts[0] = parts[0][0].toUpperCase() + parts[0].slice(1);
+    pick = el('div', { class: 'bsec bpick', 'data-key': 'ply' },
+      el('div', { class: 'bt' }, el('span', { class: 'num' }, '4'), 'Material & strength'),
+      el('div', { class: 'bp-row' },
+        el('div', { class: 'bp-main' },
+          el('b', { class: 'bp-val', title: `${recP.label} · ${recG.label}` }, '★ ', short(`${recP.label} · ${recG.label}`)),
+          el('span', { class: 'bp-why' }, ...parts.flatMap((t, i) => [i ? ' · ' : null, el('span', { class: 'nw' }, t)]).filter(Boolean))),
+        el('button', { type: 'button', class: 'bp-change', onclick: () => { changeFor = b.id; renderBoard(host, ctx); } }, 'Change')));
+  }
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
   const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, { board_colour: o.value }, o.label))) : null;
   // flute: a row like the others, open (8 Dec: was folded behind a "Flute (thickness)" click)
@@ -174,18 +199,19 @@ export async function renderBoard(host, ctx) {
   const prod = !!ctx.brief.usecase;               // the product path asks size and weight under "Your box"
   // phone (FIXES C14): one decision a row stays open (made of, size, weight); the board rows our pick already
   // answers (material, strength, colour, flute) fold under "More options", so "Looks right" stays one tap
-  const secondary = [ply, grade, colour, more].filter(Boolean);
+  const main = pick ? [pick] : [ply, grade].filter(Boolean);
+  const secondary = [colour, more].filter(Boolean);
   let fold = null;
   if (phone() && secondary.length) {
     const cur = list => (list || []).find(o => o.current)?.label;
-    const sum = [cur(ft.plies), cur(ft.grades), cur(d.colour), ft.flutes?.length > 1 && cur(ft.flutes) ? `${cur(ft.flutes)}-flute` : null].filter(Boolean).map(t => short(t)).join(' · ');
-    const inFold = ['ply', 'strength', 'board_colour', 'flute'].includes(ctx.focus);
+    const sum = [cur(d.colour), ft.flutes?.length > 1 && cur(ft.flutes) ? `${cur(ft.flutes)}-flute` : null].filter(Boolean).map(t => short(t)).join(' · ');
+    const inFold = ['board_colour', 'flute'].includes(ctx.focus);
     fold = el('details', { class: 'bfold', 'data-key': 'more_options', open: foldOpen || inFold ? true : null,
       ontoggle: e => { foldOpen = e.currentTarget.open; } },
       el('summary', {}, el('span', { class: 'bf-t' }, 'More options'), sum ? el('span', { class: 'bf-s' }, sum) : null), ...secondary);
   }
   const card = el('div', { class: 'bcard' },
-    madeOf, backing, note, ...rigidRows, ...(prod ? [] : [size, weight]), cboard, cgsm, ...(fold ? [fold] : secondary),
+    madeOf, backing, note, ...rigidRows, ...(prod ? [] : [size, weight]), cboard, cgsm, ...main, ...(fold ? [fold] : secondary),
     d.notes?.length ? el('div', { class: 'bfoot muted small' }, d.notes.join(' · ')) : null);
   let n = 0;                                      // rows numbered in the order they show
   card.querySelectorAll(':scope > .bsec > .bt > .num, :scope > .bfold > .bsec > .bt > .num').forEach(x => { x.textContent = String(++n); });
