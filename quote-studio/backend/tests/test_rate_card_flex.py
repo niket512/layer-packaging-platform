@@ -26,24 +26,23 @@ TESTER = {
     "commercial": {"margin_pct": 12},
 }
 
-# (inside mm, qty, ply, flute, grade, print, colours, finish, Today, Target). Today re-taken 8 Dec 2026, when slotting
-# began to count box blanks, not corrugator sheets (₹450/1,000 a blank: +₹0.24 to +₹0.50 a box on every row)
+# (inside mm, qty, ply, flute, grade, print, colours, finish, Today, Target)
 CASES = [
-    ((300, 200, 150), 1000, 3, None, "standard", "none", 0, "none", 14.69, 12.22),
-    ((300, 200, 150), 5000, 3, None, "standard", "none", 0, "none", 14.33, 12.22),
-    ((300, 200, 150), 1000, 3, "E", "standard", "none", 0, "none", 14.16, 11.98),
-    ((300, 200, 150), 1000, 3, "C", "standard", "none", 0, "none", 15.13, 12.46),
-    ((300, 200, 150), 1000, 3, None, "heavy", "none", 0, "none", 16.39, 13.79),
-    ((300, 200, 150), 1000, 3, None, "extra_heavy", "none", 0, "none", 21.05, 18.08),
-    ((300, 200, 150), 1000, 3, None, "standard", "none", 0, "gloss_lam", 18.40, 15.47),
-    ((300, 200, 150), 1000, 3, None, "standard", "digital", 1, "none", 41.51, 34.54),
-    ((300, 200, 150), 1000, 3, None, "standard", "digital", 4, "gloss_lam", 45.22, 37.78),
-    ((150, 100, 80), 1000, 3, None, "standard", "none", 0, "none", 5.26, 3.58),
+    ((300, 200, 150), 1000, 3, None, "standard", "none", 0, "none", 14.26, 12.22),
+    ((300, 200, 150), 5000, 3, None, "standard", "none", 0, "none", 13.90, 12.22),
+    ((300, 200, 150), 1000, 3, "E", "standard", "none", 0, "none", 13.72, 11.98),
+    ((300, 200, 150), 1000, 3, "C", "standard", "none", 0, "none", 14.72, 12.46),
+    ((300, 200, 150), 1000, 3, None, "heavy", "none", 0, "none", 15.97, 13.79),
+    ((300, 200, 150), 1000, 3, None, "extra_heavy", "none", 0, "none", 20.63, 18.08),
+    ((300, 200, 150), 1000, 3, None, "standard", "none", 0, "gloss_lam", 17.97, 15.47),
+    ((300, 200, 150), 1000, 3, None, "standard", "digital", 1, "none", 41.08, 34.54),
+    ((300, 200, 150), 1000, 3, None, "standard", "digital", 4, "gloss_lam", 44.79, 37.78),
+    ((150, 100, 80), 1000, 3, None, "standard", "none", 0, "none", 4.76, 3.58),
     ((150, 100, 80), 500, 3, None, "standard", "none", 0, "none", 6.00, 3.58),
-    ((200, 150, 100), 1000, 3, None, "standard", "none", 0, "none", 8.38, 6.42),
-    ((250, 250, 250), 1000, 3, None, "standard", "none", 0, "none", 20.08, 17.27),
-    ((500, 350, 250), 500, 3, None, "standard", "none", 0, "none", 39.79, 34.97),
-    ((400, 300, 250), 2000, 5, None, "standard", "none", 0, "none", 49.80, 42.98),
+    ((200, 150, 100), 1000, 3, None, "standard", "none", 0, "none", 7.91, 6.42),
+    ((250, 250, 250), 1000, 3, None, "standard", "none", 0, "none", 19.73, 17.27),
+    ((500, 350, 250), 500, 3, None, "standard", "none", 0, "none", 39.55, 34.97),
+    ((400, 300, 250), 2000, 5, None, "standard", "none", 0, "none", 49.54, 42.98),
 ]
 
 

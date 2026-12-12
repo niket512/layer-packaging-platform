@@ -3515,11 +3515,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     # printing
     if pm == "flexo":
-        # a slotted box is printed on the printer-slotter one blank at a time (8 Dec): the corrugator sheet is cut
-        # into blanks first, so passes are blanks and the plate is one blank's; die-cut boxes print the whole sheet
-        one = route == "slot_crease"
-        print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * (1 if one else ups)
-        fpass = psheets * ups if one else psheets
+        print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups   # per sheet (Kasif, 12 Dec)
+        fpass = psheets
         mr = cols * sides * pr["flexo_makeready"]
         run = fpass * cols * sides * pr["flexo_per_1000"] / 1000
         printing += mr + run
@@ -3587,10 +3584,9 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             su, rn = _pass_cost(ops[k], sheets, board_kg)
             run += su + rn
             op(SLOT_PASS[k][0], SLOT_PASS[k][1], sheets, su, rn, "", route if i == 0 else None)
-    elif route == "slot_crease":                       # the slotter takes one box blank at a time (8 Dec: was
-        blanks = sheets * ups                          # charged per corrugator sheet, 10 blanks a sheet = 1 pass)
-        run = o["setup"] + (0 if basis == "kg" else blanks) * o["per_1000"] / 1000 + per_kg
-        op("Slot and crease", "slotter", blanks, o["setup"], run - o["setup"], f"{ups} blanks a sheet" if ups > 1 else "", route)
+    elif route == "slot_crease":                       # per corrugator sheet (Kasif, 12 Dec)
+        run = o["setup"] + cut_sheets * o["per_1000"] / 1000 + per_kg
+        op("Slot and crease", "slotter", sheets, o["setup"], run - o["setup"], "", route)
     elif route == "die_cut":
         die = o["die_base"] + ups * (rule_in["cut"] * o["cut_per_inch"] + rule_in["crease"] * o["crease_per_inch"]
                                      + rule_in["perf"] * o["perf_per_inch"])
