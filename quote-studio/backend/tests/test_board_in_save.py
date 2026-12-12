@@ -29,3 +29,27 @@ class ThePageUsesIt(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ThePickFollowsTheBrand(unittest.TestCase):
+    """12 Dec 2026: the Material & strength pick is one board from what the brand gave above."""
+
+    def pick(self, **fields):
+        bid = brief()
+        server.h_brief_config_set((bid,), {"set": {"design": "0427", "family": "mailer", "inner_dims": [250, 200, 100],
+                                                    **fields}, "lite": True})
+        d = level_board.h_board((bid,), {}, H)
+        r = d["recommend"]
+        card = next(c for c in d["ladder"] if (c["ply"], c["flute"], c["strength"]) == (r["ply"], r["flute"], r["strength"]))
+        return card
+
+    def test_heavier_needs_a_stronger_board(self):
+        light, heavy = self.pick(weight_band="0.5-2"), self.pick(weight_band="7-15")
+        self.assertGreater(heavy["metrics"]["holds_kg"], light["metrics"]["holds_kg"])
+        self.assertGreaterEqual(heavy["metrics"]["holds_kg"], 12)
+
+    def test_fragile_starts_one_board_stronger(self):
+        plain, fragile = self.pick(weight_band="0.5-2"), self.pick(weight_band="0.5-2", fragility="high")
+        self.assertGreater(fragile["price"], plain["price"])
+        self.assertNotEqual((plain["ply"], plain["flute"], plain["strength"]),
+                            (fragile["ply"], fragile["flute"], fragile["strength"]))

@@ -268,7 +268,9 @@ def board_view(b, H):
     need = P.STACK_NEED.get(eff.get("stacking") or "none", 3)
     # the load the board must hold, from what the brand told us (founder, 7 Dec: picks follow their details):
     # fragile items and courier handling get a margin over the bare weight
-    margin = 1.5 if eff.get("fragility") == "high" else 1.25 if eff.get("usage") == "courier" else 1.0
+    # (12 Dec 2026: 1.5x alone never moved a pick, so a fragile product also starts one board stronger, below)
+    fragile = eff.get("fragility") == "high"
+    margin = (1.5 if fragile else 1.0) * (1.25 if eff.get("usage") == "courier" else 1.0)
     want_kg = kg * margin
     colour = eff.get("board_colour") or "kraft"
     litholam = eff.get("print_method") == "offset"
@@ -338,6 +340,8 @@ def board_view(b, H):
             rec = min(ups, key=lambda c: c["price"]) if ups else ladder[-1]
         i = ladder.index(rec)
         while i < len(ladder) - 1 and (ladder[i]["metrics"]["holds_kg"] < want_kg or ladder[i]["metrics"]["stacks"] < need):
+            i += 1
+        if fragile and i < len(ladder) - 1:        # glass, ceramic: the next stronger board than the weight alone needs
             i += 1
         rec = ladder[i]
         rec["recommended"] = True

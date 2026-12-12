@@ -35,12 +35,17 @@ export async function renderBoard(host, ctx) {
   // Material and strength as one strong pick (founder, 12 Dec 2026): "★ 3-ply · 150/120/150 GSM / Holds up to 5 kg ·
   // lowest cost  [Change]". Continue takes it as it is; Change opens the two rows (no wait: the options are here).
   const own0 = k => f[k] && !['suggested', 'preset'].includes(f[k].source);
-  const recP = (d.finetune?.plies || []).find(o => o.recommended), recG = (d.finetune?.grades || []).find(o => o.recommended);
-  const pickLine = !!(recP && recG) && changeFor !== b.id && !own0('ply') && !own0('strength') && !['ply', 'strength'].includes(ctx.focus);
-  if (pickLine) { M([recP], 'ply', 'Material (ply)'); M([recG], 'strength', 'Strength'); }
+  // the one board the server recommends from what the brand gave (weight, size, fragile, courier, stacking): its
+  // card on the ladder, so ply, flute and strength always match (12 Dec 2026: ply and grade were picked apart)
+  const rb = d.recommend || {};
+  const recCard = (d.ladder || []).find(c => c.ply === rb.ply && c.flute === rb.flute && c.strength === rb.strength);
+  const pickLine = !!recCard && changeFor !== b.id && !['ply', 'strength', 'flute'].some(own0)
+    && !['ply', 'strength', 'flute'].includes(ctx.focus);
+  const recSet = recCard ? { ply: recCard.ply, flute: recCard.flute, strength: recCard.strength } : null;
+  if (pickLine) M([{ value: 'board', set: recSet, current: false }], 'ply', 'Material & strength');
   if (d.finetune) d.finetune = { ...d.finetune, plies: pickLine ? d.finetune.plies : M(d.finetune.plies, 'ply', 'Material (ply)'),
     grades: pickLine ? d.finetune.grades : M(d.finetune.grades, 'strength', 'Strength'),
-    flutes: M(d.finetune.flutes, 'flute', d.finetune.flutes?.length > 1 ? 'Flute' : null) };
+    flutes: pickLine ? d.finetune.flutes : M(d.finetune.flutes, 'flute', d.finetune.flutes?.length > 1 ? 'Flute' : null) };
   if (d.colour && !['card', 'litholam'].includes(ctx.brief.made_of?.route)) d.colour = M(d.colour, 'board_colour', 'Board colour');
   if (d.made_of) {
     const mo0 = d.made_of;
@@ -142,21 +147,26 @@ export async function renderBoard(host, ctx) {
     class: 'chip', onclick: () => ctx.set({ weight_band: v }, t) }, t)));
 
   // 3 · material (ply), 4 · strength / GSM, 5 · colour
-  const ft = d.finetune || {};
+  const ft = d.finetune || {}, ft0 = ft;
   const ply = ft.plies?.length ? row('4', 'Material', ft.plies.map(o => chip(o, o.set || { ply: o.value }, o.label))) : null;
   const grade = ft.grades?.length ? row('5', 'Strength', ft.grades.map(o => chip(o, o.set || { strength: o.value }, o.label))) : null;
   let pick = null;
   if (pickLine) {
-    const cap = (recG.desc || '').match(/up to [\d.]+\s*kg/i)?.[0] || (recP.desc || '').match(/up to [\d.]+\s*kg/i)?.[0];
-    const why = [recG.reason, recP.reason].find(r => r && !/cost|lightest|most|more weight/i.test(r));
-    const parts = [cap ? 'Holds ' + cap.toLowerCase() : null, (why || 'lowest cost').replace(/^rated /, '')].filter(Boolean);
-    parts[0] = parts[0][0].toUpperCase() + parts[0].slice(1);
+    // why, from what the brand gave above: "Holds 6 kg · for your 10 × 8 × 4 in box, 500 g – 2 kg, fragile"
+    const kgTxt = n => `${n >= 10 ? Math.round(n) : Math.round(n * 2) / 2} kg`;
+    const sizeTxt = !sizeAssumed && dimsNow ? `${dimsNow.map(mm => +(mm / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1)).join(' × ')} ${unit} ${mode === 'product_dims' ? 'item' : 'box'}` : null;
+    const given = [sizeTxt, (WEIGHTS.find(([v]) => v === eff.weight_band) || [])[1] || null,
+      eff.fragility === 'high' ? 'fragile' : null, eff.usage === 'courier' ? 'courier' : null,
+      ['medium', 'heavy'].includes(eff.stacking) ? `stacks ${d.stack_need} high` : null].filter(Boolean);
+    const parts = [`Holds ${kgTxt(recCard.metrics.holds_kg)}`, given.length ? 'for your ' + given.join(', ') : 'add size and weight above to fit it'];
+    const gradeTxt = recCard.grade ? String(recCard.grade).replace(/^\d-ply · /, '') : null;
+    const val = [`${recCard.ply}-ply`, (ft0.flutes || []).length > 1 ? `${recCard.flute}-flute` : null, gradeTxt].filter(Boolean).join(' · ');
     pick = el('div', { class: 'bsec bpick', 'data-key': 'ply' },
       el('div', { class: 'bt' }, el('span', { class: 'num' }, '4'), 'Material & strength'),
       el('div', { class: 'bp-row' },
         el('div', { class: 'bp-main' },
-          el('b', { class: 'bp-val', title: `${recP.label} · ${recG.label}` }, '★ ', short(`${recP.label} · ${recG.label}`)),
-          el('span', { class: 'bp-why' }, ...parts.flatMap((t, i) => [i ? ' · ' : null, el('span', { class: 'nw' }, t)]).filter(Boolean))),
+          el('b', { class: 'bp-val', title: val }, '★ ', short(val)),
+          el('span', { class: 'bp-why' }, ...parts.flatMap((t, i) => [i ? ' · ' : null, el('span', { class: i ? '' : 'nw' }, t)]).filter(Boolean))),
         el('button', { type: 'button', class: 'bp-change', onclick: () => { changeFor = b.id; renderBoard(host, ctx); } }, 'Change')));
   }
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
@@ -199,13 +209,13 @@ export async function renderBoard(host, ctx) {
   const prod = !!ctx.brief.usecase;               // the product path asks size and weight under "Your box"
   // phone (FIXES C14): one decision a row stays open (made of, size, weight); the board rows our pick already
   // answers (material, strength, colour, flute) fold under "More options", so "Looks right" stays one tap
-  const main = pick ? [pick] : [ply, grade].filter(Boolean);
-  const secondary = [colour, more].filter(Boolean);
+  const main = pick ? [pick] : [ply, grade, more].filter(Boolean);       // the flute is part of the pick, and of its rows
+  const secondary = [colour].filter(Boolean);
   let fold = null;
   if (phone() && secondary.length) {
     const cur = list => (list || []).find(o => o.current)?.label;
-    const sum = [cur(d.colour), ft.flutes?.length > 1 && cur(ft.flutes) ? `${cur(ft.flutes)}-flute` : null].filter(Boolean).map(t => short(t)).join(' · ');
-    const inFold = ['board_colour', 'flute'].includes(ctx.focus);
+    const sum = [cur(d.colour)].filter(Boolean).map(t => short(t)).join(' · ');
+    const inFold = ctx.focus === 'board_colour';
     fold = el('details', { class: 'bfold', 'data-key': 'more_options', open: foldOpen || inFold ? true : null,
       ontoggle: e => { foldOpen = e.currentTarget.open; } },
       el('summary', {}, el('span', { class: 'bf-t' }, 'More options'), sum ? el('span', { class: 'bf-s' }, sum) : null), ...secondary);
