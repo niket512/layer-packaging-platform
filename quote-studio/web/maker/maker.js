@@ -2017,18 +2017,18 @@ function typicalOf(st) {
 }
 
 // Every step of a view, in every group (other tabs too, for the hand-offs). Quotation: Essentials first in each
-// group, the rest flagged "more"; a returning factory's mill prices go to the Monthly prices view instead.
+// group, the rest flagged "more". A returning factory's mill prices stay in Essentials and are also on Monthly prices.
 function buildSteps(view) {
   const ret = everPublished();
   const groups = ['top', ...quoteTabs(), 'common'];
   const mon = view === 'quote' && ret ? keyFields(S.cat.monthly || []) : [];
   const ess = {};
   if (view === 'quote') {
-    for (const x of keyFields(S.cat.essentials || [])) if (x.f[0] !== KRAFT_PREMIUM && !mon.some(m => m.f[0] === x.f[0])) (ess[x.home] ||= []).push(x.f);
+    for (const x of keyFields(S.cat.essentials || [])) if (x.f[0] !== KRAFT_PREMIUM) (ess[x.home] ||= []).push(x.f);
     // the Rigid tab lists its own rates before the offset ones it borrows (a factory with rigid but no mono cartons)
     if (ess.rigid) ess.rigid = [...ess.rigid.filter(f => essField(f[0])?.[1].tab === 'rigid'), ...ess.rigid.filter(f => essField(f[0])?.[1].tab !== 'rigid')];
   }
-  S.essSkip = new Set([...Object.values(ess).flat().map(f => f[0]), ...mon.map(m => m.f[0]).filter(p => p !== KRAFT_PREMIUM)]);
+  S.essSkip = new Set(Object.values(ess).flat().map(f => f[0]));
   const byId = new Map(), lists = {};
   for (const g of groups) {
     const secs = viewSecs(view).filter(s => homeOf(s) === g && !(view === 'factory' && s.id === 'make'));

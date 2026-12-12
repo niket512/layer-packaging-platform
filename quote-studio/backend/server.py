@@ -2732,11 +2732,6 @@ def seed():
         row = db.maker_get(mid)
         if row is None or row["data"].get("_demo_version") != catalog.DEMO_VERSION:
             db.maker_put(mid, {**data, "_demo_version": catalog.DEMO_VERSION})
-        elif ((row["data"].get("materials") or {}).get("wastage") or {}).get("mode") != "flat":
-            # the workspace shows one Board wastage %: price on it (QA factory 6), keeping the factory's other edits
-            d = row["data"]
-            d.setdefault("materials", {}).setdefault("wastage", {})["mode"] = "flat"
-            db.maker_put(mid, d)
 
 
 def main():

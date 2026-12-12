@@ -935,7 +935,7 @@ for _mid, _d in DEMO_MAKERS:     # demo factories price on set-up sheets per job
     _d.setdefault("materials", {}).setdefault("wastage", {"mode": "dynamic"})
 
 RETIRED_DEMO_MAKERS = ["MK-LITHO", "MK-CORR", "MK-DIGI"]     # removed from the database on start, with their quotes
-DEMO_VERSION = 8          # bump to refresh the demo factories in an existing database
+DEMO_VERSION = 9          # bump to refresh the demo factories in an existing database
 
 
 def payload():
