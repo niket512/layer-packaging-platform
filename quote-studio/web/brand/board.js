@@ -152,22 +152,21 @@ export async function renderBoard(host, ctx) {
   const grade = ft.grades?.length ? row('5', 'Strength', ft.grades.map(o => chip(o, o.set || { strength: o.value }, o.label))) : null;
   let pick = null;
   if (pickLine) {
-    // why, from what the brand gave above: "Holds 6 kg · for your 10 × 8 × 4 in box, 500 g – 2 kg, fragile"
+    // compact (founder, 12 Dec 2026: little space): one line like "Made of", the why small under it, Change as a link.
+    // why, from what the brand gave above: "Holds 8.5 kg · 10×8×4 in, 2–7 kg, fragile"
     const kgTxt = n => `${n >= 10 ? Math.round(n) : Math.round(n * 2) / 2} kg`;
-    const sizeTxt = !sizeAssumed && dimsNow ? `${dimsNow.map(mm => +(mm / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1)).join(' × ')} ${unit} ${mode === 'product_dims' ? 'item' : 'box'}` : null;
-    const given = [sizeTxt, (WEIGHTS.find(([v]) => v === eff.weight_band) || [])[1] || null,
+    const sizeTxt = !sizeAssumed && dimsNow ? `${dimsNow.map(mm => +(mm / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1)).join('×')} ${unit}` : null;
+    const given = [sizeTxt, (WEIGHTS.find(([v]) => v === eff.weight_band) || [])[1]?.replace(/ – /g, '–') || null,
       eff.fragility === 'high' ? 'fragile' : null, eff.usage === 'courier' ? 'courier' : null,
       ['medium', 'heavy'].includes(eff.stacking) ? `stacks ${d.stack_need} high` : null].filter(Boolean);
-    const parts = [`Holds ${kgTxt(recCard.metrics.holds_kg)}`, given.length ? 'for your ' + given.join(', ') : 'add size and weight above to fit it'];
-    const gradeTxt = recCard.grade ? String(recCard.grade).replace(/^\d-ply · /, '') : null;
+    const why = `Holds ${kgTxt(recCard.metrics.holds_kg)} · ` + (given.length ? `for ${given.join(', ')}` : 'add size and weight for a better fit');
+    const gradeTxt = recCard.grade ? String(recCard.grade).replace(/^\d-ply · /, '').replace(/ GSM$/, '') : null;
     const val = [`${recCard.ply}-ply`, (ft0.flutes || []).length > 1 ? `${recCard.flute}-flute` : null, gradeTxt].filter(Boolean).join(' · ');
-    pick = el('div', { class: 'bsec bpick', 'data-key': 'ply' },
-      el('div', { class: 'bt' }, el('span', { class: 'num' }, '4'), 'Material & strength'),
-      el('div', { class: 'bp-row' },
-        el('div', { class: 'bp-main' },
-          el('b', { class: 'bp-val', title: val }, '★ ', short(val)),
-          el('span', { class: 'bp-why' }, ...parts.flatMap((t, i) => [i ? ' · ' : null, el('span', { class: i ? '' : 'nw' }, t)]).filter(Boolean))),
-        el('button', { type: 'button', class: 'bp-change', onclick: () => { changeFor = b.id; renderBoard(host, ctx); } }, 'Change')));
+    pick = el('div', { class: 'bsec one bpick', 'data-key': 'ply' },
+      el('div', { class: 'bt' }, el('span', { class: 'num' }, '4'), 'Board',
+        el('b', { class: 'oneval', title: `${val} GSM` }, '★ ', val),
+        el('button', { type: 'button', class: 'linkbtn bp-change', onclick: () => { changeFor = b.id; renderBoard(host, ctx); } }, 'Change')),
+      el('span', { class: 'bp-why' }, why));
   }
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
   const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, { board_colour: o.value }, o.label))) : null;
