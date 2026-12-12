@@ -18,7 +18,7 @@ class PaperBf(unittest.TestCase):
         self.assertEqual(list(bfs({})), ["16", "18", "20", "22", "25"])
 
     def test_added_and_removed_bfs_are_kept(self):
-        rc = {"materials": {"paper_bf": {"18": 38, "28": 52, "30": 55}}}
+        rc = {"materials": {"paper_bf": {"18": 38, "28": 52, "30": 55}, "paper_bf_whole": True}}   # the form saves the list whole
         self.assertEqual(bfs(rc), {"18": 38, "28": 52, "30": 55})
         self.assertEqual(pricing.validate_rate_card(rc), [])
 
@@ -28,13 +28,13 @@ class PaperBf(unittest.TestCase):
         self.assertEqual(layers[0]["per_kg"], 40)                          # standard grade: 18 BF liner
         self.assertEqual(pricing._bf_rate({"18": 40, "28": 60}, 22), 60)   # 22 BF: the next BF listed above
 
-    def test_cleared_default_bf_keeps_its_default(self):
-        self.assertEqual(bfs({"materials": {"paper_bf": {"16": None, "18": 39}}}), {"16": 36, "18": 39})
+    def test_old_card_keeps_the_defaults(self):     # 12 Dec: only a list saved whole replaces them
+        self.assertEqual(bfs({"materials": {"paper_bf": {"16": None, "18": 39}}}), {"16": 36, "18": 39, "20": 41, "22": 44, "25": 48})
 
-    def test_blank_or_bad_bfs_are_flagged(self):
-        bad = pricing.validate_rate_card({"materials": {"paper_bf": {"18": 38, "30": None, "abc": 1, "50": 3, "20": -1}}})
-        self.assertEqual(sorted(bad), sorted(["materials.paper_bf.30", "materials.paper_bf.abc",
-                                              "materials.paper_bf.50", "materials.paper_bf.20"]))
+    def test_bad_bfs_are_flagged(self):              # a BF row left blank is dropped (12 Dec), a bad one flagged
+        bad = pricing.validate_rate_card({"materials": {"paper_bf": {"18": 38, "30": None, "abc": 1, "50": 3, "20": -1},
+                                                        "paper_bf_whole": True}})
+        self.assertEqual(sorted(set(bad)), sorted(["materials.paper_bf.abc", "materials.paper_bf.50", "materials.paper_bf.20"]))
 
 
 if __name__ == "__main__":

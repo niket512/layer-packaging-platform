@@ -29,7 +29,14 @@ SNAPSHOT = ROOT.parent / "quote-studio-snapshots" / "2026-12-06-before-rigid2" /
 MAKERS = dict(catalog.DEMO_MAKERS)
 IVORY = MAKERS["MK-IVORY"]
 INFO = {e["key"]: e for e in json.loads((ROOT / "web" / "maker" / "field_info.json").read_text())}
-RIGID = ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"]
+KRAFT_SHADE_FIELDS = {*{"materials.white_top_by_bf", "materials.duplex_per_kg", "materials.duplex_back", "materials.duplex_white_back_per_kg", "capability.white_inside", "materials.inside_paper"}, "materials.kraft_shades", "materials.kraft_shade_extra",   # kraft shade rows (12 Dec)
+                      "making.corrugation_by_qty",           # corrugation by quantity (12 Dec)
+                      "printing.digital_card_per_m2", "printing.digital_card_setup",   # print methods (12 Dec)
+                      "printing.digital_white_per_m2",
+                      "capability.board_make", "making.sheet_pasting_per_m2", "materials.pasting_waste_pct",   # sheet
+                      "making.paster_sheets_hr", "making.pasting_unit", "making.litholam_setup",               # pasting
+                      "making.litholam_setup_sheets", "capability.litholam_make"}                              # (12 Dec)
+RIGID = ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"]   # R-FOLD: 12 Dec
 CHECK = {"inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset", "print_colours": 4,
          "finish": "matte_lam", "quantity": 1000}
 
@@ -80,6 +87,13 @@ def card(**paths):
     return with_(IVORY, **paths)
 
 
+# FLOW_V2: one corrugation input (the quantity ladder); the minimum orders moved to one Factory card
+FLOW_V2_MOVED = {"making.min_job_value", "capability.min_qty", "carton.min_qty", "rigid.min_qty"}
+MONO_FIELDS = {"capability.press_sheets_in", "printing.offset_slabs", "finishing.foil_per_sq_in",   # MONO_BUILD.md
+               "finishing.foil_block_per_sq_in", "finishing.foil_min_block"}
+FLOW_V2_GONE = {"making.corrugation_per_kg", "method", "selling_rate_per_kg"} | FLOW_V2_MOVED   # + material only
+
+
 @unittest.skipUnless(SNAPSHOT.exists(), "snapshot of the pre-rigid code not found")
 class ZeroPriceChange(unittest.TestCase):
     def test_every_card_and_brief_prices_as_before(self):
@@ -110,8 +124,13 @@ class ZeroPriceChange(unittest.TestCase):
                 self.assertEqual([c for c in now["designs"] if c not in RIGID], old["designs"])
                 self.assertEqual([t for t in now["tabs"] if t != "rigid"], old["tabs"])
                 for k in ("quote_fields", "factory_fields"):
-                    self.assertEqual([p for p in now[k] if not p.startswith(("rigid.", "capability.rigid."))], old[k], n)
+                    self.assertEqual(sorted(p for p in now[k] if not p.startswith(("rigid.", "capability.rigid."))   # order: FLOW_V2
+                                             and p not in KRAFT_SHADE_FIELDS | FLOW_V2_MOVED | MONO_FIELDS),
+                                      sorted(p for p in old[k] if p not in FLOW_V2_GONE), n)
                 continue
+            for k in ("quote_fields", "factory_fields"):         # kraft shades (12 Dec) are new rows on reel cards
+                now[k] = sorted(p for p in now[k] if p not in KRAFT_SHADE_FIELDS | FLOW_V2_MOVED | MONO_FIELDS)
+                old[k] = sorted(p for p in old[k] if p not in FLOW_V2_GONE)
             with self.subTest(card=n):
                 self.assertEqual(json.loads(json.dumps(now, default=str)), old)
 
@@ -121,8 +140,9 @@ class RigidPrices(unittest.TestCase):
         """RIGID_SPEC §5: 200 × 150 × 75 mm, 2 mm board, 4-colour art wrap, matte lamination, 1,000 units."""
         lid, book = q("R-LID"), q("R-BOOK", closure="magnet")
         self.assertTrue(lid["can_make"] and book["can_make"], (lid["cannot"], book["cannot"]))
-        self.assertAlmostEqual(lid["selected"]["per_box"], 40, delta=3)
-        self.assertAlmostEqual(book["selected"]["per_box"], 60, delta=4)
+        # demo recalibration (12 Dec 2026, RIGID_BUILD.md): was 40 and 60 before labour minutes, rejects, glue, margin
+        self.assertAlmostEqual(lid["selected"]["per_box"], 49.9, delta=3)
+        self.assertAlmostEqual(book["selected"]["per_box"], 79.2, delta=4)
         for r, lo, hi in ((lid, 35, 90), (book, 50, 150)):       # the spec's bands, per box and landed
             self.assertTrue(lo <= r["selected"]["per_box"] <= hi)
             self.assertTrue(lo <= r["selected"]["landed_per_box"] <= hi)
@@ -187,10 +207,13 @@ class RigidPrices(unittest.TestCase):
             for k in path.split("."):
                 node = node[k]
             self.assertEqual(node, 0, path)
-        zero = card(**{"rigid.extras.magnet_pair": 0, "rigid.hand.assembly_per_box": 0})
+        zero = card(**{"rigid.extras.magnet_pair": 0, "rigid.hand.assembly_per_box": 0,
+                       "rigid.hand.labour_day_inr": None})          # per-piece rates (minutes off)
         split = {r["key"]: r["per_box"] for r in pricing.quote({**CHECK, "design": "R-BOOK"}, zero)["selected"]["cost_split"]}
         self.assertNotIn("closures", split)
-        self.assertLess(split["hand_work"], {r["key"]: r["per_box"] for r in q("R-BOOK")["selected"]["cost_split"]}["hand_work"])
+        per_piece = card(**{"rigid.hand.labour_day_inr": None})
+        self.assertLess(split["hand_work"], {r["key"]: r["per_box"] for r in pricing.quote({**CHECK, "design": "R-BOOK"}, per_piece)
+                                             ["selected"]["cost_split"]}["hand_work"])
 
     def test_wraps_closures_and_stock(self):
         self.assertIn("Textured paper isn't printed (foil or emboss instead)", q("R-LID", wrap="texture")["cannot"])
@@ -258,7 +281,7 @@ class RouteOffered(unittest.TestCase):
         no_rigid["capability"].pop("designs_by_material")
         no_rigid["capability"]["materials"] = ["corrugated", "carton"]
         self.assertEqual([c for c in pricing.maker_designs(IVORY) if c not in RIGID], pricing.maker_designs(no_rigid))
-        self.assertEqual(pricing.maker_designs(IVORY)[-5:], RIGID)
+        self.assertEqual(pricing.maker_designs(IVORY)[-6:], RIGID)
 
     def test_rigid_twin_and_ways(self):
         s = pricing.norm_spec({"design": "0300", "material": "rigid", "inner_dims": [200, 150, 75]}, pricing.full_rate_card(IVORY))
@@ -376,11 +399,12 @@ class RateCardForm(unittest.TestCase):
             self.assertLessEqual(len(INFO[k]["text"].split()), 35, k)
 
     def test_designs_and_family(self):
-        self.assertEqual(list(designs.FAMILIES)[-1], "rigid")
-        self.assertEqual(designs.FAMILIES["rigid"]["hero"], "R-BOOK")
+        self.assertEqual(tuple(designs.FAMILIES)[-5:], designs.RIGID_FAMILIES)      # one family per rigid style (12 Dec)
+        self.assertEqual(designs.FAMILIES["rigid_book"]["hero"], "R-BOOK")
         for c in RIGID:
             d = designs.get(c)
-            self.assertEqual((d["family"], designs.materials_of(d), d["art_recipe"]["r"]), ("rigid", ["rigid"], "rigid"))
+            self.assertIn(d["family"], designs.RIGID_FAMILIES)
+            self.assertEqual((designs.materials_of(d), d["art_recipe"]["r"]), (["rigid"], "rigid"))
             self.assertEqual(pricing.design_ops(d), [])
         self.assertEqual(designs.get("R-LID")["art_recipe"]["kind"], "lid")
         pl = json.loads(json.dumps(catalog.payload(), default=str))

@@ -15,6 +15,7 @@ FIELDS (exactly the names the test form sends to POST /api/makers/<id>/test, mak
   flute           E | B | C | A | F | BC | EB ...
   strength        the factory's grade nearest the board's GSM/BF (only with a rate card and a GSM or BF in the lead)
   board_colour    kraft | white
+  kraft_shade     natural | golden ("golden kraft", "GY", "yellow kraft" / "natural", "NS", "brown"; corrugated kraft)
   backing         card | flute (mono carton; flute = litho-lam)
   carton_board    gd2 | wb | fbb | sbs | kraft | art
   carton_gsm      200-500 (a mono carton's board)
@@ -105,6 +106,20 @@ CARTON_RX = re.compile(r"\b(mono[\s-]*cartons?|monocartons?|duplex|fbb|sbs|art\s
                        r"grey\s*back)\b")
 CORR_RX = re.compile(r"\b(\d\s*-?\s*(ply|plai|play|layer)|corrugat\w*|flute|bf|mailer|rsc|shipping|shipper|master\s*carton|"
                      r"brown\s*box|kraft\s*box|e-?com\w*\s*box|courier\s*box)\b")
+UV_PRINT_RX = re.compile(r"\buv\s*(print\w*|printer)\b(?!\s*(coat|varnish))")
+# print methods in factory words, priced as the nearest one we model, each with a note for the factory to check
+OTHER_PRINT = (
+    (r"\bpre[\s-]*print\w*", "flexo", "Pre-print read as flexo (priced as post-print). Confirm."),
+    (r"\b(roto)?gravure\b|\broto\b", "offset", "Gravure read as offset. Gravure suits very large runs."),
+    (r"\bsilk[\s-]*screen\w*", "screen", ""),
+    (r"\binkjet\b|\bink[\s-]jet\b|\bindigo\b", "digital", "Inkjet / Indigo read as digital."),
+    (UV_PRINT_RX.pattern, "digital", "UV print read as digital (UV flatbed), not a UV coating."),
+)
+PRINT_NOTE_ONLY = ((r"\bpad\s*print\w*", "Pad printing is for plastic or metal items: not priced here."),
+                   (r"\bletter[\s-]*press\b", "Letterpress isn't used for boxes now: not priced here."))
+GOLDEN_RX = re.compile(r"\b(golden\s*(yellow|kraft|shade|colou?r|brown|paper)|gy(\s*(kraft|shade|paper))?|"
+                       r"kraft\s*golden|yellow\s*kraft|light\s*kraft)\b")       # not "golden sample"
+NATURAL_RX = re.compile(r"\b(ns|natural|brown\s*kraft|natural\s*(shade|brown|kraft))\b")
 LITHO_RX = re.compile(r"\b(litho[\s-]*lam\w*|litho|offset\s*(print(ed|ing)?\s*)?on\s*(corrugated|flute|e[\s-]*flute))\b")
 FLUTES = ("E", "B", "C", "A", "F", "BC", "EB", "BE", "AC", "AB", "BB", "CC", "EE")
 WALL_BY_PLY = {3: "B", 5: "BC", 7: "BBC", 9: "BBC"}
@@ -364,8 +379,12 @@ class _Lead:
                     self.f["wrap"] = k
                     break
         if mat == "corrugated":
-            if re.search(r"\b(natural|brown|kraft|nature)\b", self.raw):
+            if GOLDEN_RX.search(self.raw):                 # golden-yellow kraft (GY): a shade of kraft board
+                self.f.update(board_colour="kraft", kraft_shade="golden")
+            elif re.search(r"\b(natural|brown|kraft|nature)\b", self.raw) or NATURAL_RX.search(self.raw):
                 self.f["board_colour"] = "kraft"
+                if NATURAL_RX.search(self.raw):
+                    self.f["kraft_shade"] = "natural"
             elif re.search(r"\bwhite\b", self.raw):
                 self.f["board_colour"] = "white"
 
@@ -400,6 +419,16 @@ class _Lead:
             if re.search(rx, self.raw):
                 method = k
                 break
+        if method is None:                               # trade words for methods we price as the nearest one
+            for rx, k, note in OTHER_PRINT:
+                if re.search(rx, self.raw):
+                    method = k
+                    if note:
+                        self.notes.append(note)
+                    break
+        for rx, note in PRINT_NOTE_ONLY:                  # methods we don't price: a note, nothing set
+            if re.search(rx, self.raw):
+                self.notes.append(note)
         mat = self.f.get("material")
         if none and not cols and not method:
             self.f["print_method"], self.f["print_colours"] = "none", 0
@@ -433,7 +462,7 @@ class _Lead:
             self.f["finish"] = "gloss_lam"
             self.notes.append("Lamination, matte or gloss not said: read as gloss.")
         elif re.search(r"\b(varnish|aqueous|(?<!spot\s)(?<!raised\s)uv(\s*coat\w*)?)\b", r) and \
-                not re.search(r"\b(spot|raised)\s*uv\b", r):
+                not re.search(r"\b(spot|raised)\s*uv\b", r) and not UV_PRINT_RX.search(r):   # "UV print" is digital
             self.f["finish"] = "varnish"
         ex = []
         for rx, k in ((r"\bspot\s*uv\b", "spot_uv"), (r"\braised\s*uv\b", "raised_uv"), (r"\bcold\s*foil\b", "cold_foil"),
@@ -653,7 +682,7 @@ def photo_fields(imgs, rc=None):
             pick = next((c for c in cands if c in made), cands[0] if cands else None)
             if pick and "design" not in out:
                 out["design"] = pick
-            for k in ("material", "backing", "finish", "board_colour", "closure"):
+            for k in ("material", "backing", "finish", "board_colour", "closure"):    # (kraft shade: words only)
                 if box.get(k) and k not in out:
                     out[k] = box[k]
             look = box.get("print_look")

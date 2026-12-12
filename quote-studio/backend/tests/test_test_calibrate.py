@@ -137,7 +137,7 @@ class TestOptions(unittest.TestCase):
     def test_rigid_only_where_made(self):
         iv = server.h_maker_test_options(["MK-IVORY"], {})
         self.assertIn("rigid", iv["types"])
-        self.assertEqual([d["code"] for d in iv["rigid"]["designs"]], ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"])
+        self.assertEqual([d["code"] for d in iv["rigid"]["designs"]], ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"])
         self.assertEqual(iv["rigid"]["greyboards"], [1.5, 2.0, 2.5])
         self.assertIn("none", iv["rigid"]["closures"])
         self.assertIn("rigid", server.h_maker_test_options(["MK-KAVERI"], {})["types"])     # demo 7

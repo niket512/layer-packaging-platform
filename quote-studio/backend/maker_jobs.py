@@ -31,8 +31,8 @@ TOKEN_RX = r"[A-Za-z0-9_-]{20,64}"
 TOOL_NAMES = {"plates": "plates", "die": "die", "spot_uv_block": "spot UV screen", "foil_block": "foil block",
               "emboss_block": "emboss block", "screen": "screens"}
 SPEC_KEYS = ("design", "style", "material", "backing", "inner_dims", "quantity", "quantity_breaks", "ply", "flute",
-             "board_colour", "strength", "carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure",
-             "print_method", "print_colours", "print_sides", "coverage", "finish", "extras", "features", "insert",
+             "board_colour", "kraft_shade", "strength", "carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure",
+             "print_method", "print_colours", "pantone", "print_sides", "coverage", "finish", "extras", "features", "insert",
              "items_per_box", "design_status", "route")
 
 
@@ -171,7 +171,7 @@ def board_text(snap):
     if route == "litholam" or (sp.get("material") == "carton" and sp.get("backing") == "flute"):
         txt = "Printed sheet on " + txt
     elif sp.get("board_colour"):
-        txt += f", {sp['board_colour']}"
+        txt += ", golden kraft" if sp.get("kraft_shade") == "golden" and sp["board_colour"] != "white" else f", {sp['board_colour']}"
     return txt.strip(", ")
 
 
@@ -183,8 +183,10 @@ def print_text(snap):
     n = int(sp.get("print_colours") or 0)
     col = "full colour" if n == 4 and pm in ("offset", "digital") else f"{n}-colour"
     out = f"{col} {re.split(r' \(|,', spec.describe('print_method', pm))[0].lower()}"
+    if sp.get("pantone"):
+        out += ", exact brand colour" if pm in ("flexo", "offset") else ", brand colour close match"
     if sp.get("print_sides") == "both":
-        out += ", both sides"
+        out += ", both sides" + (" (inside 1-colour flexo)" if pm == "offset" and sp.get("route") == "litholam" else "")
     return out
 
 
@@ -416,7 +418,8 @@ def public_view(token):
             "tooling": tooling_text(snap), "terms": terms, "quoted_at": quoted,
             "valid_until": quoted + int(terms.get("validity_days") or 15) * 86400,
             "blank_mm": g.get("blank_mm"), "segments": g.get("segments") or [],
-            "colour": sp.get("board_colour") or ("white" if sp.get("material") == "carton" else "kraft")}
+            "colour": "golden" if sp.get("kraft_shade") == "golden" and sp.get("board_colour") != "white" else
+                      sp.get("board_colour") or ("white" if sp.get("material") == "carton" else "kraft")}
 
 
 def _date(ts):

@@ -132,8 +132,9 @@ class MadeOfSwitch(unittest.TestCase):
             fv = server.families_view(self.brief(mk, mat))
             keys = {f["key"]: f for f in fv["families"]}
             self.assertIn(fv["recommended"], keys, (mk, mat))
-            for f in fv["families"]:
-                self.assertEqual(designs.get(f["best"])["family"], f["key"])
+            for f in fv["families"]:                                 # mono: the best design's carton family
+                self.assertEqual(designs.carton_family(designs.get(f["best"])) if fv.get("mono")
+                                 else designs.get(f["best"])["family"], f["key"])
             dv = server.designs_view(self.brief(mk, mat), {"family": fv["recommended"]})
             self.assertIn(keys[fv["recommended"]]["best"], [c["code"] for c in dv["fits"] + dv["less"]])
 

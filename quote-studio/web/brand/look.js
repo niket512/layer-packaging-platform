@@ -8,7 +8,7 @@ import { quoteBreakdown, statusPill } from '../shared/quote-view.js';
 import { canHover, WA_SVG, sizeText } from '../shared/util.js';
 import { track, tellParent } from './track.js';
 
-const TINT = { kraft: '#C9A06C', white: '#F2F0EA' };
+const TINT = { kraft: '#C9A06C', golden: '#DDBB78', white: '#F2F0EA' };
 const safe = fn => { try { return fn(); } catch { return null; } };
 
 // ---------------------------------------------------------------- small helpers
@@ -47,6 +47,7 @@ function boardHex(look, brief) {
   const mo = brief.made_of;                         // a card carton shows its board face (duplex, FBB: white)
   if (mo?.route === 'card') return mo.carton_board === 'kraft' ? TINT.kraft : (TINT.white || TINT.kraft);
   if (mo?.route === 'litholam') return TINT.white || TINT.kraft;   // the printed white top sheet
+  if (eff.board_colour !== 'white' && eff.kraft_shade === 'golden') return TINT.golden;   // golden-yellow kraft
   return TINT[eff.board_colour] || TINT.kraft;
 }
 
@@ -266,7 +267,7 @@ function quantityBlock(ctx, q) {
     exact.value = c.qty;
     const now = curve.find(x => x.qty === q.current);
     sNote.replaceChildren();
-    if (c.below_moq) sNote.append(el('span', { class: 'warn' }, `Below ${q.factory}'s minimum of ${q.moq.toLocaleString('en-IN')}: they review it.`));
+    if (c.below_moq) sNote.append(el('span', { class: 'warn' }, belowMoqNote(q.factory, q.moq)));
     else if (now && c.qty !== now.qty) {
       const d = c.landed_per_box - now.landed_per_box;
       sNote.append(el('span', { class: d < 0 ? 'down' : 'up' }, `${d < 0 ? '' : '+'}${ctx.inr(d, 2)} a box vs ${now.qty.toLocaleString('en-IN')}`));
@@ -333,11 +334,19 @@ export function renderLook(host, ctx) {
       root.append(section(ctx, 'print_look', 'Print look', null,
         el('div', { class: 'lk-row lk-row3' }, pl.options.map(o => lookTile(ctx, o, data, logoTinted))),
         pl.note ? el('p', { class: 'muted small lk-note' }, pl.note) : null,
-        // "Print with": only at a factory that ticks screen printing, each method with a 2-3 word reason
+        // "Print with": the methods that suit this box and look at this factory, each with a 2-3 word reason and
+        // its ₹ difference; ★ is our pick. One method only: a plain line, not a row (FLOW_V2)
+        by.print_method?.control === 'text' ? el('div', { class: 'lk-inline lk-pmeth', 'data-key': 'print_method' }, el('span', { class: 'lk-inlab' }, 'Print with'),
+          el('span', { class: 'muted small' }, by.print_method.text)) :
         by.print_method ? el('div', { class: 'lk-inline lk-pmeth', 'data-key': 'print_method' }, el('span', { class: 'lk-inlab' }, 'Print with'),
           el('div', { class: 'seg lk-seg' }, by.print_method.options.map(o => bindOption(ctx,
-            el('button', { type: 'button', class: o.current ? 'on' : '' }, el('b', {}, o.label), o.hint ? el('small', {}, ' · ', o.hint) : null,
-              ' ', deltaTag(ctx, o, { included: '' })), o, 'Print with')))) : null));
+            el('button', { type: 'button', class: o.current ? 'on' : '', title: o.note || null }, el('b', {}, o.recommended ? '★ ' : '', o.label),
+              o.hint ? el('small', {}, ' · ', o.hint) : null, ' ', deltaTag(ctx, o, { included: '' })), o, 'Printing')))) : null,
+        // exact brand colour (Pantone): one more ink on flexo / offset; digital matches closely
+        by.pantone ? el('div', { class: 'lk-inline lk-pmeth' }, el('span', { class: 'lk-inlab' }, 'Brand colour'),
+          el('div', { class: 'lk-row lk-chips' }, by.pantone.options.map(o => bindOption(ctx,
+            el('button', { type: 'button', class: 'lk-chip' + (o.on ? ' on' : ''), 'aria-pressed': o.on ? 'true' : 'false' },
+              el('b', {}, o.label), o.hint ? el('small', {}, ' · ', o.hint) : null, ' ', deltaTag(ctx, o, { included: '' })), o, 'Brand colour')))) : null));
     }
     // logo colours: its own row under the look, as clear as the other choices (founder, 7 Dec: it was hidden above the tiles)
     if (by.print_colours) {
@@ -397,7 +406,9 @@ export function renderLook(host, ctx) {
 
 const lower1 = t => (t ? t.charAt(0).toLowerCase() + t.slice(1) : t);
 const fmtN = n => Number(n).toLocaleString('en-IN');
-let bdOpen = false, leadOpen = false, pinOpen = false;   // stay open across the re-render after a change
+// The one "below the minimum" note, on the quantity picker and on Review (FLOW_V2 change 3)
+const belowMoqNote = (factory, moq) => `Below ${factory}’s minimum of ${fmtN(moq)}: they review it.`;
+let bdOpen = false, otherOpen = false, leadOpen = false, pinOpen = false;   // stay open across the re-render after a change
 // the layout differs by width (desktop leaves the 3D to the right pane): crossing the phone breakpoint draws it again
 let mqHost = null, mqCtx = null, mqBound = false;
 function watchWidth(host, ctx) {
@@ -588,7 +599,7 @@ export function renderReview(host, ctx) {
         'aria-label': `${fmtN(c.qty)} boxes, ${ctx.inr(c.landed_per_box, 2)} a box` },
         el('b', { class: 'num' }, fmtN(c.qty)), el('span', { class: 'num' }, ctx.inr(c.landed_per_box, 2)));
       const cu = Q.custom;
-      const below = cu?.below_moq ? el('p', { class: 'rv-qwarn' }, `Below ${who}’s minimum of ${fmtN(Q.moq)}: they review it.`) : null;
+      const below = cu?.below_moq ? el('p', { class: 'rv-qwarn' }, belowMoqNote(who, Q.moq)) : null;
       root.append(el('section', { class: 'rv-qty', 'aria-label': 'Quantity' },
         el('div', { class: 'rv-qh' }, el('h3', {}, 'Quantity'), el('span', {}, 'a box'),
           Q.moq ? el('span', { class: 'rv-qmin' }, `${who}’s minimum ${fmtN(Q.moq)}`) : null),

@@ -65,6 +65,11 @@ const stadium = (cu, cv, w, h) => {               // handle hole outline in uv
   for (let i = 0; i <= 8; i++) { const t = Math.PI / 2 + Math.PI * i / 8; pts.push([cu - w / 2 + r + Math.cos(t) * r * 0.5, cv + Math.sin(t) * r]); }
   return pts;
 };
+const notch = (cu, cv, ru, rv) => {               // half disc cut down from an edge (thumb notch) in uv
+  const pts = [];
+  for (let i = 0; i <= 10; i++) { const t = Math.PI * i / 10; pts.push([cu + Math.cos(t) * ru, cv - Math.sin(t) * rv]); }
+  return pts;
+};
 const HOLE = (cu = 0.5, cv = 0.75) => ({ type: 'hole', pts: stadium(cu, cv, 0.34, 0.12) });
 const WIN = (u0, v0, u1, v1) => ({ type: 'window', pts: [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] });
 const LINE = (u0, v0, u1, v1, dash) => ({ type: 'line', pts: [[u0, v0], [u1, v1]], dash });
@@ -118,7 +123,9 @@ export const RECIPES = {
   carton(L, W, H, p) {
     if (p.pillow) return pillow(L, W, H);
     const front = [...(p.window ? [WIN(0.22, 0.3, 0.78, 0.72)] : []),        // tear-open front (multipack): a dashed U
-      ...(p.tear ? [LINE(0.25, 1, 0.25, 0.55, true), LINE(0.25, 0.55, 0.75, 0.55, true), LINE(0.75, 0.55, 0.75, 1, true)] : [])];
+      ...(p.tear ? [LINE(0.25, 1, 0.25, 0.55, true), LINE(0.25, 0.55, 0.75, 0.55, true), LINE(0.75, 0.55, 0.75, 1, true)] : []),
+      // closed tuck top: the thumb notch on the front edge shows where the tuck flap goes in (NEO M1)
+      ...(p.closed && !p.seal && !p.hanger ? [{ type: 'hole', pts: notch(0.5, 1, 0.13, 0.13 * L / H) }] : [])];
     const b = body(L, W, H, [0, 0, 0], { frontDecals: front });
     const out = [b.walls.front, b.walls.back, b.walls.left, b.walls.right];
     const bot = P([0, 0, 0], [L, 0, 0], [0, 0, 1], [0, -1, 0], W, { decals: p.bottom === 'crash' ? [LINE(0, 0, 1, 1), LINE(1, 0, 0, 1)] : [] });
@@ -126,10 +133,11 @@ export const RECIPES = {
     if (p.bottom === 'snap' && !p.closed) {         // snap-lock bottom (0215): its interlocking flaps shown folded out below
       out.push(child(bot, W * 0.62, -62, { shape: [[0, 0], [1, 0], [0.82, 0.7], [0.58, 1], [0.18, 1], [0.18, 0.55]], u0: 0.02, u1: 0.98 }));
     }
-    const lid = child(b.walls.back, W, p.closed ? 90 : -20, { face: 'top', decals: p.seal ? [LINE(0.04, 0.55, 0.96, 0.55)] : [] });
+    // open: the lid half-raised so its tuck flap (rounded, about 0.4 W deep) hangs in view (NEO M1: no tuck showed)
+    const lid = child(b.walls.back, W, p.closed ? 90 : 35, { face: 'top', decals: p.seal ? [LINE(0.04, 0.55, 0.96, 0.55)] : [] });
     out.push(lid);
     if (!p.closed) {
-      out.push(child(lid, Math.min(W * 0.5, H * 0.3), 60, { shape: roundTuck, u0: 0.03, u1: 0.97 }));
+      out.push(child(lid, Math.min(W * 0.4, H * 0.3), 80, { shape: roundTuck, u0: 0.03, u1: 0.97 }));
       out.push(child(b.walls.left, W * 0.55, -10, { shape: taper(0.35) }));
       out.push(child(b.walls.right, W * 0.55, 0, { shape: taper(0.35) }));
     }
@@ -380,6 +388,7 @@ const circle = (cu, cv, r) => Array.from({ length: 14 }, (_, i) => [cu + Math.co
 // ------------------------------------------------------------------ renderer
 const COL = {
   kraft: { out: [233, 211, 178], in: [214, 178, 128], end: [222, 195, 155] },
+  golden: { out: [240, 222, 172], in: [226, 198, 134], end: [234, 212, 160] },     // golden-yellow kraft: lighter, yellower
   white: { out: [250, 248, 243], in: [224, 196, 152], end: [240, 236, 228] },
   duplex: { out: [250, 248, 243], in: [196, 196, 190], end: [228, 227, 222] },     // mono carton, grey-back duplex
   card: { out: [250, 248, 243], in: [238, 236, 230], end: [236, 234, 228] },       // mono carton, white both sides

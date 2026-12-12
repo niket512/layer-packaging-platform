@@ -274,6 +274,8 @@
 @media (max-width: 760px) { .lk-chip { height: auto; min-height: 44px; flex-wrap: wrap; padding: 6px 12px 6px 10px; } }
 .lk-pmeth .seg button { height: auto; min-height: 40px; padding: 6px 12px; line-height: 1.25; }
 @media (max-width: 760px) { .lk-pmeth { flex-wrap: wrap; } .lk-pmeth .seg { width: 100%; } .lk-pmeth .seg button { flex: 1; min-height: 44px; } .lk-pmeth .seg button small { display: block; } }
+/* Printing row on a phone: options stack, one per line (research/print-methods) */
+@media (max-width: 480px) { .lk-pmeth .seg { flex-direction: column; } .lk-pmeth .seg button { width: 100%; text-align: left; display: grid; grid-template-columns: 1fr auto; align-items: center; } .lk-pmeth .seg button small { grid-column: 1; } .lk-pmeth .seg button .lk-d { grid-row: 1; grid-column: 2; } }
 
 /* ---------------------------------------------------------------- Review (SPEC 4, 6 Dec 2026) */
 /* pictures (3D | dieline) · name + size · price + note · quantity chips · label | value table · one terms line · Send */

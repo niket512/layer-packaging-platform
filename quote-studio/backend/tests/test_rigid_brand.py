@@ -11,11 +11,13 @@ os.environ["OPENAI_API_KEY"] = ""
 os.environ.setdefault("QS_QUIET", "1")
 
 import ask  # noqa: E402
+import designs  # noqa: E402
 import level_board  # noqa: E402
 import level_look  # noqa: E402
 import level_product as LP  # noqa: E402
 import server  # noqa: E402
 import spec  # noqa: E402
+ALL_RIGID = ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"]   # R-FOLD (collapsible): 12 Dec 2026
 from test_engine import fresh_db  # noqa: E402
 
 H = server.H
@@ -54,22 +56,23 @@ class MadeOf(unittest.TestCase):
         opts = {o["value"]: o for o in fv["made_of"]["options"]}
         self.assertEqual(list(opts), ["corrugated", "carton", "rigid"])
         self.assertNotIn("rigid", fv["made_of"])                       # no "Rigid · soon" where it is made
-        self.assertEqual(opts["rigid"]["families"], ["rigid"])
-        self.assertEqual(set(opts["rigid"]["codes"]), {"R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"})
+        self.assertEqual(opts["rigid"]["families"], list(designs.RIGID_FAMILIES))   # one per rigid style (12 Dec)
+        self.assertEqual(set(opts["rigid"]["codes"]), set(ALL_RIGID))
         self.assertEqual(opts["rigid"]["swaps"]["0300"], "R-LID")      # step 1 keeps a box that has a rigid twin
         self.assertEqual(opts["rigid"]["swaps"]["0509"], "R-DRAW")
-        self.assertIn("rigid", [f["key"] for f in fv["families"]])
+        self.assertIn("rigid_lid", [f["key"] for f in fv["families"]])
         kav = server.families_view(data(new("MK-LAKEVIEW")))
         self.assertEqual(kav["made_of"]["rigid"]["line"], "Rigid boxes coming soon.")
         self.assertNotIn("rigid", [o["value"] for o in kav["made_of"]["options"]])
         self.assertNotIn("Rigid box", kav["not_made"])                 # not listed as noise where it isn't made
-        self.assertNotIn("rigid", [f["key"] for f in kav["families"]])
+        self.assertFalse(set(designs.RIGID_FAMILIES) & {f["key"] for f in kav["families"]})
+        self.assertFalse({"Rigid magnetic box", "Rigid lid and base"} & set(kav["not_made"]))
         kv = server.families_view(data(new("MK-KAVERI")))               # the /b/kaveri demo makes rigid (demo 7)
         kopts = {o["value"]: o for o in kv["made_of"]["options"]}
         self.assertEqual(list(kopts), ["corrugated", "carton", "rigid"])
         self.assertNotIn("rigid", kv["made_of"])
-        self.assertEqual(set(kopts["rigid"]["codes"]), {"R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"})
-        self.assertIn("rigid", [f["key"] for f in kv["families"]])
+        self.assertEqual(set(kopts["rigid"]["codes"]), set(ALL_RIGID))
+        self.assertIn("rigid_fold", [f["key"] for f in kv["families"]])
 
     def test_rigid_filters_box_type_and_design(self):
         bid = new("MK-IVORY")
@@ -77,10 +80,12 @@ class MadeOf(unittest.TestCase):
         b = data(bid)
         self.assertEqual(eff(bid)["family"], "rigid")                  # no box yet: Rigid opens the Rigid box family
         fv = server.families_view(b)
-        self.assertEqual([f["key"] for f in fv["families"]], ["rigid"])
+        self.assertEqual([f["key"] for f in fv["families"]], list(designs.RIGID_FAMILIES))
         self.assertEqual(fv["made_of"]["current"], "rigid")
-        dv = server.designs_view(b, {"family": "rigid"})
-        self.assertEqual({c["code"] for c in dv["fits"] + dv["less"]}, {"R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"})
+        dv = server.designs_view(b, {"family": "rigid"})                # the umbrella: every rigid style
+        self.assertEqual({c["code"] for c in dv["fits"] + dv["less"]}, set(ALL_RIGID))
+        dv = server.designs_view(b, {"family": "rigid_lid"})
+        self.assertEqual({c["code"] for c in dv["fits"] + dv["less"]}, {"R-LID", "R-LIDF"})
 
     def test_board_chip_priced_with_twin_never_recommended(self):
         bid = new("MK-IVORY", design="0300", inner_dims=[200, 150, 75], quantity=1000, print_look="full")
@@ -107,7 +112,7 @@ class Twins(unittest.TestCase):
             bid = new("MK-IVORY", design=folded, inner_dims=[200, 150, 75])
             tap(bid, material="rigid")
             e = eff(bid)
-            self.assertEqual((e["design"], e["family"]), (twin, "rigid"), folded)
+            self.assertEqual((e["design"], e["family"]), (twin, designs.get(twin)["family"]), folded)
             self.assertEqual(e["inner_dims"], [200, 150, 75])           # same box, same size
             self.assertEqual(server.brief_view(server.get_brief(bid))["made_of"]["route"], "rigid")
         bid = new("MK-IVORY", design="0300", inner_dims=[200, 150, 75])
@@ -167,7 +172,7 @@ class BoardRows(unittest.TestCase):
     def test_closure_valid_per_design_and_insert_for_jewellery(self):
         bid = new("MK-IVORY", design="R-LID", inner_dims=[120, 90, 40], quantity=1000, category="jewellery")
         _v, rows = self.rows(bid)
-        self.assertEqual([o["value"] for o in rows["closure"]["options"]], ["none", "ribbon"])   # magnets: book box only
+        self.assertEqual([o["value"] for o in rows["closure"]["options"]], ["none", "ribbon", "handles"])   # magnets: flap only
         rec = next(o for o in rows["greyboard_mm"]["options"] if o["recommended"])
         self.assertEqual((rec["value"], rec["reason"]), (1.5, "for small boxes"))
         ins = next(o for o in rows["insert"]["options"] if o["recommended"])

@@ -134,14 +134,6 @@ class CartonBoards(unittest.TestCase):
         self.assertEqual(lead_parse.read("2000 mono cartons on 300 gsm art card, 4 colour")[0].get("carton_board"), "art")
 
 
-class LightPaperUnderAdvanced(unittest.TestCase):
-    def test_after_the_running_rates(self):
-        sec = next(s for s in catalog.RATE_SECTIONS if s["id"] == "board")
-        keys = [f[0] for f in sec["fields"]]
-        self.assertGreater(keys.index("materials.paper_gsm_extra"), keys.index("making.corrugation_per_kg"))
-        self.assertGreater(keys.index("materials.paper_gsm_extra"), keys.index("materials.grades"))
-
-
 EVERY = {"top_gsm": 200, "top_bf": 25, "medium_gsm": 110, "medium_bf": 18, "middle_gsm": 100, "middle_bf": 16,
          "inner_gsm": 150, "inner_bf": 20}
 

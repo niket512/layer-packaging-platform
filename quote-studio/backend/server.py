@@ -596,6 +596,9 @@ CONFIG_HINTS = {"insert": {"partition": "fewer factories make these", "insert": 
                 "design_status": {"repeat": "a box made for you before"}}
 
 
+LOOK_SUITS = {"logo": {"flexo", "digital", "screen", "offset"}, "full": {"offset", "digital"}}   # = level_look
+
+
 def _trial(b, key, value):
     f = {**(b.get("fields") or {}), key: {"value": value, "source": "user"}}
     if key == "print_look":
@@ -674,9 +677,14 @@ def _clean_set(b, key, value):
     if key == "product_dims":
         f.pop("inner_dims", None)
     if key == "print_look":
+        tapped = b.get("print_method_by") == "brand"        # the brand picked a method on the Printing row
+        pm = (f.get("print_method") or {}).get("value")
+        fits = pm in LOOK_SUITS.get(value, ())
         for k in ("print_method", "print_colours"):
-            if (f.get(k) or {}).get("source") != "user":
+            if (f.get(k) or {}).get("source") != "user" or (k == "print_method" and tapped and not fits):
                 f.pop(k, None)
+        if tapped and not fits:
+            b.pop("print_method_by", None)                  # it doesn't suit the new look: our ★ again
     if key == "style":
         b["style_kept"] = True
         d = designs.get((f.get("design") or {}).get("value"))
@@ -705,6 +713,8 @@ def apply_set(b, updates, source="user"):
                 f["extras"]["value"] = ex
             else:
                 f.pop("extras", None)
+    if "print_method" in clean and source == "user":
+        b["print_method_by"] = "brand"                      # kept when the look changes (if it suits the look)
     swap = None
     if clean.get("material") and "design" not in clean and b.get("maker_id"):
         cur_d = (f.get("design") or {}).get("value")
@@ -723,13 +733,15 @@ def apply_set(b, updates, source="user"):
             f.pop("backing", None)
     if "family" in clean and "design" not in clean:   # a new family drops a design from another family
         cur = designs.get((f.get("design") or {}).get("value"))
-        if cur and cur["family"] != clean["family"]:
+        if cur and not designs.family_holds(clean["family"], cur):    # (the rigid umbrella keeps a rigid design)
             f.pop("design", None)
             if (f.get("style") or {}).get("value") == cur["base"]:
                 f.pop("style", None)
     d = designs.get(clean.get("design"))
     if d:                                     # a design also sets its style and family, so older code paths agree
         clean.setdefault("style", d["base"])
+        if clean.get("family") == designs.RIGID_UMBRELLA and designs.family_holds(designs.RIGID_UMBRELLA, d):
+            clean["family"] = d["family"]     # "a rigid box" + a rigid design: the design's own rigid family
         clean.setdefault("family", d["family"])
         b["style_kept"] = True
     # the same design again ("Looks right" confirming our pick) keeps the size on the brief (QA B1)
@@ -878,7 +890,7 @@ def range_ratio(b2, skip=("design",)):
 SWITCH_MATERIALS = ("corrugated", "carton", "rigid")   # the Made of switch on Box type (Rigid "soon" where not made)
 RIGID_SOON = {"value": "rigid", "label": "Rigid", "soon": True, "line": "Rigid boxes coming soon."}
 # a rigid design back to the folded box it is the twin of (designs.json rigid_twin, reversed; R-NECK has none: 0300)
-FOLDED_OF = {"R-LID": "0300", "R-LIDF": "0330", "R-DRAW": "0509", "R-BOOK": "0418", "R-NECK": "0300"}
+FOLDED_OF = {"R-LID": "0300", "R-LIDF": "0330", "R-DRAW": "0509", "R-BOOK": "0418", "R-NECK": "0300", "R-FOLD": "0418"}
 RIGID_FOR_FAMILY = {"mailer": "R-BOOK", "lidbase": "R-LID", "sleeve": "R-DRAW"}   # no twin: the closest rigid box
 
 
@@ -963,6 +975,19 @@ def switch_material(b, rc):
     return mat if sw and any(o["value"] == mat for o in sw["options"]) else None
 
 
+def is_mono(rc, mat=None, sw=None):
+    """Box type and Design group by the mono carton families (designs.CARTON_FAMILIES): Mono carton chosen on the
+    switch, or a factory that makes mono cartons only."""
+    return False          # off until the brand Design step handles the c_* keys (MONO_BUILD.md: deferred)
+
+
+def family_groups(mono):
+    """(key, family, designs) in display order: the mono carton families (hidden designs left out), else FAMILIES."""
+    if mono:
+        return [(k, f, designs.in_carton_family(k)) for k, f in designs.CARTON_FAMILIES.items()]
+    return [(k, f, designs.in_family(k)) for k, f in designs.FAMILIES.items()]
+
+
 def families_view(b):
     """L1: the families this factory can make, each with its design count and a from-price. With a material on
     the brief (the Made of switch) only the designs this factory makes in it count."""
@@ -970,13 +995,14 @@ def families_view(b):
     eff, _ = spec.effective(b)
     sw = made_of_switch(rc)
     mat = switch_material(b, rc)
+    mono = is_mono(rc, mat, sw)
     out = []
-    for key, fam in designs.FAMILIES.items():
+    for key, fam, pool in family_groups(mono):
         prices, n, makeable, common, best = [], 0, [], [], None
-        for d in designs.in_family(key):
+        for d in pool:
             if mat and not design_in_material(d["code"], rc, mat):
                 continue
-            p, _e = _price_design(b, rc, row, d["code"], key)
+            p, _e = _price_design(b, rc, row, d["code"], d["family"] if mono else key)
             if p is not None:
                 n += 1
                 prices.append(p)
@@ -991,25 +1017,28 @@ def families_view(b):
         own_size = bool(eff.get("inner_dims") or eff.get("product_dims"))
         start = fam["hero"] if fam["hero"] in makeable else makeable[0]
         sd = designs.get(start)                         # the tile shows the design the preview will start on
-        lo, hi, pending = range_ratio(_trial_brief(b, key, start))
+        lo, hi, pending = range_ratio(_trial_brief(b, sd["family"] if mono else key, start))
         ad = sd.get("art_dims")
-        if key == "tray" and ad:                        # a tray tile reads as a tray, not a tall box (QA fix 13)
+        if key in ("tray", "c_display") and ad:         # a tray tile reads as a tray, not a tall box (QA fix 13)
             ad = [ad[0], ad[1], min(ad[2], round(0.3 * max(ad[0], ad[1]), 2))]
-        out.append({"key": key, "label": fam["label"], "for": fam["for"], "art": sd.get("art_recipe") or fam["art"],
-                    "art_dims": ad, "dims": fam["dims"], "hero": fam["hero"], "start": start,
+        own = designs.FAMILIES.get(sd["family"]) or {}  # a mono family borrows art and size from its design's family
+        out.append({"key": key, "label": fam["label"], "for": fam["for"], "art": sd.get("art_recipe") or fam.get("art") or own.get("art"),
+                    "art_dims": ad, "dims": fam.get("dims") or own.get("dims"), "hero": fam["hero"], "start": start,
+                    **({"set_family": designs.get(best[2])["family"],          # mono: the brief's own family to set
+                        "real": sorted({designs.get(c)["family"] for c in makeable})} if mono else {}),
                     "designs": n, "from_price": min(prices),
                     "best": best[2], "best_score": best[0],      # its best fit for the product (step 2's default)
                     "price_low": round(min(prices) * lo, 2), "price_high": round(max(common or prices) * hi, 2),
                     "pending": pending,
                     "at": "your size" if own_size else "a typical size",
-                    "current": eff.get("family") == key})
-    hidden = [designs.FAMILIES[k]["label"] for k in designs.FAMILIES   # rigid: shown only where made, never as noise
-              if k not in {f["key"] for f in out} and k != "rigid"]
+                    "current": (designs.carton_family(designs.get(eff.get("design"))) if mono else eff.get("family")) == key})
+    hidden = [] if mono else [designs.FAMILIES[k]["label"] for k in designs.FAMILIES   # rigid: shown only where made, never as noise
+                              if k not in {f["key"] for f in out} and k not in designs.RIGID_FAMILIES]
     # the best fit for the product; on a tie the catalogue's own order (mailer first), not the cheapest family
     # (nothing known about the product yet: the catalogue's first box type)
     told = any(eff.get(k) for k in ("usage", "shape", "weight_band"))
     rec = max(reversed(out), key=lambda f: f["best_score"], default=None) if told else (out[0] if out else None)
-    return {"families": out, "not_made": hidden, "maker": scope_meta(b),
+    return {"families": out, "not_made": hidden, "maker": scope_meta(b), "mono": mono,
             "recommended": rec["key"] if rec else None,          # step 2 opens on it when the brief has no box type
             "made_of": {**sw, "current": mat} if sw else None,
             "single": None if sw else single_material(rc),       # step 1 pre-chosen at a one-material factory
@@ -1022,13 +1051,16 @@ def designs_view(b, body):
     row, rc = _scope(b)
     eff, _ = spec.effective(b)
     fam = body.get("family") or eff.get("family") or "mailer"
-    if fam != "all" and fam not in designs.FAMILIES:
+    if fam != "all" and not designs.is_family(fam) and fam not in designs.CARTON_FAMILIES:
         raise ApiError(400, "Unknown box family")
     cur = eff.get("design")
     cards, not_made = [], 0
     inner = None
     mat = switch_material(b, rc)                    # the Made of switch: only designs made in that material
-    pool = [d for k in designs.FAMILIES for d in designs.in_family(k)] if fam == "all" else designs.in_family(fam)
+    if fam == "all":                                # mono carton: every carton family's designs (as the type row)
+        pool = [d for k, _f, ds in family_groups(is_mono(rc, mat, made_of_switch(rc))) for d in ds]
+    else:
+        pool = designs.in_carton_family(fam) if fam in designs.CARTON_FAMILIES else designs.in_family(fam)
     fam_designs = [d for d in pool if not mat or design_in_material(d["code"], rc, mat)]
     not_made = len(pool) - len(fam_designs)
     codes = {d["code"] for d in fam_designs}
@@ -1068,7 +1100,8 @@ def designs_view(b, body):
     if cheap and cheap is not fits[0]:
         cheap["badge"] = "Lowest price"
     own_size = bool(eff.get("inner_dims") or eff.get("product_dims"))
-    return {"family": fam, "label": "All box types" if fam == "all" else designs.FAMILIES[fam]["label"], "fits": fits, "less": less, "pending": pending,
+    return {"family": fam, "label": "All box types" if fam == "all" else "Rigid box" if fam == designs.RIGID_UMBRELLA
+            else (designs.FAMILIES.get(fam) or designs.CARTON_FAMILIES[fam])["label"], "fits": fits, "less": less, "pending": pending,
             "not_made": not_made, "inner_dims": inner, "own_size": own_size,
             "qty": eff.get("quantity") or 1000, "look": eff.get("print_look") or "logo",
             "size_presets": [{"label": lab, "value": dm, "key": "product_dims"}
@@ -1101,7 +1134,9 @@ def fit_to_maker(b):
         return out
     eff, _ = spec.effective(b)
     fam = eff.get("family")
-    if fam and fam not in {x["key"] for x in families_view(b)["families"]}:
+    fams = families_view(b)["families"]          # mono groups name the brief's own families under "real"
+    shown = {x["key"] for x in fams} | {r for x in fams for r in x.get("real", [])}
+    if fam and fam not in shown and not (fam == designs.RIGID_UMBRELLA and shown & set(designs.RIGID_FAMILIES)):
         drop("family", "design", "style")
     elif fam and eff.get("design"):
         dv = designs_view(b, {"family": fam})
@@ -1382,6 +1417,7 @@ def h_maker_create(_, body):
     cap_ = data.get("capability") or {}
     if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
         cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked
+    pricing.new_card_papers(data)             # new factories: BFs 16/18/20/22/24, Extra heavy-duty at 24 BF (C4)
     new_card_grades(data)                     # new factories: 5/7-ply middle liners = each grade's flute paper
     mid = db.maker_insert(data)
     return {"id": mid, "slug": db.maker_get(mid).get("slug"), "data": pricing.card_for_form(data)}
@@ -1452,7 +1488,7 @@ def h_maker_put(m, body):
 # brand would see for that brief, on the draft rate card the factory is editing.
 
 def _rigid_closure_ok(code, c):
-    return c != "magnet" or code == "R-BOOK"
+    return c != "magnet" or code in pricing.RIGID_FLAP
 
 
 def _grade_name(rc, k):
@@ -1499,6 +1535,7 @@ def test_options(rc):
             t["grades"], t["colours"], t["inserts"] = grades, colours, folded_inserts
             if mat == "corrugated":
                 t["prints"] = [m for m in prints if m != "offset"] or ["none"]
+                t["shades"] = pricing.kraft_shades(rc)      # natural, plus the kraft shades stocked
             else:
                 bks = pricing.backings_offered(rc)
                 allb = rc.get("carton", {}).get("boards") or {}
@@ -1618,7 +1655,37 @@ def h_maker_test(m, body):
     if q["can_make"]:
         q["test"]["uncalibrated_per_box"] = q["selected"]["per_box"] if abs(f - 1) < 1e-9 else \
             pricing.quote(sp, _with_factor(rc, 1.0), breaks=[sp["quantity"]])["selected"]["per_box"]
+    if isinstance(body.get("methods"), list) and isinstance(body.get("fields"), dict):
+        q["test"].update(test_methods(body["fields"], [m for m in body["methods"] if m in spec.ENUMS["print_method"]][:5], rc))
     return q
+
+
+def test_methods(fields, methods, rc):
+    """Quote a job's Printing row: the job total (boxes + die and plates) for each print method the form offers,
+    and ★ = the brand studio's own pick for this look (spec.suggest), so the factory sees the same rule."""
+    fields = {k: v for k, v in fields.items() if v is not None and v != ""}
+    printed = fields.get("print_method") not in (None, "none")
+    look = "full" if printed and int(fields.get("print_colours") or 0) >= 4 else "logo"
+    base = {k: v for k, v in fields.items() if k not in ("print_method", "print_colours", "coverage")}
+    try:
+        star = test_brief({**base, "print_look": look}, rc)[0].get("print_method")
+    except ApiError:
+        star = None
+    out = []
+    for m in methods:
+        f2 = {**fields, "print_method": m}
+        if m == "none":
+            f2["print_colours"] = 0
+        elif not printed:
+            f2["print_colours"] = 1
+        try:
+            sp2, _ = test_brief(f2, rc)
+            q2 = pricing.quote(sp2, rc, breaks=[sp2["quantity"]])
+        except (ApiError, ValueError, KeyError, TypeError):
+            q2 = {"can_make": False}
+        sel = q2.get("selected") if q2.get("can_make") else None
+        out.append({"method": m, "total": round(sel["order_value"] + (sel.get("one_time_total") or 0)) if sel else None})
+    return {"methods": out, "method_star": star if printed else None}
 
 
 def h_maker_calibrate(m, body):

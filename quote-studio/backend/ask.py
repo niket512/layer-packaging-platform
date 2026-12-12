@@ -104,6 +104,8 @@ L3_ALIASES = {
     "strength:standard": ["standard board", "normal"], "strength:medium": ["medium strength"],
     "strength:heavy": ["heavy duty", "heavy board", "sturdy"], "strength:extra_heavy": ["extra heavy", "extra strong"],
     "board_colour:kraft": ["kraft", "brown", "natural", "eco"], "board_colour:white": ["white", "white top", "bleached"],
+    "kraft_shade:natural": ["natural kraft", "natural brown", "brown kraft", "ns kraft", "dark kraft"],   # shown only where
+    "kraft_shade:golden": ["golden kraft", "golden", "golden yellow", "gy kraft", "light kraft", "yellow kraft"],   # stocked
 }
 # made of: brand words → material + backing (founder, 6 Dec: Corrugated · Mono carton · Rigid; litho-lam is a mono
 # carton on flute). "laminated" alone stays the film finish.
@@ -320,9 +322,11 @@ def _board_shown(b, H, eff, name):
                                   "group": row["key"], "aliases": RIGID_ROW_ALIASES.get(i, []),
                                   "current": c.get("current")})
             for c in v.get("colour") or []:
-                shown.append({"id": f"board_colour:{c['value']}", "label": c["label"], "field": "board_colour",
-                              "set": {"board_colour": c["value"]}, "group": "colour",
-                              "aliases": L3_ALIASES.get(f"board_colour:{c['value']}", [])})
+                sh = c.get("shade")                    # kraft split by shade where the factory stocks more than natural
+                shown.append({"id": f"board_colour:{c['value']}" + (f":{sh}" if sh else ""), "label": c["label"],
+                              "field": "board_colour", "set": c.get("set") or {"board_colour": c["value"]}, "group": "colour",
+                              "aliases": L3_ALIASES.get(f"kraft_shade:{sh}", []) if sh == "golden" else
+                              L3_ALIASES.get(f"board_colour:{c['value']}", []) + L3_ALIASES.get(f"kraft_shade:{sh}", [])})
             ft = v.get("finetune") or {}
             for key, field in (("plies", "ply"), ("flutes", "flute"), ("grades", "strength")):
                 for c in ft.get(key) or []:
@@ -630,8 +634,9 @@ def rules(text, level, b, H, shown, no):
             else:
                 unmet.append({"text": text, "tag": "stronger board" if upwards else "lighter board", "kind": "not_offered"})
             break
-    if ECO.search(t) and eff.get("board_colour") != "kraft" and "board_colour:kraft" in ids:
-        match("board_colour:kraft", 0.6)
+    kraft_id = next((x for x in ("board_colour:kraft", "board_colour:kraft:natural") if x in ids), None)
+    if ECO.search(t) and eff.get("board_colour") != "kraft" and kraft_id:
+        match(kraft_id, 0.6)
 
     for o in shown:                                 # words against labels, aliases and codes
         s = _score(t, o)

@@ -34,6 +34,7 @@ ENUMS = {
               "BE": "BE double wall", "AC": "AC double wall", "AB": "AB double wall", "BB": "BB double wall",
               "CC": "CC double wall", "EE": "EE double wall", "ABC": "ABC triple wall", "BBC": "BBC triple wall"},
     "board_colour": {"kraft": "Brown kraft", "white": "White"},
+    "kraft_shade": {"natural": "Natural brown", "golden": "Golden"},   # kraft board only; missing = natural
     "print_look": {"none": "No print", "logo": "Logo or text, 1–2 colours", "full": "Full-colour design"},
     "print_method": {"none": "No print", "flexo": "Flexo", "offset": "Offset, litho-laminated",
                      "digital": "Digital", "screen": "Screen print"},
@@ -48,13 +49,16 @@ ENUMS = {
     "artwork": {"none": "Need design help", "logo": "Logo only", "draft": "Draft design", "print_ready": "Print-ready file"},
     "sample": {"none": "No sample", "plain": "Plain sample", "printed": "Printed sample"},
     "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
-    "wrap": {"art": "Printed art paper", "kraft": "Kraft paper", "texture": "Textured paper", "velvet": "Velvet"},
-    "closure": {"none": "No closure", "magnet": "Magnet", "ribbon": "Ribbon"},
+    "wrap": {"art": "Printed art paper", "kraft": "Kraft paper", "texture": "Textured paper", "velvet": "Velvet",
+             "speciality": "Coloured speciality paper", "leather": "Faux leather or cloth"},
+    "closure": {"none": "No closure", "magnet": "Magnet", "ribbon": "Ribbon", "handles": "Rope handles"},
+    "board_kind": {"greyboard": "Greyboard", "kappa": "Kappa board"},                 # rigid board (12 Dec)
+    "inside_wrap": {"none": "Plain inside", "paper": "Lined inside", "gold": "Gold inside"},   # rigid lining
     "backing": {"card": "Card only", "flute": "On flute"},
     "carton_board": {"gd2": "Grey-back duplex", "wb": "White-back duplex", "fbb": "FBB", "sbs": "SBS",
                      "kraft": "Kraft board", "art": "Art card"},
     "shape": dict(designs.SHAPES),
-    "family": {k: f["label"] for k, f in designs.FAMILIES.items()},
+    "family": {**{k: f["label"] for k, f in designs.FAMILIES.items()}, designs.RIGID_UMBRELLA: "Rigid box"},
 }
 
 FIELDS = {
@@ -64,8 +68,9 @@ FIELDS = {
     "style": "Box style", "inner_dims": "Inside size", "material": "Made of", "backing": "Backing",
     "carton_board": "Carton board", "carton_gsm": "Board thickness", "ply": "Board", "flute": "Flute",
     "greyboard_mm": "Greyboard", "wrap": "Wrap paper", "closure": "Closure",       # rigid boxes
-    "board_colour": "Board colour", "print_look": "Look", "print_method": "Print method",
-    "print_colours": "Colours", "print_sides": "Print sides", "coverage": "Print coverage",
+    "board_kind": "Board", "inside_wrap": "Inside",
+    "board_colour": "Board colour", "kraft_shade": "Kraft shade", "print_look": "Look", "print_method": "Print method",
+    "print_colours": "Colours", "pantone": "Exact brand colour", "print_sides": "Print sides", "coverage": "Print coverage",
     "finish": "Finish", "extras": "Extras", "features": "Cut-outs and openings", "insert": "Insert",
     "strength": "Board strength", "stacking": "Stacking", "design_status": "Design", "order_frequency": "Reorders",
     "quantity": "Quantity",
@@ -235,6 +240,10 @@ def clean(key, v):
         if not re.fullmatch(r"[1-9]\d{5}", v):
             raise ValueError("pincode")
         return v
+    if key == "pantone":                            # exact brand colour (one more ink on flexo / offset)
+        if isinstance(v, str):
+            v = v.strip().lower() in ("1", "true", "yes", "on")
+        return bool(v)
     if key in ("product_name", "city", "notes"):
         return str(v).strip()[:120]
     raise ValueError(f"unknown field {key}")
@@ -455,8 +464,8 @@ def effective(brief):
 
 def pricing_spec(eff):
     keys = ["design", "style", "inner_dims", "quantity", "quantity_breaks", "material", "backing", "carton_board",
-            "carton_gsm", "greyboard_mm", "wrap", "closure", "ply", "flute", "board_colour", "strength",
-            "print_method", "print_colours", "print_sides", "coverage", "finish", "extras", "features", "insert",
+            "carton_gsm", "greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "ply", "flute", "board_colour", "kraft_shade", "strength",
+            "print_method", "print_colours", "pantone", "print_sides", "coverage", "finish", "extras", "features", "insert",
             "items_per_box", "design_status", "pincode", "city"]
     return {k: eff.get(k) for k in keys if eff.get(k) is not None}
 
@@ -1361,7 +1370,7 @@ def parse_text(text, pending=None):
 RIGID_FINISH_SHORT = {"matte_lam": "matte lam", "gloss_lam": "gloss lam", "varnish": "varnish"}
 RIGID_INSERT_SHORT = {"eva": "EVA insert", "foam": "foam insert", "paperboard": "paperboard insert",
                       "satin": "satin lining"}
-RIGID_CLOSURE_SHORT = {"magnet": "magnet", "ribbon": "ribbon pull"}
+RIGID_CLOSURE_SHORT = {"magnet": "magnet", "ribbon": "ribbon pull", "handles": "rope handles"}
 
 
 def rigid_parts(ns):
@@ -1369,11 +1378,15 @@ def rigid_parts(ns):
     printed = (ns.get("print_method") or "none") != "none"
     w = ns.get("wrap") or "art"
     wrap = {"art": "printed art wrap" if printed else "art paper wrap", "kraft": "kraft wrap",
-            "texture": "textured wrap", "velvet": "velvet wrap"}.get(w, f"{w} wrap")
+            "texture": "textured wrap", "velvet": "velvet wrap", "speciality": "coloured paper wrap",
+            "leather": "faux leather wrap"}.get(w, f"{w} wrap")
     fin = RIGID_FINISH_SHORT.get(ns.get("finish") or "none")
     if fin and w in ("art", "kraft"):
         wrap += f", {fin}"
-    return {"greyboard_mm": f"{float(ns.get('greyboard_mm') or 2):g} mm greyboard", "wrap": wrap,
+    if ns.get("inside_wrap") in ("paper", "gold"):
+        wrap += ", gold inside" if ns["inside_wrap"] == "gold" else ", lined inside"
+    board = "kappa board" if ns.get("board_kind") == "kappa" else "greyboard"
+    return {"greyboard_mm": f"{float(ns.get('greyboard_mm') or 2):g} mm {board}", "wrap": wrap,
             "closure": RIGID_CLOSURE_SHORT.get(ns.get("closure")), "insert": RIGID_INSERT_SHORT.get(ns.get("insert"))}
 
 
@@ -1386,6 +1399,8 @@ def rigid_text(ns):
 def describe(key, value):
     if value is None:
         return "—"
+    if key == "pantone":
+        return "Exact brand colour" if value else "Close brand colour"
     if key == "greyboard_mm":
         return f"{float(value):g} mm greyboard"
     if key in ("product_dims", "inner_dims"):

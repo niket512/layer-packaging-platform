@@ -2,7 +2,7 @@
 // style details (tape, lid edge, tuck line) and a logo mapped onto the lid with an affine transform.
 import { svg, lenNum, lenUnit } from './util.js';
 
-const TINT = { kraft: '#C9A06C', white: '#F2F0EA', duplex: '#F2F0EA', card: '#F2F0EA' };
+const TINT = { kraft: '#C9A06C', golden: '#DDBB78', white: '#F2F0EA', duplex: '#F2F0EA', card: '#F2F0EA' };
 const OPEN_TOP = new Set(['hsc', 'tray']);
 const WINDOW_FACE = { mailer: 'top', telescope: 'top', tray: 'front' };
 
@@ -197,7 +197,12 @@ export function createBoxViewer(host, { interactive = true, autoRotate = true, l
       if (face === 'right' || face === 'left') line(0, 3, u, 3);
     } else if (st.style === 'tuck_end' || st.style === 'crash_lock') {
       if (face === 'top') line(0, v - 4, u, v - 4);
-      if (face === 'front') line(0, 2, u, 2);
+      if (face === 'front') {                    // the tuck lid's edge and its thumb notch (NEO M1: the tuck must read)
+        line(0, 2, u, 2);
+        const r = Math.min(u * 0.13, v * 0.12, 10);
+        g.append(svg('path', { d: `M ${u / 2 - r} 0 A ${r} ${r} 0 0 0 ${u / 2 + r} 0 Z`, fill: shade(base, lit * 0.45),
+          stroke: shade(base, lit * 0.6), 'stroke-width': 1, 'vector-effect': 'non-scaling-stroke' }));
+      }
     } else if (st.style === 'telescope') {
       const lid = Math.max(30, Math.min(st.dims[2] * 0.4, 80));
       if (face !== 'top' && face !== 'bottom') line(0, lid, u, lid, shade(base, lit * 0.5), 1.4);

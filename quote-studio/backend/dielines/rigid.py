@@ -10,7 +10,7 @@ Entry point:
         totals    greyboard m² and kg, wrap m², liner m², wrapped pieces (hand-work count)
         dielines  {"board": geo, "wrap": geo}: the same dict shape dieline.generate() returns (segments, panels,
                   blank_mm, rule lengths …), so web/shared/dieline.js draws them as is
-    DESIGNS       code -> label for the five phase 2a designs
+    DESIGNS       code -> label for the five phase 2a designs + R-FOLD (collapsible, 12 Dec 2026)
 
 Construction (all sizes in mm; t = greyboard thickness, T = turn-in, c = lid clearance each side):
 - Shell (open tray, one V-grooved board): inside l × w, depth d. Board is drawn on its outer face:
@@ -29,6 +29,9 @@ Construction (all sizes in mm; t = greyboard thickness, T = turn-in, c = lid cle
 - R-NECK: a neck collar (4-wall V-grooved strip, no floor) glued inside the base, standing proud of it; the lid
   slides over the neck and stops 8 mm short of the base, so an 8 mm band of neck shows when closed. L×W×H is
   the inside of the neck (the product space): base inside = collar outside, lid inside = collar outside + 2c.
+- R-FOLD (collapsible, flat-pack magnetic; NEO R3): the book box's cover and closure, but the base is five separate
+  boards (floor + four walls) hinged by the wrap, so the box ships flat and is opened up by the customer. Two magnet
+  pairs: the front flap (as R-BOOK) and one holding the walls up. No corner stays (the walls fold, not taped).
 Wrap and board thicknesses on top of each other (~0.3 mm a layer) are not added to clearances.
 """
 import math
@@ -41,8 +44,10 @@ DESIGNS = {
     "R-BOOK": "Rigid magnetic book box",
     "R-DRAW": "Rigid drawer box",
     "R-NECK": "Rigid shoulder-neck box",
+    "R-FOLD": "Rigid collapsible magnetic box",
 }
 
+FLAP_DESIGNS = ("R-BOOK", "R-FOLD")     # a hinged cover flap: magnet or ribbon tie closure
 BOARD_MM = (1.5, 3.0)       # greyboard thickness range
 TURN_IN = 15.0
 TURN_IN_MM = (5.0, 40.0)
@@ -393,6 +398,20 @@ def _book(L, W, H, t, T, c, tab, closure):
     return ([tray, back, spine, front, wrap], [tb, cover_b], [tw, cw, ln], fittings, outer, notes)
 
 
+def _fold(L, W, H, t, T, c, tab, closure):
+    """R-FOLD: the book box with a folding base (floor + 4 wall boards, wrap hinges) and a second magnet pair."""
+    parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure)
+    base = parts[0]
+    base.update(name="Folding base", kind="fold_base", board_pieces=5)
+    if closure == "magnet":
+        f = fittings[0]
+        f["pairs"] = 2
+        f["at"].append({"part": "Folding base", "x_mm": base["outside_mm"][0] / 2, "y_mm": base["outside_mm"][2] - T / 2,
+                        "where": "front wall and cover flap: a second pair holds the walls up when opened"})
+    notes = notes + ["Collapsible: the base is a floor and four wall boards hinged by the wrap; ships flat"]
+    return parts, boards, wraps, fittings, outer, notes
+
+
 def _drawer(L, W, H, t, T, c, tab, pull):
     tray, tb, tw = _shell("Drawer", "tray", L, W, H, t, T, tab)
     Lt, Wt, Ht = L + 2 * t, W + 2 * t, H + t
@@ -445,15 +464,15 @@ def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_c
     design: one of DESIGNS. inner_mm: inside [L, W, H] (L and W are swapped so L is the longer side).
     greyboard_mm 1.5–3; turn_in_mm 5–40 (from the outer top edge); lid_clear_mm 0–5 each side.
     board_gsm: greyboard gsm (the rate card has one per thickness); None = density_kg_m3 × thickness.
-    wrap_gsm: optional, adds wrap kg. closure (R-BOOK): "magnet" (default) | "ribbon" | "none".
+    wrap_gsm: optional, adds wrap kg. closure (R-BOOK, R-FOLD): "magnet" (default) | "ribbon" | "none".
     pull (R-DRAW): "ribbon" (default) | "none". Raises ValueError on bad input."""
     L, W, H, t, T, c, tab = _check_inputs(design, inner_mm, greyboard_mm, turn_in_mm, lid_clear_mm, corner_tab_mm)
-    if design == "R-BOOK":
+    if design in FLAP_DESIGNS:
         closure = closure or "magnet"
         if closure not in ("magnet", "ribbon", "none"):
             raise ValueError(f"closure must be magnet, ribbon or none, got {closure!r}")
     elif closure not in (None, "none"):
-        raise ValueError(f"{design} takes no closure (only R-BOOK does)")
+        raise ValueError(f"{design} takes no closure (only R-BOOK and R-FOLD do)")
     if design == "R-DRAW" and pull not in ("ribbon", "none", None):
         raise ValueError(f"pull must be ribbon or none, got {pull!r}")
 
@@ -461,6 +480,8 @@ def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_c
         parts, boards, wraps, fittings, outer, notes = _lid_base(L, W, H, t, T, c, tab, design == "R-LIDF")
     elif design == "R-BOOK":
         parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure)
+    elif design == "R-FOLD":
+        parts, boards, wraps, fittings, outer, notes = _fold(L, W, H, t, T, c, tab, closure)
     elif design == "R-DRAW":
         parts, boards, wraps, fittings, outer, notes = _drawer(L, W, H, t, T, c, tab, pull or "none")
     else:

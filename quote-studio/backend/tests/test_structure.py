@@ -170,7 +170,7 @@ class DesignsByMaterial(unittest.TestCase):
             for card in (rc, full):
                 with self.subTest(spec=sp, maker=rc["profile"]["name"]):
                     self.assertEqual(essentials(pricing.quote(sp, card)), essentials(old))
-        rigid = {"R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"}         # Kaveri also makes rigid (demo 7)
+        rigid = {"R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"}   # Kaveri also makes rigid (demo 8)
         self.assertEqual(set(pricing.maker_designs(cards[0])) - rigid, set(LISTED))
 
     def test_split_follows_design_materials(self):
@@ -193,7 +193,7 @@ class DesignsByMaterial(unittest.TestCase):
         q = pricing.quote(card, rc)
         self.assertFalse(q["can_make"])
         self.assertTrue(any("as mono carton" in c or "this design" in c for c in q["cannot"]))
-        self.assertEqual(set(pricing.maker_designs(rc)) - {"R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"}, {"0427"})
+        self.assertEqual(set(pricing.maker_designs(rc)) - {"R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"}, {"0427"})
         self.assertEqual(pricing.validate_rate_card(rc), [])
         self.assertIn("capability.designs_by_material", pricing.validate_rate_card({"capability": {"designs_by_material": {"x": []}}}))
 

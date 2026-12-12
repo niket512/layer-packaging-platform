@@ -12,7 +12,7 @@ import spec
 # Both views use the same tab bar. "line": "flute" marks a Corrugated-tab section the litho-lam route also reads
 # (the flute board). For a factory that makes litho-lam but not corrugated it shows in the Mono carton tab instead;
 # its "corrugated_only" keys then hide.
-# Every key has exactly one input. A factory's tabs are the box types it makes: pricing.materials_offered()
+# Each key has one input per view. A factory's tabs are the box types it makes: pricing.materials_offered()
 # (see quote_tabs() below; maker.js mirrors it). "rigid" = read only on the rigid route (RIGID_SPEC §2). A section with
 # "also": "rigid" (offset press and printing, both carton-tab) shows in the Rigid tab when the factory makes rigid but
 # not mono cartons, so the rigid wrap's print rates are never hidden and never asked twice.
@@ -51,6 +51,8 @@ RATE_SECTIONS = [
          ("capability.flute_combos", "Wall construction", "combos",
           "Tick each flute combination you make. Single wall is 3-ply, double wall 5-ply, triple wall 7-ply"),
          ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
+         ("capability.board_make", "How you make board", "board_make",
+          "Automatic line: finished board in one pass. Single facer: 2-ply, then liners pasted on a pasting machine", REELS),
          ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
      ]},
     # "Slotting and joints you run" and "Cutting and extras you run" were removed (TAB3 item 5): the operations a factory
@@ -66,7 +68,6 @@ RATE_SECTIONS = [
           "capability.print_methods~offset"),
          ("capability.press_min_mm", "Offset press min sheet", "mm×mm", "Smallest sheet the press takes, width × length in mm, e.g. 508 × 381 (20 × 15 in)",
           "capability.print_methods~offset"),
-         ("carton.min_qty", "Carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", CARD),
      ]},
     {"id": "designs_carton", "view": "factory", "tab": "carton", "title": "Carton designs you make", "special": "designs",
      "material": "carton",
@@ -78,15 +79,24 @@ RATE_SECTIONS = [
      "fields": [
          ("capability.rigid.make", "Made by", "rigid_make", "Hand, a machine line, or both (we use the cheaper at each quantity)", RIGID),
          ("capability.rigid.greyboard", "Greyboard you stock", "multi:rigid_greyboard", "Thicknesses brands can pick. Give each its price under Quotation", RIGID),
-         ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured paper and velvet take foil only", RIGID),
-         ("capability.rigid.closures", "Closures you fit", "multi:rigid_closure", "Magnets go in the book box; ribbons on any rigid box", RIGID),
+         ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
+         ("capability.rigid.closures", "Closures you fit", "multi:rigid_closure", "Magnets go in the book and collapsible boxes; ribbons and rope handles on any", RIGID),
          ("capability.rigid.inserts", "Inserts for rigid boxes", "multi:rigid_insert", "Paperboard inserts are cut from 1.5 mm greyboard", RIGID),
-         ("rigid.min_qty", "Rigid minimum order", "boxes", "Smaller rigid orders still reach you, marked Below your rigid MOQ", RIGID),
      ]},
     {"id": "designs_rigid", "view": "factory", "tab": "rigid", "title": "Rigid designs you make", "special": "designs",
      "material": "rigid",
      "intro": "Pick the rigid designs you make. Briefs for other rigid designs never reach you.",
      "fields": []},
+    # ---- Factory, minimum orders: one card for every box type (FLOW_V2 change 1). Each box type states its own minimum;
+    # the minimum job value is the ₹ floor every order is topped up to, whatever the box type.
+    {"id": "minimum_order", "view": "factory", "tab": "common", "title": "Minimum orders",
+     "intro": "The smallest order you take for each box type. Smaller orders still reach you, marked for review.",
+     "fields": [
+         ("capability.min_qty", "Corrugated minimum order", "boxes", "Smaller corrugated orders still reach you, marked Below your MOQ"),
+         ("carton.min_qty", "Mono carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", CARD),
+         ("rigid.min_qty", "Rigid minimum order", "boxes", "Smaller rigid orders still reach you, marked Below your rigid MOQ", RIGID),
+         ("making.min_job_value", "Minimum job value", "₹", "Small orders are topped up to this, for every box type"),
+     ]},
     {"id": "capability", "view": "factory", "tab": "common", "title": "Print, finish and order size",
      "intro": "Only what you make. Briefs you can't make never reach you.",
      "fields": [
@@ -96,31 +106,37 @@ RATE_SECTIONS = [
          ("capability.finishes", "Finishes", "multi:finish", ""),
          ("capability.extras", "Finishing techniques", "multi:extras", "Brands see only the ones you tick. Give their rates under Quotation"),
          ("capability.inserts", "Partitions and inserts", "bool", ""),
-         ("capability.min_qty", "Minimum order", "boxes", "Smaller orders still reach you, marked Below your MOQ"),
      ]},
     # "Dies you already hold" removed from Factory & capability (founder, 6 Dec). Saved dies still price (pricing.match_die);
     # the upload API stays (maker_api /dies/import).
 
     # ---- Quotation, Corrugated tab
-    {"id": "price", "view": "quote", "tab": "corrugated", "line": "flute", "title": "How you price",
-     "intro": "How your corrugated quotes are worked out. Card cartons always price on material.",
-     "fields": [
-         ("method", "Pricing method", "method", "Material: board area × paper rates + each step. Weight: box kg × your selling ₹/kg."),
-         ("selling_rate_per_kg", "Selling rate (weight method)", "₹/kg", "Covers board, making and margin", "method=weight"),
-     ]},
+    # "How you price" removed (founder, 12 Dec): material consumption only, the way Indian costing sheets build a price.
+    # No saved card used the weight basis; the engine keeps reading `method` for old data (rate card default "material").
     {"id": "board", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Board and paper",
      "intro": "Where your board comes from and what it costs today. Update these when the mill rate changes.",
      "fields": [
          ("materials.paper_bf", "Kraft paper price by BF, delivered", "table:paper_bf", "₹ per kg you pay for each grade, delivered to your factory (freight included), before GST", REELS),
+         ("materials.paper_gsm_extra", "Extra for light paper", "table:gsm_extra",
+          "Added to the BF price for light kraft. Leave 0 if your mill charges the same. Flute paper counts at its flat GSM", REELS),
+         ("materials.kraft_shades", "Kraft shades you stock", "table:kraft_shades",
+          "Natural (NS) is your BF price. Tick golden (GY) if you also run it; brands then see it as a board colour", REELS),
+         ("materials.kraft_shade_extra", "Kraft shade premium", "table:shade_extra",
+          "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", REELS),
          ("materials.white_top_per_kg", "White-top liner", "₹/kg", "", REELS),
+         ("materials.white_top_by_bf", "White-top price by BF", "table:white_top_bf", "Blank BF = your white-top liner price", REELS),
+         ("materials.duplex_per_kg", "Duplex liner", "₹/kg", "Blank = your litho-lam top sheet price", REELS),
+         ("materials.duplex_back", "Duplex you stock", "duplex_back", "", REELS),
+         ("materials.duplex_white_back_per_kg", "White-back duplex", "₹/kg", "Blank = the duplex price", "materials.duplex_back=white&" + REELS),
+         ("capability.white_inside", "White inside (brown outside)", "bool", "Brands can pick a white inner liner", REELS),
+         ("materials.inside_paper", "White inside paper", "inside_paper", "", "capability.white_inside&" + REELS),
          ("materials.papers_stocked", "Papers you stock", "table:papers",
           "The GSMs you keep for each paper. Grades pick from these; tap a GSM to give it its own ₹/kg", REELS),
          ("materials.grades", "Board grades", "table:grades",
           "One table per ply you make. Type each paper's GSM and BF (GSM 60–500, BF 10–45); the check beside each row shows the board it makes. Untick Offered to hide a grade from brands."),
          ("materials.starch_per_kg", "Starch price", "₹/kg", "", REELS),
-         ("making.corrugation_per_kg", "Corrugation", "₹/kg", "Running the corrugator, per kg of board", REELS),
-         ("materials.paper_gsm_extra", "Extra for light paper", "table:gsm_extra",
-          "Added to the BF price for light kraft. Leave 0 if your mill charges the same. Flute paper counts at its flat GSM", REELS),
+         ("making.corrugation_by_qty", "Corrugation rate by quantity", "table:corr_slabs",
+          "Running the corrugator, ₹ per kg of board, from each quantity up. The first row is from 1 box and covers every order; add rows for bigger orders, e.g. ₹8 from 5,000", REELS),
          ("board_rates.unit", "Bought sheets priced per", "board_unit", "", SHEETS),
          ("board_rates.ply_3", "3-ply sheet, base grade", "₹/board_unit", "Base grade = your Standard grade; other grades are scaled by their paper cost",
           "capability.plies~3&" + SHEETS),
@@ -128,6 +144,16 @@ RATE_SECTIONS = [
          ("board_rates.ply_7", "7-ply sheet, base grade", "₹/board_unit", "", "capability.plies~7&" + SHEETS),
          ("board_rates.ply_9", "9-ply sheet, base grade", "₹/board_unit", "", "capability.plies~9&" + SHEETS),
          ("board_rates.inward_freight_pct", "Inward freight on sheets", "%", "Your one inward freight rate: cartage on the sheets you buy. Paper and board prices are delivered, so nothing is added to them", SHEETS),
+     ]},
+    {"id": "sheet_pasting", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Sheet pasting",
+     "intro": "Single facer plants: pasting the liners onto single-face board. Blank if your corrugation ₹/kg already covers it.",
+     "fields": [
+         ("making.sheet_pasting_per_m2", "Sheet pasting", "₹/m²/layer",
+          "Per pasted layer: 3-ply once, 5-ply twice, 7-ply three times. Blank: in your corrugation ₹/kg", "capability.board_make=single_facer&" + REELS),
+         ("materials.pasting_waste_pct", "Pasting waste", "%", "Board lost to misaligned or rejected pasted sheets, on top of trim. 1–3% is typical",
+          "capability.board_make=single_facer&" + REELS),
+         ("making.paster_sheets_hr", "Pasting machine speed", "sheets/hr", "Per pass. Sets lead time only, never the price",
+          "capability.board_make=single_facer&" + REELS),
      ]},
     {"id": "flexo", "view": "quote", "tab": "corrugated", "title": "Flexo printing",
      "intro": "Set-up is paid once per order; run cost is per 1,000 sheets through the machine.",
@@ -166,6 +192,8 @@ RATE_SECTIONS = [
      "intro": "Your carton line. GSM you stock and what each board costs delivered.",
      "fields": [
          ("carton.boards", "Carton boards", "table:carton_boards", "GSM you stock, ₹ per kg delivered. Untick a board you don't offer.", CARD),
+         ("capability.press_sheets_in", "Board sheet sizes you buy", "sizes_in",
+          "Inches, e.g. 20x30, 23x36. Each carton goes on the size with least waste. Blank: your press size", CARD),
      ]},
     {"id": "offset", "view": "quote", "tab": "carton", "also": "rigid", "title": "Offset printing",
      "intro": "Prints your mono cartons and litho-lam sheets. Set-up is paid once per order; run cost is per 1,000 sheets.",
@@ -175,6 +203,8 @@ RATE_SECTIONS = [
           "capability.print_methods~offset"),
          ("printing.offset_makeready", "Offset make-ready", "₹/colour", "", "capability.print_methods~offset"),
          ("printing.offset_per_1000", "Offset run", "₹/1,000/colour", "", "capability.print_methods~offset"),
+         ("printing.offset_slabs", "Offset run by sheets", "table:offset_slabs",
+          "Optional. ₹/1,000 sheets a colour by job size; blank uses your offset run", "capability.print_methods~offset"),
      ]},
     {"id": "folder", "view": "quote", "tab": "carton", "title": "Folder-gluer", "intro": "Side seam and crash-lock bottoms on your carton line.",
      "fields": [
@@ -195,7 +225,11 @@ RATE_SECTIONS = [
      "fields": [
          ("materials.top_sheet_gsm", "Litho-lam top sheet", "GSM", "Duplex or art board you print offset", LITHO),
          ("materials.top_sheet_per_kg", "Top sheet price", "₹/kg", "", LITHO),
+         ("making.pasting_unit", "Litho-lam pasting priced", "pasting_unit", "Per m² of board, or per press sheet", LITHO),
          ("making.pasting_per_m2", "Litho-lam pasting", "₹/m²", "Laminating the printed sheet to flute", LITHO),
+         ("making.litholam_setup", "Litho-lam set-up", "₹/job", "Once per order: glue and roller set-up. Blank if it's in your pasting rate", LITHO),
+         ("making.litholam_setup_sheets", "Litho-lam set-up sheets", "sheets", "Sheets spoilt setting up each job. Blank for none", LITHO),
+         ("capability.litholam_make", "Litho-lam pasted by", "litholam_make", "Machine or hand. Sets lead time only", LITHO),
      ]},
     {"id": "press", "view": "quote", "tab": "carton", "also": "rigid", "collapsed": True, "title": "Set once: press and flaps",
      "intro": "How blanks are laid on your press sheet, and the carton glue flap.",
@@ -213,11 +247,16 @@ RATE_SECTIONS = [
      "fields": [
          ("rigid.greyboard", "Greyboard by thickness", "table:rigid_greyboard",
           "GSM and ₹ per kg delivered for each thickness you stock", RIGID),
+         ("rigid.kappa", "Kappa board by thickness", "table:rigid_kappa",
+          "Optional. Premium kappa board; leave blank if you don't offer it", RIGID),
      ]},
     {"id": "rigid_wrap", "view": "quote", "tab": "rigid", "title": "Wrap paper",
      "intro": "The paper wrapped round each piece, before printing. Print and lamination use your offset and finishing rates.",
      "fields": [
-         ("rigid.wraps", "Wrap papers", "table:rigid_wraps", "₹ per kg (give the GSM) or per m², for each paper you offer", RIGID),
+         ("rigid.wraps", "Wrap papers", "table:rigid_wraps", "₹ per kg (give the GSM), per m² or per sheet, for each paper you offer", RIGID),
+         ("rigid.inside.paper_per_m2", "Inside lining paper", "₹/m²", "Optional. Blank uses the outside wrap's rate", RIGID),
+         ("rigid.inside.gold_per_m2", "Gold inside paper", "₹/m²", "Optional. Blank = you don't offer a gold inside", RIGID),
+         ("rigid.glue_per_m2", "Glue", "₹/m²", "Optional. Per m² of paper wrapped or lined", RIGID),
      ]},
     {"id": "rigid_hand", "view": "quote", "tab": "rigid", "title": "Hand work",
      "intro": "Per piece and per box, by hand. A lid-and-base box is two wrapped pieces; a book box adds its cover.",
@@ -228,6 +267,10 @@ RATE_SECTIONS = [
          ("rigid.hand.board_cut_setup", "Board cutting set-up", "₹/job", "", RIGID),
          ("rigid.hand.board_cut_per_piece", "Board cutting", "₹/piece", "Every greyboard piece cut", RIGID),
          ("rigid.hand.assembly_per_box", "Assembly", "₹/box", "Fitting parts together; a book box counts 3, a drawer 1, a neck box 2", RIGID),
+         ("rigid.hand.labour_day_inr", "Or by labour time: a day's wage", "₹/day", "Optional. With minutes a box, replaces the rates above", RIGID),
+         ("rigid.hand.minutes", "Minutes a box, by design", "table:rigid_minutes", "One person's minutes to make one box", RIGID),
+         ("rigid.inside.fit_per_shell", "Fitting an inside lining", "₹/piece", "Optional. Per base, lid or sleeve lined", RIGID),
+         ("rigid.reject_pct", "Rejected at QC", "%", "Optional. Boxes you throw away, as % of cost", RIGID),
      ]},
     {"id": "rigid_machine", "view": "quote", "tab": "rigid", "title": "Machine line",
      "intro": "Your automatic wrapping line. We use the cheaper of hand or machine at each quantity.",
@@ -240,6 +283,12 @@ RATE_SECTIONS = [
      "fields": [
          ("rigid.extras.magnet_pair", "Magnet pair", "₹/pair", "Two magnets, fitted", RIGID + "&capability.rigid.closures~magnet"),
          ("rigid.extras.ribbon", "Ribbon", "₹/box", "Tie or drawer pull, fitted", RIGID + "&capability.rigid.closures~ribbon"),
+         ("rigid.extras.magnet_each", "Or: one magnet", "₹ each", "Optional. Material and fitting replace the pair rate", RIGID + "&capability.rigid.closures~magnet"),
+         ("rigid.extras.magnet_fit", "Fitting a magnet pair", "₹/pair", "Optional", RIGID + "&capability.rigid.closures~magnet"),
+         ("rigid.extras.ribbon_per_m", "Or: ribbon per metre", "₹/m", "Optional. Material and fitting replace the box rate", RIGID + "&capability.rigid.closures~ribbon"),
+         ("rigid.extras.ribbon_fit", "Fitting a ribbon", "₹/box", "Optional", RIGID + "&capability.rigid.closures~ribbon"),
+         ("rigid.extras.rope_handle_pair", "Rope handles", "₹/pair", "A pair of paper or cotton rope handles", RIGID + "&capability.rigid.closures~handles"),
+         ("rigid.extras.handle_fit", "Fitting rope handles", "₹/box", "", RIGID + "&capability.rigid.closures~handles"),
          ("rigid.extras.liner_per_m2", "Cover liner", "₹/m²", "Paper lining a book box's cover", RIGID),
          ("rigid.inserts.eva_per_m2", "EVA insert", "₹/m²", "Per m² of box floor, cut to shape", RIGID + "&capability.rigid.inserts~eva"),
          ("rigid.inserts.foam_per_m2", "Foam insert", "₹/m²", "Per m² of box floor", RIGID + "&capability.rigid.inserts~foam"),
@@ -254,6 +303,7 @@ RATE_SECTIONS = [
          ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
          ("rigid.lid_clear_mm", "Lid clearance", "mm", "Gap each side between base and lid", RIGID),
          ("rigid.lead_days", "Rigid lead time", "days", "Working days from artwork approval; a new die adds its days", RIGID),
+         ("rigid.margin_pct", "Rigid margin", "%", "Optional. Blank uses your margin for every box type", RIGID),
      ]},
 
     # ---- Quotation, For every box type (below the tabs)
@@ -265,23 +315,36 @@ RATE_SECTIONS = [
      "fields": [
          ("printing.digital_per_m2", "Digital print", "₹/m²", "", "capability.print_methods~digital"),
          ("printing.digital_setup", "Digital set-up", "₹/job", "", "capability.print_methods~digital"),
+         ("printing.digital_white_per_m2", "White under colour on kraft", "₹/m²",
+          "Blank if you don't lay white, or it's in your digital rate", "capability.print_methods~digital"),
      ]},
     {"id": "screen", "view": "quote", "tab": "common", "title": "Screen printing", "intro": "Set-up per colour; run per 1,000 impressions per colour.",
      "fields": [
          ("printing.screen_setup", "Screen set-up", "₹/colour", "", "capability.print_methods~screen"),
          ("printing.screen_per_1000", "Screen run", "₹/1,000/colour", "", "capability.print_methods~screen"),
      ]},
+    {"id": "digital_card", "view": "quote", "tab": "carton", "also": "rigid", "title": "Digital printing on card",
+     "intro": "Cartons and rigid wraps, if your card digital press costs differ. Blank uses your corrugated digital rate.",
+     "fields": [
+         ("printing.digital_card_per_m2", "Digital print on card", "₹/m²", "",
+          "capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid"),
+         ("printing.digital_card_setup", "Digital set-up on card", "₹/job", "",
+          "capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid"),
+     ]},
     {"id": "finishing", "view": "quote", "tab": "common", "title": "Finishing", "intro": "Per area of sheet, which includes the trim around the box.",
      "fields": [
          ("finishing.lam_unit", "Lamination priced", "lam_unit", "Per sq inch or per m² of sheet",
           "capability.finishes~gloss_lam|capability.finishes~matte_lam"),
-         ("finishing.gloss_lam_per_m2", "Gloss lamination", "₹/lam_unit", "", "capability.finishes~gloss_lam"),
-         ("finishing.matte_lam_per_m2", "Matte lamination", "₹/lam_unit", "", "capability.finishes~matte_lam"),
-         ("finishing.varnish_per_m2", "Varnish", "₹/m²", "", "capability.finishes~varnish"),
+         ("finishing.gloss_lam_per_m2", "Gloss lamination (BOPP)", "₹/lam_unit", "", "capability.finishes~gloss_lam"),
+         ("finishing.matte_lam_per_m2", "Matte lamination (BOPP)", "₹/lam_unit", "", "capability.finishes~matte_lam"),
+         ("finishing.varnish_per_m2", "Varnish (aqueous)", "₹/m²", "Water-based; costs less than lamination", "capability.finishes~varnish"),
          ("finishing.spot_uv_block", "Spot UV screen", "₹", "One-time", "capability.extras~spot_uv"),
          ("finishing.spot_uv_per_m2", "Spot UV run", "₹/m²", "", "capability.extras~spot_uv"),
          ("finishing.foil_block", "Hot foil block", "₹", "One-time", "capability.extras~foil"),
          ("finishing.foil_per_1000", "Hot foil stamping", "₹/1,000", "", "capability.extras~foil"),
+         ("finishing.foil_per_sq_in", "Hot foil by area", "₹/sq in", "Optional. Replaces the per-1,000 rate on cartons and rigid wraps", "capability.extras~foil"),
+         ("finishing.foil_block_per_sq_in", "Foil block by area", "₹/sq in", "Optional. One block per design; blank uses the flat block", "capability.extras~foil"),
+         ("finishing.foil_min_block", "Foil block minimum", "₹", "With the block by area", "capability.extras~foil"),
          ("finishing.cold_foil_block", "Cold foil plate", "₹", "One-time", "capability.extras~cold_foil"),
          ("finishing.cold_foil_per_1000", "Cold foil run", "₹/1,000", "", "capability.extras~cold_foil"),
          ("finishing.emboss_block", "Emboss block", "₹", "One-time", "capability.extras~emboss"),
@@ -309,7 +372,7 @@ RATE_SECTIONS = [
          ("commercial.margin_pct", "Margin", "%", "Added on top of your costs"),
          ("commercial.margin_by_qty", "Margin by quantity", "table:margin_slabs",
           "Optional. A different margin from a quantity up, e.g. 10% from 5,000 boxes. Empty: your one margin"),
-         ("making.min_job_value", "Minimum job value", "₹", "Small orders are topped up to this"),
+         ("calibration.factor", "Calibration factor", "calibration", "Set in Quote a job. Scales your price to match a real quote you sent"),
          ("making.packing_per_box", "Packing", "₹/box", ""),
          ("commercial.gst_pct", "GST", "%", "5% for corrugated boxes (HSN 4819) since 22 Sep 2025"),
          ("commercial.tooling", "Die and plates", "tooling", "Separate lines (recommended) or spread into the box price"),
@@ -334,8 +397,9 @@ QUOTE_TABS = [("corrugated", "Corrugated"), ("carton", "Mono carton"), ("rigid",
 # (8-10 for a typical card). Board grades stay under More rates: they change about once a year.
 ESSENTIALS = [
     # Corrugated: the mill prices, then the conversion rates every corrugated route reads
-    "materials.paper_bf", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
-    "board_rates.ply_9", "selling_rate_per_kg", "making.corrugation_per_kg",
+    "materials.paper_bf", "materials.kraft_shade_extra", "board_rates.ply_3", "board_rates.ply_5",
+    "board_rates.ply_7", "board_rates.ply_9",
+    "making.corrugation_by_qty", "making.sheet_pasting_per_m2",
     "printing.flexo_plate_per_cm2", "printing.flexo_makeready", "printing.flexo_per_1000",
     "operations.slot_crease.setup", "operations.slot_crease.per_1000", "operations.side_glue.per_box",
     # Mono carton
@@ -346,16 +410,54 @@ ESSENTIALS = [
     "rigid.greyboard", "rigid.wraps", "rigid.hand.wrap_per_shell", "rigid.hand.assembly_per_box",
     "rigid.machine.per_shell", "rigid.extras.magnet_pair",
     # For every box type
-    "commercial.margin_pct", "making.min_job_value",
+    "commercial.margin_pct",
     "operations.die_cut.die_base", "operations.die_cut.cut_per_inch", "operations.die_cut.setup", "operations.die_cut.per_1000",
     "printing.digital_per_m2", "finishing.lam_unit", "finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2",
     "printing.screen_setup", "printing.screen_per_1000",
 ]
-# The "Monthly price update" card a returning factory sees at the top of Quotation: only the mill prices,
-# grouped by the tab their section shows in. A subset of ESSENTIALS; while the card is on
-# screen these inputs sit in it, not in Essentials (each key keeps one input). Rigid: greyboard ₹/kg and wrap paper rates.
-MONTHLY = ["materials.paper_bf", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
+# Monthly prices for returning factories: mill prices only, grouped by box type. These rates
+# move out of Essentials when the Monthly view is available. The kraft shade premium stays next to the stock selector
+# under Board and paper, and Monthly prices edits the same rate. Rigid: greyboard ₹/kg and wrap paper rates.
+MONTHLY = ["materials.paper_bf", "materials.kraft_shade_extra", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7",
            "board_rates.ply_9", "carton.boards", "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.wraps"]
+
+# The name a factory's people say for a field, shown in brackets beside the official label (maker.js lab()). First cut from
+# trade usage: flexo plate is "stereo" on the shop floor. Keys are rate-card paths; a path not in RATE_SECTIONS is a bug.
+TRADE_NAMES = {
+    "printing.flexo_plate_per_cm2": "stereo",
+    "printing.flexo_makeready": "make-ready",
+    "printing.offset_plate": "CTP plate",
+    "printing.screen_setup": "silk screen",
+    "printing.digital_white_per_m2": "white underbase",
+    "finishing.gloss_lam_per_m2": "BOPP gloss",
+    "finishing.matte_lam_per_m2": "matt film",
+    "finishing.spot_uv_per_m2": "spot varnish",
+    "finishing.raised_uv_per_1000": "3D UV",
+    "finishing.foil_block": "brass block",
+    "finishing.emboss_block": "emboss die",
+    "finishing.deboss_block": "deboss die",
+    "carton.die.base": "cutting die",
+    "carton.die.rule_per_inch": "steel rule",
+    "carton.folder_gluer.setup": "gluing machine",
+    "carton.folder_gluer.lock_per_1000": "auto-lock bottom",
+    "carton.hand_glue_per_box": "hand pasting",
+    "carton.glue_flap_mm": "glue lap",
+    "geometry.glue_flap_mm": "glue lap",
+    "geometry.caliper_mm": "caliper",
+    "materials.takeup.E": "micro flute",
+    "materials.startup_m": "start-up waste",
+    "materials.paper_bf": "brown paper",
+    "board_rates.ply_3": "single wall",
+    "board_rates.ply_5": "double wall",
+    "board_rates.ply_7": "triple wall",
+    "capability.flute_combos": "ply",
+    "capability.carton_backings": "folding cartons",
+    "capability.inserts": "dividers",
+    "commercial.tooling": "tooling",
+    "rigid.greyboard": "chipboard",
+    "rigid.hand.wrap_per_shell": "shell = lid or base",
+    "rigid.hand.corner_stay_per_shell": "corner pasting",
+}
 
 
 # ---------------------------------------------------------------- one visibility rule (TAB3 + founder: Quotation is dynamic)
@@ -569,10 +671,11 @@ CHOICES = {
                "metallic_ink": "Metallic ink", "metallic_paper": "Metallic paper", "spot_uv": "Spot UV",
                "raised_uv": "Raised UV", "textured": "Textured effects"},
     "metallic_unit": pricing.METALLIC_UNITS,
-    "method": {"material": "Material consumption", "weight": "Weight based (₹/kg)"},
+    "method": {"material": "By material (your paper and step rates)", "weight": "By box weight (one selling ₹/kg)"},
     "tooling": {"separate": "Separate one-time lines", "spread": "Spread into box price"},
     "tooling_spread": {"order": "The ordered quantity", "boxes": "A fixed number of boxes"},
     "other_basis": pricing.OTHER_BASIS,
+    "board_make": pricing.BOARD_MAKE, "litholam_make": pricing.LITHOLAM_MAKE, "pasting_unit": pricing.PASTING_UNITS,
     "board_source": {"reels": "We make it from paper reels", "sheets": "We buy ready-made sheets", "both": "Both (use the cheaper)"},
     "board_unit": {"m2": "₹ per m²", "sqft": "₹ per sq ft", "kg": "₹ per kg"},
     "plate_unit": pricing.PLATE_UNITS,
@@ -581,16 +684,20 @@ CHOICES = {
     "sample_unit": {"box": "Per box", "set": "Per set"},
     "cut_basis": {"sheets": "Per 1,000 sheets", "kg": "Per kg of board"},
     "gsm_extra": {"lt120": "Below 120 GSM", "lt140": "120–139 GSM"},
+    "kraft_shade": {"natural": "Natural (NS)", "golden": "Golden (GY)"},
     "rigid_make": {"hand": "By hand", "machine": "Machine line", "both": "Both (use the cheaper)"},
     "rigid_greyboard": {"1.5": "1.5 mm", "2.0": "2 mm", "2.5": "2.5 mm", "3.0": "3 mm"},
     "rigid_wrap": {"art": "Art paper (printed)", "kraft": "Kraft paper (printed)", "texture": "Textured paper",
+                   "speciality": "Coloured speciality paper (Sona, Cordenons)", "leather": "Faux leather or cloth",
                    "velvet": "Velvet"},
-    "rigid_closure": {"magnet": "Magnets", "ribbon": "Ribbon"},
+    "rigid_closure": {"magnet": "Magnets", "ribbon": "Ribbon", "handles": "Rope handles"},
     "rigid_insert": {"eva": "EVA foam", "foam": "Foam", "paperboard": "Paperboard (greyboard)", "satin": "Satin lining"},
     "wrap_unit": pricing.WRAP_UNITS,
     "rigid_band": {"s": "Small piece", "m": "Medium piece", "l": "Large piece"},
     "grade": {"standard": "Standard", "medium": "Medium", "heavy": "Heavy-duty", "extra_heavy": "Extra heavy-duty"},
     "top_paper": {"kraft": "Kraft", "white_top": "White top", "duplex": "Duplex"},
+    "duplex_back": {"grey": "Grey back", "white": "White back"},
+    "inside_paper": {"white_top": "White-top kraft", "duplex": "Duplex"},
 }
 
 # "tab": the Quotation tab whose live quote shows the sample; "backing": the carton route it needs
@@ -635,9 +742,10 @@ DEMO_MAKERS = [
                        "press_sheets_in": [[18, 23], [20, 30], [23, 25], [23, 36], [25, 36], [28, 40]],
                        "min_qty": 500, "materials": ["corrugated", "carton", "rigid"], "carton_backings": ["card", "flute"],
                        # rigid boxes by hand next to the offset line (added for the /b/kaveri demo, DEMO_VERSION 7)
-                       "designs_by_material": {"rigid": ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"]},
-                       "rigid": {"make": "hand", "greyboard": ["1.5", "2.0", "2.5"], "wraps": ["art", "kraft", "texture"],
-                                 "closures": ["magnet", "ribbon"], "inserts": ["eva", "foam", "paperboard", "satin"]}},
+                       "designs_by_material": {"rigid": ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"]},
+                       "rigid": {"make": "hand", "greyboard": ["1.5", "2.0", "2.5"],
+                                 "wraps": ["art", "kraft", "texture", "speciality", "leather"],
+                                 "closures": ["magnet", "ribbon", "handles"], "inserts": ["eva", "foam", "paperboard", "satin"]}},
         "board_source": "reels",
         "materials": {"top_sheet_gsm": 285},
         # rigid rates, all to verify with a Bengaluru rigid maker (RIGID_SPEC §5), same bands as Ivory's:
@@ -645,10 +753,22 @@ DEMO_MAKERS = [
         "rigid": {"greyboard": {"1.5": {"gsm": 950, "per_kg": 44}, "2.0": {"gsm": 1250, "per_kg": 42},     # to verify
                                 "2.5": {"gsm": 1550, "per_kg": 42}, "3.0": {"gsm": 1850, "per_kg": 42}},
                   "wraps": {"art": {"gsm": 128, "unit": "kg", "rate": 95}, "kraft": {"gsm": 120, "unit": "kg", "rate": 72},
-                            "texture": {"gsm": 120, "unit": "m2", "rate": 68}},                             # to verify
+                            "texture": {"gsm": 120, "unit": "m2", "rate": 68},                              # to verify
+                            "speciality": {"gsm": 120, "unit": "sheet", "rate": 70, "sheet_in": [20, 30], "hand_factor": 1.1},
+                            "leather": {"gsm": 300, "unit": "m2", "rate": 95, "hand_factor": 1.4}},
                   "hand": {"wrap_per_shell": {"s": 3, "m": 4.5, "l": 7}, "corner_stay_per_shell": 0.4,     # to verify
-                           "board_cut_setup": 300, "board_cut_per_piece": 0.25, "assembly_per_box": 1.5},
-                  "extras": {"magnet_pair": 6, "ribbon": 5, "liner_per_m2": 18},                           # to verify
+                           "board_cut_setup": 300, "board_cut_per_piece": 0.25, "assembly_per_box": 1.5,
+                           "labour_day_inr": 700, "minutes": {"R-LID": 10, "R-LIDF": 11, "R-BOOK": 18, "R-DRAW": 14,
+                                                              "R-NECK": 16, "R-FOLD": 22}},
+                  "extras": {"magnet_pair": 6, "ribbon": 5, "liner_per_m2": 18,                            # to verify
+                             "rope_handle_pair": 1.5, "handle_fit": 2},
+                  # RECALIBRATION (12 Dec 2026, RIGID_BUILD.md; NEO R7: ₹49 at 1,000 for a drawer box was far too low):
+                  # labour by minutes at ₹700 a day, 3 pc QC rejects, glue, a premium-packaging margin, and the new rows
+                  # (kappa, speciality and faux-leather wraps, gold inside lining). All to verify with a rigid maker.
+                  "margin_pct": 20, "reject_pct": 3, "glue_per_m2": 4,
+                  "kappa": {"1.5": {"gsm": 1000, "per_kg": 48}, "2.0": {"gsm": 1300, "per_kg": 46},
+                            "2.5": {"gsm": 1600, "per_kg": 46}},
+                  "inside": {"gold_per_m2": 45, "fit_per_shell": 1.0},
                   "min_qty": 300, "lead_days": 15},
         "operations": {"slot_crease": {"offered": True}, "die_cut": {"offered": True, "cut_per_inch": 16, "crease_per_inch": 16},
                        "side_glue": {"offered": True}, "strip": {"offered": True}, "lock_bottom": {"offered": True},
@@ -721,9 +841,10 @@ DEMO_MAKERS = [
                        "press_sheets_in": [[20, 30], [23, 36], [25, 36], [28, 40]], "min_qty": 300,
                        # what it derived before (corrugated, litho-lam on flute), plus hand-made rigid boxes
                        "materials": ["corrugated", "carton", "rigid"], "carton_backings": ["flute"],
-                       "designs_by_material": {"rigid": ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK"]},
-                       "rigid": {"make": "hand", "greyboard": ["1.5", "2.0", "2.5"], "wraps": ["art", "kraft", "texture"],
-                                 "closures": ["magnet", "ribbon"], "inserts": ["eva", "foam", "paperboard", "satin"]}},
+                       "designs_by_material": {"rigid": ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"]},
+                       "rigid": {"make": "hand", "greyboard": ["1.5", "2.0", "2.5"],
+                                 "wraps": ["art", "kraft", "texture", "speciality", "leather"],
+                                 "closures": ["magnet", "ribbon", "handles"], "inserts": ["eva", "foam", "paperboard", "satin"]}},
         "board_source": "reels",
         "materials": {"top_sheet_gsm": 300, "top_sheet_per_kg": 50},
         # rigid rates, all to verify with a Bengaluru rigid maker (RIGID_SPEC §5): greyboard ₹41–45/kg (IndiaMART),
@@ -731,10 +852,22 @@ DEMO_MAKERS = [
         "rigid": {"greyboard": {"1.5": {"gsm": 950, "per_kg": 43}, "2.0": {"gsm": 1250, "per_kg": 41},     # to verify
                                 "2.5": {"gsm": 1550, "per_kg": 41}, "3.0": {"gsm": 1850, "per_kg": 41}},
                   "wraps": {"art": {"gsm": 128, "unit": "kg", "rate": 92}, "kraft": {"gsm": 120, "unit": "kg", "rate": 70},
-                            "texture": {"gsm": 120, "unit": "m2", "rate": 65}},                             # to verify
+                            "texture": {"gsm": 120, "unit": "m2", "rate": 65},                              # to verify
+                            "speciality": {"gsm": 120, "unit": "sheet", "rate": 70, "sheet_in": [20, 30], "hand_factor": 1.1},
+                            "leather": {"gsm": 300, "unit": "m2", "rate": 95, "hand_factor": 1.4}},
                   "hand": {"wrap_per_shell": {"s": 3, "m": 4.5, "l": 7}, "corner_stay_per_shell": 0.4,     # to verify
-                           "board_cut_setup": 300, "board_cut_per_piece": 0.25, "assembly_per_box": 1.5},
-                  "extras": {"magnet_pair": 6, "ribbon": 5, "liner_per_m2": 18},                           # to verify
+                           "board_cut_setup": 300, "board_cut_per_piece": 0.25, "assembly_per_box": 1.5,
+                           "labour_day_inr": 700, "minutes": {"R-LID": 10, "R-LIDF": 11, "R-BOOK": 18, "R-DRAW": 14,
+                                                              "R-NECK": 16, "R-FOLD": 22}},
+                  "extras": {"magnet_pair": 6, "ribbon": 5, "liner_per_m2": 18,                            # to verify
+                             "rope_handle_pair": 1.5, "handle_fit": 2},
+                  # RECALIBRATION (12 Dec 2026, RIGID_BUILD.md; NEO R7: ₹49 at 1,000 for a drawer box was far too low):
+                  # labour by minutes at ₹700 a day, 3 pc QC rejects, glue, a premium-packaging margin, and the new rows
+                  # (kappa, speciality and faux-leather wraps, gold inside lining). All to verify with a rigid maker.
+                  "margin_pct": 25, "reject_pct": 3, "glue_per_m2": 4,
+                  "kappa": {"1.5": {"gsm": 1000, "per_kg": 48}, "2.0": {"gsm": 1300, "per_kg": 46},
+                            "2.5": {"gsm": 1600, "per_kg": 46}},
+                  "inside": {"gold_per_m2": 45, "fit_per_shell": 1.0},
                   "min_qty": 200, "lead_days": 15},
         "operations": {"slot_crease": {"offered": False}, "die_cut": {"offered": True, "cut_per_inch": 18, "crease_per_inch": 18},
                        "side_glue": {"offered": True}, "strip": {"offered": True}, "lock_bottom": {"offered": True},
@@ -787,11 +920,11 @@ DEMO_MAKERS = [
         "commercial": {"margin_pct": 15},
     }),
 ]
-for _mid, _d in DEMO_MAKERS:     # demo factories price on the one Board wastage % the workspace shows, like new ones
-    _d.setdefault("materials", {}).setdefault("wastage", {"mode": "flat"})
+for _mid, _d in DEMO_MAKERS:     # demo factories price on set-up sheets per job (Kasif, 12 Dec: replaces the one flat %)
+    _d.setdefault("materials", {}).setdefault("wastage", {"mode": "dynamic"})
 
 RETIRED_DEMO_MAKERS = ["MK-LITHO", "MK-CORR", "MK-DIGI"]     # removed from the database on start, with their quotes
-DEMO_VERSION = 7          # bump to refresh the demo factories in an existing database
+DEMO_VERSION = 8          # bump to refresh the demo factories in an existing database
 
 
 # Die, plates, blocks and screens are one-time and the same at any quantity: the price leaves them out and the factory
@@ -816,6 +949,8 @@ RATE_SECTIONS[:] = [x for x in RATE_SECTIONS if x["id"] not in _emptied]
 ESSENTIALS[:] = [p_ for p_ in ESSENTIALS if not _tooling(p_) and p_.rsplit(".", 1)[-1] not in TOOLING_OP_FIELDS]
 for _op in OPERATIONS:
     _op["fields"] = [f for f in _op["fields"] if f[0] not in TOOLING_OP_FIELDS]
+for _k in [k for k in TRADE_NAMES if _tooling(k)]:      # no input, so no trade name beside one
+    del TRADE_NAMES[_k]
 
 
 def payload():
@@ -827,12 +962,16 @@ def payload():
             "style_needs": {st: {"cut": pricing.CUT_ROUTES[st], "joint": pricing.JOINTS[st]} for st in pricing.CUT_ROUTES},
             "features": {k: v for k, v in pricing.dieline.FEATURES.items()},
             "wastage": WASTAGE, "quote_tabs": QUOTE_TABS, "joint_ops": pricing.JOINT_OPS, "typical": spec.TYPICAL,
-            "essentials": ESSENTIALS, "monthly": MONTHLY,
+            "essentials": ESSENTIALS, "monthly": MONTHLY, "trade_names": TRADE_NAMES, "common_designs": designs.COMMON_BY_MATERIAL,
             "design_ops": {c: pricing.design_ops(d) for c, d in designs.DESIGNS.items()},
             "combo_ticks": pricing.COMBO_TICKS, "combo_ply": {c: p for c, (p, _f) in pricing.COMBO_SPEC.items()},
             "always_ops": ALWAYS_OPS,
             "families": [{"key": k, "label": v["label"], "for": v["for"], "hero": v["hero"]} for k, v in designs.FAMILIES.items()]
             + [{"key": "insert", "label": "Inserts and partitions", "for": "Dividers, holders and pads inside a box", "hero": "0933"}],
+            # mono carton families: the factory tab's carton list groups by these (designs.CARTON_FAMILIES)
+            "carton_families": [{"key": k, **v} for k, v in designs.CARTON_FAMILIES.items()],
             "designs": [{**{k: d.get(k) for k in ("code", "name", "family", "summary", "base", "cut", "joint", "art_recipe",
-                                                   "art_dims")}, "materials": designs.materials_of(d)}
+                                                   "art_dims")}, "materials": designs.materials_of(d),
+                         **({"carton_family": designs.carton_family(d)} if designs.carton_family(d) else {}),
+                         **({"carton_hidden": True} if d.get("carton_hidden") else {})}
                         for d in designs.DESIGNS.values()]}

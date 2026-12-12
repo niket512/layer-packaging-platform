@@ -22,9 +22,15 @@ EXTRA_LABEL = {"spot_uv": "Spot UV", "foil": "Hot foil", "cold_foil": "Cold foil
 EXTRA_HINT = {"spot_uv": "Glossy highlight", "foil": "Shiny metal accent", "cold_foil": "Fine metallic detail",
               "emboss": "Raised to touch", "deboss": "Pressed-in logo", "metallic_ink": "Soft metal sheen",
               "metallic_paper": "All-over shine", "raised_uv": "Glossy raised feel", "textured": "Tactile surface"}
-# "Print with" (logo print), offered only when the factory prints screen: 2-3 word reasons per method
-METHOD_LABEL = {"flexo": "Flexo", "digital": "Digital", "offset": "Offset", "screen": "Screen print"}
-METHOD_HINT = {"flexo": "Low-cost logo", "digital": "Short runs", "offset": "Sharpest detail", "screen": "Bold, opaque ink"}
+# "Printing" (research/print-methods): the methods that suit the route and look, where the factory runs 2+ of them
+METHOD_LABEL = {"flexo": "Flexo", "digital": "Digital", "offset": "Offset", "screen": "Screen"}
+METHOD_HINT = {"flexo": "Cheapest for logos", "digital": "Best under 500", "offset": "Sharp full colour",
+               "screen": "Bold single colour"}
+ROUTE_METHODS = {("corrugated", "logo"): ["flexo", "digital", "screen"], ("corrugated", "full"): ["offset", "digital"],
+                 ("litholam", "logo"): ["offset"], ("litholam", "full"): ["offset"],
+                 ("card", "logo"): ["offset", "digital"], ("card", "full"): ["offset", "digital"],
+                 ("rigid", "logo"): ["offset", "digital", "screen"], ("rigid", "full"): ["offset", "digital", "screen"]}
+LOOK_SUITS = {"logo": {"flexo", "digital", "screen", "offset"}, "full": {"offset", "digital"}}   # a tapped method kept
 LOOK_HINT = {"none": "", "logo": "", "full": ""}   # the price under each tile says it (founder, Dec 9: no extra text)
 FINISH_SWATCH = {"none": "none", "matte_lam": "matte", "gloss_lam": "gloss", "varnish": "varnish",
                  "soft_touch": "soft"}
@@ -192,6 +198,53 @@ def _look_option(P, look):
     return None, eff, {"print_look": look}
 
 
+def _route_of(P, eff):
+    """The engine route this brief prices on: corrugated, litholam, card or rigid (litho-lam only when the brand
+    picked mono carton on flute; offset on plain corrugated is offered as "Litho-lam")."""
+    try:
+        r = P.H.pricing.norm_spec(P.H.spec.pricing_spec(eff), P.rc)["route"] if eff.get("style") else "corrugated"
+    except Exception:
+        r = "corrugated"
+    if r == "litholam" and eff.get("material") != "carton":
+        r = "corrugated"
+    return r
+
+
+def print_methods_group(b, H, P, look):
+    """The Printing row: options (label, 2-3 word reason, ₹/box vs the current one), ★ = spec.suggest's method.
+    None when the look is plain; a text line ("control": "text") when only one method suits."""
+    if look not in ("logo", "full"):
+        return None
+    eff, cap = P.eff, P.cap
+    route = _route_of(P, eff)
+    cur = eff.get("print_method")
+    v = {k: x for k, x in H.spec.values(b).items() if k not in ("print_method", "print_colours", "coverage")}
+    d = H.designs.get(v.get("design"))
+    if d:
+        v["style"], v["family"] = d["base"], d["family"]
+    star = (H.spec.suggest(v, b.get("maker_prints"), b.get("maker_routes")).get("print_method") or (cur,))[0]
+    opts = []
+    for m in ROUTE_METHODS.get((route, look), []):
+        if m not in cap["print_methods"]:
+            continue
+        p = P.base if m == cur else P.trial({"print_method": m})[0]
+        if p is None:
+            continue
+        label = "Litho-lam" if m == "offset" and route == "corrugated" else METHOD_LABEL[m]
+        hint = "No plate cost" if m == "digital" and route == "rigid" else METHOD_HINT[m]
+        o = _opt(P, "print_method", m, label, p, m == cur, hint, note="Printed sheet on E-flute"
+                 if label == "Litho-lam" else None)
+        if m == star:
+            o.update(recommended=True, reason=hint)
+        opts.append(o)
+    if not opts:
+        return None
+    if len(opts) == 1:
+        return {"key": "print_method", "label": "Printing", "control": "text", "options": opts,
+                "text": f"{opts[0]['label']} · {opts[0]['hint'].lower()}"}
+    return {"key": "print_method", "label": "Printing", "control": "segment", "options": opts}
+
+
 def _feature_order(eff):
     usage = eff.get("usage") or "courier"
     heavy = (eff.get("weight_band") or "") in ("2-7", "7-15", "gt15")
@@ -265,18 +318,21 @@ def look_groups(b, H, P=None):
         if len(opts) > 1:
             groups.append({"key": "print_colours", "label": "Colours", "control": "segment", "options": opts})
 
-    # print with: only at a factory that prints screen, for a logo; each method it runs, priced
-    if look == "logo" and "screen" in cap["print_methods"]:
-        cur = eff.get("print_method")
-        opts = []
-        for m in LOOK_METHODS["logo"]:
-            if m not in cap["print_methods"]:
-                continue
-            p = P.base if m == cur else P.trial({"print_method": m})[0]
-            if p is not None:
-                opts.append(_opt(P, "print_method", m, METHOD_LABEL[m], p, m == cur, METHOD_HINT[m]))
-        if len(opts) > 1:
-            groups.append({"key": "print_method", "label": "Print with", "control": "segment", "options": opts})
+    # printing: every method that suits this route and look and the factory runs, priced, ★ from spec.suggest
+    pm_group = print_methods_group(b, H, P, look)
+    if pm_group:
+        groups.append(pm_group)
+    # exact brand colour (Pantone): one more ink on flexo or offset; digital gets close, not exact
+    if look != "none" and eff.get("print_method") in ("flexo", "offset", "digital"):
+        on = bool(eff.get("pantone"))
+        p = P.base if on else P.trial({"pantone": True})[0]
+        p_off = P.base if not on else P.trial({"pantone": False})[0]
+        if p is not None and p_off is not None:
+            dig = eff.get("print_method") == "digital"
+            o = _opt(P, "pantone", "on", "Exact brand colour", p if not on else p_off, on,
+                     "Close match, not exact" if dig else "One more ink", {"pantone": not on}, on=on)
+            o["delta"] = P.delta(p) if not on else (round(P.base - p_off, 2) if P.base is not None else None)
+            groups.append({"key": "pantone", "label": "Brand colour", "control": "chips", "options": [o]})
 
     if look != "none":
         # sides
@@ -484,10 +540,10 @@ REVIEW = [
               ("items_per_box", "L2", "Items per box"), ("weight_band", "L2", "Packed weight")]),
     ("Board", [("material", "L3", "Made of"), ("carton_board", "L3", "Carton board"), ("ply", "L3", "Board"),
                ("strength", "L3", "Strength"),
-               ("board_colour", "L3", "Board colour"),
+               ("board_colour", "L3", "Board colour"), ("kraft_shade", "L3", "Kraft shade"),
                ("greyboard_mm", "L3", "Board thickness"), ("wrap", "L3", "Wrap"), ("closure", "L3", "Closure"),
                ("insert", "L3", "Insert")]),
-    ("Look & order", [("print_look", "L4", "Print"),
+    ("Look & order", [("print_look", "L4", "Print"), ("pantone", "L4", "Brand colour"),
                       ("print_sides", "L4", "Print sides"), ("finish", "L4", "Finish"),
                       ("extras", "L4", "Special touches"), ("features", "L4", "Extras"),
                       ("quantity", "review", "Quantity"), ("design_status", "L4", "New or reorder")]),
@@ -538,6 +594,7 @@ BOX_WHERE = {"family": ("L2", "family"), "design": ("L2", "design"), "style": ("
              "product_name": ("L2", None), "items_per_box": ("L2", None), "weight_band": ("L3", "weight_band"),
              "inner_dims": ("L3", "size"), "product_dims": ("L3", "size"), "quantity": ("review", "quantity"),
              "ply": ("L3", "ply"), "strength": ("L3", "strength"), "board_colour": ("L3", "board_colour"),
+             "kraft_shade": ("L3", "board_colour"),
              "material": ("L3", "material"), "backing": ("L3", "backing"), "carton_board": ("L3", "carton_board"),
              "carton_gsm": ("L3", "carton_gsm"), "greyboard_mm": ("L3", "greyboard_mm"), "wrap": ("L3", "wrap"),
              "closure": ("L3", "closure"), "insert": ("L3", "insert")}
@@ -574,6 +631,10 @@ def phrase(k, v, text):
         return text if "GSM" in text else f"{_lower1(text)} grade"
     if k == "board_colour":
         return COLOUR_PHRASE.get(v, _lower1(text))
+    if k == "kraft_shade":
+        return f"{_lower1(text)} kraft"
+    if k == "pantone":
+        return "exact brand colour"
     if k == "print_sides":
         return "printed outside" if v == "outside" else "printed outside and inside"
     if k == "finish":
@@ -608,6 +669,8 @@ def h_review(m, _body, H):
         hide |= {"print_sides", "finish", "extras"}
     if not eff.get("extras"):
         hide.add("extras")
+    if not eff.get("pantone") or (eff.get("print_look") or "none") == "none":
+        hide.add("pantone")
     try:
         rc = H.rate_card(b) if b.get("maker_id") else None
     except Exception:
@@ -639,6 +702,10 @@ def h_review(m, _body, H):
         hide.add("carton_board")
     if route in (None, "corrugated") and not f.get("material"):
         hide.add("material")
+    if ns.get("kraft_shade"):                         # a stocked shade other than natural reads "golden kraft"
+        hide.add("board_colour")
+    else:
+        hide.add("kraft_shade")
     product = bool(uc and uc.get("id"))
     pname = (f.get("product_name") or {}).get("value")
     cards, assumed = [], 0

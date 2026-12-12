@@ -83,6 +83,37 @@ Spec: `research/structure/FIXES_SPEC.md`. Tests: `backend/tests/test_fixes.py`, 
 - **Form:** a cleared width × length half keeps its last value; the save bar stays pinned at the foot; only a refused table cell turns red; units follow their choice (plate ₹/colour or ₹/m², freight ₹/kg or ₹/box).
 - **Brand:** desktop Review hides the right pane's 3D (the page shows the box); phone Material & size folds material, strength, colour and flute under "More options"; tablet chips are 44 px.
 
+## Kraft shade, corrugation by quantity, print methods (12 Dec 2026)
+
+Research: `research/kraft-shade/`, `research/corrugation-by-qty/`, `research/print-methods/`. Tests: `test_kraft_shade.py`, `test_corrugation_qty.py`, `test_print_methods.py`, each with a zero-change run against `../quote-studio-snapshots/2026-12-12-before-kraft-shade/`.
+
+- **Kraft shade:** `materials.kraft_shades` (natural always; golden ticked) and `materials.kraft_shade_extra` (₹/kg, default 0).
+  - Enter your mill's premium next to the stock selector under Quotation → Corrugated → Board and paper. Returning makers can update the same rate under Monthly prices.
+  - For a stocked shade, material pricing adds the premium to the top and inner kraft liners, on top of BF + light-paper band or a chip price. Box-weight pricing does not add it separately.
+  - Brief `kraft_shade`. The brand gets "Kraft · golden" only where golden is stocked.
+- **Corrugation by quantity:** `making.corrugation_by_qty` = [{min_qty boxes, per_kg}].
+  - The slab replaces the one ₹/kg on the whole order's board, per price break. Empty = today.
+  - Start-up waste stays under `materials.startup_m`.
+- **Printing row (brand, Look & order):** each method that suits the route and look (`level_look.ROUTE_METHODS`) and the factory runs.
+  - Each option carries a 2–3 word reason and its ₹/box difference.
+  - Offset on corrugated reads "Litho-lam".
+  - ★ comes from `spec.suggest`. A method the brand tapped sets `print_method_by: "brand"` and is kept when the look changes, if it suits the new look.
+  - One method only: a plain line. Quote a job shows the same row, with job-total differences (`POST …/test` with `methods`).
+- **Rate fields (blank = today):**
+  - `printing.digital_card_per_m2` / `digital_card_setup` for card cartons and rigid wraps;
+  - `printing.digital_white_per_m2` for white under colour on kraft (digital).
+- **Litho-lam inside print (founder's correction):** the inside is 1-colour flexo on the inner liner, not offset twice on the top sheet. It needs flexo.
+  - Example: Kaveri 0427, 250×180×80 mm, 4-colour + gloss, 1,000 boxes. It was ₹42.12 + ₹11,581 tooling; it is now ₹38.63 + ₹9,000. Outside-only is unchanged at ₹37.16.
+- **Exact brand colour:** brief `pantone`. It adds one ink on flexo or offset, up to max colours. Digital costs nothing extra and reads "close match, not exact".
+- **Sheet pasting** (`research/sheet-pasting/`; tests `test_sheet_pasting.py`, zero change against `../quote-studio-snapshots/2026-12-12-before-sheet-pasting/`):
+  - **How you make board:** `capability.board_make`, auto (default) | single_facer, shown for reels or both.
+  - **Single facer:** `making.sheet_pasting_per_m2` per pasted layer (3-ply 1, 5-ply 2, 7-ply 3; a litho-lam box one fewer), blank = in the corrugation ₹/kg. Never count it in both. `materials.pasting_waste_pct` adds board. `making.paster_sheets_hr` sets lead time only. The engine adds a "Sheet pasting" split line and a "Paste board" routing row.
+  - **Litho-lam:** `making.pasting_unit` (m2 | sheet), `making.litholam_setup` ₹/job, `making.litholam_setup_sheets`, and `capability.litholam_make` (machine | hand, lead time only). All blank or default = today.
+- **Lead words** (`lead_parse.py`), each with a note:
+  - pre-print → flexo; gravure / roto → offset; silk screen → screen;
+  - inkjet / Indigo / "UV print" → digital ("UV print" is no longer read as a coating);
+  - pad printing and letterpress get a note only.
+
 ## Tab 3 inputs (TAB3_SPEC, 6 Dec 2026)
 
 Spec: `research/structure/TAB3_SPEC.md`. Tests: `backend/tests/test_tab3.py`, with a zero-change run of every demo card, the saved-card variants and every card migrated to flute ticks against `../quote-studio-snapshots/2026-12-06-before-tab3/` (prices and the offered board set).

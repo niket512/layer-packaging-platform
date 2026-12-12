@@ -240,7 +240,7 @@ class MonoCarton(unittest.TestCase):
 
     def test_carton_moq_goes_to_review(self):
         q = pricing.quote({**TUCK_SMALL, "quantity": 600}, MAKERS["MK-KAVERI"])
-        self.assertTrue(any("carton MOQ" in r for r in q["review"]), q["review"])
+        self.assertTrue(any("carton MOQ of" in r for r in q["review"]), q["review"])
 
     def test_carton_only_designs(self):
         only = [c for c, d in designs.DESIGNS.items() if designs.carton_only(d)]

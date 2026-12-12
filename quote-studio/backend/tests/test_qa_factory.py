@@ -70,11 +70,9 @@ class RoutingAddsUp(unittest.TestCase):
 
 
 class Wastage(unittest.TestCase):
-    def test_demo_factories_use_the_one_percent(self):       # bug 6: the 5% setting was ignored
+    def test_demo_factories_use_set_up_sheets(self):        # 12 Dec (Kasif): per-job wastage on the demo factories
         for mid, d in catalog.DEMO_MAKERS:
-            self.assertEqual(d["materials"]["wastage"]["mode"], "flat", mid)
-        q = test_quote({**MAILER, "ply": 3, "flute": "E"})
-        self.assertIn("5%", q["selected"]["wastage"]["text"])
+            self.assertEqual(d["materials"]["wastage"]["mode"], "dynamic", mid)
 
     def test_press_sheets_read_width_first(self):            # bug 14: max and min in one orientation
         cap = pricing.DEFAULT_RATE_CARD["capability"]
