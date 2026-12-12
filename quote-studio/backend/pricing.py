@@ -1134,9 +1134,10 @@ def _norm_material(s, rc):
 
 
 def default_flute(style, dims, ply):
-    if ply in (5, 7, 9):
-        return "BC"
     big = max(dims or [0]) > 400
+    if ply in (5, 7, 9):
+        # a 5-ply mailer or carton on EB folds and prints cleanly; BC (thicker) is for shipping cartons (12 Dec 2026)
+        return "EB" if ply == 5 and not big and style in ("mailer", "tuck_end", "crash_lock", "tray", "sleeve") else "BC"
     if style in ("mailer", "tuck_end", "crash_lock", "tray", "sleeve"):
         return "B" if big else "E"
     return "C" if big else "B"
@@ -1371,8 +1372,11 @@ def card_for_form(rc):
         full["materials"]["papers_stocked"] = derived_papers(full)
     return full
 # ladder rungs: (id, label, ply, flute, strength)
+# 12 Dec 2026: + a heavy-duty 3-ply and a standard 5-ply, so a 5-7 kg courier mailer gets the cheapest board that
+# holds it (3-ply 200/150/200 holds ~15 kg) instead of jumping to 5-ply medium
 LADDER_LIGHT = [("light", "Light", 3, "E", "standard"), ("everyday", "Everyday", 3, "B", "standard"),
-                ("sturdy", "Sturdy", 3, "B", "medium"), ("strong", "Strong", 5, "EB", "medium")]
+                ("sturdy", "Sturdy", 3, "B", "medium"), ("heavy3", "Heavy", 3, "B", "heavy"),
+                ("strong5", "Strong", 5, "EB", "standard"), ("strong", "Strong+", 5, "EB", "medium")]
 LADDER_HEAVY = [("light", "Light", 3, "B", "standard"), ("everyday", "Everyday", 3, "C", "medium"),
                 ("strong", "Strong", 5, "BC", "medium"), ("heavy", "Heavy", 5, "BC", "heavy"),
                 ("extra", "Extra heavy", 7, "BC", "extra_heavy"), ("quad", "Quad wall", 9, "BC", "extra_heavy")]

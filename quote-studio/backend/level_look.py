@@ -194,7 +194,7 @@ def _look_option(P, look):
 
 def _feature_order(eff):
     usage = eff.get("usage") or "courier"
-    heavy = (eff.get("weight_band") or "") in ("2-7", "7-15", "gt15")
+    heavy = (eff.get("weight_band") or "") in ("2-5", "5-7", "2-7", "7-15", "gt15")
     order = ["window", "tear_strip", "handle_holes", "vents"]
     if usage == "courier":
         order = ["tear_strip", "window", "handle_holes", "vents"]

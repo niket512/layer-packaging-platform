@@ -24,7 +24,7 @@ import usecases
 
 MAX_WORDS, MAX_CHARS = 3, 22
 
-BAND_SHORT = {"lt0.5": "under 500 g", "0.5-2": "500 g–2 kg", "2-7": "2–7 kg", "7-15": "7–15 kg",
+BAND_SHORT = {"lt0.5": "under 500 g", "0.5-2": "500 g–2 kg", "2-5": "2–5 kg", "5-7": "5–7 kg", "2-7": "2–7 kg", "7-15": "7–15 kg",
               "gt15": "over 15 kg"}
 USE_FOR = {"courier": "for courier", "gift": "for gifting", "retail": "for the shelf", "bulk": "for bulk"}
 CAT_SHORT = {"skincare": "skincare", "food": "food", "candles": "candles", "apparel": "clothing",

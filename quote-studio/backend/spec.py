@@ -17,8 +17,9 @@ ENUMS = {
                  "books": "Books and stationery", "other": "Something else"},
     "usage": {"courier": "Courier to customers", "retail": "Retail shelf", "gift": "Gifting",
               "bulk": "Bulk / warehouse"},
-    "weight_band": {"lt0.5": "Under 500 g", "0.5-2": "500 g to 2 kg", "2-7": "2 to 7 kg",
-                    "7-15": "7 to 15 kg", "gt15": "Over 15 kg"},
+    # 2-7 kg was split at 5 kg (12 Dec 2026: the usual 3-ply / 5-ply line); "2-7" stays valid for saved briefs only
+    "weight_band": {"lt0.5": "Under 500 g", "0.5-2": "500 g to 2 kg", "2-5": "2 to 5 kg", "5-7": "5 to 7 kg",
+                    "2-7": "2 to 7 kg", "7-15": "7 to 15 kg", "gt15": "Over 15 kg"},
     "fragility": {"low": "Not fragile", "medium": "Somewhat fragile", "high": "Very fragile (glass, ceramic)"},
     "style": {"mailer": "Mailer box", "rsc": "Shipping box (RSC)", "tuck_end": "Product box (tuck end)",
               "crash_lock": "Product box (crash-lock bottom)", "hsc": "Open-top box (HSC)",
@@ -272,8 +273,30 @@ def values(brief):
 
 # ---------------------------------------------------------------- suggestions
 
+LEGACY_BANDS = ("2-7",)                        # kept for saved briefs, never offered
+
+
 def weight_kg(band):
-    return {"lt0.5": 0.4, "0.5-2": 1.5, "2-7": 5, "7-15": 12, "gt15": 20}.get(band)
+    """A typical packed weight in the band (sizes, courier slabs, stacking)."""
+    return {"lt0.5": 0.4, "0.5-2": 1.5, "2-5": 3.5, "5-7": 6, "2-7": 5, "7-15": 12, "gt15": 20}.get(band)
+
+
+def design_kg(band):
+    """The weight a board is chosen for: the TOP of the band (12 Dec 2026, packaging review: the middle left a 7 kg
+    courier box on a board rated 8.4 kg when it needs 8.75)."""
+    return {"lt0.5": 0.5, "0.5-2": 2, "2-5": 5, "5-7": 7, "2-7": 7, "7-15": 15, "gt15": 20}.get(band)
+
+
+FRAGILE_WORDS = re.compile(r"glass|jar|bottle|ceramic|porcelain|perfume|fragrance|attar|mug|crockery|terracotta", re.I)
+
+
+def is_fragile(eff, fields=None):
+    """Fragile when the brand says so, or when the product is glass-like ('perfume', 'glass candles') and the brand
+    hasn't said otherwise (12 Dec 2026)."""
+    if eff.get("fragility") == "high":
+        return True
+    said = ((fields or {}).get("fragility") or {}).get("source") in ("user", "chat", "rules", "image", "photo")
+    return not said and bool(FRAGILE_WORDS.search(str(eff.get("product_name") or "")))
 
 
 def suggest(v, prints=None, routes=None):
@@ -489,7 +512,7 @@ def _done(slot, v, brief):
         "size": bool(v.get("product_dims") or v.get("inner_dims")),
         "weight": bool(v.get("weight_band")),
         "stacking": bool(v.get("stacking")) or not (v.get("usage") == "bulk" or
-                                                  v.get("weight_band") in ("2-7", "7-15", "gt15")),
+                                                  v.get("weight_band") in ("2-5", "5-7", "2-7", "7-15", "gt15")),
         "repeat": bool(v.get("design_status")),
         "features": v.get("features") is not None,
         "style": bool(v.get("style")),
@@ -962,7 +985,7 @@ def options(slot, brief):
                 "purpose": {"value": None, "items": [{"value": k, "label": lab} for k, lab in ENUMS["usage"].items()]}
                 if _src(brief, "style") in USER_SOURCES and _src(brief, "usage") not in KNOWN_SOURCES else None,
                 "weight": {"value": eff.get("weight_band"), "items": [{"value": k, "label": lab}
-                                                                       for k, lab in ENUMS["weight_band"].items()]}
+                                                                       for k, lab in ENUMS["weight_band"].items() if k not in LEGACY_BANDS]}
                 if need_weight(brief) else None}
     if slot == "unit":
         return {"slot": "unit", "kind": "chips", "items": [{"label": "Centimetres", "value": "cm"},
@@ -1245,7 +1268,7 @@ def parse_text(text, pending=None):
         kg = float(w.group(1)) / (1 if w.group(2).startswith("k") else 1000)
         if re.search(r"(under|below|less than|upto|up to|within|<)\s*" + re.escape(w.group(0)), t):
             kg -= 0.001                                   # "under 500 g" belongs below the 500 g line
-        up["weight_band"] = "lt0.5" if kg < 0.5 else "0.5-2" if kg <= 2 else "2-7" if kg <= 7 else "7-15" if kg <= 15 else "gt15"
+        up["weight_band"] = "lt0.5" if kg < 0.5 else "0.5-2" if kg <= 2 else "2-5" if kg <= 5 else "5-7" if kg <= 7 else "7-15" if kg <= 15 else "gt15"
     # look
     if re.search(r"no print|plain|unprinted|without print|blank box", t):
         up["print_look"] = "none"

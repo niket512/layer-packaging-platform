@@ -53,3 +53,46 @@ class ThePickFollowsTheBrand(unittest.TestCase):
         self.assertGreater(fragile["price"], plain["price"])
         self.assertNotEqual((plain["ply"], plain["flute"], plain["strength"]),
                             (fragile["ply"], fragile["flute"], fragile["strength"]))
+
+
+class PackagingReviewRules(unittest.TestCase):
+    """12 Dec 2026 review (engineer, UX, buyer): top of the band, courier x1.25, fragile = B flute, 5-ply EB mailers."""
+
+    def rec(self, **fields):
+        bid = brief()
+        server.h_brief_config_set((bid,), {"set": {"design": "0427", "family": "mailer", "inner_dims": [250, 200, 100],
+                                                    **fields}, "lite": True})
+        d = level_board.h_board((bid,), {}, H)
+        r = d["recommend"]
+        return d, next(c for c in d["ladder"] if (c["ply"], c["flute"], c["strength"]) == (r["ply"], r["flute"], r["strength"]))
+
+    def test_courier_box_is_chosen_for_the_top_of_its_band(self):
+        d, c = self.rec(weight_band="5-7", usage="courier")
+        self.assertEqual(d["want_kg"], 8.75)
+        self.assertGreaterEqual(c["metrics"]["holds_kg"], 8.75)
+
+    def test_it_is_the_cheapest_board_that_passes(self):
+        d, c = self.rec(weight_band="5-7", usage="courier")
+        ok = [x for x in d["ladder"] if x["metrics"]["holds_kg"] >= 8.7 and x["metrics"]["stacks"] >= d["stack_need"]]
+        self.assertEqual(c["price"], min(x["price"] for x in ok))
+        self.assertEqual(c["ply"], 3)                   # a heavy 3-ply, not a jump to 5-ply
+
+    def test_over_7_kg_is_5_ply_on_eb(self):
+        _, c = self.rec(weight_band="7-15")
+        self.assertEqual((c["ply"], c["flute"]), (5, "EB"))
+
+    def test_perfume_is_fragile_and_gets_b_flute_not_more_weight(self):
+        d, c = self.rec(weight_band="lt0.5", usage="courier", product_name="perfume bottle")
+        self.assertTrue(d["fragile"])
+        self.assertEqual((c["ply"], c["flute"], c["strength"]), (3, "B", "standard"))
+
+    def test_the_brand_saying_not_fragile_wins(self):
+        d, c = self.rec(weight_band="lt0.5", product_name="perfume bottle", fragility="low")
+        self.assertFalse(d["fragile"])
+        self.assertEqual(c["flute"], "E")
+
+    def test_2_7_is_split_and_old_briefs_still_read(self):
+        self.assertIn("2-7", server.spec.LEGACY_BANDS)
+        self.assertTrue({"2-5", "5-7"} <= set(server.spec.ENUMS["weight_band"]))
+        self.assertEqual(server.spec.design_kg("2-7"), 7)
+        self.assertEqual(self.rec(weight_band="2-7")[0]["want_kg"], 7)

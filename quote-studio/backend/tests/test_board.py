@@ -131,7 +131,7 @@ class Endpoint(unittest.TestCase):
     def test_mailer_at_a_corrugated_plant(self):
         d = board(brief("MK-NANDI"))
         self.check_board(d)
-        self.assertEqual([c["id"] for c in d["ladder"]], ["light", "everyday", "sturdy", "strong"])
+        self.assertEqual([c["id"] for c in d["ladder"]], ["light", "everyday", "sturdy", "heavy3", "strong5", "strong"])
         self.assertEqual({o["value"] for o in d["colour"]}, {"kraft", "white"})
         self.assertGreater(next(o for o in d["colour"] if o["value"] == "white")["delta"], 0)
         prices = [c["price"] for c in d["ladder"]]

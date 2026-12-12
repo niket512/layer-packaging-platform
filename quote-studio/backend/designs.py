@@ -124,7 +124,7 @@ def size_class(inner_mm):
     return "s" if m <= 200 else "m" if m <= 400 else "l"
 
 
-WEIGHT_KG = {"lt0.5": 0.4, "0.5-2": 1.5, "2-7": 5, "7-15": 12, "gt15": 20}
+WEIGHT_KG = {"lt0.5": 0.4, "0.5-2": 1.5, "2-5": 3.5, "5-7": 6, "2-7": 5, "7-15": 12, "gt15": 20}
 
 
 def fit(d, usage=None, shape=None, weight_band=None, inner_mm=None):

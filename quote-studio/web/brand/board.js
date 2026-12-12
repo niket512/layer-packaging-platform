@@ -3,7 +3,9 @@ import { unitPref, setUnitPref } from '../shared/util.js';
 // box: board thickness, wrap, closure and insert instead of the corrugated rows).
 // Plain chips, no drawings. The recommended option in each row carries "★ Recommended · <reason>" (2-3 words,
 // backend/reasons.py); every other option shows what it adds to the all-in price per box (GET /api/briefs/<id>/board).
-const WEIGHTS = [['lt0.5', 'Under 500 g'], ['0.5-2', '500 g – 2 kg'], ['2-7', '2 – 7 kg'], ['7-15', '7 – 15 kg'], ['gt15', 'Over 15 kg']];
+// 2–7 kg split at 5 kg (12 Dec 2026); a saved '2-7' still shows its label
+const WEIGHTS = [['lt0.5', 'Under 500 g'], ['0.5-2', '500 g – 2 kg'], ['2-5', '2 – 5 kg'], ['5-7', '5 – 7 kg'], ['7-15', '7 – 15 kg'], ['gt15', 'Over 15 kg']];
+const WEIGHT_LABEL = Object.fromEntries([...WEIGHTS, ['2-7', '2 – 7 kg']]);
 const UNIT = { cm: 10, mm: 1, in: 25.4 };
 const phone = () => matchMedia('(max-width: 767px)').matches;
 const hovers = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
@@ -156,7 +158,7 @@ export async function renderBoard(host, ctx) {
     // why, from what the brand gave above: "Holds 8.5 kg · 10×8×4 in, 2–7 kg, fragile"
     const kgTxt = n => `${n >= 10 ? Math.round(n) : Math.round(n * 2) / 2} kg`;
     const sizeTxt = !sizeAssumed && dimsNow ? `${dimsNow.map(mm => +(mm / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1)).join('×')} ${unit}` : null;
-    const given = [sizeTxt, (WEIGHTS.find(([v]) => v === eff.weight_band) || [])[1]?.replace(/ – /g, '–') || null,
+    const given = [sizeTxt, WEIGHT_LABEL[eff.weight_band]?.replace(/ – /g, '–') || null,
       eff.fragility === 'high' ? 'fragile' : null, eff.usage === 'courier' ? 'courier' : null,
       ['medium', 'heavy'].includes(eff.stacking) ? `stacks ${d.stack_need} high` : null].filter(Boolean);
     const why = `Holds ${kgTxt(recCard.metrics.holds_kg)} · ` + (given.length ? `for ${given.join(', ')}` : 'add size and weight for a better fit');

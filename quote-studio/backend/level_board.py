@@ -265,13 +265,14 @@ def board_view(b, H):
     style = eff.get("style") or "mailer"
     kg_set = H.spec.weight_kg(eff.get("weight_band"))
     kg = kg_set or 1.0
+    design_kg = H.spec.design_kg(eff.get("weight_band")) or 1.0     # the board is chosen for the top of the band
     need = P.STACK_NEED.get(eff.get("stacking") or "none", 3)
     # the load the board must hold, from what the brand told us (founder, 7 Dec: picks follow their details):
     # fragile items and courier handling get a margin over the bare weight
-    # (12 Dec 2026: 1.5x alone never moved a pick, so a fragile product also starts one board stronger, below)
-    fragile = eff.get("fragility") == "high"
-    margin = (1.5 if fragile else 1.0) * (1.25 if eff.get("usage") == "courier" else 1.0)
-    want_kg = kg * margin
+    # (12 Dec 2026, packaging review: the top of the band x 1.25 for courier; fragile is not more weight, it is a
+    # cushioning flute, below; before, fragile got 1.5x weight and then one board more: a 300 g perfume on 8.4 kg board)
+    fragile = H.spec.is_fragile(eff, b.get("fields"))
+    want_kg = design_kg * (1.25 if eff.get("usage") == "courier" else 1.0)
     colour = eff.get("board_colour") or "kraft"
     litholam = eff.get("print_method") == "offset"
     cur_s = P.norm_spec(H.spec.pricing_spec(eff))
@@ -327,23 +328,28 @@ def board_view(b, H):
         extra["label"] = ladder[i - 1]["label"] + "+" if i else "Lighter"
     user_board = any((b.get("fields") or {}).get(k, {}).get("source") == "user" for k in ("ply", "flute", "strength"))
 
-    # recommendation: the rules' pick; if not a card, the nearest card; if it fails its meters, move up
-    rec_vals, _why = _recommended(b0, H)
+    # recommendation (12 Dec 2026): the cheapest board that holds the top of the weight band (x 1.25 courier) and
+    # stacks as needed; a fragile product takes the cheapest of those on a B flute (cushioning). The page re-picks
+    # with this same rule the moment a weight, use or fragile answer changes (web/brand/board.js pickBoard).
+    # The product path keeps its product's own board (usecases.board), moved up if it fails.
     rec = None
     if ladder:
-        target = (rec_vals.get("ply"), rec_vals.get("flute"), rec_vals.get("strength"))
-        rec = next((c for c in ladder if (c["ply"], c["flute"], c["strength"]) == target), None)
-        if rec is None:
-            _, tb, tg = _board(H, rc, eff, target[0] or 3, target[1] or "B", target[2] or "standard", colour)
-            want = P.board_metrics(tb, tg, kg)["holds_kg"]
-            ups = [c for c in ladder if c["metrics"]["holds_kg"] >= want - 0.05]
-            rec = min(ups, key=lambda c: c["price"]) if ups else ladder[-1]
-        i = ladder.index(rec)
-        while i < len(ladder) - 1 and (ladder[i]["metrics"]["holds_kg"] < want_kg or ladder[i]["metrics"]["stacks"] < need):
-            i += 1
-        if fragile and i < len(ladder) - 1:        # glass, ceramic: the next stronger board than the weight alone needs
-            i += 1
-        rec = ladder[i]
+        min_ply = 5 if design_kg > 7 else 3          # over 7 kg packed: 5-ply, the trade norm, even if a 3-ply rates higher
+        passes = lambda c: (c["metrics"]["holds_kg"] >= want_kg - 0.05 and c["metrics"]["stacks"] >= need   # noqa: E731
+                            and c["ply"] >= min_ply)
+        if b0.get("usecase") and usecases.get((b0.get("usecase") or {}).get("id")):
+            rec_vals, _why = _recommended(b0, H)
+            target = (rec_vals.get("ply"), rec_vals.get("flute"), rec_vals.get("strength"))
+            rec = next((c for c in ladder if (c["ply"], c["flute"], c["strength"]) == target), None) \
+                or min(ladder, key=lambda c: c["price"])
+            i = ladder.index(rec)
+            while i < len(ladder) - 1 and not passes(ladder[i]):
+                i += 1
+            rec = ladder[i]
+        else:
+            ok = [c for c in ladder if passes(c)]
+            soft = [c for c in ok if "B" in c["flute"]] if fragile else []
+            rec = min(soft or ok, key=lambda c: c["price"]) if ok else ladder[-1]
         rec["recommended"] = True
     # colour: hidden under a printed top sheet, and only colours the factory offers
     colours = []
@@ -461,7 +467,7 @@ def board_view(b, H):
             "finetune": finetune, "recommend": {**({"ply": rc_board["ply"], "flute": rc_board["flute"],
                                                     "strength": rc_board["strength"]} if rc_board else {}),
                                                  "board_colour": rec_colour[0]},
-            "product_kg": kg, "product_kg_set": bool(kg_set),
+            "product_kg": kg, "product_kg_set": bool(kg_set), "want_kg": round(want_kg, 2), "fragile": fragile, "min_ply": 5 if design_kg > 7 else 3,
             "stack_need": need, "price": base, "current": {"ply": cur[0], "flute": cur[1], "strength": cur[2],
                                                           "board_colour": colour},
             "litholam": litholam, "notes": notes,

@@ -1286,7 +1286,8 @@ function designsView(des, fam, key) {
   need('L2', 'design', 'A design', all.map(c => ({ value: c.code, set: { design: c.code }, current: picked(c) })));
   const filters = el('div', { class: 'pfilters' },
     filterRow('Used for', 'usage', [['courier', 'Courier', USE_ICON.courier], ['retail', 'Shelf', USE_ICON.retail], ['gift', 'Gift', USE_ICON.gift], ['bulk', 'Bulk', USE_ICON.bulk]]),
-    filterRow('Packed weight', 'weight_band', Object.entries(S.cat.enums.weight_band)));
+    filterRow('Packed weight', 'weight_band', Object.entries(S.cat.enums.weight_band)
+      .filter(([k]) => k !== '2-7' || S.brief?.effective?.weight_band === '2-7')));   // 2–7 kg: saved briefs only (split 12 Dec)
   const card = c => {
     const ad = c.art_dims;                       // the design's own proportions; the 3D preview shows your real size
     const mine = picked(c) && b.fields.design?.source === 'user';

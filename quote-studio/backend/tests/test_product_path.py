@@ -76,10 +76,11 @@ class OwnNumbers(unittest.TestCase):
         out = LP.h_product_set((bid,), {"answers": {"box_inner": [400, 300, 150], "packed_g": 3200}}, server.H)
         eff = out["brief"]["effective"]
         self.assertEqual([round(x) for x in eff["inner_dims"]], [400, 300, 150])
-        self.assertEqual(eff["weight_band"], "2-7")
+        # 3.2 kg packed: the 2-5 kg band since 2-7 was split at 5 kg (12 Dec 2026)
+        self.assertEqual(eff["weight_band"], "2-5")
         v = out["product"]
         self.assertTrue(v["facts"]["own"]["box"])
-        self.assertEqual(next(q for q in v["questions"] if q["key"] == "weight")["value"], "2-7")
+        self.assertEqual(next(q for q in v["questions"] if q["key"] == "weight")["value"], "2-5")
 
     def test_changing_the_jar_drops_a_typed_box(self):
         bid = brief()

@@ -54,7 +54,7 @@ def defaults(entry):
 
 
 OWN_KEYS = ("my_dims", "my_item_g", "box_inner", "packed_g", "fragility", "weight")
-WEIGHT_BANDS = [("lt0.5", "Under 500 g", 300), ("0.5-2", "500 g – 2 kg", 1200), ("2-7", "2–7 kg", 4500),
+WEIGHT_BANDS = [("lt0.5", "Under 500 g", 300), ("0.5-2", "500 g – 2 kg", 1200), ("2-5", "2–5 kg", 3500), ("5-7", "5–7 kg", 6000),
                 ("7-15", "7–15 kg", 11000), ("gt15", "Over 15 kg", 20000)]   # the spec's weight bands
 
 
@@ -170,7 +170,7 @@ def total_weight_g(entry, answers=None):
 def band_of(g):
     """The packed-weight band id for grams (Under 2 kg / 2–7 / 7–15 / Heavier)."""
     kg = g / 1000
-    return "lt0.5" if kg < 0.5 else "0.5-2" if kg < 2 else "2-7" if kg < 7 else "7-15" if kg < 15 else "gt15"
+    return "lt0.5" if kg < 0.5 else "0.5-2" if kg < 2 else "2-5" if kg < 5 else "5-7" if kg < 7 else "7-15" if kg < 15 else "gt15"
 
 
 def count_label(entry, n):
@@ -182,7 +182,7 @@ def count_label(entry, n):
 
 
 def weight_band(kg):
-    return "lt0.5" if kg < 0.5 else "0.5-2" if kg < 2 else "2-7" if kg < 7 else "7-15" if kg < 15 else "gt15"
+    return "lt0.5" if kg < 0.5 else "0.5-2" if kg < 2 else "2-5" if kg < 5 else "5-7" if kg < 7 else "7-15" if kg < 15 else "gt15"
 
 
 # ---------------------------------------------------------------- choosing the box
