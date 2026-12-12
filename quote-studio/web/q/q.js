@@ -2,5 +2,11 @@
 (function () {
   var b = document.getElementById('printBtn');
   if (b) b.addEventListener('click', function () { window.print(); });
-  try { if (new URLSearchParams(location.search).get('print') === '1') setTimeout(function () { window.print(); }, 300); } catch (e) { /* old browser */ }
+  // ?print=1: print once the page and its pictures have loaded, so the PDF includes the brand's photos
+  var auto = function () { setTimeout(function () { window.print(); }, 300); };
+  try {
+    if (new URLSearchParams(location.search).get('print') === '1') {
+      if (document.readyState === 'complete') auto(); else window.addEventListener('load', auto);
+    }
+  } catch (e) { /* old browser */ }
 })();

@@ -76,13 +76,15 @@ def page(token):
         art = _box_svg(v) + _dieline_svg(v)
     assets = b.get("assets") or {}
     pics = [assets["logo"]] if isinstance(assets.get("logo"), str) and assets["logo"].startswith("/uploads/") else []
-    pics += [i.get("url") for i in assets.get("images") or [] if str(i.get("url") or "").startswith("/uploads/")]
+    pics += [i.get("url") for i in assets.get("images") or [] if isinstance(i, dict)
+             and str(i.get("url") or "").startswith("/uploads/") and i.get("url") not in pics]
     files = "".join(f'<li><a href="{e(x["url"])}" download>{e(x.get("name") or "Artwork")}</a>'
                     f' <span class="note">{x.get("kb") or 0:,} KB</span></li>'
                     for x in (assets.get("files") or []) if str(x.get("url") or "").startswith("/uploads/"))
-    gallery = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener"><img src="{e(u)}" alt="" loading="lazy" '
+    # every picture loads with the page (no lazy loading): Save as PDF prints straight away and must include them
+    gallery = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener"><img src="{e(u)}" alt="" '
                       f'style="max-height:120px;max-width:180px;border-radius:8px;margin:0 8px 8px 0;'
-                      f'border:1px solid #e5e2da;background:#fff"></a>' for u in pics[:8])
+                      f'border:1px solid #e5e2da;background:#fff"></a>' for u in pics[:13])
     price = [("Quantity", f"{en['qty']:,} boxes" if en["qty"] else ""),
              ("Studio price", f"{_rs(en['per_box'], 2)} a box" if en["per_box"] is not None else ""),
              ("Order value", _rs(en["order"]) if en["order"] else ""),

@@ -5,7 +5,7 @@ import os
 import unittest
 
 os.environ.setdefault("QS_QUIET", "1")
-from test_qa_fix2 import brief, say, eff, data, src, config  # noqa: E402
+from test_qa_fix2 import brief, say, eff, data, src, config, H  # noqa: E402
 import ask  # noqa: E402
 import server  # noqa: E402
 import spec  # noqa: E402
@@ -130,6 +130,33 @@ class ArtworkFiles(unittest.TestCase):
         code, page = spec_share.page(token)
         self.assertEqual(code, 200)
         self.assertIn("logo.pdf", page.decode())
+
+
+class ChatPhotosOnTheSpec(unittest.TestCase):
+    PNG = ("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+
+    def test_a_chat_photo_reaches_the_spec_page_and_its_pdf(self):     # founder, 12 Dec 2026
+        bid = brief()
+        ask._last.clear()
+        ask.h_ask((bid,), {"level": "L1", "text": "this is my product", "images": [{"data_url": self.PNG, "name": "p.png"}]}, H)
+        imgs = data(bid)["assets"]["images"]
+        self.assertEqual(len(imgs), 1)
+        self.assertTrue(imgs[0]["url"].startswith("/uploads/"))
+        config(bid, {"style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "print_look": "logo"})
+        server.h_brief_submit((bid,), {})
+        code, page = spec_share.page(data(bid)["spec_token"])
+        self.assertEqual(code, 200)
+        html = page.decode()
+        self.assertIn("Logo and pictures", html)
+        self.assertIn(f'src="{imgs[0]["url"]}"', html)
+        self.assertNotIn('loading="lazy"', html)                        # printed to PDF straight away: no lazy load
+
+    def test_kept_once_and_capped(self):
+        b = {"assets": {}}
+        many = [{"url": f"/uploads/x{i}.png"} for i in range(15)]
+        ask.keep_images(b, many[:2])
+        ask.keep_images(b, many)                                         # repeats are not added twice
+        self.assertEqual([i["url"] for i in b["assets"]["images"]], [m["url"] for m in many[3:]])
 
 
 if __name__ == "__main__":

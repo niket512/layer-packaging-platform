@@ -1071,6 +1071,23 @@ def _save_images(images, bid, H):
     return out
 
 
+MAX_KEPT_IMAGES = 12
+
+
+def keep_images(b, images, kind="chat"):
+    """Photos the brand sent in the chat go with the box: the spec page (/s/<token>) and its PDF show them to the
+    factory (founder, 12 Dec 2026). Before, they stayed in the asks table only. Newest kept, at most 12."""
+    if not images:
+        return
+    have = (b.setdefault("assets", {})).setdefault("images", [])
+    seen = {i.get("url") for i in have if isinstance(i, dict)}
+    for im in images:
+        if im.get("url") and im["url"] not in seen:
+            have.append({"url": im["url"], "kind": kind, "name": im.get("name") or ""})
+            seen.add(im["url"])
+    del have[:-MAX_KEPT_IMAGES]
+
+
 def _mirror_notes(b):
     """Keep the unmet asks in the brief's notes too, so the factory sees them in today's brief snapshot."""
     live = [u for u in (b.get("unmet") or []) if not u.get("undone")]
@@ -1321,6 +1338,7 @@ def h_ask(m, body, H):
     images = _save_images(body.get("images"), row["id"], H)
     if not text and not images:
         raise H.ApiError(400, "Tell us what you're looking for")
+    keep_images(b, images)
     _last[row["id"]] = now
     shown, no, screen = shown_all(level, b, H)
     if H.spec.unit_in(text):                          # sizes read back in the unit they typed (QA 20)
