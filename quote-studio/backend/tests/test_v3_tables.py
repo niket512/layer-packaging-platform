@@ -20,21 +20,19 @@ def fn(name):
 class Grades(unittest.TestCase):
     def test_one_table_with_two_header_rows_and_fixed_columns(self):
         g = fn("gradesEditor")
-        self.assertIn("el('table', { class: 'gtable'", g)
-        self.assertIn("el('colgroup', {}", g)
-        self.assertIn("const gthead = el('thead', {},", g)
+        self.assertIn("el('div', { class: 'gtable2'", g)                   # 14 Dec: grades as columns, layers as rows, one grid
         self.assertIn("'gtablewrap'", g)                                   # scrolls inside its own box on a phone
-        self.assertIn("rowspan: 2", g)
+        self.assertIn("const GNAME =", g)
 
     def test_same_edits_same_paths(self):
         g = fn("gradesEditor")
-        for needle in ("edit(key, `${layer}_${what}`, numOrNull(e.target.value))", "edit(key, 'top_paper', e.target.value)", "edit(key, 'offered', e.target.checked)",
+        for needle in ("edit(key, `${layer}_${what}`, numOrNull(e.target.value))", "edit(key, 'offered', e.target.checked)",
                        "const addGrade = () =>", "const remove = key =>", "bsRow(path, key, g, val, plies)"):
             self.assertIn(needle, g, needle)
 
     def test_each_grade_is_tracked_for_the_edit_dot(self):
-        self.assertIn("el('tbody', { class: 'grade' + (g.offered === false ? ' off' : ''), 'data-key': key, 'data-rk': [...path.split('.'), key].join('|') }", fn("gradesEditor"))
-        self.assertIn(".gtable tbody.edited td.gnm::before", CSS)
+        self.assertIn("'data-gkey': P[i].key", fn("gradesEditor"))
+        self.assertIn(".gtable2 .gc2.ghead.edited::before", CSS)
 
     def test_middle_liner_columns_only_when_made(self):
         g = fn("gradesEditor")

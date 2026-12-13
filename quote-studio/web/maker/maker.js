@@ -1593,7 +1593,7 @@ function bsRow(path, key, g, val, plies) {
       sync();
     } }, 'Suggest'), out);
   const sub = el('div', { class: 'gbs' }, tool, warn);
-  const sync = () => { sub.closest('tr')?.toggleAttribute('hidden', tool.hidden && !warn.textContent); };
+  const sync = () => { sub.closest('tr, .gsubrow')?.toggleAttribute('hidden', tool.hidden && !warn.textContent); };
   const check = () => {
     const gg = get(S.draft, `${path}.${key}`) || {};
     const bad = made.filter(p => { const v = Number((gg.bs || {})[p]), e = estBs(gg, val, p); return v > 0 && e && v > e * 1.25; });
@@ -1695,25 +1695,20 @@ function gradesEditor(path) {
     const bs = Object.entries(g.bs || {}).filter(([, x]) => x != null && x !== '').sort((a, b) => a[0] - b[0])[0];
     return `${bs ? `BS ${bs[1]} kg/cm² · ` : ''}${gsm} GSM · BF ${new Set(bfs).size === 1 ? bfs[0] : bfs.join('/')}`;
   };
-  // V3: one table. A grade is a row: its papers (GSM and BF for the top, flute, inner and, where made, middle liners), top paper, offered. Burst strength
-  // and the layup sit on a sub-row under it. Same edit(), same paths as before: only the layout changed.
+  // 14 Dec: grades as columns, layers as rows (the way a factory writes "150/120/150, 18 BF"). Same edit(), same paths as before.
   const midTitle = (l, t) => (l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t);
   const layerCols = [...GRADE_LAYERS.map(([layer, title, legacy]) => ({ layer, title, legacy, mid: false })), ...mids.map(([layer, title]) => ({ layer, title: midTitle(layer, title), legacy: null, mid: true }))];
   const bsPlies = [3, 5, 7].filter(p => plies.includes(p));
-  const nCols = 1 + layerCols.length * 2 + bsPlies.length + 2;
-  const gradeBody = key => {
-    const g = grades[key] || {};
-    const fixed = FIXED_GRADES.includes(key);
-    const name = el('b', { class: 'gname' }, gradeTitle(g));
-    const paper = el('select', { 'aria-label': 'Top paper', onchange: e => edit(key, 'top_paper', e.target.value) },
-      Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)));
-    const offered = el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': 'Offered',
-      onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('.grade').classList.toggle('off', !e.target.checked); } });
+  const GNAME = { standard: 'Standard', medium: 'Medium', heavy: 'Heavy', extra_heavy: 'Extra heavy' };
+  const parts = key => {
+    const g = grades[key] || {}, fixed = FIXED_GRADES.includes(key);
+    const nm = fixed ? el('b', { class: 'gname', 'data-k': key }, GNAME[key] || key)
+      : el('input', { class: 'gname gnamein', type: 'text', 'data-k': key, value: g.label ?? '', placeholder: 'Name', 'aria-label': 'Grade name', oninput: e => edit(key, 'label', e.target.value || null) });
+    const offered = el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': `${GNAME[key] || key} offered`, onchange: e => edit(key, 'offered', e.target.checked) });
     const refresh = target => {
-      const gg = get(S.draft, `${path}.${key}`) || {}, box = target.closest('.grade');
-      box.querySelector('.gname').textContent = gradeTitle(gg);
-      box.querySelectorAll('.gbsc input').forEach((i, n) => { const e = estBs(gg, val, bsPlies[n]); i.placeholder = e != null ? `${e}` : ''; });
-      box.querySelectorAll('input[data-mid]').forEach(i => {         // a middle liner not set yet follows its fallback
+      const gg = get(S.draft, `${path}.${key}`) || {}, box = target.closest('.gtable2');
+      box.querySelectorAll(`input.gbsci[data-k="${key}"]`).forEach((i, n) => { const e = estBs(gg, val, bsPlies[n]); i.placeholder = e != null ? `${e}` : ''; });
+      box.querySelectorAll(`input[data-mid][data-k="${key}"]`).forEach(i => {
         const [l, w] = i.dataset.mid.split(' ');
         if (i !== target && gg[`${l}_${w}`] == null) i.value = midVal(gg, l, w);
       });
@@ -1721,39 +1716,42 @@ function gradesEditor(path) {
     const paperOf = layer => (layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft');
     const stocked = (layer, bf) => { const ps = get(S.draft, 'materials.papers_stocked') || {};
       return (paperOf(layer) === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paperOf(layer)]) || []; };
-    const cells = ({ layer, title, legacy, mid }) => {
-      const value = what => (mid ? midVal(g, layer, what) : val(g, layer, legacy, what));
-      const dl = el('datalist', { id: `dl-${key}-${layer}` }, stocked(layer, value('bf')).map(x => el('option', { value: x })));
-      return ['gsm', 'bf'].map(what => el('td', { class: 'gc' }, el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
-        value: value(what), placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(mid ? { 'data-mid': `${layer} ${what}` } : {}),
-        ...(what === 'gsm' ? { list: dl.id } : {}),
-        class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
-        'aria-label': `${title} ${what.toUpperCase()}`, oninput: e => {
+    const cell = ({ layer, title, legacy, mid }, what) => {
+      const value = () => (mid ? midVal(g, layer, what) : val(g, layer, legacy, what));
+      const dl = what === 'gsm' ? el('datalist', { id: `dl-${key}-${layer}` }, stocked(layer, mid ? midVal(g, layer, 'bf') : val(g, layer, legacy, 'bf')).map(x => el('option', { value: x }))) : null;
+      return el('div', { class: 'gcell' }, el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45, value: value(), placeholder: what === 'gsm' ? 'GSM' : 'BF',
+        'data-k': key, ...(mid ? { 'data-mid': `${layer} ${what}` } : {}), ...(dl ? { list: dl.id } : {}),
+        class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`), 'aria-label': `${GNAME[key] || key} ${title} ${what.toUpperCase()}`,
+        oninput: e => {
           edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
-          if (what === 'bf') dl.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x })));
+          if (what === 'bf') { const d2 = document.getElementById(`dl-${key}-${layer}`); d2?.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x }))); }
           const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
-        } }), what === 'gsm' ? dl : null));
+        } }), dl);
     };
     const bs = bsRow(path, key, g, val, plies);
-    return el('tbody', { class: 'grade' + (g.offered === false ? ' off' : ''), 'data-key': key, 'data-rk': [...path.split('.'), key].join('|') },
-      el('tr', { class: 'grow' },
-        el('td', { class: 'gnm' }, name, fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base') : null,
-          (g.top_paper || 'kraft') !== 'kraft' ? el('div', { class: 'gtop muted small' }, `Top: ${(S.cat.choices.top_paper || {})[g.top_paper] || g.top_paper} `, el('button', { type: 'button', class: 'linkbtn', title: 'Choose the outside paper in Factory & capability → Outside paper instead', onclick: () => { edit(key, 'top_paper', 'kraft'); render(); } }, 'clear')) : null),
-        ...layerCols.flatMap(cells), ...bs.tds,
-        el('td', { class: 'goff' }, offered),
-        el('td', { class: 'gact' }, bs.link, fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, '✕'))),
-      bs.sub ? el('tr', { class: 'gsubrow', hidden: true }, el('td', { colspan: nCols }, bs.sub)) : null);
+    bs.tds.forEach(td => { const i = td.firstChild; i.dataset.k = key; i.classList.add('gbsci'); });
+    return { key, g, fixed, nm, offered, cell, bs, topBadge: (g.top_paper || 'kraft') !== 'kraft' ? el('div', { class: 'gtop muted small' }, `Top: ${(S.cat.choices.top_paper || {})[g.top_paper] || g.top_paper} `,
+      el('button', { type: 'button', class: 'linkbtn', title: 'Choose the outside paper in Factory & capability → Outside paper instead', onclick: () => { edit(key, 'top_paper', 'kraft'); render(); } }, 'clear')) : null };
   };
-  const midFor = plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply';
-  const gthead = el('thead', {},
-    el('tr', {}, el('th', { rowspan: 2, class: 'gnm' }, 'Grade'),
-      ...layerCols.map(c => el('th', { colspan: 2, class: 'gl' }, c.title, c.mid ? el('span', { class: 'gmidfor' }, ` ${midFor}`) : null, infoBtn(`${path}.standard.${c.layer}_gsm`, `${c.title} GSM and BF`))),
-      bsPlies.length ? el('th', { colspan: bsPlies.length, class: 'gl' }, 'BS kg/cm²', infoBtn(`${path}.standard.bs`, 'Bursting strength')) : null,
-      el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2, class: 'gact' })),
-    el('tr', {}, ...layerCols.flatMap(() => [el('th', { class: 'gs' }, 'GSM'), el('th', { class: 'gs' }, 'BF')]), ...bsPlies.map(p => el('th', { class: 'gs' }, `${p}-ply`))));
-  const colw = [150, ...layerCols.flatMap(() => [56, 46]), ...bsPlies.map(() => 56), 64, 76];
-  const rows = el('div', { class: 'gtablewrap' }, el('table', { class: 'gtable', style: { width: `${colw.reduce((x, y) => x + y, 0)}px` } },
-    el('colgroup', {}, colw.map(w => el('col', { style: { width: `${w}px` } }))), gthead, keys.map(gradeBody)));
+  const P = keys.map(parts);
+  const gridCells = [];
+  const row = (label, cells, cls = '') => { gridCells.push(el('div', { class: `glab ${cls}` }, label), ...cells.map((c, i) => el('div', { class: `gc2 ${cls}`, ...(cls === 'ghead' ? { 'data-gkey': P[i].key } : {}) }, ...(Array.isArray(c) ? c : [c])))); };
+  row(el('span', { class: 'gh' }, 'Grade'), P.map(x => [x.nm, x.topBadge, x.fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${x.key}`, onclick: () => remove(x.key) }, '✕')]), 'ghead');
+  for (const c of layerCols) {
+    row(el('span', {}, el('b', {}, c.title), c.mid ? el('span', { class: 'gmidfor muted small' }, ` ${plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply'}`) : null, infoBtn(`${path}.standard.${c.layer}_gsm`, `${c.title} GSM and BF`), el('span', { class: 'gsub muted small' }, ' GSM')), P.map(x => x.cell(c, 'gsm')));
+    row(el('span', { class: 'gsub muted small' }, 'BF'), P.map(x => x.cell(c, 'bf')));
+  }
+  if (bsPlies.length) bsPlies.forEach((pl, n) => row(el('span', {}, n ? '' : el('b', {}, 'BS kg/cm²'), n ? '' : infoBtn(`${path}.standard.bs`, 'Bursting strength'), el('span', { class: 'gsub muted small' }, ` ${pl}-ply`)),
+    P.map(x => x.bs.tds[n] ? x.bs.tds[n].firstChild : null), 'gbsrow'));
+  row(el('b', {}, 'Offered'), P.map(x => x.offered));
+  row(el('span', { class: 'gsub muted small' }, 'Papers for a strength'), P.map(x => x.bs.link));
+  const subs = P.filter(x => x.bs.sub).map(x => el('div', { class: 'gsubrow', hidden: true }, el('b', { class: 'small' }, `${GNAME[x.key] || x.g.label || x.key}: `), x.bs.sub));
+  const gt = el('div', { class: 'gtable2', style: `--gk:${P.length}` }, ...gridCells, ...subs);
+  const paintGradeDots = () => P.forEach(x => { const h = gt.querySelector(`.gc2.ghead[data-gkey="${x.key}"]`);
+    h?.classList.toggle('edited', JSON.stringify(get(S.draft, `${path}.${x.key}`) ?? null) !== JSON.stringify(get(S.server?.data, `${path}.${x.key}`) ?? null)); });
+  for (const ev of ['input', 'change']) gt.addEventListener(ev, () => setTimeout(paintGradeDots, 0));
+  setTimeout(paintGradeDots, 0);
+  const rows = el('div', { class: 'gtablewrap' }, gt);
   // one-time note on a card saved before middle liners existed: they price as the inner liner until changed
   const old = mids.length && !middleNote() && keys.some(k => (grades[k] || {}).middle_gsm == null);
   const std = grades.standard || {};
