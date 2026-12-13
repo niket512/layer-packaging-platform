@@ -1321,3 +1321,12 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .formgrid.rows .psgroup:first-child { border-top: 0; }
 .formgrid.rows .psrow { padding: 6px 12px; border-top: 1px solid var(--ink-200); align-items: center; }
 .formgrid.rows .papers > p, .formgrid.rows .cboards > p { padding: 8px 12px; margin: 0; }
+
+/* V4b: with no live sample card the rate sheets use the full width */
+.rc.nolive { grid-template-columns: minmax(0, 1fr); }
+.savebar .grow { flex: 1 1 auto; }
+
+/* V4b: the blank-allowance header sits over its columns */
+.slrow.allow.head { align-items: end; }
+.slrow.allow.head > span { white-space: nowrap; }
+.slrow.allow.head > span:not(:first-child) { text-align: right; padding-right: 40px; }

@@ -804,7 +804,7 @@ function fieldInput(path, label, unit, help) {
     const cellA = (p, k, t) => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[p]?.[k] ?? '', placeholder: 'auto',
       class: cellBad(`${path}.${p}.${k}`), 'aria-label': `${p}-ply blank allowance, ${t}, millimetres`,
       oninput: e => { setp(S.draft, `${path}.${p}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }), el('em', {}, 'mm'));
-    input = el('div', { class: 'slabs' }, el('div', { class: 'slrow head muted small' }, el('span', {}, 'Board'), el('span', {}, 'Along the length'), el('span', {}, 'Across the width')),
+    input = el('div', { class: 'slabs' }, el('div', { class: 'slrow allow head muted small' }, el('span', {}, 'Board'), el('span', {}, 'Along the length'), el('span', {}, 'Across the width')),
       ...rowsP.map(p => el('div', { class: 'slrow allow' }, el('span', { class: 'slrange' }, `${p}-ply`), cellA(p, 'length', 'length'), cellA(p, 'deckle', 'width'))),
       el('div', { class: 'help' }, 'Blank shows "auto": 4 × your board thickness. 9-ply uses the 7-ply row.'));
   } else if (unit === 'table:gsm_extra') {          // extra ₹/kg for light kraft: two cells, 0 = none
@@ -2674,6 +2674,10 @@ function typicalOf(st) {
 const QUOTE_ESSENTIALS = false;
 // V4: the "Price by quantity" step repeated the live sample card's prices; its two-point check moved to the foot of that card (set true to bring the step back)
 const QUOTE_CURVE = false;
+// V4b: the Live sample quote card (and the price in the phone save bar) repeated what the rate rows already say (set true to bring it back)
+const QUOTE_LIVE = false;
+// V4b: sections that left Quotation (their saved values are kept; only the editing is hidden): freight and samples, other charges
+const QUOTE_HIDDEN = new Set(['delivery', 'other']);
 function buildSteps(view) {
   const ret = everPublished();
   const groups = ['top', ...quoteTabs(), 'common'];
@@ -2693,7 +2697,7 @@ function buildSteps(view) {
   S.essSkip = new Set();      // T2: Essentials links to rates, never moves them; every rate stays in its own section
   const byId = new Map(), lists = {};
   for (const g of groups) {
-    const secs = viewSecs(view).filter(s => homeOf(s) === g && !(view === 'factory' && s.id === 'make') && (QUOTE_CURVE || s.special !== 'curve'));
+    const secs = viewSecs(view).filter(s => homeOf(s) === g && !(view === 'factory' && s.id === 'make') && (QUOTE_CURVE || s.special !== 'curve') && !(view === 'quote' && QUOTE_HIDDEN.has(s.id)));
     const native = secs.filter(s => !TABBED(g) || s.tab === g);
     // offset press and printing shown in the Rigid tab (no mono cartons): titled and introduced for the wrap
     const moved = secs.filter(s => !native.includes(s)).map(s => (g === 'rigid' && ALSO_RIGID[s.id] ? { ...s, ...ALSO_RIGID[s.id] } : s));
@@ -3311,8 +3315,8 @@ function alsoCard(tab) {
 
 function savebar(view) {
   return el('div', { class: 'savebar sticky' + (view === 'monthly' ? ' monthly' : ''), 'data-rate': '1', id: 'savebar' },
-    el('button', { type: 'button', class: 'pricebar', id: 'pricebar', 'aria-label': 'Live sample quote',
-      onclick: () => document.getElementById('live')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, 'Live sample…'),
+    QUOTE_LIVE ? el('button', { type: 'button', class: 'pricebar', id: 'pricebar', 'aria-label': 'Live sample quote',
+      onclick: () => document.getElementById('live')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, 'Live sample…') : null,
     el('span', { class: 'state' + (isDirty() ? ' dirty' : '') + (S.errPaths.length ? ' err' : '') }, stateNodes()),
     el('button', { type: 'button', class: 'btn ghost sm' + (isDirty() ? '' : ' hidden'), 'data-discard': '1', onclick: discard,
       'aria-label': 'Discard changes', title: 'Discard changes' },
@@ -3392,9 +3396,9 @@ function rateView(view) {
   }, 0));
   left.append(common, savebar(view));
   let live = S.liveNode;
-  if (!live || live.dataset.v !== view + S.id) live = el('aside', { class: 'live panel-card', id: 'live', 'data-v': view + S.id });
-  S.liveNode = live;
-  wrap.append(el('div', { class: 'rc' }, left, el('div', { class: 'rcside' }, ...[nav, live].filter(Boolean))));
+  if (QUOTE_LIVE && (!live || live.dataset.v !== view + S.id)) live = el('aside', { class: 'live panel-card', id: 'live', 'data-v': view + S.id });
+  S.liveNode = QUOTE_LIVE ? live : null;
+  wrap.append(el('div', { class: 'rc' + (QUOTE_LIVE ? '' : ' nolive') }, left, QUOTE_LIVE ? el('div', { class: 'rcside' }, ...[nav, live].filter(Boolean)) : null));
   setTimeout(livePreview, 0);
   return wrap;
 }
