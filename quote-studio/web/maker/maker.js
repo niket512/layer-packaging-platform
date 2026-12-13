@@ -2575,6 +2575,134 @@ function greyOut(e) {                       // the side not in use: values stay,
 const slabList = l => (Array.isArray(get(S.draft, l.path)) ? get(S.draft, l.path) : []).filter(s => s && typeof s === 'object');
 // one quantity row: label | one cell per column | unit. The first column writes the leaf's single value (base) when it has one; the
 // others write slabs [{min_qty, <key>}]. A blank cell takes the value to its left, shown grey.
+// ---------------------------------------------------------------- sheets (14 Dec): machines, joints and dies as one table, one row each
+// Rows are the things the factory pays for, columns the parts of a rate. A rate that can change with the order size takes the same range
+// lines everywhere: "1+" and "+ range" on its row, grey "from [n] and over" lines under it. Boxes (rates_by_qty); a card's older sheet
+// tiers (qty_rates) are shown the same way, labelled sheets.
+const pendRange = new Map();
+function rangeSpec(path) {
+  const legacy = q4Tiers(path), key = legacy ? 'rate' : 'value', rk = `rates_by_qty.${bqKey(path)}`;
+  const raw = () => (legacy ? (S.draft.qty_rates || {})[path] : get(S.draft, rk)) || [];
+  return { legacy, key, word: legacy && qtyBasis(path) !== 'boxes' ? 'sheets' : 'boxes',
+    get: () => raw().filter(x => x && x[key] != null).sort((a, b) => a.min_qty - b.min_qty),
+    set: list => { if (legacy) { const q = S.draft.qty_rates ||= {}; if (list.length) q[path] = list; else delete q[path]; } else setp(S.draft, rk, list); saveDraft(); livePreview(); } };
+}
+const rangeable = path => (S.cat.box_rate_roots || []).some(r => path.startsWith(r)) && !/plate|block|setup|makeready|die_|_die|minimum|pantone|labour|_day|segregation|step_minimums|film/.test(path) || q4Tiers(path);
+// the lines under a row: [{from, val, rm}] as elements given a builder; plus the note and the "+ range" button
+function rangeLines(path, label, build) {
+  const sp = rangeSpec(path), items = sp.get().map(x => [x, false]), pend = pendRange.get(path);
+  if (pend) items.push([pend, true]);
+  const note = items.length ? `up to ${num(Number(items[0][0].min_qty) - 1)}` : '1+';
+  const prevOf = i => (i ? items[i - 1][0][sp.key] : get(S.draft, path));
+  const plus = el('button', { type: 'button', class: 'linkbtn qplus', 'aria-label': `Add a range to ${label}`, onclick: () => {
+    if (pendRange.has(path)) return;
+    const last = items.length ? Number(items[items.length - 1][0].min_qty) : 1;
+    pendRange.set(path, { min_qty: nextSlabStart(last, 2), [sp.key]: null }); render();
+  } }, '+ range');
+  const lines = items.map(([x, isPend], i) => {
+    const from = el('input', { class: 'qfromi', type: 'number', min: 2, step: 1, value: x.min_qty, 'aria-label': `Range ${i + 2} starts at, ${sp.word}`,
+      onchange: e => {
+        const to = Math.round(Number(e.target.value));
+        if (!(to >= 2) || items.some(([y]) => y !== x && Number(y.min_qty) === to)) { render(); return; }
+        x.min_qty = to; if (!isPend) sp.set(sp.get()); render();
+      } });
+    const val = el('input', { type: 'number', step: 'any', min: 0, value: x[sp.key] ?? '', placeholder: prevOf(i) != null ? String(prevOf(i)) : '', 'aria-label': `${label}, from ${num(x.min_qty)} ${sp.word}`,
+      oninput: e => {
+        const v = numOrNull(e.target.value);
+        x[sp.key] = v;
+        if (isPend) { if (v != null) { pendRange.delete(path); sp.set([...sp.get(), x]); } } else { saveDraft(); livePreview(); }
+      } });
+    const rm = el('button', { type: 'button', class: 'iconbtn qrm', title: 'Remove this range', 'aria-label': `Remove the range from ${num(x.min_qty)}`,
+      onclick: () => { if (isPend) pendRange.delete(path); else sp.set(sp.get().filter(y => y !== x)); render(); } }, '✕');
+    const nx = items[i + 1] ? Number(items[i + 1][0].min_qty) : null;
+    return build({ from, val, rm, to: `${nx ? `to ${num(nx - 1)}` : 'and over'}${sp.word === 'sheets' ? ' sheets' : ''}` });
+  });
+  return { note, plus, lines };
+}
+// a number cell: value, "Typical x" until confirmed, the needed star, the edited dot on its row
+function numCell(path, aria, rowEl) {
+  const st = startOf(path), cur = get(S.draft, path), d = get(S.cat.rate_card_defaults, path);
+  const unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(path, cur);
+  const inp = el('input', { type: 'number', step: 'any', min: 0, 'data-path': path, value: unconf && cur != null && same(cur, d) ? '' : (cur ?? ''), 'aria-label': aria,
+    placeholder: unconf && !isConfirmed(path) ? (st === 'check' && typeof d === 'number' ? `Typical ${d}` : '') : '',
+    class: cellBad(path) || '',
+    oninput: e => { setp(S.draft, path, numOrNull(e.target.value)); saveDraft(); livePreview(); if (unconf) { confirmPath(path); inp.closest('.stc')?.classList.remove('start-needed'); } rowEl()?.classList.add('edited'); } });
+  return el('div', { class: 'stc' + (unconf && st === 'needed' ? ' start-needed' : '') }, inp);
+}
+// one table: cols [{k, title}], rows [{label, info, cells: {k: element}, range: {path, run: k}, paths}]
+function sheetTable(cols, rows, { first = 'Item' } = {}) {
+  const tpl = `minmax(210px, 1fr) ${cols.map(c => (c.k === 'per' ? 'minmax(130px, 150px)' : 'minmax(104px, 124px)')).join(' ')}`;
+  const out = el('div', { class: 'stwrap' });
+  const tbl = el('div', { class: 'stbl', style: `--stcols:${tpl};min-width:${210 + cols.reduce((n, c) => n + (c.k === 'per' ? 130 : 104), 0)}px` });
+  tbl.append(el('div', { class: 'strow sthead' }, el('div', { class: 'stl' }, first), ...cols.map(c => el('div', { class: 'stc' }, c.title))));
+  for (const r of rows) {
+    const rowEl = el('div', { class: 'strow' + (r.idle ? ' idle' : '') });
+    const dirty = (r.paths || []).some(p => !same(get(S.draft, p), get(S.server?.data, p)));
+    if (dirty) rowEl.classList.add('edited');
+    const rl = r.range && !r.idle ? rangeLines(r.range.path, r.label, ln => {
+      const lineEl = el('div', { class: 'strow sline' }, el('div', { class: 'stl' }, el('span', { class: 'qxl' }, 'from'), ln.from, el('span', { class: 'qxu muted small' }, ln.to), ln.rm),
+        ...cols.map(c => (c.k === r.range.run ? el('div', { class: 'stc' }, ln.val) : el('div', { class: 'stc blank' }))));
+      return lineEl;
+    }) : null;
+    rowEl.append(el('div', { class: 'stl' }, el('span', { class: 'stname' }, r.label), r.info ? infoBtn(r.info, r.label) : null, rl ? el('span', { class: 'qany muted small' }, rl.note) : null, rl ? rl.plus : null),
+      ...cols.map(c => r.cells[c.k] || el('div', { class: 'stc blank' }, '')));
+    tbl.append(rowEl, ...(rl ? rl.lines : []));
+    r.rowEl = rowEl;
+  }
+  out.append(tbl);
+  if (rows.some(r => r.idle)) out.classList.add('idle');
+  return out;
+}
+const OP_COLS = { die: 'Die ₹', cutr: 'Cutting rule ₹/inch', crease: 'Creasing rule ₹/inch', perf: 'Perforation ₹/inch', setup: 'Set-up ₹/job', run: 'Run ₹', per: 'per', seg: 'Segregation ₹/1,000 boxes', film: 'Film ₹/m²', min: 'Minimum ₹/job' };
+const OP_ORDER = ['die', 'cutr', 'crease', 'perf', 'setup', 'run', 'per', 'seg', 'film', 'min'];
+const FIELD_COL = { die: 'die', die_base: 'die', cut_per_inch: 'cutr', rule_per_inch: 'cutr', crease_per_inch: 'crease', perf_per_inch: 'perf', setup: 'setup', segregation_per_1000: 'seg', film_per_m2: 'film' };
+const PER_WORD = { per_1000: '1,000 sheets', per_sheet: 'sheet', per_kg: 'kg of board', per_box: 'box' };
+function opSheet(run) {
+  const by = [];
+  for (const [l, idle] of run) { const g = by.find(x => x.op === l.op); if (g) g.items.push([l, idle]); else by.push({ op: l.op, items: [[l, idle]] }); }
+  const ops = S.draft.operations || {}, need = impliedOps(), rows = [], more = [], used = new Set(), notes = [];
+  let missing = false;
+  for (const g of by) {
+    if (!need.has(g.op)) continue;
+    if (!ops[g.op]?.offered) { missing = true; continue; }
+    const o = S.cat.operations.find(x => x.key === g.op), base = `operations.${g.op}`;
+    const F = {}; g.items.forEach(([l]) => { F[l.field] = l; });
+    const idle = g.items.every(([, i]) => i);
+    const row = { label: o.label, cells: {}, paths: [], idle };
+    const rowEl = () => row.rowEl;
+    for (const [field, col] of Object.entries(FIELD_COL)) if (F[field]) { row.cells[col] = numCell(`${base}.${field}`, `${o.label}, ${F[field].label}`, rowEl); used.add(col); row.paths.push(`${base}.${field}`); }
+    // the run: per 1,000 sheets or sheet, or per kg (a choice), or per box
+    let runPath = null, sheetKey = F.per_sheet ? 'per_sheet' : F.per_1000 ? 'per_1000' : null;
+    if (F.per_box) { runPath = `${base}.per_box`; row.cells.per = el('div', { class: 'stc stfix' }, 'box'); }
+    else if (sheetKey && CUT_OPS.includes(g.op) && F.per_kg) {
+      const basis = get(S.draft, `${base}.basis`), vS = get(S.draft, `${base}.${sheetKey}`), vK = get(S.draft, `${base}.per_kg`);
+      const both = basis == null && Number(vK) > 0 && Number(vS) > 0;
+      const cur = basis || (Number(vK) > 0 && !(Number(vS) > 0) ? 'kg' : 'sheets');
+      runPath = cur === 'kg' && !both ? `${base}.per_kg` : `${base}.${sheetKey}`;
+      const opts = [['sheets', PER_WORD[sheetKey]], ['kg', PER_WORD.per_kg], ...(both ? [['both', `${PER_WORD[sheetKey]} + kg`]] : [])];
+      row.cells.per = el('div', { class: 'stc' }, el('select', { 'aria-label': `${o.label}, charged per`, onchange: e => { if (e.target.value === 'both') return; setp(S.draft, `${base}.basis`, e.target.value); saveDraft(); livePreview(); render(); } },
+        opts.map(([v, t]) => el('option', { value: v, selected: (both ? 'both' : cur) === v }, t))));
+      if (both) notes.push(`${o.label}: both rates are added today (${rs(vS)} ${PER_WORD[sheetKey]} + ${rs(vK)} per kg). Pick one under "per" to use only that.`);
+      row.paths.push(`${base}.basis`, `${base}.per_kg`);
+    } else if (sheetKey) { runPath = `${base}.${sheetKey}`; row.cells.per = el('div', { class: 'stc stfix' }, g.op === 'strip' ? 'cut-out ×1,000 boxes' : PER_WORD[sheetKey]); }
+    if (runPath) { row.cells.run = numCell(runPath, `${o.label}, run`, rowEl); used.add('run'); used.add('per'); row.paths.push(runPath); if (rangeable(runPath)) row.range = { path: runPath, run: 'run' }; }
+    const mk = MIN_ON_CARD[g.op];
+    if ((F.setup || runPath) && mk) { row.cells.min = numCell(`step_minimums.${mk}`, `${o.label}, minimum for a job`, rowEl); used.add('min'); row.paths.push(`step_minimums.${mk}`); }
+    row.info = `${base}.${runPath ? runPath.split('.').pop() : (F.setup ? 'setup' : Object.keys(F)[0])}`;
+    for (const [l, i] of g.items) if (!FIELD_COL[l.field] && !['per_1000', 'per_sheet', 'per_kg', 'per_box'].includes(l.field)) more.push([l, i]);
+    rows.push(row);
+  }
+  const out = [];
+  if (rows.length) {
+    const cols = OP_ORDER.filter(k => used.has(k)).map(k => ({ k, title: OP_COLS[k] }));
+    out.push(sheetTable(cols, rows, { first: 'Machine' }));
+    notes.forEach(t => out.push(el('p', { class: 'tnote' }, t)));
+  }
+  if (more.length) out.push(rowsGrid(more.map(([l, idle]) => treeField(l, idle)).filter(Boolean)));
+  if (!out.length && missing) out.push(el('p', { class: 'muted small' }, 'Tick the machines you run under ',
+    el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', 'machines_corrugated') }, 'Factory & capability'), '.'));
+  return out;
+}
 // operation leaves: only the machines the ticked designs need and the factory runs, one block each (the minimum and the per-sheet / per-kg run field as before)
 function opBlocks(run) {
   const by = [];
@@ -2660,7 +2788,7 @@ function treeQty(l, idle) {
   const lab1 = first.querySelector('.lrow');
   if (lab1) {
     const n1 = lines[0] ? Number(lines[0][0].min_qty) : null;
-    lab1.append(el('span', { class: 'qany muted small' }, n1 ? `up to ${num(n1 - 1)}` : 'any order'));
+    lab1.append(el('span', { class: 'qany muted small' }, n1 ? `up to ${num(n1 - 1)}` : '1+'));
     lab1.append(el('button', { type: 'button', class: 'linkbtn qplus', 'aria-label': `Add a range to ${l.label}`, onclick: () => {
       if (pendQ.has(l.path)) return;
       const last = lines.length ? Number(lines[lines.length - 1][0].min_qty) : 1;
@@ -2730,7 +2858,7 @@ function treeKids(list, depth, ctx) {
   const flush = () => {
     if (!run.length) return;
     if (kind === 'plain') { const kids = run.flatMap(([l, idle]) => [].concat(l.paper ? paperRows(idle) : l.qty || byQEligible(l) ? treeQty(l, idle) : treeField(l, idle))).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
-    else if (kind === 'op') out.push(...opBlocks(run));
+    else if (kind === 'op') out.push(...opSheet(run));
     run = []; kind = null;
   };
   for (const c of list) {
