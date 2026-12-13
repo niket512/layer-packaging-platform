@@ -1537,7 +1537,9 @@ def test_options(rc):
         if mat == "rigid":
             t.update(greyboards=[float(g) for g in pricing.greyboards_offered(rc)], wraps=pricing.wraps_offered(rc),
                      closures=["none"] + pricing.rigid_closures(rc), inserts=["none"] + pricing.rigid_inserts(rc),
-                     prints=["none"] + [m for m in prints if m in ("offset", "digital", "screen")])
+                     prints=["none"] + [m for m in prints if m in ("offset", "digital", "screen")],
+                     board_kinds=["greyboard"] + (["kappa"] if pricing.kappa_offered(rc) else []),
+                     insides=["none"] + pricing.rigid_inside_offered(rc))
         else:
             styles = sorted({d["base"] for d in t["designs"]} | ({"mailer", "rsc", "tuck_end"} if not codes else set()))
             t["boards"] = {st: pricing.board_options(rc, st) for st in styles}
@@ -1549,6 +1551,7 @@ def test_options(rc):
                 bo["flutes"], bo["plies"] = allf, sorted(allf)
             t["grades"], t["colours"], t["inserts"] = grades, colours, folded_inserts
             if mat == "corrugated":
+                t["white_inside"] = bool(pricing.white_inside(rc))      # Quote a job: the white-inside choice shows only where offered
                 t["prints"] = [m for m in prints if m != "offset"] or ["none"]
                 t["shades"] = pricing.kraft_shades(rc)      # natural, plus the kraft shades stocked
             else:

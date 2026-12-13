@@ -483,7 +483,7 @@ class _Lead:
     # ------------------------------------------------------------ delivery, colour match, timeline (run before quantity)
     def order_terms(self):
         r = self.raw
-        pin = re.search(r"(?<![\d.])[1-9]\d{5}(?![\d.])(?!\s*(?:" + QWORD + r"|k\b|gsm|mm|pcs))", r)
+        pin = re.search(r"(?<![\d.])[1-9]\d{5}(?!\d|\.\d)(?!\s*(?:" + QWORD + r"|k\b|gsm|mm|pcs))", r)
         if pin and re.search(r"pin\s*(code)?|deliver\w*|dispatch|ship\w*|\bto\b|\bat\b", r[max(0, pin.start() - 25):pin.start()]):
             self.f["pincode"] = pin.group(0)
         else:
@@ -768,7 +768,7 @@ def _images(body, H):
             raise H.ApiError(400, "Photos must be PNG, JPEG or WebP")
         if len(url) > MAX_IMAGE_BYTES * 4 // 3 + 64:
             raise H.ApiError(400, "A photo is larger than 8 MB")
-        out.append({"data_url": url})
+        out.append({"data_url": url, **({"video": True} if im.get("video") else {})})   # a video's 4-frame collage: the reader is told
     return out
 
 

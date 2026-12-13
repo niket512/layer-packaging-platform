@@ -3,7 +3,7 @@
 // the quote-request inbox and review.
 import '../shared/admin.js';               // admin key on every API call (ADMIN_KEY)
 import { api } from '../shared/api.js';
-import { el, inr, num, dims, store, debounce, ago, readImage } from '../shared/util.js';
+import { el, inr, num, dims, store, debounce, ago, readImage, readVideo } from '../shared/util.js';
 import { createBoxViewer } from '../shared/box3d.js';
 import { renderDieline, dielineStats, renderSheet, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill, routingTable } from '../shared/quote-view.js';
@@ -3521,16 +3521,17 @@ const signed = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}%`
 const MM_IN = 25.4;
 
 // the job on screen beyond the form: the lead, its read (amber keys, Undo), the per-quote adjustment, outputs
-const Q = { lead: '', photos: [], amber: new Set(), undo: null, read: null, busy: false, api: null, adjust: 0, applied: null,
+const Q = { lead: '', photos: [], amber: new Set(), undo: null, read: null, busy: false, api: null, adjust: 0, applied: null, rec: null, lang: 'en-IN',
   text: '', seq: 0, cmpOpen: false, jobs: undefined, from: null, prefilled: {} };
 function resetQuote(keepPrefill = true) {
+  try { Q.rec?.stop(); } catch { /* not listening */ }
   Object.assign(Q, { lead: '', photos: [], amber: new Set(), undo: null, read: null, busy: false, adjust: 0, applied: null, text: '', cmpOpen: false, from: null,
-    jobId: null, jobName: '' });
+    jobId: null, jobName: '', rec: null });
   if (!keepPrefill) Q.prefilled = {};
 }
 
 async function loadTestOpts() {
-  const sig = JSON.stringify([S.id, S.draft.capability, S.draft.carton?.boards, S.draft.materials?.grades, S.draft.rigid?.greyboard, S.draft.rigid?.wraps]);
+  const sig = JSON.stringify([S.id, S.draft.capability, S.draft.carton?.boards, S.draft.materials?.grades, S.draft.rigid?.greyboard, S.draft.rigid?.wraps, S.draft.rigid?.kappa, S.draft.rigid?.inside]);
   if (S.testOpts && S.testOptsSig === sig) return;
   S.testOpts = await req('POST', `/api/makers/${S.id}/test/options`, { data: S.draft });
   S.testOptsSig = sig;
@@ -3557,6 +3558,7 @@ function testState() {
   const [l, w, h, q] = TEST_SIZE[type];
   const t = S.tests[type] ||= { l, w, h, quantity: q, breaks: '', print_sides: 'outside', coverage: type === 'corrugated' ? 'logo' : 'full',
     finish: 'none', extras: [], insert: 'none', items_per_box: 1, features: [], design_status: 'new', actual: '', yours: {}, oneYours: {} };
+  for (const k of ['pincode', 'city', 'needed_in_days', 'sample', 'artwork', 'foil_sq_in']) t[k] ??= '';
   t.yours ||= {}; t.oneYours ||= {}; t.extras ||= []; t.features ||= []; t.unit = t.unit === 'in' ? 'in' : 'mm';
   if (type === 'carton') t.backing = keep(t.backing, to.backings, to.backings[0] || 'flute');
   const ds = testDesigns(type, t), codes = ds.map(d => d.code);
@@ -3569,6 +3571,8 @@ function testState() {
     const clos = to.closures.filter(c => c !== 'magnet' || MAGNET_BOXES.has(t.design));
     t.closure = keep(t.closure, clos, keep({ 'R-BOOK': 'magnet', 'R-FOLD': 'magnet', 'R-DOOR': 'magnet', 'R-DRAW': 'ribbon' }[t.design] || 'none', clos, 'none'));
     t.insert = keep(t.insert, to.inserts, 'none');
+    t.board_kind = keep(t.board_kind, to.board_kinds || ['greyboard'], 'greyboard');
+    t.inside_wrap = keep(t.inside_wrap, to.insides || ['none'], 'none');
     t.prints = to.prints;
   } else {
     const b = to.boards[base] || Object.values(to.boards)[0] || { plies: [3], flutes: { 3: ['E'] }, grades: ['standard'], colours: ['kraft'] };
@@ -3579,6 +3583,7 @@ function testState() {
     t.strength = keep(t.strength, to.grades.map(g => g.key), 'standard');
     t.board_colour = keep(t.board_colour, to.colours, 'kraft');
     t.kraft_shade = keep(t.kraft_shade, to.shades || ['natural'], 'natural');   // corrugated only; natural = BF price
+    if (type === 'corrugated') t.inside_colour = to.white_inside && t.inside_colour === 'white' ? 'white' : 'brown';
     t.insert = keep(t.insert, to.inserts, 'none');
     if (type === 'carton') {
       const cbs = to.carton_boards;
@@ -3595,12 +3600,20 @@ function testState() {
   else t.print_colours = Math.min(t._maxCol, Math.max(1, Number(t.print_colours) || (type === 'corrugated' ? 1 : 4)));
   t.finish = keep(t.finish, o.finishes, 'none');
   t.extras = t.extras.filter(x => o.extras.includes(x));
+  t.pantone = !!t.pantone;
   return t;
 }
 
 function parseBreaks(text, q) {
   const v = String(text || '').split(/[^\d]+/).map(Number).filter(n => n >= 10 && n <= 1e6);
   return v.length ? [...new Set([q, ...v])].sort((a, b) => a - b).slice(0, 5) : null;
+}
+
+// which of the order-level extras apply to this job: Pantone needs flexo or offset ink; foil area needs foil on a rigid or card carton
+function orderCan(t) {
+  const type = S.testType;
+  return { pantone: t.print_method === 'flexo' || t.print_method === 'offset',
+    foil: (t.extras || []).includes('foil') && (type === 'rigid' || (type === 'carton' && t.backing === 'card')) };
 }
 
 // the brief sent to the server: every field a brand brief carries for this box type
@@ -3610,15 +3623,27 @@ function testFields() {
     print_method: t.print_method, print_colours: t.print_method === 'none' ? 0 : t.print_colours,
     print_sides: t.print_sides, coverage: t.coverage, finish: t.finish, extras: t.extras };
   if (t.design) f.design = t.design; else f.style = t.style;
+  if (orderCan(t).pantone && t.pantone) f.pantone = true;
+  if (t.pincode) f.pincode = String(t.pincode); else if (t.city) f.city = String(t.city);
+  if (t.needed_in_days !== '' && t.needed_in_days != null && Number(t.needed_in_days) >= 0) f.needed_in_days = Number(t.needed_in_days);
+  if (t.sample) f.sample = t.sample;
+  if (t.artwork) f.artwork = t.artwork;
+  if (orderCan(t).foil && Number(t.foil_sq_in) > 0) f.foil_sq_in = Number(t.foil_sq_in);
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
-  if (type === 'rigid') return Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
+  if (type === 'rigid') {
+    Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
+    if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
+    if (t.inside_wrap && t.inside_wrap !== 'none') f.inside_wrap = t.inside_wrap;
+    return f;
+  }
   Object.assign(f, { insert: t.insert, items_per_box: Number(t.items_per_box) || 1, features: t.features });
   if (type === 'carton') f.backing = t.backing;
   if (type === 'carton' && t.backing === 'card') return Object.assign(f, { carton_board: t.carton_board, carton_gsm: t.carton_gsm });
   Object.assign(f, { ply: t.ply, strength: t.strength });
   if (t.flute) f.flute = t.flute;
   if (type === 'corrugated') f.board_colour = t.board_colour;
+  if (type === 'corrugated' && t.inside_colour === 'white') f.inside_colour = 'white';
   if (type === 'corrugated' && t.board_colour !== 'white' && t.kraft_shade && t.kraft_shade !== 'natural') f.kraft_shade = t.kraft_shade;
   return f;
 }
@@ -3628,7 +3653,7 @@ const sizeOk = t => [t.l, t.w, t.h].every(v => Number(v) > 0) && Number(t.quanti
 // Keys follow POST …/test (BUILD.md contract); inner_dims → size, quantity_breaks → breaks, material → type.
 const FORM_KEYS = ['design', 'style', 'quantity', 'ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'print_method', 'print_colours', 'print_sides',
   'coverage', 'finish', 'extras', 'insert', 'items_per_box', 'features', 'design_status', 'backing', 'carton_board', 'carton_gsm',
-  'greyboard_mm', 'wrap', 'closure'];
+  'greyboard_mm', 'wrap', 'closure', 'pantone', 'foil_sq_in', 'inside_colour', 'board_kind', 'inside_wrap', 'pincode', 'city', 'needed_in_days', 'sample', 'artwork'];
 const NOT_FORM = new Set(['board', 'material', 'type', 'inner_dims', 'quantity_breaks', 'dims_unit', 'units', 'dims_side', 'board_gsm', 'gsm', 'bf', 'board_bf', 'gsm_layers', 'bf_layers']);
 const gsmList = v => (Array.isArray(v) ? v : String(v ?? '').split(/[^\d.]+/)).map(Number).filter(n => n >= 60 && n <= 600);
 function closestGrade(gsms, grades) {
@@ -3680,6 +3705,7 @@ function applyFields(f, { amber = true } = {}) {
     if (Array.isArray(v) ? JSON.stringify(v) === JSON.stringify(got) : String(v) === String(got)) set.add(k);
     else notes.push(`Lead says ${String(k).replace(/_/g, ' ')} ${Array.isArray(v) ? v.join(', ') : v}; you don't offer that, so it is ${Array.isArray(got) ? got.join(', ') || 'none' : got ?? 'none'}.`);
   }
+  if (set.has('pincode') || set.has('city')) set.add('deliver');
   if (amber) {
     const extra = Object.entries(f).filter(([k, v]) => !FORM_KEYS.includes(k) && !NOT_FORM.has(k) && v != null && v !== '' && typeof v !== 'object');
     if (extra.length) notes.push('Also in the lead: ' + extra.map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(' · '));
@@ -3750,7 +3776,7 @@ function testView() {
     return wrap.append(el('div', { class: 'panel-card empty' }, 'Loading your box types and designs…')), wrap;
   }
   // the lists follow Factory & capability: reload them when the card changed since
-  const sig = JSON.stringify([S.id, S.draft.capability, S.draft.carton?.boards, S.draft.materials?.grades, S.draft.rigid?.greyboard, S.draft.rigid?.wraps]);
+  const sig = JSON.stringify([S.id, S.draft.capability, S.draft.carton?.boards, S.draft.materials?.grades, S.draft.rigid?.greyboard, S.draft.rigid?.wraps, S.draft.rigid?.kappa, S.draft.rigid?.inside]);
   if (sig !== S.testOptsSig) { S.testOpts = null; return testView(); }
   if (!S.testOpts.types.length) return wrap.append(el('div', { class: 'panel-card empty' }, 'Tick the box types you make under Factory & capability first.')), wrap;
   const t = testState();
@@ -3795,19 +3821,52 @@ function leadBox() {
       e.target.value = '';
       redrawLead();
     } });
-  const thumbs = Q.photos.length ? el('div', { class: 'qjthumbs' }, Q.photos.map((p, i) => el('div', { class: 'qjthumb' },
-    el('img', { src: p.data_url, alt: `Photo ${i + 1}` }),
+  const vfile = el('input', { type: 'file', accept: 'video/*,.mp4,.mov,.m4v,.webm,.3gp', hidden: true,
+    onchange: async e => {
+      const fl = e.target.files[0];
+      e.target.value = '';
+      if (!fl || Q.photos.length >= 3) return;
+      toast('Reading your video…');
+      try { Q.photos.push(await readVideo(fl, 1280)); } catch (err) { toast(err.message); }
+      redrawLead();
+    } });
+  const thumbs = Q.photos.length ? el('div', { class: 'qjthumbs' }, Q.photos.map((p, i) => el('div', { class: 'qjthumb' + (p.video ? ' vid' : '') },
+    el('img', { src: p.data_url, alt: `${p.video ? 'Video' : 'Photo'} ${i + 1}` }),
     el('button', { type: 'button', 'aria-label': `Remove photo ${i + 1}`, onclick: () => { Q.photos.splice(i, 1); redrawLead(); } }, '×')))) : null;
   const photoBtn = el('button', { type: 'button', class: 'btn line sm qjphoto', disabled: Q.photos.length >= 3, onclick: () => file.click(),
     title: 'A photo gives style and print, not size.' }, '📷 Photo', Q.photos.length ? ` ${Q.photos.length}/3` : '');
+  const videoBtn = el('button', { type: 'button', class: 'btn line sm qjphoto', disabled: Q.photos.length >= 3, onclick: () => vfile.click(),
+    title: 'Four frames are read here; the video is not uploaded.' }, '▶ Video');
+  const speakBtns = SPEECH ? [el('button', { type: 'button', class: 'btn line sm qjspeak' + (Q.rec ? ' on' : ''), 'aria-pressed': Q.rec ? 'true' : 'false', onclick: toggleSpeak },
+    Q.rec ? '■ Stop' : '🎤 Speak'),
+  el('button', { type: 'button', class: 'linkish small qjlang', disabled: !!Q.rec, 'aria-label': 'Speech language', onclick: () => { Q.lang = Q.lang === 'hi-IN' ? 'en-IN' : 'hi-IN'; redrawLead(); } },
+    Q.lang === 'hi-IN' ? 'हि' : 'EN')] : [];
   const readBtn = el('button', { type: 'button', class: 'btn sm', disabled: Q.busy, onclick: () => readLead(false) }, Q.busy ? 'Reading…' : 'Read lead');
   return el('div', { class: 'panel-card qjlead', id: 'qjlead' },
     el('div', { class: 'lrow' }, el('label', {}, 'Paste lead'), infoBtn('test.lead', 'Paste lead')),
     ta, thumbs,
-    el('div', { class: 'qjleadbar' }, photoBtn, infoBtn('test.photo', 'Photo'), file,
-      Q.photos.length ? el('span', { class: 'muted small qjhint' }, 'A photo gives style and print, not size.') : null,
+    el('div', { class: 'qjleadbar' }, photoBtn, infoBtn('test.photo', 'Photo'), file, videoBtn, infoBtn('test.video', 'Video'), vfile,
+      ...speakBtns, SPEECH ? infoBtn('test.speak', 'Speak') : null,
+      Q.photos.length ? el('span', { class: 'muted small qjhint' }, 'A photo or video gives style and print, not size.') : null,
       el('span', { class: 'grow' }), readBtn),
     leadStatus());
+}
+const SPEECH = typeof window !== 'undefined' ? (window.SpeechRecognition || window.webkitSpeechRecognition) : null;   // hidden where the browser can't listen
+function toggleSpeak() {
+  if (Q.rec) { try { Q.rec.stop(); } catch { /* already stopped */ } return; }
+  const r = new SPEECH();
+  r.lang = Q.lang || 'en-IN'; r.continuous = true; r.interimResults = false;
+  r.onresult = e => {
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) Q.lead = ((Q.lead ? Q.lead.trimEnd() + ' ' : '') + e.results[i][0].transcript.trim()).slice(0, 2000);
+    }
+    redrawLead();
+  };
+  r.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') toast('Allow the microphone to speak'); else if (e.error !== 'no-speech' && e.error !== 'aborted') toast("Couldn't hear that. Try again"); };
+  r.onend = () => { if (Q.rec === r) Q.rec = null; redrawLead(); };
+  Q.rec = r;
+  try { r.start(); } catch { Q.rec = null; }
+  redrawLead();
 }
 function redrawLead() { const n = $('qjlead'); if (n) n.replaceWith(leadBox()); }
 
@@ -3819,7 +3878,8 @@ function leadStatus() {
   const canAi = miss.length && !r.capped && !r.aiDone;
   return el('div', { class: 'qjstat small' },
     el('div', { class: 'qjstatrow' },
-      el('span', {}, n ? `Read ${n} field${n > 1 ? 's' : ''}. Check the amber ones.` : 'Nothing in the lead matched the form.'),
+      el('span', {}, n ? `Read ${n} field${n > 1 ? 's' : ''}. Check the amber ones.` : 'Nothing in the lead matched the form.',
+        Q.amber.has('breaks') && S.tests[S.testType]?.breaks ? ` Also asked: ${S.tests[S.testType].breaks} pcs.` : ''),
       Q.undo ? el('button', { type: 'button', class: 'linkish small', onclick: undoRead }, 'Undo') : null),
     miss.length ? el('div', { class: 'qjstatrow' }, el('span', { class: 'qjmiss' }, `Not in the lead: ${miss.join(', ')}`),
       canAi ? el('button', { type: 'button', class: 'btn line sm', disabled: Q.busy, onclick: () => readLead(true) }, 'Read with AI') : null) : null,
@@ -3832,11 +3892,11 @@ const FIELD_NAME = { inner_dims: 'size', design: 'box design', style: 'box style
 
 async function readLead(ai) {
   const text = (Q.lead || '').trim();
-  if (!text && !Q.photos.length) { toast('Paste the lead or add a photo'); return; }
+  if (!text && !Q.photos.length) { toast('Paste the lead or add a photo or video'); return; }
   Q.busy = true; redrawLead();
   let r;
   try {
-    r = await req('POST', `/api/makers/${S.id}/leads/read`, { text: text.slice(0, 2000), images: Q.photos.map(p => ({ data_url: p.data_url })), ai: !!ai });
+    r = await req('POST', `/api/makers/${S.id}/leads/read`, { text: text.slice(0, 2000), images: Q.photos.map(p => ({ data_url: p.data_url, ...(p.video ? { video: true } : {}) })), ai: !!ai });
     Q.api = true;
   } catch (e) {
     Q.busy = false;
@@ -3878,9 +3938,9 @@ function changed(key, redraw) {
 function testForm(t) {
   const type = S.testType, o = S.testOpts, to = o[type], card = type === 'carton' && t.backing === 'card';
   const E = S.cat.enums, C = S.cat.choices || {};
-  const sel = (k, opts, { num: numeric, redraw, aria } = {}) => el('select', { 'aria-label': aria,
-    onchange: e => { t[k] = numeric ? Number(e.target.value) : e.target.value; changed(k, redraw); } },
-  (Array.isArray(opts) ? opts : Object.entries(opts)).map(([v, l]) => el('option', { value: v, selected: String(t[k]) === String(v) }, l)));
+  const sel = (k, opts, { num: numeric, bool, redraw, aria } = {}) => el('select', { 'aria-label': aria,
+    onchange: e => { t[k] = bool ? e.target.value === '1' : numeric ? Number(e.target.value) : e.target.value; changed(k, redraw); } },
+  (Array.isArray(opts) ? opts : Object.entries(opts)).map(([v, l]) => el('option', { value: v, selected: bool ? (t[k] ? '1' : '0') === String(v) : String(t[k]) === String(v) }, l)));
   const inp = (k, attrs = {}) => el('input', { type: 'number', inputmode: 'numeric', value: t[k], ...attrs,
     oninput: e => { t[k] = e.target.value === '' ? '' : Number(e.target.value); changed(k); } });
   const tag = k => (Q.amber.has(k) ? el('span', { class: 'qjtag' }, 'from lead') : null);
@@ -3889,7 +3949,7 @@ function testForm(t) {
   const labels = (keys, dict) => keys.map(k => [k, dict?.[k] || String(k).replace(/_/g, ' ')]);
   const chips = (k, list, dict) => el('div', { class: 'chips' }, list.map(x => el('button', { type: 'button', class: 'chip' + (t[k].includes(x) ? ' on' : ''),
     'aria-pressed': t[k].includes(x) ? 'true' : 'false',
-    onclick: e => { t[k] = t[k].includes(x) ? t[k].filter(y => y !== x) : [...t[k], x]; e.currentTarget.classList.toggle('on'); e.currentTarget.setAttribute('aria-pressed', String(t[k].includes(x))); changed(k); } }, dict?.[x] || x)));
+    onclick: e => { t[k] = t[k].includes(x) ? t[k].filter(y => y !== x) : [...t[k], x]; e.currentTarget.classList.toggle('on'); e.currentTarget.setAttribute('aria-pressed', String(t[k].includes(x))); changed(k, x === 'foil'); } }, dict?.[x] || x)));
   const tabs = o.types;
   const typeSeg = el('div', { class: 'qtabrow' + (Q.amber.has('type') ? ' amber' : ''), 'data-k': 'type' }, el('div', { class: 'seg qtabs', role: 'group', 'aria-label': 'Box type' },
     tabs.map(x => el('button', { type: 'button', class: x === type ? 'on' : '', 'aria-pressed': x === type ? 'true' : 'false',
@@ -3927,6 +3987,9 @@ function testForm(t) {
         fld('Wrap paper', 'test.wrap', sel('wrap', labels(to.wraps, E.wrap)), 'wrap')),
       el('div', { class: 'row2' }, fld('Closure', 'test.closure', sel('closure', labels(clos, E.closure)), 'closure'),
         fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert')),
+      to.board_kinds.length > 1 || to.insides.length > 1 ? el('div', { class: 'row2' },
+        to.board_kinds.length > 1 ? fld('Board', 'test.board_kind', sel('board_kind', labels(to.board_kinds, E.board_kind)), 'board_kind') : null,
+        to.insides.length > 1 ? fld('Inside', 'test.inside_wrap', sel('inside_wrap', labels(to.insides, E.inside_wrap)), 'inside_wrap') : null) : null,
     ];
   } else if (card) {
     const cb = to.carton_boards.find(c => c.key === t.carton_board);
@@ -3943,25 +4006,47 @@ function testForm(t) {
       type === 'corrugated' && to.colours.length > 1 ? fld('Board colour', 'test.board_colour', sel('board_colour', labels(to.colours, E.board_colour), { redraw: true }), 'board_colour') : null,
       type === 'corrugated' && (to.shades || []).length > 1 && t.board_colour !== 'white'
         ? fld('Kraft shade', 'test.kraft_shade', sel('kraft_shade', labels(to.shades, C.kraft_shade || E.kraft_shade)), 'kraft_shade') : null,
+      type === 'corrugated' && to.white_inside ? fld('Inside colour', 'test.inside_colour', sel('inside_colour', labels(['brown', 'white'], { brown: 'Brown', white: 'White inside' })), 'inside_colour') : null,
     ];
   }
-  const pr = t.print_method !== 'none';
+  const pr = t.print_method !== 'none', can = orderCan(t);
+  const LAM = ['matte_lam', 'gloss_lam', 'soft_touch', 'thermal'].filter(x => o.finishes.includes(x)),
+    COAT = ['varnish', 'uv_varnish', 'drip_off'].filter(x => o.finishes.includes(x));
+  const finishSel = (list, name, info) => el('select', { 'aria-label': name, onchange: e => {      // one finish a box: one choice clears the other
+    const v = e.target.value;
+    if (v !== 'none') t.finish = v; else if (list.includes(t.finish)) t.finish = 'none';
+    changed('finish', true); } },
+  ['none', ...list].map(v => el('option', { value: v, selected: (list.includes(t.finish) ? t.finish : 'none') === v }, v === 'none' ? 'None' : E.finish[v])));
   const printGroup = [
     fld('Printing', 'test.print_method', printSeg(t, type, changed), 'print_method'),
     el('div', { class: 'row2' },
-      pr ? fld('Colours', 'test.print_colours', sel('print_colours', Array.from({ length: t._maxCol }, (_, i) => [i + 1, i + 1 === 4 ? '4 (CMYK)' : String(i + 1)]), { num: true }), 'print_colours') : null),
-    o.finishes.length > 1 ? fld('Finish', 'test.finish', sel('finish', labels(o.finishes, E.finish)), 'finish') : null,
+      pr ? fld('Colours', 'test.print_colours', sel('print_colours', Array.from({ length: t._maxCol }, (_, i) => [i + 1, i + 1 === 4 ? '4 (CMYK)' : String(i + 1)]), { num: true }), 'print_colours') : null,
+      pr && can.pantone ? fld('Exact brand colour', 'test.pantone', sel('pantone', [[0, 'No'], [1, 'Yes (Pantone)']], { bool: true }), 'pantone') : null),
+    LAM.length || COAT.length ? el('div', { class: 'row2' },
+      LAM.length ? fld('Lamination', 'test.finish', finishSel(LAM, 'Lamination'), 'finish') : null,
+      COAT.length ? fld('Coating', 'test.coating', finishSel(COAT, 'Coating'), 'finish') : null) : null,
   ];
   const orderGroup = [
     el('div', { class: 'row2' }, fld('Quantity', 'test.quantity', inp('quantity', { min: 10, 'aria-label': 'Quantity' }), 'quantity'),
       fld('Also price at', 'test.quantity_breaks', el('input', { type: 'text', inputmode: 'numeric', value: t.breaks, placeholder: 'e.g. 2000, 5000',
         'aria-label': 'Also price at these quantities', oninput: e => { t.breaks = e.target.value; changed('breaks'); } }), 'breaks')),
+    el('div', { class: 'row2' },
+      fld('Deliver to', 'test.deliver', el('input', { type: 'text', value: t.pincode || t.city || '', placeholder: 'Pincode or city', 'aria-label': 'Deliver to, pincode or city',
+        oninput: e => {
+          const v = e.target.value.trim();
+          if (/^\d{6}$/.test(v)) { t.pincode = v; t.city = ''; } else if (/^\d+$/.test(v)) { t.pincode = ''; t.city = ''; } else { t.pincode = ''; t.city = v; }
+          changed('deliver'); } }), 'deliver'),
+      fld('Needed in (days)', 'test.needed_in_days', inp('needed_in_days', { min: 0, max: 365, 'aria-label': 'Needed in days' }), 'needed_in_days')),
+    el('div', { class: 'row2' },
+      fld('Sample', 'test.sample', sel('sample', [['', '—'], ...Object.entries(E.sample)]), 'sample'),
+      fld('Artwork', 'test.artwork', sel('artwork', [['', '—'], ...Object.entries(E.artwork)]), 'artwork')),
   ];
-  const moreKeys = ['coverage', 'print_sides', 'extras', 'insert', 'items_per_box', 'features', 'design_status'];
+  const moreKeys = ['coverage', 'print_sides', 'extras', 'foil_sq_in', 'insert', 'items_per_box', 'features', 'design_status'];
   const more = [
     pr ? el('div', { class: 'row2' }, fld('Print coverage', 'test.coverage', sel('coverage', labels(['logo', 'partial', 'full'], E.coverage)), 'coverage'),
       fld('Print sides', 'test.print_sides', sel('print_sides', labels(['outside', 'both'], E.print_sides)), 'print_sides')) : null,
     o.extras.length ? fld('Extras', 'test.extras', chips('extras', o.extras, C.extras), 'extras') : null,
+    can.foil ? fld('Foil area (sq in)', 'test.foil_sq_in', inp('foil_sq_in', { min: 0.5, max: 200, step: 'any', inputmode: 'decimal', placeholder: 'e.g. 3', 'aria-label': 'Foil area in square inches' }), 'foil_sq_in') : null,
     type === 'rigid' ? null : el('div', { class: 'row2' }, fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert'),
       fld('Items per box', 'test.items_per_box', inp('items_per_box', { min: 1, max: 48 }), 'items_per_box')),
     type === 'rigid' ? null : fld('Cut into the box', 'test.features', chips('features', Object.keys(S.cat.features), S.cat.features), 'features'),
@@ -3975,8 +4060,8 @@ function testForm(t) {
     Q.from ? el('div', { class: 'muted small qjfrom' }, `Started from ${Q.from}.`) : null,
     grp('Box', boxGroup),
     grp(type === 'rigid' ? 'Board, wrap and fittings' : 'Board', boardGroup),
-    grp('Print', printGroup),
-    grp('Order', orderGroup),
+    grp('Print and finish', printGroup),
+    grp('Order and delivery', orderGroup),
     moreBox);
 }
 

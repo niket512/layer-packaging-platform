@@ -130,6 +130,7 @@ class TestResponseCarriesOrderTerms(unittest.TestCase):
 READS = [
     ("need 500 mailer boxes 12x10x6 inch 3 ply, deliver to 560058", {"pincode": "560058"}),
     ("5000 boxes 12*10*6 3ply, pincode 110001", {"pincode": "110001"}),
+    ("3 ply 12x10x6 inch 1000 pcs. Deliver to 560058. Need in 10 days", {"pincode": "560058"}),      # a full stop after it
     ("1000 pcs RSC 300x200x150 mm, dispatch to Pune", {"city": "Pune"}),
     ("3 ply box 12x10x6 inch 2000 pcs flexo 1 colour pantone green", {"pantone": True}),
     ("2000 boxes 3 ply 12x10x6 inch exact brand colour match", {"pantone": True}),

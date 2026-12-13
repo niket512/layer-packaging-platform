@@ -2068,5 +2068,65 @@
   "key": "bought_inserts.honeycomb",
   "label": "Honeycomb insert",
   "text": "What a honeycomb insert costs you, before fitting. Blank means we price it as a die-cut board insert instead."
+ },
+ {
+  "key": "test.coating",
+  "label": "Coating",
+  "text": "One finish a box. Picking a coating clears the lamination, and the other way round."
+ },
+ {
+  "key": "test.pantone",
+  "label": "Exact brand colour",
+  "text": "Yes when the customer wants one exact brand colour (Pantone). It adds one ink on flexo or offset. Digital matches it closely at no cost."
+ },
+ {
+  "key": "test.foil_sq_in",
+  "label": "Foil area",
+  "text": "The area of foil on one box, in square inches. A logo is about 2 to 4. Priced by area only if you set foil by sq in under Finishing."
+ },
+ {
+  "key": "test.inside_colour",
+  "label": "Inside colour",
+  "text": "White inside uses your inside liner paper. Shown only if you offer a white inside under Factory & capability."
+ },
+ {
+  "key": "test.board_kind",
+  "label": "Board",
+  "text": "Greyboard or the premium kappa board. Kappa shows only if you have set its rates."
+ },
+ {
+  "key": "test.inside_wrap",
+  "label": "Inside",
+  "text": "Plain inside, a lined inside, or gold paper inside. Gold shows only if you have set its rate."
+ },
+ {
+  "key": "test.deliver",
+  "label": "Deliver to",
+  "text": "A 6-digit pincode or a city. With freight rates set, the price gets a freight line. Blank means ex-works."
+ },
+ {
+  "key": "test.needed_in_days",
+  "label": "Needed in",
+  "text": "Days until the customer needs the boxes. It goes on the quotation, not into the price."
+ },
+ {
+  "key": "test.sample",
+  "label": "Sample",
+  "text": "What sample the customer asked for. It goes on the quotation, not into the price."
+ },
+ {
+  "key": "test.artwork",
+  "label": "Artwork",
+  "text": "Whether the customer has artwork ready. It goes on the quotation, not into the price."
+ },
+ {
+  "key": "test.video",
+  "label": "Video",
+  "text": "A short video of the box or product. Four frames are read on your phone or computer; the video itself is never uploaded."
+ },
+ {
+  "key": "test.speak",
+  "label": "Speak",
+  "text": "Say the enquiry and it is typed into the box. Choose English or Hindi first."
  }
 ]
