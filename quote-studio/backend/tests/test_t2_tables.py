@@ -22,7 +22,7 @@ class Editors(unittest.TestCase):
         self.assertIn("const bulk = d =>", bf)
         self.assertIn("{ ...(get(S.draft, path) || {}) }", bf)        # not the copy taken when the table was drawn (a typed price would be lost)
         self.assertIn("[[-1, '−₹1'], [1, '+₹1']]", bf)
-        self.assertIn("S.view === 'quote' && bfs.length", bf)         # Quotation only
+        self.assertIn("gridView() && bfs.length", bf)                   # Quotation and Monthly prices only
         self.assertIn("t[k] != null", bf)                              # an empty BF stays empty
         self.assertIn("save(t)", bf)
 
@@ -33,7 +33,7 @@ class Editors(unittest.TestCase):
 
     def test_operations_are_blocks_of_rows(self):
         ops = fn("opsRates")
-        self.assertIn("const asRows = S.view === 'quote';", ops)
+        self.assertIn("const asRows = gridView();", ops)
         self.assertIn("'formgrid' + (asRows ? ' rows opgrid' : '')", ops)
         self.assertIn("querySelectorAll('input, select, button').forEach(i => { i.disabled = true; })", ops)   # greyed while "I run this" is off
         self.assertIn(".filter(Boolean)", ops)                          # no stray null in the list
@@ -49,12 +49,12 @@ class Editors(unittest.TestCase):
 
     def test_wastage_is_rows(self):
         w = fn("wastageRows")
-        self.assertIn("const asRows = S.view === 'quote';", w)
+        self.assertIn("const asRows = gridView();", w)
         self.assertIn("'field' + (asRows ? ' row' : '')", w)
         self.assertIn("'formgrid rows' : 'formgrid three'", w)
 
     def test_cutting_run_is_a_row(self):
-        self.assertIn("class: 'field cutrun' + (S.view === 'quote' ? ' row' : '')", JS)
+        self.assertIn("class: 'field cutrun' + (gridView() ? ' row' : '')", JS)
 
     def test_plain_helpers_unchanged(self):
         self.assertIn("function gradesEditor(path)", JS)

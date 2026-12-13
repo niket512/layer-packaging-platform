@@ -27,15 +27,17 @@ class Rows(unittest.TestCase):
         for no in ("multi:", "groups:", "mm×mm", "table:", "calibration", "combos", "'date'"):
             self.assertNotIn(no, got, f"{no} must stay as it was")
 
-    def test_only_the_quotation_view_uses_rows(self):
+    def test_only_quotation_and_monthly_use_rows(self):                 # (T4 added Monthly prices)
         fi = field_input()
-        self.assertIn("const asRow = rowOK && S.view === 'quote';", fi)
+        self.assertIn("const asRow = rowOK && gridView();", fi)
+        self.assertIn("const gridView = () => S.view === 'quote' || S.view === 'monthly';", JS)
         self.assertIn("class: 'formgrid' + (S.view === 'quote' ? ' rows' : '')", JS)
 
     def test_help_moves_behind_the_info_button(self):
         fi = field_input()
-        self.assertIn("if (asRow && help && !INFO[infoKey(path)]) INFO[path] = { key: path, label, text: help };", fi)
-        self.assertIn("help && !asRow ? el('div', { class: 'help' }, help) : null", fi)
+        self.assertIn("const foldHelp = gridView() && !!help && !warnHelp;", fi)         # (T4: tables too; a warning about the typed value stays)
+        self.assertIn("if (foldHelp && !INFO[infoKey(path)]) INFO[path] = { key: path, label, text: help };", fi)
+        self.assertIn("help && !foldHelp ? el('div', { class: 'help' }, help) : null", fi)
 
     def test_cell_states(self):
         fi = field_input()

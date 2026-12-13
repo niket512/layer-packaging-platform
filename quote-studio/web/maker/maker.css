@@ -1203,3 +1203,12 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 
 /* T3: the save bar says what is still needed */
 .savebar .state .needcount { color: #B45309; }
+
+/* T4: Monthly prices on the sheet rows, the standard save bar */
+.mupd { border-left-width: 1px; border-radius: 12px; padding: 12px 14px 14px; }
+.mupd .mgroup { margin: 0 0 14px; }
+.mupd .mgroup .scopetag { margin-bottom: 8px; display: inline-block; }
+.mupd .effect { margin: 4px 0 0; }
+.savebar.monthly .pricebar { display: none; }
+.monthlyview { padding-bottom: 12px; }
+@media (max-width: 760px) { .mupd { padding: 10px 10px 12px; } .mupd .mgroup, .mupd .effect { margin-left: 0; margin-right: 0; } }

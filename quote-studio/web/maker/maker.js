@@ -647,7 +647,7 @@ function cutRunField(op, sheetKey, label, help) {
       try { localStorage.setItem(cutNoteKey(op), '1'); } catch { /* shows again next time */ }
       e.target.closest('.cutnote').remove();
     } }, 'Got it')) : null;
-  const node = el('div', { class: 'field cutrun' + (S.view === 'quote' ? ' row' : '') }, lab(label, [`${base}.basis`, `${base}.${cur === 'kg' && !both ? 'per_kg' : sheetKey}`]),
+  const node = el('div', { class: 'field cutrun' + (gridView() ? ' row' : '') }, lab(label, [`${base}.basis`, `${base}.${cur === 'kg' && !both ? 'per_kg' : sheetKey}`]),
     seg, el('div', { class: 'cutinputs' }, inputs), note, help ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => [`${base}.${sheetKey}`, `${base}.per_kg`].forEach(clearErr));
   return cur === 'sheets' && !both ? withTiers(node, `${base}.${sheetKey}`, sheetUnit) : node;
@@ -675,8 +675,9 @@ function fieldInput(path, label, unit, help) {
   const cm = path.match(/^operations\.(slot_crease|die_cut|rotary_die|digital_cut|cutter_creaser|slotter|creaser|printer_slotter|hole_punch)\.(per_1000|per_sheet)$/);
   if (cm) return cutRunField(cm[1], cm[2], label, help);
   unit = liveUnit(path, unit);
+  let warnHelp = false;                                 // a help line that is a warning about the value typed stays on screen
   if (path === 'capability.max_colours' && (get(S.draft, 'capability.print_methods') || []).includes('offset')
-      && Number(get(S.draft, path)) < 4) help = `Full-colour (4-colour) offset jobs won't reach you at ${num(get(S.draft, path))}. Most offset presses print 4 or more.`;
+      && Number(get(S.draft, path)) < 4) { help = `Full-colour (4-colour) offset jobs won't reach you at ${num(get(S.draft, path))}. Most offset presses print 4 or more.`; warnHelp = true; }
   const val = get(S.draft, path);
   // choices that can show or hide other fields re-draw the form; typed numbers don't (keeps focus)
   const change = (v, redraw) => {
@@ -931,8 +932,9 @@ function fieldInput(path, label, unit, help) {
     ? el('span', { class: 'typtag', title: 'Our typical rate: change it if yours differs' }, 'Typical') : null;
   if (typical) input.addEventListener('input', () => typical.remove(), { once: true });
   const needTag = unconf && st === 'needed' ? el('span', { class: 'needtag', title: "Your own answer: we don't guess this one" }, 'Needed') : null;
-  const asRow = rowOK && S.view === 'quote';
-  if (asRow && help && !INFO[infoKey(path)]) INFO[path] = { key: path, label, text: help };      // the help line moves behind the label's ⓘ
+  const asRow = rowOK && gridView();
+  const foldHelp = gridView() && !!help && !warnHelp;       // Quotation and Monthly prices: a help line moves behind the label's ⓘ (tables too)
+  if (foldHelp && !INFO[infoKey(path)]) INFO[path] = { key: path, label, text: help };
   const head = lab(label, path, (S.cat.trade_names || {})[path]);
   if (typical) head.append(typical);                    // one look for "Typical": a small tag beside the label
   if (needTag) head.append(needTag);
@@ -948,7 +950,7 @@ function fieldInput(path, label, unit, help) {
   }
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
   const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (asRow ? ' row' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
-    head, input, help && !asRow ? el('div', { class: 'help' }, help) : null);
+    head, input, help && !foldHelp ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
   if (unconf) {                                         // any answer, even the same number, confirms it
@@ -1577,10 +1579,10 @@ function paperBfEditor(path, val) {
   const next = b => { const up = bfs.filter(x => Number(x) >= Number(b)); return up.length ? up[0] : bfs[bfs.length - 1]; };
   const upd = fmtDateLong(get(S.draft, 'materials.rates_updated'));
   const bulk = d => { const t = { ...(get(S.draft, path) || {}) }; for (const k of Object.keys(t)) if (t[k] != null) t[k] = Math.max(0, Math.round((Number(t[k]) + d) * 100) / 100); save(t); render(); };
-  const bulkBar = S.view === 'quote' && bfs.length ? el('span', { class: 'bulk', role: 'group', 'aria-label': 'Change every BF price' },
+  const bulkBar = gridView() && bfs.length ? el('span', { class: 'bulk', role: 'group', 'aria-label': 'Change every BF price' },
     el('span', { class: 'muted small' }, 'All BF'), [[-1, '−₹1'], [1, '+₹1']].map(([d, t]) => el('button', { type: 'button', class: 'chip', onclick: () => bulk(d) }, t))) : null;
   return el('div', {}, el('div', { class: 'bfrows' }, rows),
-    el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, add, addBtn, bulkBar, upd ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
+    el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, add, addBtn, bulkBar, upd && S.view !== 'monthly' ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
     missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF in your grades is priced at your ${next(b)} BF rate`).join('; ') + '. Add it, or change the grade.') : null);
 }
 
@@ -1736,7 +1738,7 @@ function opsRates(keys) {
   const toggle = (o, v) => { setp(S.draft, `operations.${o.key}.offered`, v); saveDraft(); livePreview(); render(); };
   const list = S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && need.has(o.key));
   if (!list.length) return null;
-  const asRows = S.view === 'quote';
+  const asRows = gridView();
   return el('div', { class: 'ops wide' }, list.map(o => {
     const on = !!ops[o.key]?.offered;
     const fields = on || asRows ? opFields(o) : [];       // Quotation: the rates stay in view, greyed, while "I run this" is off
@@ -1901,7 +1903,7 @@ function wastageBlock() {
 // own Wastage, with the same keys; the Simple % / Per job switch stays in For every box type, and these rows follow it.
 function wastageRows(type) {
   if (get(S.draft, 'materials.wastage.mode') === 'flat') return null;
-  const asRows = S.view === 'quote';
+  const asRows = gridView();
   const cell = (group, [k, label, when], unit) => shown(when) ? el('div', { class: 'field' + (asRows ? ' row' : '') },
     el('div', { class: 'lrow' }, el('label', {}, label), infoBtn(`materials.wastage.${group}.${k}`, label)),
     el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: wastageVal(group, k), 'aria-label': `${label}, ${unit}`,
@@ -2342,6 +2344,7 @@ function homeOf(sec, d = S.draft) {
 // prices stay in each box type's Essentials (buildSteps), so a new factory sees one flow.
 function monthlyOn() { return everPublished() && keyFields(S.cat.monthly || []).length > 0; }
 function monthlyPaths() { return keyFields(S.cat.monthly || []).map(m => m.f[0]); }
+const gridView = () => S.view === 'quote' || S.view === 'monthly';       // T1/T4: these tabs take their rates as grid rows
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();
@@ -3067,34 +3070,28 @@ function otherDirtyNames(R) {
   if (dirtyViews().factory) names.push('Factory & capability');
   return names;
 }
-function monthlyFoot(R) {
-  const others = otherDirtyNames(R);
-  return [el('button', { type: 'button', class: 'btn', 'data-mpublish': '1', disabled: !isDirty(), onclick: publish }, 'Publish new prices'),
-    el('span', { class: 'muted small' }, !isDirty() ? 'Nothing changed yet.' : others.length ? `Also publishes: ${others.join(', ')}.` : 'Nothing else changed.')];
-}
 // the Monthly prices view: a top-level view beside Quotation, so the monthly variables sit apart from the box-type tabs
 function monthlyView() {
   const R = S.steps = buildSteps('quote');
-  const wrap = el('div');
-  wrap.append(el('div', { class: 'vhead' }, el('h1', {}, 'Monthly prices'), el('span', { class: 'badge warn' }, 'Update when mill prices move')),
-    monthlyCard(R) || el('p', { class: 'muted' }, 'No monthly prices for this factory yet.'));
+  const wrap = el('div', { class: 'monthlyview' });
+  const last = fmtDate(get(S.draft, 'materials.rates_updated')) || fmtDate(flow().changed.monthly);
+  wrap.append(...[el('div', { class: 'vhead' }, el('h1', {}, 'Monthly prices'), last ? el('span', { class: 'tag' }, `Last changed ${last}`) : null),
+    monthlyCard(R) || el('p', { class: 'muted' }, 'No monthly prices for this factory yet.'),
+    savebar('monthly')].filter(Boolean));
   return wrap;
 }
-// the mill prices (each under its box type's scope), what they do to the quotes, publish
+// the mill prices (each under its box type's scope), and what they do to the quotes
 function monthlyCard(R) {
   if (!R.mon.length) return null;
   const paths = R.mon.map(m => m.f[0]);
-  const last = fmtDate(get(S.draft, 'materials.rates_updated')) || fmtDate(flow().changed.monthly);
   const card = el('section', { class: 'mupd open' + (pathsDirty(paths) ? ' dirty' : '') + (errIn(paths) ? ' err' : ''),
     id: 'mupd', 'aria-label': 'Monthly prices' });
-  card.append(el('p', { class: 'muted small intro' }, 'Your mill prices. Change what moved this month and see what it does to your quotes.', last ? ` Last changed ${last}.` : null),
-    ...R.groups.map(g => {
+  card.append(...R.groups.map(g => {
       const list = R.mon.filter(m => m.home === g);
       return list.length ? el('div', { class: 'mgroup' }, el('span', { class: 'scopetag ' + g }, SCOPE_TAG[g]),
-        el('div', { class: 'formgrid' }, list.map(m => { tiersOff = true; try { return fieldInput(...m.f); } finally { tiersOff = false; } }))) : null;
+        el('div', { class: 'formgrid rows' }, list.map(m => { tiersOff = true; try { return fieldInput(...m.f); } finally { tiersOff = false; } }))) : null;
     }).filter(Boolean),
-    el('div', { class: 'effect' }, el('h3', {}, 'Effect on your quotes'), el('div', { id: 'meffect' }, el('span', { class: 'muted small' }, 'Working out…'))),
-    el('div', { class: 'mfoot', id: 'mfoot' }, monthlyFoot(R)));
+    el('div', { class: 'effect' }, el('h3', {}, 'Effect on your quotes'), el('div', { id: 'meffect' }, el('span', { class: 'muted small' }, 'Working out…'))));
   card.addEventListener('focusin', e => { if (e.target.matches('input')) livePreview(); });
   card.addEventListener('input', monthlyEffectSoon);
   return card;
@@ -3113,7 +3110,7 @@ async function monthlyEffect() {
   $('meffect').replaceChildren(...rows.filter(Boolean).map(({ t, smp, qty, a, b }) => {
     const d = pct(a, b);
     return el('div', { class: 'erow' }, el('span', { class: 'el' }, el('span', { class: 'scopetag ' + t }, SCOPE_TAG[t]), ` ${smp.label} ×${num(qty)}`),
-      el('span', { class: 'ev num' }, a == null ? '–' : inr(a, 2), ' → ', el('b', {}, b == null ? 'can\'t make' : inr(b, 2))),
+      el('span', { class: 'ev num' }, el('b', {}, b == null ? 'can\'t make' : inr(b, 2))),
       el('span', { class: 'ed' + (d > 0.05 ? ' up' : d < -0.05 ? ' down' : '') }, deltaText(d)));
   }));
 }
@@ -3123,7 +3120,6 @@ function refreshMonthly() {
   const R = S.steps, m = $('mupd');
   if (!R || !m) return;
   m.classList.toggle('dirty', pathsDirty(R.mon.map(x => x.f[0])));
-  $('mfoot')?.replaceChildren(...monthlyFoot(R));
 }
 
 // what the bar says: the answers still needed (a factory that has not published), a fix to make, else how many cells are edited
@@ -3255,7 +3251,7 @@ function alsoCard(tab) {
 }
 
 function savebar(view) {
-  return el('div', { class: 'savebar sticky', 'data-rate': '1', id: 'savebar' },
+  return el('div', { class: 'savebar sticky' + (view === 'monthly' ? ' monthly' : ''), 'data-rate': '1', id: 'savebar' },
     el('button', { type: 'button', class: 'pricebar', id: 'pricebar', 'aria-label': 'Live sample quote',
       onclick: () => document.getElementById('live')?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, 'Live sample…'),
     el('span', { class: 'state' + (isDirty() ? ' dirty' : '') + (S.errPaths.length ? ' err' : '') }, stateNodes()),
