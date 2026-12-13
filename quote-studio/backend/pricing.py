@@ -131,6 +131,12 @@ DEFAULT_RATE_CARD = {
                         "complex_die": 1.5, "screen": 3.0},
             "cost_pct": 5,                # 13 Dec: mode "cost": one % of the box cost, added after every cost and before margin
             "cost_by_qty": None,          # 13 Dec: the same by quantity: [{min_qty, pct}]; blank = cost_pct
+            # 14 Dec: mode "stage": a % of cost for each stage the job goes through, summed; each by quantity [{min_qty, pct}]
+            # (blank = the typical % here). No sheets anywhere: a factory owner doesn't count set-up sheets.
+            "stage_board_pct": 3, "stage_board_by_qty": None, "stage_flexo_pct": 2, "stage_flexo_by_qty": None,
+            "stage_offset_pct": 3, "stage_offset_by_qty": None, "stage_digital_pct": 1, "stage_digital_by_qty": None,
+            "stage_screen_pct": 2, "stage_screen_by_qty": None, "stage_punching_pct": 3, "stage_punching_by_qty": None,
+            "stage_finishing_pct": 2, "stage_finishing_by_qty": None, "stage_gluing_pct": 1, "stage_gluing_by_qty": None,
         },
     },
     "board_rates": {                      # bought corrugated sheets, standard grade, before inward freight
@@ -3730,6 +3736,36 @@ def complex_die(geo):
     return bool(geo.get("cutouts") or geo.get("perf_m") or dens > COMPLEX_RULE_M2)
 
 
+STAGE_LABEL = {"board": "board", "flexo": "flexo", "offset": "offset", "digital": "digital print", "screen": "screen print",
+               "punching": "punching", "finishing": "finishing", "gluing": "gluing"}
+
+
+def stage_wastage(s, rc, geo, route, q):
+    """[(stage label, % at q)] for the stages this job goes through: the board, its print method, punching on a die route,
+    a finish, and gluing for a carton or a box with a glued or stitched joint. Each is the factory's own % at the order
+    size (stage_<k>_by_qty, else its single stage_<k>_pct)."""
+    w = (rc["materials"].get("wastage") or {})
+    q = q or s.get("quantity") or 1
+    keys = ["board"]
+    pm = s.get("print_method")
+    if _litho_inside(s):
+        keys += ["offset", "flexo"]
+    elif pm in ("flexo", "offset", "digital", "screen"):
+        keys.append(pm)
+    if route in ("die_cut", "rotary_die", "digital_cut"):
+        keys.append("punching")
+    if s.get("finish") and s["finish"] != "none":
+        keys.append("finishing")
+    if _card(s) or (route != "rigid" and any(o in ("side_glue", "stitch", "tape_joint", "lock_bottom") for o in joint_ops_for(s))):
+        keys.append("gluing")
+    out = []
+    for k in keys:
+        single = w.get(f"stage_{k}_pct")
+        single = single if _isnum(single) else DEFAULT_RATE_CARD["materials"]["wastage"][f"stage_{k}_pct"]
+        out.append((STAGE_LABEL[k], _slab_value(w.get(f"stage_{k}_by_qty"), q, "pct", single)))
+    return out
+
+
 def wastage_plan(s, rc, geo, route, q=None):
     """Sheets lost to wastage: set-up sheets for each operation in the route (cutting, printing by colour,
     lamination) plus a running % by print method and die complexity. Old cards use their single flat %."""
@@ -3741,6 +3777,11 @@ def wastage_plan(s, rc, geo, route, q=None):
             pct = _slab_value(w.get("cost_by_qty"), q, "pct", pct)          # by quantity (13 Dec); blank = the one %
         return {"mode": "cost", "setup_sheets": 0, "parts": [], "run_pct": 0, "cost_pct": pct,
                 "text": f"Wastage: {pct:g}% of the box cost, added before margin", "detail": ""}
+    if w.get("mode") == "stage":                  # 14 Dec: a % per stage this job goes through, summed, added to the cost like "cost"
+        st = stage_wastage(s, rc, geo, route, q)
+        pct = round(sum(p_ for _, p_ in st), 2)
+        return {"mode": "cost", "setup_sheets": 0, "parts": [], "run_pct": 0, "cost_pct": pct, "stages": st,
+                "text": "Wastage: " + " + ".join(f"{lb} {p_:g}%" for lb, p_ in st) + f" = {pct:g}% of the box cost, added before margin", "detail": ""}
     if w.get("mode") == "flat":
         pct = m["wastage_pct"]
         return {"mode": "flat", "setup_sheets": 0, "parts": [], "run_pct": pct, "text": f"Wastage: {pct:g}%",
@@ -3781,7 +3822,7 @@ def startup_m2(rc, layout):
     """Board (m²) the corrugator runs while it comes up to speed: metres per order × the sheet's width (its shorter
     side, a conservative web width). Per-job wastage only: a flat % already covers it."""
     m = rc["materials"]
-    if (m.get("wastage") or {}).get("mode") in ("flat", "cost"):
+    if (m.get("wastage") or {}).get("mode") in ("flat", "cost", "stage"):
         return 0.0
     metres = _num(m.get("startup_m"))
     return metres * min(layout["sheet_mm"]) / 1000 if metres > 0 else 0.0

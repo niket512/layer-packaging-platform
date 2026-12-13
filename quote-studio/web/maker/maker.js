@@ -1984,7 +1984,7 @@ function wastageBlock() {
 // T7: the rows a box type alone reads (flexo and slotting for corrugated; offset for carton and the rigid wrap) sit in that type's
 // own Wastage, with the same keys; the Simple % / Per job switch stays in For every box type, and these rows follow it.
 function wastageRows(type) {
-  if (['flat', 'cost'].includes(get(S.draft, 'materials.wastage.mode'))) return null;
+  if (['flat', 'cost', 'stage'].includes(get(S.draft, 'materials.wastage.mode'))) return null;
   const asRows = gridView();
   const cell = (group, [k, label, when], unit) => shown(when) ? el('div', { class: 'field' + (asRows ? ' row' : '') },
     el('div', { class: 'lrow' }, el('label', {}, label), infoBtn(`materials.wastage.${group}.${k}`, label)),
@@ -3285,7 +3285,7 @@ function secSummary(st) {
     }
     case 'rigid_board': return has('rigid.greyboard') ? ESS_SHORT['rigid.greyboard'](get(d, 'rigid.greyboard')) || genericSummary(st) : genericSummary(st);
     case 'rigid_wrap': return has('rigid.wraps') ? ESS_SHORT['rigid.wraps'](get(d, 'rigid.wraps')) || genericSummary(st) : genericSummary(st);
-    case 'wastage': return get(d, 'materials.wastage.mode') === 'cost' ? `${num(get(d, 'materials.wastage.cost_pct'))}% of the box cost`
+    case 'wastage': return get(d, 'materials.wastage.mode') === 'stage' ? 'A % for each stage' : get(d, 'materials.wastage.mode') === 'cost' ? `${num(get(d, 'materials.wastage.cost_pct'))}% of the box cost`
       : get(d, 'materials.wastage.mode') === 'flat' ? `${num(get(d, 'materials.wastage_pct'))}% on every job`
       : `Set-up sheets per job + ${num(wastageVal('run_pct', 'plain'))}% plain running`;
     case 'other': { const oc = (d.other_charges || []).filter(c => c && c.name); return oc.length ? many(oc.map(c => c.name)) : 'None'; }
@@ -3626,7 +3626,8 @@ function alsoCard(tab) {
     .concat((cap.extras || []).includes('spot_uv') ? [`Spot UV ${r(g('finishing.spot_uv_per_m2'), 2)}/m²`] : [],
       (cap.extras || []).includes('foil') ? [`Foil ${r(g('finishing.foil_per_1000'))}/1,000`] : []);
   if (fin.length) rows.push(['Finishing', fin.join(' · '), 'finishing']);
-  if (g('materials.wastage.mode') === 'cost') rows.push(['Wastage', `${num(g('materials.wastage.cost_pct'))}% of the box cost`, 'wastage']);
+  if (g('materials.wastage.mode') === 'stage') rows.push(['Wastage', 'A % for each stage', 'wastage']);
+  else if (g('materials.wastage.mode') === 'cost') rows.push(['Wastage', `${num(g('materials.wastage.cost_pct'))}% of the box cost`, 'wastage']);
   else if (g('materials.wastage.mode') === 'flat') rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% on every job`, 'wastage']);
   else {
     const pr = tab === 'carton' || tab === 'rigid' ? 'offset' : (cap.print_methods || []).includes('flexo') ? 'flexo' : 'plain';
@@ -4654,7 +4655,7 @@ function sheetControl(q) {
       el('button', { type: 'button', class: 'btn sm', onclick: () => { if (Number(w.value) >= 50 && Number(l.value) >= 50) { t.sheet_override = { sheet_mm: [Number(w.value), Number(l.value)], ups: u.value ? Number(u.value) : null }; saveTests(); priceSoon(); } } }, 'Use this sheet'),
       ov ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { delete t.sheet_override; saveTests(); priceSoon(); } }, 'Use ours') : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')));
   };
-  const line = () => box.replaceChildren(el('span', { class: 'muted small' }, `Sheet ${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm · ${lay.ups} up${ov ? ' (yours, for this quote)' : ''} `),
+  const line = () => box.replaceChildren(el('span', { class: 'muted small' }, `Sheet ${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm · ${lay.ups} up${lay.utilisation != null ? ` · ${Math.round(lay.utilisation * 100)}% used` : ''}${ov ? ' (yours, for this quote)' : ''} `),
     el('button', { type: 'button', class: 'linkish small', onclick: show }, ov ? 'Change' : 'Edit'));
   line();
   return box;

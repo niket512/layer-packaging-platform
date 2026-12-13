@@ -115,12 +115,14 @@ TREE = [
     G("bought_inserts", "Bought inserts", "corrugated", [
         L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
         L("bought_inserts.pulp"), L("bought_inserts.honeycomb"),
-    ], also=["carton"]),
+    ], also=["carton"], when="bought_inserts.foam|bought_inserts.epe|bought_inserts.eva|bought_inserts.pulp|bought_inserts.honeycomb"),
+    # 14 Dec: bought inserts (foam, pulp, honeycomb) are priced by size, density, cavities and moulds: not asked until we have a flow for them.
+    # The group shows only for a factory that already gave a rate, so nothing it set is hidden.
 
     T("sheet_size", "Sheet and size", "corrugated", note="Our standard sizes", detail=[
         L("geometry.sheet_trim_mm"), L("geometry.sheet_gap_mm"),
         NEW("geometry.sheet_gripper_mm", "Gripper edge, on the sheet length", "mm"),
-        L("geometry.glue_flap_mm"), L("geometry.blank_allowance_by_ply"), L("geometry.max_ups"), L("geometry.min_sheet_mm"),
+        L("geometry.glue_flap_mm"), L("geometry.blank_allowance_by_ply"), L("geometry.max_ups"),
         L("capability.split_big_boxes"),
     ]),
 
@@ -233,18 +235,28 @@ TREE = [
     ]),
 
     T("wastage", "Wastage", "common",
-      mode={"path": "materials.wastage.mode", "simple": "cost", "detail": "dynamic"},
+      mode={"path": "materials.wastage.mode", "simple": "cost", "detail": "stage"},
       summary=[NEW("materials.wastage.cost_by_qty", "Wastage, % of cost", "%", qty=True, key="pct", base="materials.wastage.cost_pct"),
                L("materials.wastage.cost_pct", label="Wastage, % of cost (from 1 box)", unit="%")],
       detail=[
-          L("materials.wastage.setup_sheets", label="Set-up sheets, per machine", unit="sheets"),
-          L("materials.wastage.run_pct", label="Running wastage, by process", unit="%"),
-          L("materials.trim_pct"), L("materials.startup_m"), L("materials.pasting_waste_pct"),
-          T("print_waste", "Print and finishing waste", "common", note="Same sheets as the board", detail=[
-              L("materials.print_wastage_pct", label="Wastage on print and finishing", unit="%"),
-              L("materials.finish_wastage_pct", label="Wastage on finishing", unit="%"),
-              L("materials.lamination_wastage_pct", label="Lamination wastage", unit="%"),
-          ]),
+          NEW("materials.wastage.stage_board_by_qty", "Making the board (trim, start-up, pasting)", "%", qty=True, key="pct", base="materials.wastage.stage_board_pct"),
+          NEW("materials.wastage.stage_flexo_by_qty", "Flexo printing", "%", qty=True, key="pct", base="materials.wastage.stage_flexo_pct", when="capability.print_methods~flexo"),
+          NEW("materials.wastage.stage_offset_by_qty", "Offset printing", "%", qty=True, key="pct", base="materials.wastage.stage_offset_pct", when="capability.print_methods~offset"),
+          NEW("materials.wastage.stage_digital_by_qty", "Digital printing", "%", qty=True, key="pct", base="materials.wastage.stage_digital_pct", when="capability.print_methods~digital"),
+          NEW("materials.wastage.stage_screen_by_qty", "Screen printing", "%", qty=True, key="pct", base="materials.wastage.stage_screen_pct", when="capability.print_methods~screen"),
+          NEW("materials.wastage.stage_punching_by_qty", "Punching and die-cutting", "%", qty=True, key="pct", base="materials.wastage.stage_punching_pct", when="need:die_cut"),
+          NEW("materials.wastage.stage_finishing_by_qty", "Lamination and finishing", "%", qty=True, key="pct", base="materials.wastage.stage_finishing_pct"),
+          NEW("materials.wastage.stage_gluing_by_qty", "Gluing and stitching", "%", qty=True, key="pct", base="materials.wastage.stage_gluing_pct"),
+          G("wastage_sheets", "Sheet-based wastage (your earlier setting)", "common", [
+              L("materials.wastage.setup_sheets", label="Set-up sheets, per machine", unit="sheets"),
+              L("materials.wastage.run_pct", label="Running wastage, by process", unit="%"),
+              L("materials.trim_pct"), L("materials.startup_m"), L("materials.pasting_waste_pct"),
+              T("print_waste", "Print and finishing waste", "common", note="Same sheets as the board", detail=[
+                  L("materials.print_wastage_pct", label="Wastage on print and finishing", unit="%"),
+                  L("materials.finish_wastage_pct", label="Wastage on finishing", unit="%"),
+                  L("materials.lamination_wastage_pct", label="Lamination wastage", unit="%"),
+              ]),
+          ], when="materials.wastage.mode=dynamic|materials.wastage.mode=flat"),
       ]),
 
     G("profit_terms", "Profit and terms", "common", [

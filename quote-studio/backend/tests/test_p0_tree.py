@@ -98,7 +98,7 @@ class Structure(unittest.TestCase):
 
     def test_modes_point_at_existing_keys(self):
         want = {"making.conversion_mode": ({"constant", "pieces"}, "conversion_mode"),
-                "materials.wastage.mode": ({"cost", "dynamic"}, None), "commercial.tooling": ({"separate", "spread"}, "tooling")}
+                "materials.wastage.mode": ({"cost", "stage"}, None), "commercial.tooling": ({"separate", "spread"}, "tooling")}
         for n in quote_tree.nodes(TREE):
             if n.get("mode"):
                 vals, choice = want[n["mode"]["path"]]

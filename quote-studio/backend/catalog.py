@@ -57,6 +57,7 @@ RATE_SECTIONS = [
          ("capability.diecut_max_mm", "Largest die-cut sheet", "mm×mm",
           "Only if your die-cutter takes a smaller sheet than your corrugator. Optional; not used in prices yet"),
          ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
+         ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "The smallest sheet your machines can feed, width × length. A blank smaller than this is laid out at more ups or on a bigger sheet"),
      ]},
     # "Slotting and joints you run" and "Cutting and extras you run" were removed (TAB3 item 5): the operations a factory
     # runs are implied by the designs it ticks (pricing.design_ops); their switches live in Quotation's "More operations".
@@ -242,7 +243,7 @@ RATE_SECTIONS = [
          ("capability.litholam_make", "Litho-lam pasted by", "litholam_make", "Machine or hand. Sets lead time only", LITHO),
      ]},
     {"id": "wastage_corrugated", "view": "quote", "tab": "corrugated", "line": "flute", "rows": "corrugated", "title": "Wastage",
-     "when": "materials.wastage.mode!=cost",                      # 13 Dec: one % of cost leaves nothing to set here
+     "when": "materials.wastage.mode!=cost&materials.wastage.mode!=stage",                      # 13 Dec: one % of cost leaves nothing to set here
      "intro": "Board lost making the sheet. Set-up sheets and the running % for each machine are in Wastage under For every box type.",
      "fields": [
          ("materials.trim_pct", "Corrugator trim", "%", "Board lost to reel and side trim (3% is typical)", REELS),
@@ -268,7 +269,6 @@ RATE_SECTIONS = [
          ("geometry.sheet_trim_mm", "Sheet trim, each edge", "mm", "Trimmed off every edge of the corrugated sheet"),
          ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
          ("geometry.max_ups", "Most blanks on one sheet (ups)", "ups", "The most boxes you cut from one corrugated sheet; we pick the cheapest ups up to this for each quantity"),
-         ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "Width × length your machines can't go below; small blanks then run more ups or on a bigger sheet"),
          ("materials.takeup.E", "Take-up, E-flute", "×", "How much more paper a wave uses than its flat area", "capability.flutes~E&" + REELS),
          ("materials.takeup.B", "Take-up, B-flute", "×", "", "capability.flutes~B&" + REELS),
          ("materials.takeup.C", "Take-up, C-flute", "×", "", "capability.flutes~C&" + REELS),
@@ -332,7 +332,7 @@ RATE_SECTIONS = [
          ("printing.digital_card_setup", "Digital set-up on card", "₹/job", "",
           "capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid"),
      ]},
-    {"id": "wastage_carton", "view": "quote", "tab": "carton", "rows": "carton", "title": "Wastage", "when": "materials.wastage.mode!=cost",
+    {"id": "wastage_carton", "view": "quote", "tab": "carton", "rows": "carton", "title": "Wastage", "when": "materials.wastage.mode!=cost&materials.wastage.mode!=stage",
      "intro": "Sheets lost on the carton line. Die-cutting and the other shared machines are in Wastage under For every box type.",
      "fields": []},
     {"id": "curve_carton", "view": "quote", "tab": "carton", "title": "Price by quantity", "special": "curve",
