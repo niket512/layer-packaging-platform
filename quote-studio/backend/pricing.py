@@ -4478,9 +4478,10 @@ def _debug_trace(out, s, rc):
         for l_ in board["layers"]:
             g_, pk = l_.get("gsm", 0), l_.get("per_kg", 0)
             gx = f"{l_['flat_gsm']} × {l_['takeup']}" if l_.get("takeup") else f"{g_:g}"
-            rows.append([l_["role"], f"{gx} g × {rs(pk, 0) if float(pk).is_integer() else rs(pk)}/kg ÷ 1000", f"₹{f(g_ * pk / 1000, 3)}/m²"])
+            rows.append([l_["role"], f"{gx} g/m² × {rs(pk, 0) if float(pk).is_integer() else rs(pk)}/kg ÷ 1000", f"₹{f(g_ * pk / 1000, 3)}/m²"])
         gf = board.get("grade_factor", 1)
-        rows.append(["Board weight", " + ".join(f"{l_.get('gsm', 0):g}" for l_ in board["layers"]) + " g", f"{f(board['kg_m2'], 3)} kg/m²"])
+        rows.append(["Board weight", " + ".join(f"{l_.get('gsm', 0):g}" for l_ in board["layers"]) + " g/m² ÷ 1000", f"{f(board['kg_m2'], 3)} kg/m²"])
+        rows.append(["Board in one box", f"{f(board['kg_m2'], 3)} kg/m² × {f(geo['net_m2'], 4)} m² of box", f"{f(board['kg_m2'] * geo['net_m2'] * 1000, 0)} g"])
         rows.append(["Board price", " + ".join(f(l_.get("gsm", 0) * l_.get("per_kg", 0) / 1000, 3) for l_ in board["layers"]) + (f" × {gf}" if gf != 1 else ""),
                      f"₹{f(board['inr_m2'], 3)}/m²"])
         sec("3 · Board per m²", rows)
