@@ -27,6 +27,17 @@ class Debug(unittest.TestCase):
                 n += 1
         self.assertGreater(n, 20)
 
+    def test_each_quantity_has_its_own_working(self):       # 13 Dec: toggles in How this price is built
+        rc = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        s, _ = server.test_brief({"design": "0201", "inner_dims": [300, 200, 150], "quantity": 1000, "print_method": "flexo", "print_colours": 1}, rc)
+        q = pricing.quote(s, rc, breaks=[1000, 5000, 20000])
+        drc = pricing.full_rate_card(rc)
+        for b in q["breaks"]:
+            rows = {r[0]: r for x in pricing.debug_trace(q, q["spec"], drc, b) for r in x["rows"]}
+            self.assertEqual(rows["Price a box"][2], f"₹{b['per_box']:,.2f}")
+            self.assertEqual(rows["Ups"][2], str((b.get("plan") or {}).get("ups") or q["layout"]["ups"]))
+            self.assertIn(f"{b['qty']:,} boxes", rows["Net sheets"][1])
+
     def test_brand_view_has_no_working(self):
         self.assertNotIn("debug", pricing.quote({"design": "0201", "inner_dims": [300, 200, 150], "quantity": 1000},
                                                  dict(catalog.DEMO_MAKERS)["MK-KAVERI"]))

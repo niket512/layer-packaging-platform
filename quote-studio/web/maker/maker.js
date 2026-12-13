@@ -4623,11 +4623,20 @@ function buildDetails(q) {
     drawn = true;
     const rigid = q.spec.route === 'rigid';
     if (Array.isArray(q.debug) && q.debug.length) {   // 13 Dec: the working as equations (pricing.debug_trace), label = expression = result
-      body.append(el('p', { class: 'muted small' }, `Priced as: ${briefLine(q)}.`),
-        ...q.debug.map(x => el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),
+      const by = q.debug_by_qty || {}, qtys = Object.keys(by).map(Number).sort((a, b) => a - b);
+      const work = el('div', {});
+      const draw = n => {                              // one quantity's working; the toggles pick which
+        const secs = by[String(n)] || q.debug;
+        work.replaceChildren(...secs.map(x => el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),
           el('table', { class: 'eqtab' }, el('tbody', {}, (x.rows || []).map(r => Array.isArray(r)
             ? el('tr', {}, el('th', {}, r[0]), el('td', { class: 'eqx' }, r[1] ? `= ${r[1]}` : ''), el('td', { class: 'eqr' }, `= ${r[2]}`))
             : el('tr', {}, el('td', { colspan: 3 }, r))))))));
+        tg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.q) === n)));
+      };
+      const tg = el('div', { class: 'eqqty', role: 'group', 'aria-label': 'Quantity' },
+        qtys.map(n => el('button', { type: 'button', 'data-q': n, onclick: () => draw(n) }, `${num(n)} boxes`)));
+      body.append(el('p', { class: 'muted small' }, `Priced as: ${briefLine(q)}.`), qtys.length > 1 ? tg : null, work);
+      draw(q.selected.qty);
       return;
     }
     body.append(...[el('p', { class: 'muted small' }, `Priced as: ${briefLine(q)}.`),

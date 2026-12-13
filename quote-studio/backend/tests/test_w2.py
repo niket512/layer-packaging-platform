@@ -67,7 +67,7 @@ class Rest(unittest.TestCase):
     def test_debug_formula_on_quote_a_job(self):
         # 13 Dec: the working is shown as equations inside "How this price is built" (pricing.debug_trace)
         self.assertNotIn("formulaBox(", JS)
-        self.assertIn("q.debug.map(", JS)
+        self.assertIn("q.debug_by_qty", JS)
         self.assertIn("'How this price is built'", JS)
 
 

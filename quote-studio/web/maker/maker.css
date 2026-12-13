@@ -1343,3 +1343,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .eqtab .eqr { text-align: right; font-weight: 700; width: 150px; }
 .eqtab tr + tr { border-top: 1px solid var(--line, #ecece6); }
 @media (max-width: 600px) { .eqtab th { width: 34%; } .eqtab .eqr { width: 30%; } }
+.eqqty { display: inline-flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 6px; }
+.eqqty button { border: 1px solid var(--line, #d9d9d2); background: #fff; border-radius: 999px; padding: 4px 12px; font-size: 13px; cursor: pointer; }
+.eqqty button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }

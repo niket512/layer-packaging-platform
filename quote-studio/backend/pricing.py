@@ -3428,7 +3428,9 @@ def quote(spec, rate_card, maker=None, breaks=None):
             return _at_quantity(q, s, rc, geo, layout, board, route, src)
         p_, _r = choose_plan(s, rc, geo, board, q)
         _k, r_, src_, lay_ = p_
-        return {**_at_quantity(q, s, rc, geo, lay_, board, r_, src_), "plan": {"route": r_, "ups": lay_["ups"], "board_source": src_}}
+        return {**_at_quantity(q, s, rc, geo, lay_, board, r_, src_), "plan": {"route": r_, "ups": lay_["ups"], "board_source": src_,
+                "layout": lay_, "route_options": [{"route": r, "label": ROUTE_LABEL[r], "landed_per_box": round(v, 2)}     # 13 Dec: for
+                                                  for r, v in sorted(_r.items(), key=lambda x: x[1])]}}        # the debug working at this quantity
     out["breaks"] = [at_break(q) for q in br]
     out["selected"] = next(b for b in out["breaks"] if b["qty"] == q_main)
     out["routing"] = out["selected"]["routing"]
@@ -4406,13 +4408,25 @@ def calibrate(spec, rate_card, actual_per_box, qty=None):
 
 # ---------------------------------------------------------------- debug formula (13 Dec)
 
-def debug_trace(out, s, rc):
-    """The whole working behind a corrugated or carton quote, as [{title, rows}], every number with where it came from.
+def debug_trace(out, s, rc, brk=None):
+    """brk: one of out["breaks"] (default the ordered quantity); its own sheet plan when it was re-planned. The whole working behind a corrugated or carton quote, as [{title, rows}], every number with where it came from.
     Shown on Quote a job under "How this price is calculated (debug)". Reads only what the engine already used."""
     try:
+        if brk is not None and brk.get("qty") != out["selected"]["qty"]:
+            pl = brk.get("plan") or {}
+            sub = {**out, "selected": brk, "layout": pl.get("layout") or out["layout"], "route": pl.get("route") or out["route"],
+                   "route_options": pl.get("route_options") or out.get("route_options"), "terms": _break_terms(out, brk)}
+            return _debug_trace(sub, s, rc)
         return _debug_trace(out, s, rc)
     except Exception as e:                            # the debug view never breaks a quote
         return [{"title": "Debug", "rows": [f"Could not build the working: {e}"]}]
+
+
+def _break_terms(out, brk):
+    """GST totals for a quantity that isn't the ordered one (no freight: that was priced for the ordered quantity)."""
+    gst = (out.get("terms") or {}).get("gst_pct", 0)
+    before = brk["order_value"] + brk["one_time_total"]
+    return {"gst_pct": gst, "total_before_gst": round(before), "gst": round(before * gst / 100), "total_with_gst": round(before * (1 + gst / 100))}
 
 
 def _debug_trace(out, s, rc):

@@ -1670,7 +1670,9 @@ def h_maker_test(m, body):
         raise ApiError(400, f"Cannot price this: {e}")
     f = pricing.calib_factor(pricing.full_rate_card(rc))
     if q.get("can_make") and q.get("selected") and (q.get("spec") or {}).get("route") != "rigid":     # 13 Dec: the full working, factory side only
-        q["debug"] = pricing.debug_trace(q, q["spec"], pricing.with_carton_die(pricing.full_rate_card(rc), q["spec"]))
+        drc = pricing.with_carton_die(pricing.full_rate_card(rc), q["spec"])
+        q["debug"] = pricing.debug_trace(q, q["spec"], drc)
+        q["debug_by_qty"] = {str(b["qty"]): pricing.debug_trace(q, q["spec"], drc, b) for b in q.get("breaks") or []}   # one working per quantity
     q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None}
     flds = body.get("fields") if isinstance(body.get("fields"), dict) else {}
     q["test"]["order"] = {k: flds[k] for k in ("needed_in_days", "sample", "artwork") if flds.get(k) not in (None, "")}   # words only, never priced
