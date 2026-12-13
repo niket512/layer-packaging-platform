@@ -37,8 +37,12 @@ FAMILIES = {
                    "art": {"r": "rigid", "kind": "neck"}, "dims": [120, 120, 160]},
     "rigid_fold": {"label": "Rigid collapsible box", "for": "Magnetic box that ships flat", "hero": "R-FOLD",
                    "art": {"r": "rigid", "kind": "book"}, "dims": [250, 200, 80]},
+    "rigid_hinge": {"label": "Rigid hinged-lid box", "for": "Lid fixed at the back; jewellery, watches, sweets", "hero": "R-HINGE",
+                    "art": {"r": "rigid", "kind": "hinge"}, "dims": [200, 150, 60]},
+    "rigid_door": {"label": "Rigid double-door box", "for": "Two doors open from the centre; festive and launch boxes", "hero": "R-DOOR",
+                   "art": {"r": "rigid", "kind": "door"}, "dims": [250, 200, 80]},
 }
-RIGID_FAMILIES = ("rigid_lid", "rigid_book", "rigid_drawer", "rigid_neck", "rigid_fold")
+RIGID_FAMILIES = ("rigid_lid", "rigid_book", "rigid_drawer", "rigid_neck", "rigid_fold", "rigid_hinge", "rigid_door")
 RIGID_UMBRELLA = "rigid"          # a brief's family before a rigid style is picked ("a rigid box"); not a FAMILIES key
 
 # the code each generator draws exactly (other codes are priced from it, adjusted)
@@ -78,7 +82,8 @@ COMMON_BY_MATERIAL = {"corrugated": ["0201", "0711"], "carton": ["TUCK", "0215",
 # design keeps its own `family` everywhere else (corrugated, chat, pricing), so nothing else moves.
 # Keys carry a "c_" prefix so they never clash with FAMILIES (sleeve, tray). A design's `carton_family` (designs.json)
 # places it; `carton_hidden` keeps it off the mono lists (still priced for saved briefs): the window carton (a feature
-# now) and the drawer box (on card it is duplex pasted to duplex: a rigid or on-flute box, not a plain mono carton).
+# now), the drawer box (on card it is duplex pasted to duplex: a rigid or on-flute box, not a plain mono carton) and the
+# corrugated-only designs (0443, 0485, 0818, 0825, 0830: a tuck lid on flute, shelf-ready boxes, a dispenser, a floor stand).
 CARTON_FAMILIES = {
     "c_tuck": {"label": "Tuck end", "for": "Straight or reverse tuck, both ends", "hero": "TUCK"},
     "c_lock": {"label": "Lock bottom", "for": "Snap / 1-2-3 bottom, tuck top", "hero": "0215"},
@@ -88,8 +93,11 @@ CARTON_FAMILIES = {
     "c_pillow": {"label": "Pillow box", "for": "Curved ends, one glued seam", "hero": "PILLOW"},
     "c_gable": {"label": "Gable / handle carton", "for": "Carry handle on top", "hero": "0217"},
     "c_hanger": {"label": "Hanger / header tab", "for": "Peg hook for store racks", "hero": "0240"},
-    "c_traylid": {"label": "Tray with lid", "for": "Board tray with a hinged or separate lid", "hero": "CAKE"},
-    "c_display": {"label": "Display tray (POS)", "for": "Counter and shelf display trays", "hero": "0802"},
+    "c_traylid": {"label": "Hinged-lid tray", "for": "One-piece box with a hinged lid", "hero": "CAKE"},
+    "c_lidbase": {"label": "Lid and base (two-piece)", "for": "Separate lid over a shallow base", "hero": "MITHAI"},
+    "c_opentray": {"label": "Open tray", "for": "Lidless board trays", "hero": "0422"},
+    "c_display": {"label": "Counter display (POS)", "for": "Counter and shelf display trays", "hero": "0802"},
+    "c_shape": {"label": "Speciality shape", "for": "Hexagon and other shaped cartons", "hero": "0730"},
 }
 
 

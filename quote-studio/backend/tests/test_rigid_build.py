@@ -38,8 +38,9 @@ class Families(unittest.TestCase):
     def test_one_family_per_style_and_fold(self):
         fams = {c: designs.get(c)["family"] for c in pricing.RIGID_DESIGNS}
         self.assertEqual(fams, {"R-LID": "rigid_lid", "R-LIDF": "rigid_lid", "R-BOOK": "rigid_book",
-                                "R-DRAW": "rigid_drawer", "R-NECK": "rigid_neck", "R-FOLD": "rigid_fold"})
-        self.assertEqual(len(designs.in_family("rigid")), 6)          # the umbrella
+                                "R-DRAW": "rigid_drawer", "R-NECK": "rigid_neck", "R-FOLD": "rigid_fold",
+                                "R-HINGE": "rigid_hinge", "R-DOOR": "rigid_door"})
+        self.assertEqual(len(designs.in_family("rigid")), 8)          # the umbrella
         self.assertTrue(designs.family_holds("rigid", designs.get("R-FOLD")))
         self.assertNotIn("rigid", designs.materials_of(designs.get("PILLOW")))   # R8: a pillow box is never rigid
 

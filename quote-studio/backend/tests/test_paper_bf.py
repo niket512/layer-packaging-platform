@@ -31,10 +31,10 @@ class PaperBf(unittest.TestCase):
     def test_old_card_keeps_the_defaults(self):     # 12 Dec: only a list saved whole replaces them
         self.assertEqual(bfs({"materials": {"paper_bf": {"16": None, "18": 39}}}), {"16": 36, "18": 39, "20": 41, "22": 44, "25": 48})
 
-    def test_bad_bfs_are_flagged(self):              # a BF row left blank is dropped (12 Dec), a bad one flagged
+    def test_bad_bfs_are_flagged(self):              # a bad BF is flagged; a BF row with no price is refused too (13 Dec: no silent fallback to another BF)
         bad = pricing.validate_rate_card({"materials": {"paper_bf": {"18": 38, "30": None, "abc": 1, "50": 3, "20": -1},
                                                         "paper_bf_whole": True}})
-        self.assertEqual(sorted(set(bad)), sorted(["materials.paper_bf.abc", "materials.paper_bf.50", "materials.paper_bf.20"]))
+        self.assertEqual(sorted(set(bad)), sorted(["materials.paper_bf.abc", "materials.paper_bf.50", "materials.paper_bf.20", "materials.paper_bf.30"]))
 
 
 if __name__ == "__main__":

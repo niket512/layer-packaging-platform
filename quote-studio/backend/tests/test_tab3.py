@@ -352,7 +352,7 @@ class FieldInfoAndPlacement(unittest.TestCase):
     def test_placement(self):
         where = {f[0]: s["id"] for s in catalog.RATE_SECTIONS for f in s["fields"]}
         self.assertEqual(where["capability.flute_combos"], "corrugated")
-        self.assertEqual(where["materials.papers_stocked"], "board")
+        self.assertEqual(where["materials.papers_stocked"], "board_build")        # Q7: "What the box is made of"
         self.assertEqual(where["printing.screen_setup"], "screen")
         ids = [s["id"] for s in catalog.RATE_SECTIONS]
         self.assertEqual(ids.index("screen"), ids.index("digital") + 1)   # next to Digital

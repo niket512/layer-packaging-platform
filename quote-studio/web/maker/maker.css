@@ -1012,3 +1012,67 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .pw-err:empty { display: none; }
 .pw-btns { display: flex; justify-content: flex-end; gap: 8px; }
 
+
+/* Q1 (13 Dec 2026): slab table and BF rows */
+.slabs { display: grid; gap: 8px; }
+.slrow { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 36px; gap: 8px; align-items: center; }
+.slrow.head { font-size: 12px; align-items: end; }
+.slqty { display: grid; gap: 4px; }
+.slrange { font-weight: 600; font-size: 13px; }
+.slkg { grid-column: 1 / -1; margin-top: -4px; }
+.slerr { color: var(--bad, #b42318); min-height: 0; }
+.slerr:empty { display: none; }
+.iconbtn { border: 1px solid var(--ink-200); background: var(--sheet); border-radius: 8px; width: 32px; height: 32px; cursor: pointer; font-size: 13px; color: var(--ink-500); }
+.iconbtn:hover { border-color: #b42318; color: #b42318; }
+.slabs .unit input:disabled { background: var(--ink-100, #f3f3f3); }
+.bfrows { display: grid; gap: 6px; }
+.bfrow { display: grid; grid-template-columns: 64px minmax(0, 190px) 36px; gap: 8px; align-items: center; }
+.bfrow .bfname { font-weight: 600; font-size: 13px; }
+.bfrow .bfwarn { grid-column: 2 / -1; color: #b42318; }
+.bfrow .bfwarn:empty { display: none; }
+.bfrow.bad .unit input { border-color: #b42318; background: #fff5f4; }
+.bfupd { margin-left: 8px; }
+@media (max-width: 560px) { .slrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px; } .bfrow { grid-template-columns: 56px minmax(0, 1fr) 36px; } }
+.gtap.static { cursor: default; background: none; border: 0; padding: 0 10px; min-height: 34px; display: inline-flex; align-items: center; font: inherit; font-size: 13.5px; }
+.slrow.allow { grid-template-columns: 64px minmax(0, 1fr) minmax(0, 1fr); }
+
+/* Q4: "By quantity" under a run rate */
+.tierrow { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.tiertoggle { background: none; border: 0; padding: 0; cursor: pointer; font-size: 12.5px; font-weight: 600; color: var(--green-700, #1d6b46); }
+.tiers { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--ink-200); border-radius: 10px; background: var(--sheet); }
+.tiers:empty { display: none; }
+.tiers .slrow { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1.2fr) 36px; }
+
+/* Q5: price curve (D5) and the two-point check (D6) */
+.curve { display: grid; gap: 8px; }
+.curverows { display: grid; gap: 6px; }
+.crow { display: grid; grid-template-columns: 96px minmax(0, 1fr) 72px; gap: 10px; align-items: center; font-size: 13px; }
+.crow .cbar { background: var(--ink-100, #f1f1f1); border-radius: 6px; height: 14px; overflow: hidden; }
+.crow .cbar i { display: block; height: 100%; background: var(--green-600, #2f7d57); border-radius: 6px; }
+.crow .cp { text-align: right; }
+.qjtwo { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--ink-200); }
+.qjtwo-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.qjtwo-res { border-collapse: collapse; font-size: 13px; }
+.qjtwo-res th { text-align: left; font-size: 12px; color: var(--ink-500); padding: 4px 8px 4px 0; }
+.qjtwo-res td { padding: 4px 8px 4px 0; }
+.qjtwo-err { color: #b42318; }
+.qjtwo .btn { justify-self: start; }
+@media (max-width: 560px) { .crow { grid-template-columns: 76px minmax(0, 1fr) 64px; } .qjtwo-row { grid-template-columns: 1fr; } }
+
+/* Q6: grouped chips */
+.chipgroups { display: grid; gap: 8px; }
+.chipgroup { display: grid; gap: 4px; }
+.cgtitle { font-weight: 600; }
+.chipgroup .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* T2: Essentials is a short list of links; the rates stay in their sections */
+.esslinks { display: flex; flex-direction: column; gap: 2px; }
+.esshead { margin-bottom: 4px; }
+.essrow { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--ink-200); }
+.esslab { font-weight: 600; font-size: 13.5px; }
+.essval { font-size: 13.5px; }
+.essval.soft { color: var(--ink-500); }
+.field.flashf { animation: secflash 1.4s ease-out; border-radius: 8px; }
+.warnline { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff7e6; color: #7a4b00; font-size: 13px; }
+.gsuggest { border: 1px dashed var(--ink-300); background: none; border-radius: 999px; min-height: 34px; padding: 0 11px; font-size: 13px; color: var(--ink-700); cursor: pointer; }
+.gsuggest:hover { border-color: var(--accent); color: var(--accent); }

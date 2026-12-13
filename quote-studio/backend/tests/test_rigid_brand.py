@@ -17,7 +17,7 @@ import level_look  # noqa: E402
 import level_product as LP  # noqa: E402
 import server  # noqa: E402
 import spec  # noqa: E402
-ALL_RIGID = ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"]   # R-FOLD (collapsible): 12 Dec 2026
+ALL_RIGID = ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD", "R-HINGE", "R-DOOR"]   # R-FOLD (collapsible): 12 Dec 2026; hinged lid and double door: 13 Dec
 from test_engine import fresh_db  # noqa: E402
 
 H = server.H

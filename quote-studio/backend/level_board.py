@@ -223,7 +223,7 @@ INSIDE_CHIP = {"none": ("Plain", "Board edge turned in"), "paper": ("Lined", "Pa
 CLOSURE_CHIP = {"none": ("None", "Lid lifts off"), "magnet": ("Magnet", "Hidden magnets in the flap"),
                 "ribbon": ("Ribbon", "Ribbon pull or tie"), "handles": ("Rope handles", "A pair of rope handles")}
 INSERT_CHIP = {"none": ("None", "Empty box"), "eva": ("EVA", "Cut-out foam, snug fit"), "foam": ("Foam", "Soft cushion"),
-               "paperboard": ("Paperboard", "Card holder, keeps items apart"), "satin": ("Satin", "Satin lining")}
+               "paperboard": ("Paperboard", "Card holder, keeps items apart"), "satin": ("Satin", "Satin lining"), "velvet": ("Velvet", "Velvet lining")}
 
 
 DEFAULT_OF = {"board_kind": "greyboard", "inside_wrap": "none"}     # left off a normalised spec when default

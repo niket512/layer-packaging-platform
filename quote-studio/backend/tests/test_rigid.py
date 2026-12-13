@@ -36,7 +36,7 @@ KRAFT_SHADE_FIELDS = {*{"materials.white_top_by_bf", "materials.duplex_per_kg", 
                       "capability.board_make", "making.sheet_pasting_per_m2", "materials.pasting_waste_pct",   # sheet
                       "making.paster_sheets_hr", "making.pasting_unit", "making.litholam_setup",               # pasting
                       "making.litholam_setup_sheets", "capability.litholam_make"}                              # (12 Dec)
-RIGID = ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD"]   # R-FOLD: 12 Dec
+RIGID = ["R-LID", "R-LIDF", "R-BOOK", "R-DRAW", "R-NECK", "R-FOLD", "R-HINGE", "R-DOOR"]   # R-FOLD: 12 Dec; R-HINGE, R-DOOR: 13 Dec
 CHECK = {"inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset", "print_colours": 4,
          "finish": "matte_lam", "quantity": 1000}
 
@@ -89,6 +89,26 @@ def card(**paths):
 
 # FLOW_V2: one corrugation input (the quantity ladder); the minimum orders moved to one Factory card
 FLOW_V2_MOVED = {"making.min_job_value", "capability.min_qty", "carton.min_qty", "rigid.min_qty"}
+PROFILE_FIELDS = {"profile.certifications", "profile.testing_lab", "profile.samples",
+                  "capability.diecut_max_mm", "carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm",
+                  "rigid.machine.min_mm", "rigid.machine.max_mm"}   # profile and machine limits (13 Dec, BUILD_PLAN phase 5)
+Q2_REMOVED = {"materials.white_top_per_kg", "geometry.blank_allowance_mm", "printing.offset_per_1000", "finishing.foil_block",
+              "finishing.foil_per_1000", "rigid.extras.magnet_each", "rigid.extras.magnet_fit", "rigid.extras.ribbon_per_m",
+              "rigid.extras.ribbon_fit", "calibration.factor", "materials.rates_updated", "carton.die.base",
+              "carton.die.rule_per_inch"}      # Quotation phase Q2 (13 Dec): off the page; the engine still reads saved values
+T7_FIELDS = {f"carton.die_cut.{k}" for k in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000")} | {"step_minimums.carton_die_cut"}   # Fix plan T7
+T8_FIELDS = {"rigid.wrap_printed", "rigid.printed_wrap_per_sheet"} | {f"bought_inserts.{k}" for k in ("unit", "foam", "epe", "eva", "pulp", "honeycomb")}   # Fix plan T8
+T5_FIELDS = {"capability.carton_backings"}     # the litho-lam tick under Corrugated board also shows on a corrugated-only card
+Q6_FIELDS = {"finishing.soft_touch_per_m2", "finishing.thermal_per_m2", "finishing.uv_varnish_per_m2", "finishing.drip_off_per_m2",
+             "rigid.inserts.velvet_per_box", "capability.extras_metallic"}   # Quotation Q6 (13 Dec): more films and coatings, velvet lining, metallic tick
+Q6_RELABELED = {"capability.finishes", "capability.extras"}                 # now shown as groups / without metallic paper
+Q4_FIELDS = {f"step_minimums.{k}" for k in ("flexo", "offset", "screen", "folder_gluer", "rigid_machine", "laminate", "varnish", "spot_uv",
+                                             "foil", "emboss", "metallic_ink")}   # Quotation Q4 (13 Dec): a minimum ₹ a job per step
+Q3_FIELDS = {"capability.split_big_boxes", "capability.litholam_seam", "operations.stitch.gi_per_kg", "operations.stitch.copper_per_kg",
+             "operations.stitch.nickel_per_kg", "operations.stitch.pin_spacing_mm", "operations.stitch.g_per_pin"}   # Quotation Q3 (13 Dec): two engine settings get a tick box
+Q2_FIELDS = {"geometry.blank_allowance_by_ply"}   # the one new field: allowance by ply
+PANTONE_FIELDS = {"capability.pantone", "capability.press_units", "printing.pantone_setup", "printing.offset_extra_pass",
+                 "printing.flexo_pantone_setup"}   # Pantone and press units (13 Dec, BUILD_PLAN phase 2)
 MONO_FIELDS = {"capability.press_sheets_in", "printing.offset_slabs", "finishing.foil_per_sq_in",   # MONO_BUILD.md
                "finishing.foil_block_per_sq_in", "finishing.foil_min_block"}
 FLOW_V2_GONE = {"making.corrugation_per_kg", "method", "selling_rate_per_kg"} | FLOW_V2_MOVED   # + material only
@@ -125,12 +145,12 @@ class ZeroPriceChange(unittest.TestCase):
                 self.assertEqual([t for t in now["tabs"] if t != "rigid"], old["tabs"])
                 for k in ("quote_fields", "factory_fields"):
                     self.assertEqual(sorted(p for p in now[k] if not p.startswith(("rigid.", "capability.rigid."))   # order: FLOW_V2
-                                             and p not in KRAFT_SHADE_FIELDS | FLOW_V2_MOVED | MONO_FIELDS),
-                                      sorted(p for p in old[k] if p not in FLOW_V2_GONE), n)
+                                             and p not in KRAFT_SHADE_FIELDS | FLOW_V2_MOVED | MONO_FIELDS | PANTONE_FIELDS | PROFILE_FIELDS | Q2_FIELDS | Q3_FIELDS | Q4_FIELDS | Q6_FIELDS | T5_FIELDS | T7_FIELDS | T8_FIELDS),
+                                      sorted(p for p in old[k] if p not in FLOW_V2_GONE | Q2_REMOVED | T5_FIELDS), n)
                 continue
             for k in ("quote_fields", "factory_fields"):         # kraft shades (12 Dec) are new rows on reel cards
-                now[k] = sorted(p for p in now[k] if p not in KRAFT_SHADE_FIELDS | FLOW_V2_MOVED | MONO_FIELDS)
-                old[k] = sorted(p for p in old[k] if p not in FLOW_V2_GONE)
+                now[k] = sorted(p for p in now[k] if p not in KRAFT_SHADE_FIELDS | FLOW_V2_MOVED | MONO_FIELDS | PANTONE_FIELDS | PROFILE_FIELDS | Q2_FIELDS | Q3_FIELDS | Q4_FIELDS | Q6_FIELDS | T5_FIELDS | T7_FIELDS | T8_FIELDS)
+                old[k] = sorted(p for p in old[k] if p not in FLOW_V2_GONE | Q2_REMOVED | T5_FIELDS)
             with self.subTest(card=n):
                 self.assertEqual(json.loads(json.dumps(now, default=str)), old)
 
@@ -281,7 +301,7 @@ class RouteOffered(unittest.TestCase):
         no_rigid["capability"].pop("designs_by_material")
         no_rigid["capability"]["materials"] = ["corrugated", "carton"]
         self.assertEqual([c for c in pricing.maker_designs(IVORY) if c not in RIGID], pricing.maker_designs(no_rigid))
-        self.assertEqual(pricing.maker_designs(IVORY)[-6:], RIGID)
+        self.assertEqual(pricing.maker_designs(IVORY)[-len(RIGID):], RIGID)
 
     def test_rigid_twin_and_ways(self):
         s = pricing.norm_spec({"design": "0300", "material": "rigid", "inner_dims": [200, 150, 75]}, pricing.full_rate_card(IVORY))
@@ -399,7 +419,7 @@ class RateCardForm(unittest.TestCase):
             self.assertLessEqual(len(INFO[k]["text"].split()), 35, k)
 
     def test_designs_and_family(self):
-        self.assertEqual(tuple(designs.FAMILIES)[-5:], designs.RIGID_FAMILIES)      # one family per rigid style (12 Dec)
+        self.assertEqual(tuple(designs.FAMILIES)[-7:], designs.RIGID_FAMILIES)      # one family per rigid style (12 Dec; hinge and door 13 Dec)
         self.assertEqual(designs.FAMILIES["rigid_book"]["hero"], "R-BOOK")
         for c in RIGID:
             d = designs.get(c)

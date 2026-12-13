@@ -41,11 +41,14 @@ ENUMS = {
     "print_sides": {"outside": "Outside", "both": "Outside and inside"},
     "coverage": {"logo": "Logo only", "partial": "Part of the surface", "full": "Full surface"},
     "finish": {"none": "No finish", "matte_lam": "Matte lamination", "gloss_lam": "Gloss lamination",
-               "varnish": "Varnish"},
+               "varnish": "Varnish",
+               # Q6 (13 Dec): more films and coatings. A factory lists them and prices them; the brand's chat keeps its four chips
+               "soft_touch": "Soft-touch lamination", "thermal": "Thermal lamination", "uv_varnish": "UV varnish",
+               "drip_off": "Drip-off UV"},
     "insert": {"none": "Nothing", "partition": "Partition grid", "divider": "Single divider", "insert": "Die-cut holder",
                "diecut_tray": "Die-cut tray", "paperboard": "Paperboard insert", "foam": "Foam insert", "epe": "EPE foam",
                "eva": "EVA foam", "pulp": "Moulded pulp", "honeycomb": "Honeycomb pad",
-               "satin": "Satin lining"},                       # satin: rigid boxes only (dropped on other routes)
+               "satin": "Satin lining", "velvet": "Velvet lining"},       # satin, velvet: rigid boxes only (dropped on other routes)
     "artwork": {"none": "Need design help", "logo": "Logo only", "draft": "Draft design", "print_ready": "Print-ready file"},
     "sample": {"none": "No sample", "plain": "Plain sample", "printed": "Printed sample"},
     "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
@@ -512,6 +515,7 @@ def _done(slot, v, brief):
     }.get(slot, False)
 
 
+BRAND_CHAT_FINISHES = ("none", "matte_lam", "gloss_lam", "varnish")      # what the chat offers; a factory's own extra finishes show in the Look step
 ORDER = ["product", "usage", "size", "weight", "stacking", "style", "quantity", "repeat", "look", "finish",
          "insert", "features", "delivery", "timeline", "artwork"]
 
@@ -572,10 +576,10 @@ def _field_question(slot, brief):
 def _field_options(slot, brief):
     eff, sug = effective(brief)
 
-    def chips(enum, rec=None, kind="chips", hints=None):
+    def chips(enum, rec=None, kind="chips", hints=None, only=None):
         return {"slot": slot, "kind": kind, "items": [
             {"label": lab, "value": key, "recommended": key == rec, "hint": (hints or {}).get(key)}
-            for key, lab in ENUMS[enum].items()]}
+            for key, lab in ENUMS[enum].items() if only is None or key in only]}
 
     if slot == "product":
         o = chips("category")
@@ -609,9 +613,9 @@ def _field_options(slot, brief):
                                                         "logo": "Flexo print, low cost",
                                                         "full": "Photos, solid colours, litho-lam or digital"})
     if slot == "finish":
-        return chips("finish")
+        return chips("finish", only=BRAND_CHAT_FINISHES)
     if slot == "insert":
-        return chips("insert", rec=sug.get("insert", (None,))[0])
+        return chips("insert", rec=sug.get("insert", (None,))[0], only=[k for k in ENUMS["insert"] if k != "velvet"])
     if slot == "stacking":
         return chips("stacking")
     if slot == "repeat":
@@ -1369,7 +1373,7 @@ def parse_text(text, pending=None):
 
 RIGID_FINISH_SHORT = {"matte_lam": "matte lam", "gloss_lam": "gloss lam", "varnish": "varnish"}
 RIGID_INSERT_SHORT = {"eva": "EVA insert", "foam": "foam insert", "paperboard": "paperboard insert",
-                      "satin": "satin lining"}
+                      "satin": "satin lining", "velvet": "velvet lining"}
 RIGID_CLOSURE_SHORT = {"magnet": "magnet", "ribbon": "ribbon pull", "handles": "rope handles"}
 
 

@@ -179,7 +179,7 @@ class A4Hints(unittest.TestCase):
         self.assertIn("Below your MOQ", helps["capability.min_qty"])
         self.assertIn("Standard", helps["board_rates.ply_3"])
         self.assertNotIn("first grade row", helps["board_rates.ply_3"])
-        self.assertIn("slotted", helps["geometry.blank_allowance_mm"].lower())
+        self.assertIn("slotted", helps["geometry.blank_allowance_by_ply"].lower())   # Q2: the flat allowance became allowance by ply
         self.assertIn("Slotted boxes only", helps["geometry.glue_flap_mm"])
 
     def test_plate_unit_follows_the_choice(self):

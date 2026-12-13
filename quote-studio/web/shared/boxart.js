@@ -50,7 +50,7 @@ function body(L, W, H, o = [0, 0, 0], opts = {}) {
     right: P(c(L, 0, W), c(L, 0, 0), UP, [1, 0, 0], H, { decals: opts.sideDecals }),
     left: P(c(0, 0, 0), c(0, 0, W), UP, [-1, 0, 0], H, { decals: opts.sideDecals }),
   };
-  if (opts.frontH) walls.front = P(c(0, 0, W), c(L, 0, W), UP, [0, 0, 1], opts.frontH, { shape: opts.frontShape });
+  if (opts.frontH) walls.front = P(c(0, 0, W), c(L, 0, W), UP, [0, 0, 1], opts.frontH, { shape: opts.frontShape, decals: opts.frontDecals });
   const bottom = P(c(0, 0, 0), c(L, 0, 0), [0, 0, 1], [0, -1, 0], W);
   return { walls, bottom, list: [bottom, ...Object.values(walls)] };
 }
@@ -82,8 +82,20 @@ const roundTuck = [[0, 0], [1, 0], [1, 0.55], [0.9, 0.9], [0.7, 1], [0.3, 1], [0
 export const RECIPES = {
   // regular slotted family: flaps 'half' (RSC), 'full' (FOL), 'none' (HSC), 'overlap', 'centre' (0204 ends meet), 'lock'
   slotted(L, W, H, p) {
-    const b = body(L, W, H, [0, 0, 0], { sideDecals: p.handle ? [HOLE()] : [] });
+    const crash = p.bottom === 'crash';                                   // 0711: the V of the pre-glued lock bottom shows on the front
+    const b = body(L, W, H, [0, 0, 0], { sideDecals: p.handle ? [HOLE()] : [], frontDecals: crash ? [LINE(0, 0, 0.5, 0.2), LINE(1, 0, 0.5, 0.2)] : [] });
     const out = [...b.list];
+    if (crash && !p.closed) out.push(child(b.bottom, W * 0.5, -62, { shape: [[0, 0], [1, 0], [0.82, 1], [0.18, 1]], u0: 0.02, u1: 0.98 }));
+    if (p.tuck) {                                                          // 0212 lid + tuck on top; 0210 the same at the bottom too
+      const lid = child(b.walls.back, W, p.closed ? 90 : -25, { face: 'top' });
+      out.push(lid);
+      if (!p.closed) {
+        out.push(child(lid, Math.min(W * 0.4, H * 0.3), 70, { shape: roundTuck, u0: 0.03, u1: 0.97 }));
+        out.push(child(b.walls.left, W * 0.45, -20, { shape: taper(0.3) }), child(b.walls.right, W * 0.45, -10, { shape: taper(0.3) }));
+      }
+      if (p.tuck === 'both') out.push(child(b.bottom, W * 0.5, -62, { shape: roundTuck, u0: 0.03, u1: 0.97 }));
+      return out;
+    }
     const mode = p.flaps || 'half';
     if (p.closed) {
       const top = P([0, H, W], [L, H, W], [0, 0, -1], UP, W, { face: 'top', decals: mode === 'none' ? [] : [mode === 'full' ? LINE(0.5, 0.06, 0.5, 0.94) : TAPE] });
@@ -100,7 +112,9 @@ export const RECIPES = {
   },
   // die-cut mailer with lid hinged on the back: tuck front (0427), 'lock' tabs, 'plain' lid; ears = dust flaps
   mailer(L, W, H, p) {
-    const b = body(L, W, H, [0, 0, 0], { frontDecals: p.frontLock ? [LINE(0.3, 0.92, 0.42, 0.92), LINE(0.58, 0.92, 0.7, 0.92)] : [] });
+    const b = body(L, W, H, [0, 0, 0], { frontDecals: [...(p.frontLock ? [LINE(0.3, 0.92, 0.42, 0.92), LINE(0.58, 0.92, 0.7, 0.92)] : []),
+      ...(p.seam ? [LINE(0, 0.55, 1, 0.55)] : []),                       // 0427.1: where the separate lid piece meets the base piece
+      ...(p.gusset ? [LINE(0, 0, 0.1, 1), LINE(1, 0, 0.9, 1)] : [])] });   // 0747: the glued corner gussets
     const out = [...b.list];
     if (p.ears !== false && !p.closed) {          // inner dust flaps folded up at the ends
       out.push(child(b.walls.left, W * 0.42, 10, { shape: taper(0.25), u0: 0.08, u1: 0.92 }));
@@ -125,11 +139,13 @@ export const RECIPES = {
     const front = [...(p.window ? [WIN(0.22, 0.3, 0.78, 0.72)] : []),        // tear-open front (multipack): a dashed U
       ...(p.tear ? [LINE(0.25, 1, 0.25, 0.55, true), LINE(0.25, 0.55, 0.75, 0.55, true), LINE(0.75, 0.55, 0.75, 1, true)] : []),
       // closed tuck top: the thumb notch on the front edge shows where the tuck flap goes in (NEO M1)
-      ...(p.closed && !p.seal && !p.hanger ? [{ type: 'hole', pts: notch(0.5, 1, 0.13, 0.13 * L / H) }] : [])];
-    const b = body(L, W, H, [0, 0, 0], { frontDecals: front });
+      ...(p.closed && !p.seal && !p.hanger && !p.carry ? [{ type: 'hole', pts: notch(0.5, 1, 0.13, 0.13 * L / H) }] : []),
+      ...(p.bottom === 'crash' ? [LINE(0, 0, 0.5, 0.15), LINE(1, 0, 0.5, 0.15)] : [])];   // the V of the pre-glued lock bottom
+    const b = body(L, W, H, [0, 0, 0], { frontDecals: front, sideDecals: p.seam ? [LINE(0.14, 0, 0.14, 1)] : [] });   // seam: the glued side flap
     const out = [b.walls.front, b.walls.back, b.walls.left, b.walls.right];
     const bot = P([0, 0, 0], [L, 0, 0], [0, 0, 1], [0, -1, 0], W, { decals: p.bottom === 'crash' ? [LINE(0, 0, 1, 1), LINE(1, 0, 0, 1)] : [] });
     out.push(bot);
+    if (p.bottom === 'crash' && !p.closed) out.push(child(bot, W * 0.5, -62, { shape: [[0, 0], [1, 0], [0.82, 1], [0.18, 1]], u0: 0.02, u1: 0.98 }));
     if (p.bottom === 'snap' && !p.closed) {         // snap-lock bottom (0215): its interlocking flaps shown folded out below
       out.push(child(bot, W * 0.62, -62, { shape: [[0, 0], [1, 0], [0.82, 0.7], [0.58, 1], [0.18, 1], [0.18, 0.55]], u0: 0.02, u1: 0.98 }));
     }
@@ -141,10 +157,15 @@ export const RECIPES = {
       out.push(child(b.walls.left, W * 0.55, -10, { shape: taper(0.35) }));
       out.push(child(b.walls.right, W * 0.55, 0, { shape: taper(0.35) }));
     }
-    if (p.hanger) {
-      const tab = child(b.walls.back, H * 0.35, 0, { shape: [[0.2, 0], [0.8, 0], [0.8, 0.7], [0.65, 1], [0.35, 1], [0.2, 0.7]],
-                                                    decals: [{ type: 'hole', pts: stadium(0.5, 0.55, 0.3, 0.2) }] });
-      if (p.closed) out.push(tab);
+    // hang-tab header and carry handle stand just inside the top edge, facing front, so the slot / hand hole shows
+    if (p.hanger && p.closed) {                    // a full-width header panel with a small euro hang slot
+      out.push(P([L * 0.04, H, W * 0.12], [L * 0.96, H, W * 0.12], UP, [0, 0, 1], H * 0.22,
+        { decals: [{ type: 'hole', pts: stadium(0.5, 0.62, 0.2, 0.14) }] }));
+    }
+    if (p.carry && p.closed) {                     // a carry handle: a narrower panel with a big hand hole ('tall' stands higher)
+      const tall = p.carry === 'tall', m = tall ? 0.3 : 0.2;
+      out.push(P([L * m, H, W / 2], [L * (1 - m), H, W / 2], UP, [0, 0, 1], H * (tall ? 0.5 : 0.3),
+        { shape: [[0, 0], [1, 0], [1, 0.8], [0.88, 1], [0.12, 1], [0, 0.8]], decals: [{ type: 'hole', pts: stadium(0.5, 0.5, 0.5, 0.3) }] }));
     }
     return out;
   },
@@ -152,6 +173,16 @@ export const RECIPES = {
   telescope(L, W, H, p) {
     const out = [];
     const t = 0.04 * Math.max(L, W);
+    if (p.tubes) {                                  // 0320: two open-ended slotted tubes, the upper one inverted and sliding over the lower
+      const lh = H * 0.7, lo = [-t / 2, 0, -t / 2];
+      out.push(...Object.values(body(L, W, H).walls));
+      const lift = p.closed ? H + lh * 0.4 : H + Math.max(lh * 1.6, H * 0.55);
+      const up = body(L + t, W + t, lh, [-t / 2, lift - lh, -t / 2]);
+      out.push(...Object.values(up.walls));
+      if (p.closed) out.push(P([-t / 2, lift, W + t / 2], [L + t / 2, lift, W + t / 2], [0, 0, -1], UP, W + t, { face: 'top' }));
+      else out.push(child(up.walls.front, (W + t) / 2, -28), child(up.walls.back, (W + t) / 2, -22));
+      return out;
+    }
     // lock corners (0307): the die-cut corner tabs; double wall (0330): the folded-in rim line
     const marks = [...(p.lockCorner ? [LINE(0, 0.5, 0.07, 0.92), LINE(1, 0.5, 0.93, 0.92)] : []), ...(p.doubleWall ? [LINE(0, 0.86, 1, 0.86)] : [])];
     const base = body(L, W, H, [0, 0, 0], { sideDecals: p.handle ? [HOLE(0.5, 0.6)] : [], frontDecals: marks });
@@ -168,7 +199,8 @@ export const RECIPES = {
   // low tray, optional cut-down front (display), corner style, handles on ends
   tray(L, W, H, p) {
     const fh = p.display ? H * 0.45 : null;
-    const b = body(L, W, H, [0, 0, 0], { frontH: fh, sideDecals: p.handle ? [HOLE(0.5, 0.6)] : [],
+    const frontDecals = [...(p.gusset ? [LINE(0, 0, 0.09, 1), LINE(1, 0, 0.91, 1)] : []), ...(p.tear ? [LINE(0, 0.62, 1, 0.62, true)] : [])];
+    const b = body(L, W, H, [0, 0, 0], { frontH: fh, frontDecals, sideDecals: [...(p.handle ? [HOLE(0.5, 0.6)] : []), ...(p.tear && !p.display ? [LINE(0, 0.62, 1, 0.62, true)] : [])],
       frontShape: p.display ? [[0, 0], [1, 0], [1, 1], [0, 1]] : undefined });
     const out = [...b.list];
     if (p.display) {                               // sloped side walls down to the front lip
@@ -176,7 +208,16 @@ export const RECIPES = {
       out.splice(out.indexOf(b.walls.right), 1, P([L, 0, W], [L, 0, 0], UP, [1, 0, 0], H, { shape: [[0, 0], [1, 0], [1, 1], [0.45, 1], [0, 0.45]] }));
     }
     if (p.lid) out.push(child(b.walls.back, W, p.closed ? 90 : -15, { face: 'top' }));
-    if (p.rim) for (const w of [b.walls.front, b.walls.back]) out.push(child(w, Math.min(W, L) * 0.12, 90));
+    if (p.rim) for (const w of p.rim === 'all' ? [b.walls.front, b.walls.back, b.walls.left, b.walls.right] : [b.walls.front, b.walls.back]) out.push(child(w, Math.min(W, L) * 0.12, 90));
+    if (p.flaps) for (const w of [b.walls.left, b.walls.right]) out.push(child(w, W * 0.28, 75, { shape: taper(0.12) }));   // 0912: end flaps folded in
+    if (p.lip) out.push(child(b.walls.front, H * 0.14, 90));                                                            // 0802: rolled front lip
+    if (p.header) {                                // a header board rising from the back wall (square, round-topped or with wings)
+      const hh = H * (p.header === 'round' ? 1 : 0.9);
+      const shape = p.header === 'wings' ? [[0, 0], [1, 0], [1, 0.5], [0.85, 1], [0.15, 1], [0, 0.5]]
+        : p.header === 'round' ? [[0, 0], [1, 0], [1, 0.65], [0.9, 0.88], [0.7, 1], [0.3, 1], [0.1, 0.88], [0, 0.65]] : undefined;
+      out.push(child(b.walls.back, hh, 0, { shape }));
+      if (p.easel) out.push(P([L * 0.38, H + hh * 0.55, 0], [L * 0.62, H + hh * 0.55, 0], [0, -0.6, -0.8], [0, 0.8, -0.6], H * 1.6));   // the easel leg
+    }
     return out;
   },
   // sleeve (tube) with optional drawer tray slid half out
@@ -228,6 +269,9 @@ export const RECIPES = {
     const out = shut(L, W, H, [0, 0, 0], p.tape === false ? [] : [TAPE]);
     out[1].decals = p.tear ? [{ type: 'tape', pts: [[0, 0.7], [1, 0.7], [1, 0.76], [0, 0.76]] }] : [];
     if (p.handle) out[3].decals = [HOLE()];
+    if (p.crash) out[1].decals.push(LINE(0, 0, 0.5, 0.2), LINE(1, 0, 0.5, 0.2));                 // the pre-glued lock bottom
+    if (p.strip) out[5].decals = [{ type: 'tape', pts: [[0, 0.04], [1, 0.04], [1, 0.14], [0, 0.14]] }];   // the self-seal adhesive strip
+    if (p.scoop) out[1].shape = [[0, 0], [1, 0], [1, 0.62], [0.85, 0.5], [0.65, 0.4], [0.5, 0.38], [0.35, 0.4], [0.15, 0.5], [0, 0.62]];   // the dispenser's scooped front
     return out;
   },
   // inner fitments: partition grid, pad, die-cut holder
@@ -259,6 +303,24 @@ export const RECIPES = {
       out.push(P([0, 0, W], [L, 0, W], UP, [0, 0, 1], H * 0.06), P([L, 0, W], [L, 0, 0], UP, [1, 0, 0], H * 0.06));
       return out;
     }
+    if (kind === 'riser') {                       // 0955: splayed walls, a plain top, no holes
+      const h = H * 0.5, d = 0.12 * Math.min(L, W), len = Math.hypot(h, d);
+      const sl = (a, b, f, n, wd) => P(a, b, f, n, len, { shape: [[0, 0], [1, 0], [1 - d / wd, 1], [d / wd, 1]] });
+      return [P([0, 0, 0], [L, 0, 0], [0, 0, 1], [0, -1, 0], W),
+        sl([0, 0, W], [L, 0, W], [0, h / len, -d / len], [0, d / len, h / len], L),
+        sl([L, 0, 0], [0, 0, 0], [0, h / len, d / len], [0, d / len, -h / len], L),
+        sl([L, 0, W], [L, 0, 0], [-d / len, h / len, 0], [h / len, d / len, 0], W),
+        sl([0, 0, 0], [0, 0, W], [d / len, h / len, 0], [-h / len, d / len, 0], W),
+        P([d, h, W - d], [L - d, h, W - d], [0, 0, -1], UP, W - 2 * d, { face: 'top' })];
+    }
+    if (kind === 'cushion') {                     // 0942: a platform held up by a triangular tube at each end
+      const h = H * 0.5, e = L * 0.16, out = [P([0, h, W], [L, h, W], [0, 0, -1], UP, W, { face: 'top' })];
+      out.push(P([0, 0, W], [e, 0, W], UP, [0, 0, 1], h, { shape: [[0, 0], [1, 0], [0.5, 1]] }));
+      out.push(P([L - e, 0, W], [L, 0, W], UP, [0, 0, 1], h, { shape: [[0, 0], [1, 0], [0.5, 1]] }));
+      out.push(P([0, 0, W], [0, 0, 0], UP, [-1, 0, 0], h, { shape: [[0, 0], [1, 0], [1, 0.6], [0.5, 1]] }));
+      out.push(P([L, 0, 0], [L, 0, W], UP, [1, 0, 0], h, { shape: [[0, 0], [1, 0], [1, 0.6], [0.5, 1]] }));
+      return out;
+    }
     if (kind === 'holder') {
       const b = body(L, W, H * 0.5);
       const top = P([0, H * 0.5, W], [L, H * 0.5, W], [0, 0, -1], UP, W, { decals: [[0.3, 0.5], [0.7, 0.5]].map(([u, v]) => ({ type: 'hole', pts: circle(u, v, 0.14) })) });
@@ -267,6 +329,19 @@ export const RECIPES = {
     const [nx, nz] = p.cells || [3, 2];
     for (let i = 0; i <= nx; i++) out.push(P([L * i / nx, 0, W], [L * i / nx, 0, 0], UP, [1, 0, 0], H, { shape: i % nx === 0 ? undefined : undefined }));
     for (let j = 0; j <= nz; j++) out.push(P([0, 0, W * j / nz], [L, 0, W * j / nz], UP, [0, 0, 1], H));
+    if (p.handle) out.push(P([L * 0.2, H, W / 2], [L * 0.8, H, W / 2], UP, [0, 0, 1], H * 0.4,         // 0717: the centre carry panel
+      { shape: [[0.1, 0], [0.9, 0], [0.9, 0.7], [0.75, 1], [0.25, 1], [0.1, 0.7]], decals: [HOLE(0.5, 0.55)] }));
+    return out;
+  },
+  // floor display stand (0830): open front, side walls sloping down to the front, shelves between them
+  stand(L, W, H, p) {
+    const n = p.shelves || 3, out = [P([0, 0, 0], [L, 0, 0], [0, 0, 1], [0, -1, 0], W), P([L, 0, 0], [0, 0, 0], UP, [0, 0, -1], H)];
+    out.push(P([0, 0, 0], [0, 0, W], UP, [-1, 0, 0], H, { shape: [[0, 0], [1, 0], [1, 0.3], [0, 1]] }));
+    out.push(P([L, 0, W], [L, 0, 0], UP, [1, 0, 0], H, { shape: [[0, 0], [1, 0], [1, 1], [0, 0.3]] }));
+    for (let i = 1; i <= n; i++) {
+      const y = H * i / (n + 1) * 0.85;
+      out.push(P([0, y, W], [L, y, W], [0, 0, -1], UP, W), P([0, y, W], [L, y, W], UP, [0, 0, 1], H * 0.04));
+    }
     return out;
   },
   // rigid set-up boxes (greyboard, paper-wrapped): thick square walls (a rim on each top edge, inner faces set in
@@ -302,21 +377,22 @@ function rigidInside(l, w, h, o, t, band, skip = []) {                     // in
   }
   return out;
 }
-const rigidShell = (l, w, h, o, t, band = Math.min(0.24 * h, 1.1)) =>
-  [...body(l, w, h, o).list, ...rigidInside(l, w, h, o, t, band), ...rigidRims(l, w, h, o, t)];
+const rigidShell = (l, w, h, o, t, band = Math.min(0.24 * h, 1.1), deco = {}) =>
+  [...body(l, w, h, o, deco).list, ...rigidInside(l, w, h, o, t, band), ...rigidRims(l, w, h, o, t)];
 function rigidLid(l, w, lh, lo, decals = []) {                             // upside-down shell: walls + top
   const b = body(l, w, lh, lo);
   return [...Object.values(b.walls), P(add(lo, [0, lh, w]), add(lo, [l, lh, w]), [0, 0, -1], UP, w, { face: 'top', decals })];
 }
 function rigidBox(L, W, H, p) {
   const kind = p.kind || 'lid', t = rigidT(L, W, H), out = [];
-  if (kind === 'book') {
+  if (kind === 'book' || kind === 'fold') {
     // back board under the tray, spine up the back, front board hinged on the spine top (opens like a book)
     const ov = Math.max(0.12, 0.5 * t), Ht = H - 2 * t;
     out.push(...shut(L, W - t, t, [0, 0, t]));                               // back board
     out.push(...shut(L, t, H, [0, 0, 0]));                                    // spine
     const tray = [L - 2 * ov, W - t - ov, Ht, [ov, t, t]];
-    out.push(...(p.closed ? body(...tray).list : rigidShell(...tray, t)));     // shut: the tray's inside is hidden
+    const crease = kind === 'fold' ? { frontDecals: [LINE(0, 0.5, 1, 0.5, true)], sideDecals: [LINE(0, 0.5, 1, 0.5, true)] } : {};   // R-FOLD: the walls fold flat
+    out.push(...(p.closed ? body(...tray, crease).list : rigidShell(...tray, t, undefined, crease)));     // shut: the tray's inside is hidden
     const spine = P([L, 0, 0], [0, 0, 0], UP, [0, 0, -1], H);
     const lid = child(spine, W, p.closed ? 90 : (p.lidAngle ?? -24), { face: 'top' });
     const off = mul(lid.n, -t), inner = { ...lid, a: add(lid.a, off), b: add(lid.b, off), face: null };
@@ -326,6 +402,24 @@ function rigidBox(L, W, H, p) {
       out.push({ ...lid, a: add(lid.a, e), b: add(lid.b, e), n: mul(lid.n, -1), shape: disc, face: null,
                  decals: [{ type: 'hole', pts: disc }] });
     }
+    return out;
+  }
+  if (kind === 'hinge') {
+    // R-HINGE: a rigid base and a full-depth lid joined at the back, the lid swung up and back on its hinge
+    out.push(...(p.closed ? body(L, W, H).list : rigidShell(L, W, H, [0, 0, 0], t)));
+    const bk = P([L, 0, 0], [0, 0, 0], UP, [0, 0, -1], H);
+    const lid = child(bk, W, p.closed ? 90 : (p.lidAngle ?? -24), { face: 'top' });
+    const lh = H * 0.9;
+    out.push(lid, child(lid, lh, 90), side(lid, 'left', lh, 90), side(lid, 'right', lh, 90));
+    return out;
+  }
+  if (kind === 'door') {
+    // R-DOOR: a rigid tray in a cover whose front is two doors that open from the centre, a magnet near each meeting edge
+    out.push(...rigidShell(L, W, H, [0, 0, 0], t));
+    const open = p.closed ? 0 : 72 * D2R, c = Math.cos(open), s = Math.sin(open), d = circle(0.5, 0.88, 0.05);
+    const mag = { type: 'hole', pts: d };
+    out.push(P([0, 0, W], [0, H, W], [c, 0, s], [-s, 0, c], L / 2, { decals: [mag] }),
+             P([L, 0, W], [L, H, W], [-c, 0, s], [s, 0, c], L / 2, { decals: [mag] }));
     return out;
   }
   if (kind === 'drawer') {

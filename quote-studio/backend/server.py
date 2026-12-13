@@ -890,7 +890,7 @@ def range_ratio(b2, skip=("design",)):
 SWITCH_MATERIALS = ("corrugated", "carton", "rigid")   # the Made of switch on Box type (Rigid "soon" where not made)
 RIGID_SOON = {"value": "rigid", "label": "Rigid", "soon": True, "line": "Rigid boxes coming soon."}
 # a rigid design back to the folded box it is the twin of (designs.json rigid_twin, reversed; R-NECK has none: 0300)
-FOLDED_OF = {"R-LID": "0300", "R-LIDF": "0330", "R-DRAW": "0509", "R-BOOK": "0418", "R-NECK": "0300", "R-FOLD": "0418"}
+FOLDED_OF = {"R-LID": "0300", "R-LIDF": "0330", "R-DRAW": "0509", "R-BOOK": "0418", "R-NECK": "0300", "R-FOLD": "0418", "R-HINGE": "0409", "R-DOOR": "0418"}
 RIGID_FOR_FAMILY = {"mailer": "R-BOOK", "lidbase": "R-LID", "sleeve": "R-DRAW"}   # no twin: the closest rigid box
 
 
@@ -1506,7 +1506,7 @@ def test_options(rc):
     if "none" not in finishes:
         finishes = ["none"] + finishes
     extras = [x for x in cap.get("extras") or [] if x in pricing.EXTRAS]
-    folded_inserts = [k for k in spec.ENUMS["insert"] if k != "satin"] if cap.get("inserts") else ["none"]
+    folded_inserts = [k for k in spec.ENUMS["insert"] if k not in ("satin", "velvet")] if cap.get("inserts") else ["none"]
     grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}",
                "by_ply": {str(p): f"{_grade_name(rc, k)} · " + pricing.grade_label(rc, k, p).split(" · ", 1)[-1]
                           for p in cap.get("plies") or [3]}}          # 5-ply shows its own layup (8 Dec)
@@ -1737,6 +1737,27 @@ def h_maker_quotes(m, _):
         out.append({**quote_summary(qrow, for_brand=False),
                     "brief": {**snap, "id": qrow["brief_id"], "geometry": d.get("geometry")} if snap else None})
     return out
+
+
+def h_maker_two_point(m, body):
+    """Q5: the factory's real price at two quantities against ours, and one suggestion (pricing.two_point_hint). Takes the
+    test brief (`fields`) or a raw `spec`, the draft `data`, and `points`: [[qty, price a box], [qty, price a box]].
+    Nothing is saved or applied."""
+    r = get_maker(m[0])
+    rc = body.get("data") or r["data"]
+    if isinstance(body.get("fields"), dict):
+        sp, _ = test_brief(body["fields"], rc)
+    elif isinstance(body.get("spec"), dict):
+        sp = body["spec"]
+    else:
+        raise ApiError(400, "spec is required")
+    pts = body.get("points")
+    try:
+        pts = [(int(a), float(b)) for a, b in pts]
+        assert len(pts) == 2
+    except (TypeError, ValueError, AssertionError):
+        raise ApiError(400, "points must be two [quantity, price a box] pairs")
+    return pricing.two_point_hint(sp, rc, pts[0], pts[1])
 
 
 def h_price(_, body):
@@ -2369,6 +2390,7 @@ ROUTES = [
     ("GET", r"/api/makers", h_makers), ("POST", r"/api/makers", h_maker_create),
     ("GET", r"/api/makers/([\w-]+)", h_maker_get), ("PUT", r"/api/makers/([\w-]+)", h_maker_put),
     ("POST", r"/api/makers/([\w-]+)/calibrate", h_maker_calibrate),
+    ("POST", r"/api/makers/([\w-]+)/two-point", h_maker_two_point),
     ("POST", r"/api/makers/([\w-]+)/test", h_maker_test),
     ("POST", r"/api/makers/([\w-]+)/test/options", h_maker_test_options),
     ("POST", r"/api/makers/([\w-]+)/grades/check", h_maker_grades_check),

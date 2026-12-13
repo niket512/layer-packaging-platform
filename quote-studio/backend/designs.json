@@ -193,11 +193,7 @@
    "art": "carton with crash-lock bottom, one full lid flap with adhesive strip and tear zip, dust flaps on the ends",
    "d2c": 3,
    "page": 121,
-   "art_recipe": {
-    "r": "shipper",
-    "tear": true,
-    "tape": false
-   },
+   "art_recipe": {"r": "shipper", "tear": true, "tape": false, "crash": true},
    "art_dims": [
     2.4,
     1.8,
@@ -245,9 +241,7 @@
    "art": "Box with lid hinged at the back, tuck flap into front, side dust flaps inside; crash-lock base",
    "d2c": 2,
    "page": 95,
-   "art_recipe": {
-    "r": "mailer"
-   },
+   "art_recipe": {"r": "carton", "bottom": "crash"},
    "art_dims": [
     3,
     2.2,
@@ -296,11 +290,7 @@
    "art": "APPROX: shallow tray with diagonal glued corner gussets, single walls, hinged lid with front tuck (no roll-over side walls)",
    "d2c": 2,
    "page": 99,
-   "art_recipe": {
-    "r": "mailer",
-    "ears": false,
-    "lidEars": false
-   },
+   "art_recipe": {"r": "mailer", "ears": false, "lidEars": false, "gusset": true},
    "art_dims": [
     3,
     3,
@@ -503,10 +493,7 @@
    "art": "shallow tray, double end walls locked by tabs in the base, plain lid with rounded tuck, no lid dust flaps, no ears",
    "d2c": 2,
    "page": 51,
-   "art_recipe": {
-    "r": "mailer",
-    "lidEars": false
-   },
+   "art_recipe": {"r": "mailer", "lidEars": false, "tuckDepth": 0.5},
    "art_dims": [
     3,
     2.2,
@@ -606,9 +593,7 @@
    "art": "same look as the mailer box, with a visible seam where the separate lid piece (back wall, lid, tuck, dust flaps) meets the base piece",
    "d2c": 2,
    "page": 53,
-   "art_recipe": {
-    "r": "mailer"
-   },
+   "art_recipe": {"r": "mailer", "seam": true},
    "art_dims": [
     3.4,
     2.4,
@@ -672,6 +657,7 @@
    "name": "Upright lid box",
    "family": "mailer",
    "carton_family": "c_tuck",
+   "carton_hidden": true,
    "summary": "Tall slim box that stands upright; hinged top lid tucks in.",
    "closure": "tuck",
    "opening": "top",
@@ -918,9 +904,7 @@
    "art": "Upright carton, tuck lid open with dust flaps",
    "d2c": 3,
    "page": null,
-   "art_recipe": {
-    "r": "carton"
-   },
+   "art_recipe": {"r": "carton", "seam": true},
    "art_dims": [
     1,
     1,
@@ -1086,11 +1070,7 @@
    "art": "APPROX: low wide box, two long top panels rise to a handle with hand hole, triangular end flaps tuck in like a roof",
    "d2c": 2,
    "page": 23,
-   "art_recipe": {
-    "r": "carton",
-    "hanger": true,
-    "closed": true
-   },
+   "art_recipe": {"r": "carton", "closed": true, "carry": "flat"},
    "art_dims": [
     2,
     1.2,
@@ -1143,11 +1123,7 @@
    "art": "APPROX: tall upright box, handle panel with hand hole raised above the top, snap-lock base",
    "d2c": 2,
    "page": 25,
-   "art_recipe": {
-    "r": "carton",
-    "hanger": true,
-    "closed": true
-   },
+   "art_recipe": {"r": "carton", "closed": true, "carry": "tall"},
    "art_dims": [
     1.2,
     1,
@@ -1221,7 +1197,7 @@
    "code": "0730",
    "name": "Hexagon gift box",
    "family": "product",
-   "carton_family": "c_crash",
+   "carton_family": "c_shape",
    "summary": "Six-sided carton with crash-lock bottom and folding hexagon top flaps.",
    "closure": "lock_tab",
    "opening": "top",
@@ -1315,13 +1291,7 @@
    "art": "APPROX: open-top basket, tall centre handle panel with hand hole, diagonal dividers forming bottle cells",
    "d2c": 1,
    "page": 94,
-   "art_recipe": {
-    "r": "insert",
-    "cells": [
-     3,
-     2
-    ]
-   },
+   "art_recipe": {"r": "insert", "cells": [3, 2], "handle": true},
    "art_dims": [
     3,
     2,
@@ -1421,9 +1391,7 @@
    "art": "RSC top flaps open; bottom is a pre-glued crash-lock seen folding into place",
    "d2c": 3,
    "page": 92,
-   "art_recipe": {
-    "r": "slotted"
-   },
+   "art_recipe": {"r": "slotted", "bottom": "crash"},
    "art_dims": [
     3,
     2,
@@ -1471,11 +1439,7 @@
    "art": "tall carton, one long flap covers the full top (and bottom) with adhesive strip, short dust flaps, tear-strip line near the top",
    "d2c": 3,
    "page": 122,
-   "art_recipe": {
-    "r": "shipper",
-    "tear": true,
-    "tape": false
-   },
+   "art_recipe": {"r": "shipper", "tear": true, "tape": false, "strip": true},
    "art_dims": [
     3,
     2,
@@ -1625,11 +1589,7 @@
    "art": "RSC body; top is one long flap hinged at the back with a tuck strip into the front, small dust flaps on ends; RSC flaps below",
    "d2c": 2,
    "page": 22,
-   "art_recipe": {
-    "r": "mailer",
-    "ears": false,
-    "lidEars": false
-   },
+   "art_recipe": {"r": "slotted", "tuck": "top"},
    "art_dims": [
     3,
     2,
@@ -1677,9 +1637,7 @@
    "art": "Slotted body, a full hinged lid with rounded tuck strip at BOTH top and bottom, dust flaps on ends",
    "d2c": 2,
    "page": 21,
-   "art_recipe": {
-    "r": "mailer"
-   },
+   "art_recipe": {"r": "slotted", "tuck": "both"},
    "art_dims": [
     3,
     2,
@@ -1983,10 +1941,7 @@
    "art": "Shallow base tray plus lid tray of near-full depth lifted above it; corner flaps folded round the ends",
    "d2c": 3,
    "page": 32,
-   "art_recipe": {
-    "r": "telescope",
-    "lidDepth": 1.0
-   },
+   "art_recipe": {"r": "telescope", "lidDepth": 0.9},
    "art_dims": [
     3,
     2.2,
@@ -2234,10 +2189,7 @@
    "art": "Two open-ended slotted boxes, one inverted and sliding over the other, flaps visible at both ends",
    "d2c": 2,
    "page": 36,
-   "art_recipe": {
-    "r": "telescope",
-    "lidDepth": 1.0
-   },
+   "art_recipe": {"r": "telescope", "tubes": true},
    "art_dims": [
     2.6,
     2,
@@ -2417,7 +2369,7 @@
    "code": "0422",
    "name": "Locking tray",
    "family": "tray",
-   "carton_family": "c_display",
+   "carton_family": "c_opentray",
    "summary": "Open tray, rolled double walls and lock tabs; folds by hand, no glue.",
    "closure": "open_top",
    "opening": "open",
@@ -2475,7 +2427,7 @@
    "code": "0430",
    "name": "Double-wall tray",
    "family": "tray",
-   "carton_family": "c_display",
+   "carton_family": "c_opentray",
    "summary": "Open tray with all four walls rolled double; stiff rim for hampers and lids.",
    "closure": "open_top",
    "opening": "open",
@@ -2513,10 +2465,7 @@
    "art": "open tray, all four walls double thickness (rolled over), clean flat rim, corner flaps hidden inside",
    "d2c": 2,
    "page": 54,
-   "art_recipe": {
-    "r": "tray",
-    "rim": true
-   },
+   "art_recipe": {"r": "tray", "rim": "all"},
    "art_dims": [
     3,
     2,
@@ -2528,7 +2477,7 @@
    "code": "0448",
    "name": "Folded-corner tray",
    "family": "tray",
-   "carton_family": "c_display",
+   "carton_family": "c_opentray",
    "summary": "Tray from one sheet; corner gussets fold flat and glue as it is set up.",
    "closure": "open_top",
    "opening": "open",
@@ -2566,9 +2515,7 @@
    "art": "open tray from a plain rectangle, triangular corner gussets folded flat against the end walls, diagonal crease at each corner",
    "d2c": 2,
    "page": 61,
-   "art_recipe": {
-    "r": "tray"
-   },
+   "art_recipe": {"r": "tray", "gusset": true},
    "art_dims": [
     3,
     2,
@@ -2586,6 +2533,7 @@
    "name": "Shipper-to-display box",
    "family": "tray",
    "carton_family": "c_display",
+   "carton_hidden": true,
    "summary": "Shipper whose lid side flaps tear off so the lid stands up as a display header.",
    "closure": "tape_flaps",
    "opening": "top",
@@ -2622,10 +2570,7 @@
    "art": "closed box with a perforated tear line round the top and front; after tearing, open tray with a tall back header panel",
    "d2c": 2,
    "page": 73,
-   "art_recipe": {
-    "r": "tray",
-    "display": true
-   },
+   "art_recipe": {"r": "tray", "display": true, "tear": true, "header": true},
    "art_dims": [
     3,
     2,
@@ -2674,10 +2619,7 @@
    "art": "display tray: tall back wall, side walls sloping down to a low front lip, rolled front with lock tabs",
    "d2c": 2,
    "page": 106,
-   "art_recipe": {
-    "r": "tray",
-    "display": true
-   },
+   "art_recipe": {"r": "tray", "display": true, "lip": true},
    "art_dims": [
     3,
     2,
@@ -2731,10 +2673,7 @@
    "art": "low open tray whose back wall rises into a tall header board with angled side wings",
    "d2c": 2,
    "page": 107,
-   "art_recipe": {
-    "r": "tray",
-    "display": true
-   },
+   "art_recipe": {"r": "tray", "display": true, "header": "wings"},
    "art_dims": [
     3,
     2,
@@ -2747,6 +2686,7 @@
    "name": "Fold-in display box",
    "family": "tray",
    "carton_family": "c_display",
+   "carton_hidden": true,
    "summary": "Display box with a fold-in top band and lock tabs; shelf-ready.",
    "closure": "tape_flaps",
    "opening": "top",
@@ -2783,9 +2723,7 @@
    "art": "carton with a perforated tear band round the upper walls; after removal, an open tray with low walls",
    "d2c": 2,
    "page": 109,
-   "art_recipe": {
-    "r": "tray"
-   },
+   "art_recipe": {"r": "tray", "tear": true},
    "art_dims": [
     3,
     2,
@@ -2833,10 +2771,7 @@
    "art": "APPROX: small open tray in front of a tall round-topped header board propped by an easel leg",
    "d2c": 2,
    "page": 110,
-   "art_recipe": {
-    "r": "tray",
-    "display": true
-   },
+   "art_recipe": {"r": "tray", "display": true, "header": "round", "easel": true},
    "art_dims": [
     2,
     1.5,
@@ -2848,7 +2783,7 @@
    "code": "0718",
    "name": "Glued-corner tray",
    "family": "tray",
-   "carton_family": "c_display",
+   "carton_family": "c_opentray",
    "summary": "Open tray with pre-glued folded corners; ready to fill, no assembly.",
    "closure": "open_top",
    "opening": "open",
@@ -2885,9 +2820,7 @@
    "art": "Low open tray with diagonal folded gussets at the corners and a doubled top rim",
    "d2c": 1,
    "page": 95,
-   "art_recipe": {
-    "r": "tray"
-   },
+   "art_recipe": {"r": "tray", "gusset": true, "rim": true},
    "art_dims": [
     3,
     2,
@@ -2900,6 +2833,7 @@
    "name": "Dispenser box",
    "family": "tray",
    "carton_family": "c_display",
+   "carton_hidden": true,
    "summary": "Upright box with a pull-out scoop at the base; take one, the next drops.",
    "closure": "tuck",
    "opening": "front",
@@ -2936,11 +2870,7 @@
    "art": "APPROX: tall carton whose lower front panel pulls out as a curved scoop tray for gravity dispensing",
    "d2c": 1,
    "page": 109,
-   "art_recipe": {
-    "r": "shipper",
-    "tear": true,
-    "tape": false
-   },
+   "art_recipe": {"r": "shipper", "tear": true, "tape": false, "scoop": true},
    "art_dims": [
     1.4,
     1.2,
@@ -2953,6 +2883,7 @@
    "name": "Floor display stand",
    "family": "tray",
    "carton_family": "c_display",
+   "carton_hidden": true,
    "summary": "Floor display stand: body plus slot-in shelves (three by default).",
    "closure": "open_top",
    "opening": "front",
@@ -2988,10 +2919,7 @@
    "art": "APPROX: tall upright stand, open front, 3-4 shelves slotted between the side walls",
    "d2c": 1,
    "page": 110,
-   "art_recipe": {
-    "r": "tray",
-    "display": true
-   },
+   "art_recipe": {"r": "stand", "shelves": 3},
    "art_dims": [
     2,
     1.4,
@@ -3370,9 +3298,7 @@
    "art": "shallow open tray with end flaps folded in, drawn inside a ghosted outer box; lift-out tray for the product",
    "d2c": 2,
    "page": 130,
-   "art_recipe": {
-    "r": "tray"
-   },
+   "art_recipe": {"r": "tray", "flaps": true},
    "art_dims": [
     3,
     2,
@@ -3420,10 +3346,7 @@
    "art": "upside-down tray with splayed walls and no holes, product sitting on top, ghosted box",
    "d2c": 2,
    "page": 140,
-   "art_recipe": {
-    "r": "insert",
-    "kind": "holder"
-   },
+   "art_recipe": {"r": "insert", "kind": "riser"},
    "art_dims": [
     3,
     2,
@@ -3471,10 +3394,7 @@
    "art": "one creased sheet folded into a flat platform with triangular tubes at both ends; suspends electronics or appliances",
    "d2c": 1,
    "page": 136,
-   "art_recipe": {
-    "r": "insert",
-    "kind": "holder"
-   },
+   "art_recipe": {"r": "insert", "kind": "cushion"},
    "art_dims": [
     3,
     2,
@@ -3733,7 +3653,7 @@
    "code": "MITHAI",
    "name": "Mithai box",
    "family": "product",
-   "carton_family": "c_traylid",
+   "carton_family": "c_lidbase",
    "summary": "Shallow lid-and-base sweet box in board; often foil-printed.",
    "closure": "separate_lid",
    "opening": "lid",
@@ -4193,10 +4113,7 @@
    "base": "telescope",
    "pieces": 6,
    "art": "Rigid magnetic flap box with folding walls, half open",
-   "art_recipe": {
-    "r": "rigid",
-    "kind": "book"
-   },
+   "art_recipe": {"r": "rigid", "kind": "fold"},
    "art_dims": [
     2,
     1.5,
@@ -4228,6 +4145,8 @@
     "m",
     "l"
    ]
-  }
+  },
+  {"code": "R-HINGE", "name": "Rigid hinged-lid box", "family": "rigid_hinge", "summary": "Rigid base and lid joined by a hinge at the back, so the lid swings open and stays attached; jewellery, watches, sweets.", "closure": "none", "opening": "lid", "use": {"courier": 1, "retail": 3, "gift": 3, "bulk": 0}, "weight_kg": [0.05, 3], "shape": {"flat": 3, "cube": 3, "tall": 1, "round": 1, "set": 3}, "base": "telescope", "cut": "die", "joint": "none", "machine": "H", "d2c": 3, "approx": false, "adj": {"area": 1.0, "rule": 1.0}, "size": ["s", "m", "l"], "pieces": 3, "art": "Rigid base tray with a full lid joined at the back by a paper hinge strip, half open", "art_recipe": {"r": "rigid", "kind": "hinge"}, "art_dims": [2, 1.5, 0.75], "materials": {"rigid": {"assembly": 2}}, "aliases": ["hinged rigid box", "clamshell rigid box", "hinged lid gift box"]},
+  {"code": "R-DOOR", "name": "Rigid double-door box", "family": "rigid_door", "summary": "Rigid tray in a cover whose front splits into two doors that open from the centre, closing on magnets; festive and launch boxes.", "closure": "magnet", "opening": "front", "use": {"courier": 1, "retail": 3, "gift": 3, "bulk": 0}, "weight_kg": [0.1, 4], "shape": {"flat": 3, "cube": 3, "tall": 1, "round": 1, "set": 3}, "base": "telescope", "cut": "die", "joint": "none", "machine": "H", "d2c": 3, "approx": false, "adj": {"area": 1.0, "rule": 1.0}, "size": ["s", "m", "l"], "pieces": 5, "art": "Rigid tray inside a cover with two doors opening from the centre, each held by a magnet, half open", "art_recipe": {"r": "rigid", "kind": "door"}, "art_dims": [2, 1.5, 0.75], "materials": {"rigid": {"assembly": 4}}, "aliases": ["double door box", "gate fold box", "gatefold rigid box", "two door rigid box"]}
  ]
 }

@@ -25,6 +25,7 @@ export const api = {
   makerSave: (id, data) => call('PUT', `/api/makers/${id}`, { data }),
   makerQuotes: (id) => call('GET', `/api/makers/${id}/quotes`),
   calibrate: (id, body) => call('POST', `/api/makers/${id}/calibrate`, body),
+  twoPoint: (id, body) => call('POST', `/api/makers/${id}/two-point`, body),
   price: (body) => call('POST', '/api/price', body),
   briefCreate: (session, maker) => call('POST', '/api/briefs', { session, maker }),
   brief: (id) => call('GET', `/api/briefs/${id}`),

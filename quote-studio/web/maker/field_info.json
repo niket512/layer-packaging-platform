@@ -1331,7 +1331,7 @@
  },
  {
   "key": "rigid.extras.liner_per_m2",
-  "label": "Cover liner",
+  "label": "Book-box cover liner",
   "text": "Paper that lines the inside of a book box's cover, per square metre, glued in."
  },
  {
@@ -1466,8 +1466,8 @@
  },
  {
   "key": "rigid.extras.rope_handle_pair",
-  "label": "Rope handles",
-  "text": "Price of one pair of paper or cotton rope handles. Brands can ask for rope handles once this or the fitting rate is set."
+  "label": "Rope handles, fitted",
+  "text": "Price of one pair of paper or cotton rope handles, fitted to the box. Brands can ask for rope handles once this is set."
  },
  {
   "key": "rigid.extras.handle_fit",
@@ -1623,5 +1623,450 @@
   "key": "materials.grades.*.bs",
   "label": "Bursting strength",
   "text": "BS in kg/cm² as you sell this grade, per ply. Blank uses our estimate from the papers (GSM × BF ÷ 1000 per liner). Example: 180/140/180 at 20 BF ≈ 8."
+ },
+ {
+  "key": "capability.pantone",
+  "label": "Pantone (exact brand colour)",
+  "text": "Tick if you can print a brand's exact Pantone colour; those briefs then reach you. Leave blank if undecided. Unticked, briefs asking for an exact colour are marked for your review."
+ },
+ {
+  "key": "capability.press_units",
+  "label": "Colour units on your press",
+  "text": "How many colours your offset press prints in one pass: 4 for a 4-colour press. A job with more colours, such as four plus a Pantone, goes through twice and takes a day longer."
+ },
+ {
+  "key": "printing.pantone_setup",
+  "label": "Pantone ink, each",
+  "text": "Extra set-up for each Pantone ink: mixing the ink and washing the unit. Charged once per job. Blank means a Pantone is priced like any other colour."
+ },
+ {
+  "key": "printing.offset_extra_pass",
+  "label": "Second pass on the press",
+  "text": "What you charge once for each extra pass when a job has more colours than your press has units. Blank means no extra charge. Needs your press colour units."
+ },
+ {
+  "key": "printing.flexo_pantone_setup",
+  "label": "Pantone ink, each",
+  "text": "Extra set-up for each Pantone ink on flexo: mixing the ink and washing the unit. Charged once per job. Blank means a Pantone is priced like any other colour."
+ },
+ {
+  "key": "profile.certifications",
+  "label": "Certifications",
+  "text": "Tick what you hold today: FSC for responsible paper, ISO 9001 for quality, food grade or pharma GMP. Food and pharma brands often ask before they ask the price."
+ },
+ {
+  "key": "profile.testing_lab",
+  "label": "Testing lab",
+  "text": "Tick if you test bursting strength, box compression and paper weight in your own factory. Brands that need tested boxes trust a factory that does."
+ },
+ {
+  "key": "profile.samples",
+  "label": "Samples you make",
+  "text": "What a brand can ask you for before ordering: a plotter-cut sample on plain board, a printed sample, or none. Brands pick factories that sample quickly."
+ },
+ {
+  "key": "capability.diecut_max_mm",
+  "label": "Largest die-cut sheet",
+  "text": "Only fill this in if your die-cutter takes a smaller sheet than your corrugator. Width × length. Optional, and not used in prices yet."
+ },
+ {
+  "key": "carton.folder_gluer.min_mm",
+  "label": "Smallest carton blank",
+  "text": "The smallest flat carton blank your folder-gluer runs, width × length. Smaller ones must be glued by hand. Optional, and not used in prices yet."
+ },
+ {
+  "key": "carton.folder_gluer.max_mm",
+  "label": "Largest carton blank",
+  "text": "The largest flat carton blank your folder-gluer runs, width × length. Optional, and not used in prices yet."
+ },
+ {
+  "key": "rigid.machine.min_mm",
+  "label": "Smallest box on the line",
+  "text": "The smallest piece your automatic wrapping line takes, width × length. Smaller boxes are wrapped by hand. Optional, and not used in prices yet."
+ },
+ {
+  "key": "rigid.machine.max_mm",
+  "label": "Largest box on the line",
+  "text": "The largest piece your automatic wrapping line takes, width × length. Larger boxes are wrapped by hand. Optional, and not used in prices yet."
+ },
+ {
+  "key": "geometry.blank_allowance_by_ply",
+  "label": "Blank allowance by ply",
+  "text": "How much a regular slotted blank grows on its length and its width, for 3, 5 and 7-ply board. Thicker board folds out more. Leave a cell on auto for 4 × the board thickness."
+ },
+ {
+  "key": "operations.cutter_creaser.offered",
+  "label": "Cutter-creaser",
+  "text": "A rotary cutter-creaser trims the sheet and presses the long creases before the slotter cuts the flaps. Tick it if your slotting line has this machine."
+ },
+ {
+  "key": "operations.cutter_creaser.setup",
+  "label": "Set-up (Cutter-creaser)",
+  "text": "Time and labour to reset the cutter-creaser for a new box size. Paid once per job, whatever the quantity."
+ },
+ {
+  "key": "operations.cutter_creaser.per_1000",
+  "label": "Run (Cutter-creaser)",
+  "text": "The cost to pass 1,000 sheets through the cutter-creaser once it is set up. It covers machine time and labour."
+ },
+ {
+  "key": "operations.cutter_creaser.per_kg",
+  "label": "Run, per kg of board (Cutter-creaser)",
+  "text": "A run rate based on the weight of board processed, per kg. Use it when you charge the cutter-creaser by weight instead of per 1,000 sheets."
+ },
+ {
+  "key": "operations.cutter_creaser.basis",
+  "label": "Run charged per (cutter-creaser)",
+  "text": "How the running cost is counted: per 1,000 sheets through the machine, or per kg of board processed. Only the chosen rate is charged."
+ },
+ {
+  "key": "operations.cutter_creaser.max_sheet_mm",
+  "label": "Largest sheet (Cutter-creaser)",
+  "text": "The largest sheet the cutter-creaser takes, width × length. A box needing a bigger sheet is made in pieces or does not reach this machine. Blank: your largest corrugated sheet."
+ },
+ {
+  "key": "operations.slotter.offered",
+  "label": "Slotter",
+  "text": "The slotter cuts the slots between the flaps of a regular box. Tick it if you slot on a separate machine, with or without a creaser."
+ },
+ {
+  "key": "operations.slotter.setup",
+  "label": "Set-up (Slotter)",
+  "text": "Time and labour to reset the slotter for a new box size. Paid once per job, whatever the quantity."
+ },
+ {
+  "key": "operations.slotter.per_1000",
+  "label": "Run (Slotter)",
+  "text": "The cost to pass 1,000 sheets through the slotter once it is set up. It covers machine time and labour."
+ },
+ {
+  "key": "operations.slotter.per_kg",
+  "label": "Run, per kg of board (Slotter)",
+  "text": "A run rate based on the weight of board processed, per kg. Use it when you charge the slotter by weight instead of per 1,000 sheets."
+ },
+ {
+  "key": "operations.slotter.basis",
+  "label": "Run charged per (slotter)",
+  "text": "How the running cost is counted: per 1,000 sheets through the machine, or per kg of board processed. Only the chosen rate is charged."
+ },
+ {
+  "key": "operations.slotter.max_sheet_mm",
+  "label": "Largest sheet (Slotter)",
+  "text": "The largest sheet the slotter takes, width × length. A box needing a bigger sheet is made in pieces or does not reach this machine. Blank: your largest corrugated sheet."
+ },
+ {
+  "key": "operations.creaser.offered",
+  "label": "Creaser",
+  "text": "A creasing pass presses the fold lines after the slotter. Tick it if your slotter does not crease; leave it off if the slotter or cutter-creaser already does."
+ },
+ {
+  "key": "operations.creaser.setup",
+  "label": "Set-up (Creaser)",
+  "text": "Time and labour to reset the creaser for a new box size. Paid once per job, whatever the quantity."
+ },
+ {
+  "key": "operations.creaser.per_1000",
+  "label": "Run (Creaser)",
+  "text": "The cost to pass 1,000 sheets through the creaser once it is set up. It covers machine time and labour."
+ },
+ {
+  "key": "operations.creaser.per_kg",
+  "label": "Run, per kg of board (Creaser)",
+  "text": "A run rate based on the weight of board processed, per kg. Use it when you charge the creaser by weight instead of per 1,000 sheets."
+ },
+ {
+  "key": "operations.creaser.basis",
+  "label": "Run charged per (creaser)",
+  "text": "How the running cost is counted: per 1,000 sheets through the machine, or per kg of board processed. Only the chosen rate is charged."
+ },
+ {
+  "key": "operations.creaser.max_sheet_mm",
+  "label": "Largest sheet (Creaser)",
+  "text": "The largest sheet the creaser takes, width × length. A box needing a bigger sheet is made in pieces or does not reach this machine. Blank: your largest corrugated sheet."
+ },
+ {
+  "key": "operations.printer_slotter.offered",
+  "label": "Printer-slotter",
+  "text": "One machine that prints, slots and creases in a single pass. Tick it if you run one; it is priced as its own route and the cheaper route wins."
+ },
+ {
+  "key": "operations.printer_slotter.setup",
+  "label": "Set-up (Printer-slotter)",
+  "text": "Time and labour to reset the printer-slotter for a new box size. Paid once per job, whatever the quantity."
+ },
+ {
+  "key": "operations.printer_slotter.per_1000",
+  "label": "Run (Printer-slotter)",
+  "text": "The cost to pass 1,000 sheets through the printer-slotter once it is set up. It covers machine time and labour."
+ },
+ {
+  "key": "operations.printer_slotter.per_kg",
+  "label": "Run, per kg of board (Printer-slotter)",
+  "text": "A run rate based on the weight of board processed, per kg. Use it when you charge the printer-slotter by weight instead of per 1,000 sheets."
+ },
+ {
+  "key": "operations.printer_slotter.basis",
+  "label": "Run charged per (printer-slotter)",
+  "text": "How the running cost is counted: per 1,000 sheets through the machine, or per kg of board processed. Only the chosen rate is charged."
+ },
+ {
+  "key": "operations.printer_slotter.max_sheet_mm",
+  "label": "Largest sheet (Printer-slotter)",
+  "text": "The largest sheet the printer-slotter takes, width × length. A box needing a bigger sheet is made in pieces or does not reach this machine. Blank: your largest corrugated sheet."
+ },
+ {
+  "key": "operations.hole_punch.offered",
+  "label": "Hole punching",
+  "text": "A small die punches handle or vent holes in a slotted box after slotting, so the box keeps the slotter instead of needing a full die. Tick it if you punch holes this way."
+ },
+ {
+  "key": "operations.hole_punch.die",
+  "label": "Punch die (hole punching)",
+  "text": "The cost of the small die that punches the holes, charged once per design. Leave it as is if you do not know yet."
+ },
+ {
+  "key": "operations.hole_punch.setup",
+  "label": "Set-up (hole punching)",
+  "text": "Time and labour to fit the punch die and line it up. Paid once per job, whatever the quantity."
+ },
+ {
+  "key": "operations.hole_punch.per_1000",
+  "label": "Run (hole punching)",
+  "text": "The cost to punch 1,000 sheets once the die is set. It covers machine time and labour."
+ },
+ {
+  "key": "operations.hole_punch.per_kg",
+  "label": "Run, per kg of board (hole punching)",
+  "text": "A punching run rate based on the weight of board, per kg. Use it if you charge by weight instead of per 1,000 sheets."
+ },
+ {
+  "key": "operations.hole_punch.basis",
+  "label": "Run charged per (hole punching)",
+  "text": "How the punching run is counted: per 1,000 sheets, or per kg of board. Only the chosen rate is charged."
+ },
+ {
+  "key": "operations.stitch.gi_per_kg",
+  "label": "GI wire (stitching)",
+  "text": "What you pay per kg for plain galvanised iron stitching wire. With the pin spacing and weight below, it adds the wire cost to each stitched joint. Blank: not used."
+ },
+ {
+  "key": "operations.stitch.copper_per_kg",
+  "label": "Copper-coated wire (stitching)",
+  "text": "What you pay per kg for copper-coated (brass) stitching wire, used on boxes that must resist rust a little longer. Blank: not used."
+ },
+ {
+  "key": "operations.stitch.nickel_per_kg",
+  "label": "Nickel-coated wire (stitching)",
+  "text": "What you pay per kg for nickel-coated rust-proof stitching wire, used for damp or export goods. Blank: not used."
+ },
+ {
+  "key": "operations.stitch.pin_spacing_mm",
+  "label": "Pin spacing (stitching)",
+  "text": "The distance between two pins along the joint, in millimetres. A taller box takes more pins. Blank uses 50 mm."
+ },
+ {
+  "key": "operations.stitch.g_per_pin",
+  "label": "Weight of a pin (stitching)",
+  "text": "The wire in one pin, in grams. Blank uses 0.25 g. With the wire price it works out the wire cost of each joint."
+ },
+ {
+  "key": "capability.split_big_boxes",
+  "label": "Make long boxes in pieces",
+  "text": "Tick if you make a regular slotted box that is longer than your largest sheet in 2 or 4 pieces joined at the factory. Unticked, such a box does not reach you."
+ },
+ {
+  "key": "capability.litholam_seam",
+  "label": "Allow a seam on oversize top sheets",
+  "text": "Tick if a box too big for your offset press can have its top sheet printed as 2 sheets joined with a seam. Unticked, such a box does not reach you."
+ },
+ {
+  "key": "step_minimums.flexo",
+  "label": "Flexo print minimum",
+  "text": "The least you charge for a flexo print job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.offset",
+  "label": "Offset print minimum",
+  "text": "The least you charge for a offset print job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.screen",
+  "label": "Screen print minimum",
+  "text": "The least you charge for a screen print job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.folder_gluer",
+  "label": "Folder-gluer minimum",
+  "text": "The least you charge for a folder-gluer job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.rigid_machine",
+  "label": "Machine line minimum",
+  "text": "The least you charge for a machine line job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.laminate",
+  "label": "Lamination minimum",
+  "text": "The least you charge for a lamination job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.varnish",
+  "label": "Varnish minimum",
+  "text": "The least you charge for a varnish job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.spot_uv",
+  "label": "Spot UV minimum",
+  "text": "The least you charge for a spot uv job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.foil",
+  "label": "Foil minimum",
+  "text": "The least you charge for a foil job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.emboss",
+  "label": "Emboss minimum",
+  "text": "The least you charge for a emboss job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.metallic_ink",
+  "label": "Metallic ink minimum",
+  "text": "The least you charge for a metallic ink job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.slot_crease",
+  "label": "Minimum for a job",
+  "text": "The least you charge for a slotting and creasing job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.die_cut",
+  "label": "Minimum for a job",
+  "text": "The least you charge for a die-cutting job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.rotary_die",
+  "label": "Minimum for a job",
+  "text": "The least you charge for a rotary die-cutting job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "step_minimums.digital_cut",
+  "label": "Minimum for a job",
+  "text": "The least you charge for a digital cutting job, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "qty_rates",
+  "label": "By quantity",
+  "text": "Give this rate a lower price from a quantity up, as you quote longer runs. The first row is the rate above; each break after it starts at the quantity you type."
+ },
+ {
+  "key": "qty_rates[].min_qty",
+  "label": "From quantity (tier)",
+  "text": "Where this tier starts: boxes, or sheets when the rate is per 1,000 sheets. A tier must start above the one before it."
+ },
+ {
+  "key": "qty_rates[].rate",
+  "label": "Rate at that quantity",
+  "text": "The rate you charge from this quantity up, in the same unit as the rate above. It replaces the first row's rate for jobs this size or bigger."
+ },
+ {
+  "key": "finishing.soft_touch_per_m2",
+  "label": "Soft-touch lamination",
+  "text": "What you charge per m² of sheet for a soft-touch (velvet-feel) film. Blank means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "finishing.thermal_per_m2",
+  "label": "Thermal lamination",
+  "text": "What you charge per m² of sheet for a thermal film, bonded by heat with no glue. Blank means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "finishing.uv_varnish_per_m2",
+  "label": "UV varnish",
+  "text": "What you charge per m² of sheet for a UV-cured varnish, a hard glossy coat. Blank means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "finishing.drip_off_per_m2",
+  "label": "Drip-off UV",
+  "text": "What you charge per m² of sheet for drip-off UV, a coating that leaves a raised textured pattern. Blank means you don't offer it; briefs for it won't reach you."
+ },
+ {
+  "key": "rigid.inserts.velvet_per_box",
+  "label": "Velvet lining",
+  "text": "What you charge per box to line the inside with velvet, fitted. Blank means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "capability.extras_metallic",
+  "label": "Metallic board or top sheet",
+  "text": "Tick if you print on metallic board or a metallic top sheet. It costs more per m² than plain board, so give the extra below. Brands then see it as an option."
+ },
+ {
+  "key": "carton.die_cut.die_base",
+  "label": "Die, fixed part (carton line)",
+  "text": "The fixed part of a new die on your carton-line die-cutter, in rupees. Blank uses your corrugated die-cutting rate."
+ },
+ {
+  "key": "carton.die_cut.cut_per_inch",
+  "label": "Cutting rule (carton line)",
+  "text": "Rupees per inch of cutting rule in a die for card cartons and rigid wraps. Blank uses your corrugated die-cutting rate."
+ },
+ {
+  "key": "carton.die_cut.crease_per_inch",
+  "label": "Creasing rule (carton line)",
+  "text": "Rupees per inch of creasing rule in a die for card cartons and rigid wraps. Blank uses your corrugated die-cutting rate."
+ },
+ {
+  "key": "carton.die_cut.setup",
+  "label": "Die-cutting set-up (carton line)",
+  "text": "What you charge to set up your carton-line die-cutter for a job. Blank uses your corrugated die-cutting set-up."
+ },
+ {
+  "key": "carton.die_cut.per_1000",
+  "label": "Die-cutting run (carton line)",
+  "text": "What you charge per 1,000 sheets on your carton-line die-cutter. Blank uses your corrugated die-cutting run rate."
+ },
+ {
+  "key": "step_minimums.carton_die_cut",
+  "label": "Die-cutting minimum (carton line)",
+  "text": "The lowest charge for a carton-line die-cutting job, set-up and run together. Blank means no minimum."
+ },
+ {
+  "key": "rigid.wrap_printed",
+  "label": "Wraps are",
+  "text": "Choose whether you print your rigid wraps yourself, or buy them already printed. Bought printed wraps use the sheet price and skip your own offset and digital rates."
+ },
+ {
+  "key": "rigid.printed_wrap_per_sheet",
+  "label": "Printed wrap, per sheet",
+  "text": "What your supplier charges for one printed sheet, cut to size. We use it in place of the wrap paper and print rates. Lamination and foil are still added."
+ },
+ {
+  "key": "bought_inserts.unit",
+  "label": "Bought inserts priced",
+  "text": "Whether your bought insert rates are per piece, or per square metre of the box floor. The same choice applies to every bought insert below."
+ },
+ {
+  "key": "bought_inserts.foam",
+  "label": "Foam insert",
+  "text": "What a foam insert costs you, before fitting. Blank means we price it as a die-cut board insert instead."
+ },
+ {
+  "key": "bought_inserts.epe",
+  "label": "EPE foam insert",
+  "text": "What an EPE foam insert costs you, before fitting. Blank means we price it as a die-cut board insert instead."
+ },
+ {
+  "key": "bought_inserts.eva",
+  "label": "EVA foam insert",
+  "text": "What an EVA foam insert costs you, before fitting. Blank means we price it as a die-cut board insert instead."
+ },
+ {
+  "key": "bought_inserts.pulp",
+  "label": "Moulded pulp insert",
+  "text": "What a moulded pulp insert costs you, before fitting. Blank means we price it as a die-cut board insert instead."
+ },
+ {
+  "key": "bought_inserts.honeycomb",
+  "label": "Honeycomb insert",
+  "text": "What a honeycomb insert costs you, before fitting. Blank means we price it as a die-cut board insert instead."
  }
 ]

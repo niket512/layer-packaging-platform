@@ -63,7 +63,7 @@ TAB3_CHANGED = {"capability.max_colours", "capability.extras", "finishing.foil_b
                 "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
                 "materials.takeup.E", "materials.takeup.B", "materials.takeup.C"}
 FACTORY = [s for s in catalog.RATE_SECTIONS if s["view"] == "factory"]
-FLUTE_OPS = {"slot_crease", "side_glue", "stitch", "tape_joint", "lock_bottom"}
+FLUTE_OPS = {"slot_crease", "side_glue", "stitch", "tape_joint", "lock_bottom", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch"}   # Q3: the slotting line machine by machine
 
 
 def keys_of(tab):
@@ -111,6 +111,29 @@ def sample(sid):
 # FLOW_V2 (12 Dec, other laptop): minimum orders moved to one Factory card and renamed per box type; the pricing basis,
 # kraft shade premium and corrugation ladder reworded. Labels and gates only: prices are checked elsewhere.
 # mono carton build (12 Dec, MONO_BUILD.md): new carton rows, and BOPP / aqueous named on the finish labels
+PROFILE_FIELDS = {"profile.certifications", "profile.testing_lab", "profile.samples",
+                  "capability.diecut_max_mm", "carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm",
+                  "rigid.machine.min_mm", "rigid.machine.max_mm"}   # profile and machine limits (13 Dec, BUILD_PLAN phase 5)
+Q2_REMOVED = {"materials.white_top_per_kg", "geometry.blank_allowance_mm", "printing.offset_per_1000", "finishing.foil_block",
+              "finishing.foil_per_1000", "rigid.extras.magnet_each", "rigid.extras.magnet_fit", "rigid.extras.ribbon_per_m",
+              "rigid.extras.ribbon_fit", "calibration.factor", "materials.rates_updated", "carton.die.base",
+              "carton.die.rule_per_inch"}      # Quotation phase Q2 (13 Dec): off the page; the engine still reads saved values
+Q6_FIELDS = {"finishing.soft_touch_per_m2", "finishing.thermal_per_m2", "finishing.uv_varnish_per_m2", "finishing.drip_off_per_m2",
+             "rigid.inserts.velvet_per_box", "capability.extras_metallic"}   # Quotation Q6 (13 Dec): more films and coatings, velvet lining, metallic tick
+TWO_HOMES = {"capability.carton_backings"}      # Fix plan T5: the litho-lam tick (Corrugated board) and the Mono carton list; gated so one shows
+T7_FIELDS = {f"carton.die_cut.{k}" for k in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000")} | {"step_minimums.carton_die_cut"}   # Fix plan T7: the carton line's die-cutter
+T8_FIELDS = {"rigid.wrap_printed", "rigid.printed_wrap_per_sheet"} | {f"bought_inserts.{k}" for k in ("unit", "foam", "epe", "eva", "pulp", "honeycomb")}   # Fix plan T8
+T5_FIELDS = {"capability.carton_backings"}      # shown on a corrugated-only card too: the litho-lam tick under Corrugated board
+T5_RELABELED = {"capability.carton_backings", "materials.top_sheet_per_kg", "printing.offset_slabs"}   # litho-lam tick; top sheet price moved to Mill prices
+T3_REMOVED = {"rigid.extras.handle_fit"}                                  # Fix plan T3 (13 Dec): rope handles are one fitted rate; the engine still adds a saved fitting
+T3_RELABELED = {"rigid.extras.rope_handle_pair", "rigid.extras.liner_per_m2"}   # "Rope handles, fitted"; the liner moved to Wrap paper
+Q6_RELABELED = {"capability.finishes", "capability.extras"}                 # now shown as groups / without metallic paper
+Q4_FIELDS = {f"step_minimums.{k}" for k in ("flexo", "offset", "screen", "folder_gluer", "rigid_machine", "laminate", "varnish", "spot_uv",
+                                             "foil", "emboss", "metallic_ink")}   # Quotation Q4 (13 Dec): a minimum ₹ a job per step
+Q3_FIELDS = {"capability.split_big_boxes", "capability.litholam_seam"}   # Quotation Q3 (13 Dec): two engine settings get a tick box
+Q2_FIELDS = {"geometry.blank_allowance_by_ply"}   # the one new field: allowance by ply
+PANTONE_FIELDS = {"capability.pantone", "capability.press_units", "printing.pantone_setup", "printing.offset_extra_pass",
+                 "printing.flexo_pantone_setup"}   # Pantone and press units (13 Dec, BUILD_PLAN phase 2)
 MONO_FIELDS = {"capability.press_sheets_in", "printing.offset_slabs", "finishing.foil_per_sq_in",
                "finishing.foil_block_per_sq_in", "finishing.foil_min_block"}
 MONO_RELABELED = {"finishing.gloss_lam_per_m2", "finishing.matte_lam_per_m2", "finishing.varnish_per_m2"}
@@ -119,7 +142,7 @@ FLOW_V2_RELABELED = {"capability.min_qty", "carton.min_qty", "rigid.min_qty", "m
 
 class Allocation(unittest.TestCase):
     def test_every_key_has_one_input(self):
-        paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"]]
+        paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"] if f[0] not in TWO_HOMES]
         self.assertEqual(len(paths), len(set(paths)))
         ops = [k for s in QUOTE for k in s.get("op_keys", [])]
         self.assertEqual(sorted(ops), sorted(o["key"] for o in catalog.OPERATIONS))
@@ -138,7 +161,9 @@ class Allocation(unittest.TestCase):
         self.assertEqual([s["id"] for s in fac[:2]], ["profile", "make"])
         self.assertEqual([s.get("tab") for s in fac[:2]], [None, None])
         self.assertEqual([f[0] for f in fac[0]["fields"]], ["profile.name", "profile.contact", "profile.phone", "profile.city", "profile.area",
-                                                             "profile.pincode", "profile.years", "profile.gst"])
+                                                             "profile.pincode", "profile.years", "profile.gst",
+                                                             "profile.certifications",
+                                                             "profile.testing_lab", "profile.samples"])   # + phase 5 (13 Dec)
         self.assertEqual({s["id"]: s["tab"] for s in fac[2:]},
                          {"corrugated": "corrugated", "designs": "corrugated", "carton_line": "carton",
                           "designs_carton": "carton", "rigid_make": "rigid", "designs_rigid": "rigid",
@@ -174,12 +199,12 @@ class Allocation(unittest.TestCase):
                            capture_output=True, text=True, cwd=str(SNAPSHOT), env={**os.environ, "QS_QUIET": "1"})
         old = {f[1]: f for f in json.loads(r.stdout)}
         new = {f[0]: f for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        self.assertEqual(set(new) - set(old), {"calibration.factor"} | STRUCTURE_FIELDS | FIXES_FIELDS | TAB3_FIELDS
-                         | RIGID_FIELDS | KRAFT_SHADE_FIELDS | MONO_FIELDS)
+        self.assertEqual(set(new) - set(old), (({"calibration.factor"} | STRUCTURE_FIELDS | FIXES_FIELDS | TAB3_FIELDS
+                         | RIGID_FIELDS | KRAFT_SHADE_FIELDS | MONO_FIELDS | PANTONE_FIELDS | PROFILE_FIELDS) - Q2_REMOVED - T3_REMOVED) | Q2_FIELDS | Q3_FIELDS | Q4_FIELDS | Q6_FIELDS | T7_FIELDS | T8_FIELDS)
         # never read by the engine or the brand side: no longer asked (values kept in saved cards and the defaults)
-        self.assertEqual(set(old) - set(new), REMOVED_FIELDS | TAB3_REMOVED)
+        self.assertEqual(set(old) - set(new), REMOVED_FIELDS | TAB3_REMOVED | (T3_REMOVED & set(old)) | (Q2_REMOVED & set(old)))   # only those the old snapshot had
         for p, f in old.items():
-            if p in REMOVED_FIELDS | TAB3_REMOVED | TAB3_CHANGED | FLOW_V2_RELABELED | MONO_RELABELED:
+            if p in REMOVED_FIELDS | TAB3_REMOVED | T3_REMOVED | Q2_REMOVED | TAB3_CHANGED | FLOW_V2_RELABELED | MONO_RELABELED | Q6_RELABELED | T3_RELABELED | T5_RELABELED:
                 continue
             n = 3 if p in {"materials.grades"} | FIXES_HELP else 4   # grades help names the middle liners (structure 1)
             self.assertEqual(list(new[p][1:n]), f[2:n + 1], p)                # label, unit, help unchanged
@@ -253,10 +278,11 @@ class TabRule(unittest.TestCase):
         homes = lambda r: {s["id"]: catalog.section_home(s, r) for s in QUOTE}     # noqa: E731
         h = homes(rc)
         self.assertEqual([h[i] for i in ("board", "joints", "geometry", "flexo")], ["corrugated"] * 4)
-        self.assertEqual([h[i] for i in ("carton", "offset", "litholam", "press")], ["carton"] * 4)
+        self.assertEqual([h[i] for i in ("carton", "offset", "press")], ["carton"] * 3)
+        self.assertEqual(h["litholam"], "corrugated")                  # T5: litho-lam sits with the corrugated printing step
         rc["capability"].update(materials=["carton"], carton_backings=["flute"])
         h = homes(rc)
-        self.assertEqual([h[i] for i in ("board", "joints", "geometry")], ["carton"] * 3)
+        self.assertEqual([h[i] for i in ("board", "joints", "geometry", "litholam")], ["carton"] * 4)
         self.assertIsNone(h["flexo"])                                  # litho-lam prints offset, never flexo
         rc["capability"]["carton_backings"] = ["card"]
         h = homes(rc)

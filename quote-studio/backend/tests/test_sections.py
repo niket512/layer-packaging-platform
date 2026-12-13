@@ -75,17 +75,21 @@ class TestEssentials(unittest.TestCase):
         for p in catalog.ESSENTIALS + catalog.MONTHLY:
             self.assertIsNotNone(owner(p), p)
 
-    def test_no_duplicates_and_monthly_is_a_subset(self):
+    def test_no_duplicates_and_monthly_holds_every_essentials_mill_price(self):
+        # Q7: Monthly mirrors every mill price, so it is wider than Essentials; each mill price Essentials lists is in it
         self.assertEqual(len(catalog.ESSENTIALS), len(set(catalog.ESSENTIALS)))
         self.assertEqual(len(catalog.MONTHLY), len(set(catalog.MONTHLY)))
-        self.assertTrue(set(catalog.MONTHLY) <= set(catalog.ESSENTIALS))
+        mills = [p for p in catalog.ESSENTIALS if p.startswith(("materials.paper_bf", "board_rates.ply_", "carton.boards",
+                                                                 "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.wraps"))]
+        self.assertTrue(mills and set(mills) <= set(catalog.MONTHLY), mills)
 
     def test_board_grades_are_not_essentials(self):
         self.assertNotIn("materials.grades", catalog.ESSENTIALS)
 
     def test_monthly_holds_only_mill_prices(self):
-        allowed = ("materials.paper_bf", "materials.kraft_shade_extra", "materials.rates_updated", "board_rates.ply_", "carton.boards", "materials.top_sheet_per_kg",
-                   "rigid.greyboard", "rigid.wraps")
+        allowed = ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade", "materials.white_top_by_bf", "materials.duplex_",
+                   "materials.starch_per_kg", "board_rates.", "carton.boards", "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.kappa",
+                   "rigid.wraps", "rigid.inside.")
         for p in catalog.MONTHLY:
             self.assertTrue(p.startswith(allowed), p)
 

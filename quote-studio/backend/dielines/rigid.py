@@ -29,6 +29,9 @@ Construction (all sizes in mm; t = greyboard thickness, T = turn-in, c = lid cle
 - R-NECK: a neck collar (4-wall V-grooved strip, no floor) glued inside the base, standing proud of it; the lid
   slides over the neck and stops 8 mm short of the base, so an 8 mm band of neck shows when closed. L×W×H is
   the inside of the neck (the product space): base inside = collar outside, lid inside = collar outside + 2c.
+- R-HINGE (hinged-lid; 13 Dec 2026): the full-depth lid and base of R-LIDF, joined at the back by a paper hinge strip.
+- R-DOOR (double door; 13 Dec 2026): the book box with its front board split into two door boards that open from the centre,
+  one magnet pair on each door.
 - R-FOLD (collapsible, flat-pack magnetic; NEO R3): the book box's cover and closure, but the base is five separate
   boards (floor + four walls) hinged by the wrap, so the box ships flat and is opened up by the customer. Two magnet
   pairs: the front flap (as R-BOOK) and one holding the walls up. No corner stays (the walls fold, not taped).
@@ -45,9 +48,12 @@ DESIGNS = {
     "R-DRAW": "Rigid drawer box",
     "R-NECK": "Rigid shoulder-neck box",
     "R-FOLD": "Rigid collapsible magnetic box",
+    "R-HINGE": "Rigid hinged-lid box",
+    "R-DOOR": "Rigid double-door box",
 }
 
-FLAP_DESIGNS = ("R-BOOK", "R-FOLD")     # a hinged cover flap: magnet or ribbon tie closure
+FLAP_DESIGNS = ("R-BOOK", "R-FOLD", "R-DOOR")     # a hinged cover flap (two doors on R-DOOR): magnet or ribbon tie closure
+HINGE_STRIP = 30.0          # R-HINGE: the paper strip glued across the back of base and lid, mm deep
 BOARD_MM = (1.5, 3.0)       # greyboard thickness range
 TURN_IN = 15.0
 TURN_IN_MM = (5.0, 40.0)
@@ -339,20 +345,21 @@ def _lid_base(L, W, H, t, T, c, tab, full):
     return [base, lid], [bb, lb], [bw, lw], [], outer, notes
 
 
-def _book(L, W, H, t, T, c, tab, closure):
+def _book(L, W, H, t, T, c, tab, closure, doors=False):
     tray, tb, tw = _shell("Base", "base", L, W, H, t, T, tab)
     Lt, Wt, Ht = L + 2 * t, W + 2 * t, H + t
     ov, g = COVER_OVERHANG, 2 * t + HINGE_EXTRA
     Lb, Wb, S = Lt + 2 * ov, Wt + ov, Ht + 2 * t                # board length (along the hinge), depth, spine
     back, bk = _board("Cover back", "cover", Wb, Lb)
     spine, sp = _board("Cover spine", "cover", S, Lb)
-    front, fr = _board("Cover front", "cover", Wb, Lb)
+    dl = (Lb - g) / 2                                           # R-DOOR: each door board's length along the hinge
+    front, fr = _board("Cover door", "cover", Wb, dl, count=2) if doors else _board("Cover front", "cover", Wb, Lb)
     # the cover laid open, inside up: front | gap | spine | gap | back (x across the hinges, y along them)
     fittings = []
     if closure == "magnet":
         # lid magnet just inboard of the tray's front wall (its edge 1 mm past the wall's inside face), centred
         my = Wt - t - MAGNET_DIA / 2 - 1                        # from the hinge edge
-        _circle(fr, Wb - my, Lb / 2, MAGNET_DIA / 2)
+        _circle(fr, Wb - my, dl - 15 if doors else Lb / 2, MAGNET_DIA / 2)     # doors: near the meeting edge
         fittings.append({"type": "magnet_pair", "pairs": 1, "dia_mm": MAGNET_DIA, "at": [
             {"part": "Cover front", "x_mm": _r(Lb / 2), "y_mm": _r(my),
              "where": "recessed in the board (cut-out drawn), under the liner; x along the hinge, y from the hinge"},
@@ -370,6 +377,9 @@ def _book(L, W, H, t, T, c, tab, closure):
     for piece, x in zip((fr, sp, bk), xs):
         cover_b.merge(piece, x, 0)
         cover_b.cutouts += piece.cutouts
+    if doors:                                                   # the second door board, level with the first
+        cover_b.merge(fr, 0, dl + g)
+        cover_b.cutouts += fr.cutouts
     span = 2 * Wb + S + 2 * g
     # cover wrap: one sheet, turn-in T all round, 45° corner cuts leaving 1.5 t past the board corner
     cw = Geometry("rigid")
@@ -410,6 +420,29 @@ def _fold(L, W, H, t, T, c, tab, closure):
                         "where": "front wall and cover flap: a second pair holds the walls up when opened"})
     notes = notes + ["Collapsible: the base is a floor and four wall boards hinged by the wrap; ships flat"]
     return parts, boards, wraps, fittings, outer, notes
+
+
+def _hinge(L, W, H, t, T, c, tab):
+    """R-HINGE: the full-depth lid and base, joined at the back by a paper strip glued across both."""
+    parts, boards, wraps, fittings, outer, notes = _lid_base(L, W, H, t, T, c, tab, True)
+    sw = L + 2 * t
+    strip = Geometry("rigid")
+    _rect_outline(strip, 0, 0, sw, HINGE_STRIP)
+    strip.panels.append([0, 0, _r(sw), _r(HINGE_STRIP), "Hinge strip"])
+    parts.append({"name": "Hinge strip", "role": "hinge", "kind": "hinge", "count": 1, "wrapped": False,
+                  "board_mm": None, "board_pieces": 0, "board_net_m2": 0.0, "wrap_mm": [_r(sw), _r(HINGE_STRIP)],
+                  "wrap_net_m2": round(sw * HINGE_STRIP / 1e6, 5), "wrap_band": None, "liner_mm": None})
+    return parts, boards, wraps + [strip], fittings, outer, notes + [f"Lid hinged at the back by a {HINGE_STRIP:g} mm paper strip"]
+
+
+def _door(L, W, H, t, T, c, tab, closure):
+    """R-DOOR: the book box with two door boards (each as long as half the hinge) and a magnet pair on each door."""
+    parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, doors=True)
+    if closure == "magnet":
+        f = fittings[0]
+        f["pairs"] = 2
+        f["at"][0]["where"] = "recessed in each door board near the meeting edge, under the liner (cut-out drawn on one)"
+    return parts, boards, wraps, fittings, outer, notes + ["Double door: two door boards open from the centre"]
 
 
 def _drawer(L, W, H, t, T, c, tab, pull):
@@ -472,7 +505,7 @@ def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_c
         if closure not in ("magnet", "ribbon", "none"):
             raise ValueError(f"closure must be magnet, ribbon or none, got {closure!r}")
     elif closure not in (None, "none"):
-        raise ValueError(f"{design} takes no closure (only R-BOOK and R-FOLD do)")
+        raise ValueError(f"{design} takes no closure (only R-BOOK, R-FOLD and R-DOOR do)")
     if design == "R-DRAW" and pull not in ("ribbon", "none", None):
         raise ValueError(f"pull must be ribbon or none, got {pull!r}")
 
@@ -482,6 +515,10 @@ def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_c
         parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure)
     elif design == "R-FOLD":
         parts, boards, wraps, fittings, outer, notes = _fold(L, W, H, t, T, c, tab, closure)
+    elif design == "R-HINGE":
+        parts, boards, wraps, fittings, outer, notes = _hinge(L, W, H, t, T, c, tab)
+    elif design == "R-DOOR":
+        parts, boards, wraps, fittings, outer, notes = _door(L, W, H, t, T, c, tab, closure)
     elif design == "R-DRAW":
         parts, boards, wraps, fittings, outer, notes = _drawer(L, W, H, t, T, c, tab, pull or "none")
     else:
