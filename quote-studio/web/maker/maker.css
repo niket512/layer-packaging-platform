@@ -1330,3 +1330,8 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .slrow.allow.head { align-items: end; }
 .slrow.allow.head > span { white-space: nowrap; }
 .slrow.allow.head > span:not(:first-child) { text-align: right; padding-right: 40px; }
+
+/* debug: the price formula on Quote a job */
+.qjformula { margin-top: 8px; }
+.qjformula summary { cursor: pointer; color: var(--accent); font-weight: 600; }
+.qjformula ol { margin: 6px 0 0; padding-left: 18px; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }

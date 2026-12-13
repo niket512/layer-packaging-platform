@@ -28,7 +28,7 @@ BOOK = {"design": "R-BOOK", "material": "rigid", "inner_dims": [200, 150, 75], "
         "print_method": "offset", "print_colours": 4, "finish": "matte_lam", "quantity": 1000}
 
 ORDER = {
-    "corrugated": ["board", "board_build", "sheet_pasting", "joints", "bought_inserts", "flexo", "digital", "screen", "litholam", "wastage_corrugated", "curve_corrugated", "geometry"],
+    "corrugated": ["board", "board_build", "sheet_pasting", "joints", "bought_inserts", "board_offset", "flexo", "digital", "screen", "litholam", "wastage_corrugated", "curve_corrugated", "geometry"],
     "carton": ["carton", "carton_cutter", "folder", "offset", "digital_card", "wastage_carton", "curve_carton", "press"],
     "rigid": ["rigid_board", "rigid_wrap", "rigid_extras", "rigid_wrapprint", "rigid_hand", "rigid_machine", "wastage_rigid", "curve_rigid", "rigid_setonce"],
 }

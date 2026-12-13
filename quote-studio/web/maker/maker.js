@@ -807,6 +807,17 @@ function fieldInput(path, label, unit, help) {
     input = el('div', { class: 'slabs' }, el('div', { class: 'slrow allow head muted small' }, el('span', {}, 'Board'), el('span', {}, 'Along the length'), el('span', {}, 'Across the width')),
       ...rowsP.map(p => el('div', { class: 'slrow allow' }, el('span', { class: 'slrange' }, `${p}-ply`), cellA(p, 'length', 'length'), cellA(p, 'deckle', 'width'))),
       el('div', { class: 'help' }, 'Blank shows "auto": 4 × your board thickness. 9-ply uses the 7-ply row.'));
+  } else if (unit === 'table:allowance_family') {   // 13 Dec: per-side allowance by design family and ply; blank = board thickness
+    const plies = (get(S.draft, 'capability.plies') || [3, 5]).map(Number);
+    const pl = [3, 5, 7].filter(p => p === 3 || plies.some(x => x >= p));
+    const fams = [['mailer', 'Mailer boxes'], ['tray', 'Trays'], ['tuck', 'Tuck-end and crash-lock'], ['sleeve', 'Sleeves']];
+    const cellF = (f, p) => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[f]?.[p] ?? '', placeholder: 'thickness',
+      class: cellBad(`${path}.${f}.${p}`), 'aria-label': `${f}, ${p}-ply, allowance per side in mm`,
+      oninput: e => { setp(S.draft, `${path}.${f}.${p}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }), el('em', {}, 'mm'));
+    input = el('div', { class: 'slabs famallow' }, el('div', { class: 'slrow allow head muted small', style: { gridTemplateColumns: `160px repeat(${pl.length}, minmax(0, 1fr))` } },
+      el('span', {}, 'Design'), ...pl.map(p => el('span', {}, `${p}-ply`))),
+      ...fams.map(([f, t]) => el('div', { class: 'slrow allow', 'data-rk': [...path.split('.'), f].join('|'), style: { gridTemplateColumns: `160px repeat(${pl.length}, minmax(0, 1fr))` } },
+        el('span', { class: 'slrange' }, t), ...pl.map(p => cellF(f, p)))));
   } else if (unit === 'table:gsm_extra') {          // extra ₹/kg for light kraft: two cells, 0 = none
     const ch = S.cat.choices.gsm_extra || { lt120: 'Below 120 GSM', lt140: '120–139 GSM' };
     input = el('div', { class: 'bfgrid' }, Object.entries(ch).map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
@@ -1732,10 +1743,14 @@ const opName = k => (S.cat.operations.find(o => o.key === k) || {}).label || k;
 
 // Factory & capability: the on/off switches of a section's operations (slotting and joints in the Corrugated tab,
 // cutting and extras for every box type). Switches in a hidden tab keep their value.
-function opsToggles(keys) {
+// Die punching is always offered in the Corrugated machines (a mailer or any shaped box is punched on a flat die); when the factory
+// makes corrugated it is not repeated under For every box type.
+const ALWAYS_CORR = new Set(['die_cut']);
+function opsToggles(keys, secId) {
   const ops = S.draft.operations || {};
   const need = impliedOps();           // V5: the machines the ticked designs need, and any already ticked
-  return el('div', { class: 'ops optoggles wide' }, S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && (need.has(o.key) || ops[o.key]?.offered)).map(o => {
+  return el('div', { class: 'ops optoggles wide' }, S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && (need.has(o.key) || ops[o.key]?.offered || (secId === 'machines_corrugated' && ALWAYS_CORR.has(o.key)))
+    && !(secId === 'machines_common' && ALWAYS_CORR.has(o.key) && madeTypes().includes('corrugated'))).map(o => {
     const on = !!ops[o.key]?.offered;
     return el('label', { class: 'opcard optoggle' + (on ? ' on' : '') },
       el('input', { type: 'checkbox', checked: on, 'aria-label': `We do ${o.label}`,
@@ -2466,7 +2481,7 @@ function secBody(sec) {
     const n = body.querySelector('[data-path="rigid.extras.rope_handle_pair"]');
     if (n && typeof fit === 'number' && fit > 0) n.append(el('div', { class: 'help' }, `Plus ₹${num(fit)} a box for fitting, set earlier and still added.`));
   }
-  if (sec.ops === 'toggle') body.append(opsToggles(sec.op_keys));
+  if (sec.ops === 'toggle') body.append(opsToggles(sec.op_keys, sec.id));
   if (sec.ops === 'rates') {
     const slotted = (sec.op_keys || []).includes('slotter');
     if (slotted && impliedOps().has('slot_crease')) { const sw = slotSwitch(); if (sw) body.append(sw); }             // D4: one combined rate | machine by machine (null: combined only; append(null) printed "null")
@@ -2567,7 +2582,7 @@ function duplexRate() {
 const PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
 const SCOPE_TAG = { corrugated: 'Corrugated', carton: 'Mono carton', rigid: 'Rigid', common: 'All types' };
 const GROUP_TITLE = { top: 'Your factory', common: 'For every box type' };
-const PRINT_ORDER = { corrugated: ['flexo', 'digital', 'screen', 'litholam', 'offset'], carton: ['offset', 'digital_card', 'screen', 'digital'], rigid: ['rigid_wrapprint', 'offset', 'digital_card', 'digital'] };
+const PRINT_ORDER = { corrugated: ['flexo', 'board_offset', 'digital', 'screen', 'litholam', 'offset'], carton: ['offset', 'digital_card', 'screen', 'digital'], rigid: ['rigid_wrapprint', 'offset', 'digital_card', 'digital'] };
 const MAKE_BORROW = { rigid: ['carton_cutter'], carton: ['bought_inserts'] };
 const PRINT_BORROW = { corrugated: [], carton: ['screen'], rigid: ['offset', 'digital_card'] };
 const ALSO_CORRUGATED = { offset: { title: 'Offset printing for litho-lam', intro: 'Prints your litho-lam sheets. Set-up is paid once per order; run cost is per 1,000 sheets.' } };
@@ -4321,7 +4336,24 @@ function priceCard(q) {
     assumed,
     q.review.length ? el('div', { class: 'flags' }, q.review.map(r => el('div', { class: 'flag' }, r))) : null,
     el('p', { class: 'muted small' }, `${terms.freight != null ? `Freight ${inr(terms.freight, 0)}` : 'Ex-works'} · ${terms.payment} · valid ${terms.validity_days} days`),
+    formulaBox(q),
     compareBox(q));
+}
+// Debug: the arithmetic behind the price, from the engine's own numbers (cost lines, one-time, sheets, wastage, how the box is built)
+function formulaBox(q) {
+  const sel = q.selected, rs = x => inr(x, 2);
+  const parts = (sel.cost_split || []).filter(r => Math.abs(r.per_box) >= 0.005);
+  const sum = parts.reduce((a, r) => a + r.per_box, 0);
+  const one = (sel.one_time || []).filter(o => !o.included);
+  const lines = [
+    `Per box = ${parts.map(r => `${r.label} ${rs(r.per_box)}`).join(' + ')} = ${rs(sum)}` + (Math.abs(sum - sel.per_box) >= 0.01 ? ` (engine per box ${rs(sel.per_box)})` : ''),
+    `Boxes = ${rs(sel.per_box)} × ${num(sel.qty)} = ${inr(sel.order_value, 0)}`,
+    one.length ? `One-time = ${one.map(o => `${o.label} ${inr(o.inr, 0)}`).join(' + ')} = ${inr(sel.one_time_total, 0)}` : 'One-time = none (or in the box price)',
+    `Before GST = ${inr(sel.order_value, 0)} + ${inr(one.length ? sel.one_time_total : 0, 0)} = ${inr(sel.order_value + (one.length ? sel.one_time_total : 0), 0)}`,
+    sel.sheets != null ? `Sheets = ${num(sel.sheets)}${sel.wastage ? ` (wastage: ${typeof sel.wastage === 'object' ? Object.entries(sel.wastage).map(([k, v]) => `${k} ${typeof v === 'number' ? num(v) : v}`).join(', ') : sel.wastage})` : ''}` : null,
+    ...(q.explain || [])];
+  return el('details', { class: 'qjformula' }, el('summary', { class: 'small' }, 'Formula (debug)'),
+    el('ol', { class: 'small mono' }, lines.filter(Boolean).map(t => el('li', {}, t))));
 }
 
 // offset is litho-laminated only on flute: a card carton and a rigid wrap print offset straight onto the sheet

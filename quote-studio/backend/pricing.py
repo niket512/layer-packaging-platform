@@ -38,6 +38,7 @@ DEFAULT_RATE_CARD = {
         "print_methods": ["none", "flexo"],
         "max_colours": 2,
         "pantone": None,                  # prints an exact brand colour (Pantone); None = not said, no review line
+        "offset_on_board": False,         # 13 Dec: offset printed straight onto corrugated board (no top sheet); off = offset on corrugated is litho-lam
         "press_units": None,              # colour units on the offset press; more colours than this need a second pass
         "finishes": ["none"],
         "extras": [],
@@ -185,6 +186,9 @@ DEFAULT_RATE_CARD = {
         "offset_plate_unit": "plate",     # plate (₹ a plate) | m2 (₹ per m² of press sheet, a plate a colour)
         "offset_makeready": 450,          # per colour
         "offset_per_1000": 300,           # per colour per 1,000 sheets
+        "board_offset_setup": None,       # offset straight on corrugated board: set-up per colour; blank = offset_makeready
+        "board_offset_per_1000": None,    # its run per 1,000 sheets a colour; blank = the offset run (and its slabs)
+        "board_offset_plate": None,       # its plate per colour; blank = offset_plate
         # offset run by sheet slab (NEO M5): ₹ per 1,000 sheets a colour for jobs up to 1,000 sheets (billed as at
         # least 1,000), up to 3,000, and 5,000 and over; a blank slab uses offset_per_1000. None = the flat run
         "offset_slabs": None,
@@ -248,6 +252,10 @@ DEFAULT_RATE_CARD = {
             "5": {"length": None, "deckle": None},
             "7": {"length": None, "deckle": None},
         },
+        # 13 Dec: per-side allowance (mm a panel grows past the inside size) for the other corrugated designs, by design
+        # family and ply. Each design's own rule turns it into the outside size (e.g. RSC adds 2 a side, a mailer's
+        # length 4); blank = the board thickness, as before. Slotted boxes keep blank_allowance_by_ply above.
+        "allowance_by_family": {f: {"3": None, "5": None, "7": None} for f in ("mailer", "tray", "tuck", "sleeve")},
         "glue_flap_mm": 35,
         "sheet_trim_mm": 10,              # corrugated sheet: trim on every edge
         "sheet_gap_mm": 4,                # corrugated sheet: gap between blanks
@@ -1435,10 +1443,31 @@ def geometry_for(s, rc):
                                design=s.get("design"),
                                carton_glue_flap=gf if isinstance(gf, (int, float)) and not isinstance(gf, bool) else None)
         return apply_design(geo, s)
-    geo = dieline.generate(s["style"], s["inner_dims"], s["flute"], caliper_for(rc, s["ply"], s["flute"]),
+    t = family_allowance(rc, s) or caliper_for(rc, s["ply"], s["flute"])      # 13 Dec: a family's per-side allowance, else the thickness
+    geo = dieline.generate(s["style"], s["inner_dims"], s["flute"], t,
                            s["features"], s["form"], design=s.get("design"), glue_flap=_geo(rc, "glue_flap_mm"),
                            **allowance_for(rc, s["ply"]))
     return apply_design(geo, s)
+
+
+FAMILY_OF_STYLE = {"mailer": "mailer", "tray": "tray", "tuck_end": "tuck", "crash_lock": "tuck", "sleeve": "sleeve"}
+
+
+def family_allowance(rc, s):
+    """A corrugated design's per-side allowance (mm) from the factory's design-family table, or None (the board
+    thickness, as before). Slotted boxes (RSC, HSC, FOL, telescope) read blank_allowance_by_ply instead."""
+    fam = FAMILY_OF_STYLE.get(s.get("style"))
+    if not fam:
+        return None
+    row = (((rc or {}).get("geometry") or {}).get("allowance_by_family") or {}).get(fam) or {}
+    v = row.get(str(min(int(s.get("ply") or 3), 7)))
+    return float(v) if _isnum(v) and v > 0 else None
+
+
+def offset_on_board(rc):
+    """13 Dec: the factory prints offset straight onto corrugated board (its own rates), so offset on a corrugated
+    box stays on the corrugated route instead of becoming litho-lam."""
+    return bool(((rc or {}).get("capability") or {}).get("offset_on_board"))
 
 
 def allowance_for(rc, ply):
@@ -1531,7 +1560,7 @@ def _norm_material(s, rc):
     if mat is None:
         if allowed == ["card"]:
             mat, bk = "carton", "card"
-        elif s["print_method"] == "offset":
+        elif s["print_method"] == "offset" and not (offset_on_board(rc) and "corrugated" in allowed):
             mat, bk = "carton", "flute"
         else:
             mat = "corrugated"
@@ -1541,7 +1570,7 @@ def _norm_material(s, rc):
             else "flute"
     if mat == "carton" and bk == "card" and "card" not in allowed and "litholam" in allowed:
         bk = "flute"
-    if mat == "corrugated" and s["print_method"] == "offset":
+    if mat == "corrugated" and s["print_method"] == "offset" and not offset_on_board(rc):
         mat, bk = "carton", "flute"
     if mat == "corrugated":
         bk = None
@@ -3453,7 +3482,7 @@ def ways(spec, rate_card, k=3):
             continue
         mat, bk = MATERIAL_OF[route]
         sp = {**spec, "material": mat, "backing": bk}
-        if route == "corrugated" and base["print_method"] == "offset":     # full colour on plain board
+        if route == "corrugated" and base["print_method"] == "offset" and not offset_on_board(rc):     # full colour on plain board
             prints = rc["capability"]["print_methods"]
             sp["print_method"] = "digital" if "digital" in prints else "flexo"
         q = quote(sp, rc, breaks=[base["quantity"]])
@@ -3733,7 +3762,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         op("Board", "corrugator", sheets, 0, 0, "priced by weight")
     elif src == "sheets":
         material = area * sheet_board_rate(s, rc, board)
-        if pm == "offset":                                       # printed top sheet on bought board
+        if pm == "offset" and s["route"] == "litholam":          # printed top sheet on bought board
             material += area * m["top_sheet_gsm"] / 1000 * m["top_sheet_per_kg"]
         box += material
         add("bought", material)
@@ -3761,7 +3790,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             add("sheet_pasting", paste)
             op("Paste board", "paster", sheets * lines, 0, paste, f"{lines} pasted layer{'s' if lines > 1 else ''}"
                + (f" · {_num(m.get('pasting_waste_pct')):g}% pasting waste" if _num(m.get("pasting_waste_pct")) else ""))
-    if pm == "offset" and not carton:
+    if pm == "offset" and not carton and s["route"] == "litholam":
         lpaste = litholam_paste(mk, area, sheets)
         box += lpaste
         add("pasting", lpaste)
@@ -3778,7 +3807,11 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         op("Flexo print", "flexo", fpass * sides, mr, run, mnote("flexo", f"{cols} colour"), "flexo")
     elif pm in ("offset", "screen", "digital"):
         inside = _litho_inside(s)                 # litho-lam inside print: the top sheet once, flexo on the inner liner
-        pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
+        direct = pm == "offset" and s["route"] == "corrugated"      # 13 Dec: offset straight on the board, its own rates (blank = the offset press's)
+        pr_ = pr if not direct else {**pr, "offset_makeready": pr["board_offset_setup"] if _isnum(pr.get("board_offset_setup")) else pr["offset_makeready"],
+                                     "offset_plate": pr["board_offset_plate"] if _isnum(pr.get("board_offset_plate")) else pr["offset_plate"],
+                                     **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {})}
+        pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
         if pm in ("offset", "screen"):
             pj["run"] = floor(pm, pj["setup"], pj["run"])
             pj["note"] = mnote(pm, pj["note"])
@@ -3790,7 +3823,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             white = parea * _num(pr["digital_white_per_m2"]) * sides          # white under colour on brown kraft
             printing += white
             op("White underlay", "digital", psheets * sides, 0, white, "white ink on kraft", None)
-        if pm == "offset" and not carton:
+        if pm == "offset" and not carton and not direct:
             op("Offset print top sheet", "offset", psheets * (1 if inside else sides), pj["setup"], pj["run"], pj["note"], "offset")
             op("Litho-laminate to flute", "litholam_hand" if rc["capability"].get("litholam_make") == "hand" else "litholam",
                sheets, _num(mk.get("litholam_setup")), litholam_paste(mk, area, sheets) - _num(mk.get("litholam_setup")),
@@ -3802,7 +3835,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                 tool("plates", "Flexo plate, inside, 1 colour", print_area_cm2 * pr["flexo_plate_per_cm2"])
                 op("Flexo print inside", "flexo", psheets, mr, run, "1 colour, inner liner", "flexo")
         else:
-            op(pj["label"], pm, psheets * sides, pj["setup"], pj["run"], pj["note"], pm)
+            op("Offset print on board" if direct else pj["label"], pm, psheets * sides, pj["setup"], pj["run"], pj["note"], pm)
 
     # surface finish
     f = s["finish"]
