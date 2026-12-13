@@ -4337,6 +4337,7 @@ function priceCard(q) {
         el('dt', {}, 'Boxes'), el('dd', { class: 'num' }, inr(order, 0)),
         el('dt', {}, 'Die, plates (one-time)'), el('dd', { class: 'num' }, spread ? 'In box price' : inr(oneT, 0)),
         el('dt', {}, `Before GST (${terms.gst_pct}%)`), el('dd', { class: 'num' }, el('b', {}, inr(before, 0))))),
+    formulaBox(q),                                     // 13 Dec: right under the price, where it is looked for
     q.breaks?.length > 1 ? el('table', { class: 'tbreaks' },
       el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'With die, plates'))),
       el('tbody', {}, q.breaks.map(b => el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
@@ -4345,7 +4346,6 @@ function priceCard(q) {
     assumed,
     q.review.length ? el('div', { class: 'flags' }, q.review.map(r => el('div', { class: 'flag' }, r))) : null,
     el('p', { class: 'muted small' }, `${terms.freight != null ? `Freight ${inr(terms.freight, 0)}` : 'Ex-works'} · ${terms.payment} · valid ${terms.validity_days} days`),
-    formulaBox(q),
     compareBox(q));
 }
 // Debug: the arithmetic behind the price, step by step, from the engine's own numbers (nothing is re-priced here)
