@@ -1734,7 +1734,7 @@ def h_maker_test(m, body):
         raise ApiError(400, f"Cannot price this: {e}")
     f = pricing.calib_factor(pricing.full_rate_card(rc))
     if q.get("can_make") and q.get("selected") and (q.get("spec") or {}).get("route") != "rigid":     # 13 Dec: the full working, factory side only
-        drc = pricing.with_carton_die(pricing.full_rate_card(rc), q["spec"])
+        drc = pricing.with_carton_die(pricing.effective_card(rc), q["spec"])      # the card the engine priced from (summary rows standing in)
         q["debug"] = pricing.debug_trace(q, q["spec"], drc)
         q["debug_by_qty"] = {str(b["qty"]): pricing.debug_trace(q, q["spec"], drc, b) for b in q.get("breaks") or []}   # one working per quantity
         for secs in [q["debug"], *q["debug_by_qty"].values()]:

@@ -45,7 +45,7 @@ def slabs(key, by_qty):
 
 
 def his_card():
-    """His inputs, as the summaries will take them (P1): quantity slabs by key, plus the paper and grade."""
+    """His inputs, as the summaries take them (P1): quantity slabs by key, the nodes on summary, plus the paper and grade."""
     return {
         "materials": {"paper_bf": {"16": 38, "18": 42},
                       "grades": {"standard": {"top_gsm": 150, "top_bf": 18, "medium_gsm": 120, "medium_bf": 16, "inner_gsm": 150, "inner_bf": 16}},
@@ -56,7 +56,7 @@ def his_card():
         "printing": {"simple": {"per_sheet_by_qty": slabs("value", {1: 0.40}), "min_job": 4200}},
         "operations": {"die_cut": {"simple_per_sheet_by_qty": slabs("value", {1: 2, 1000: 4, 10000: 2, 100000: 1}), "simple_die": 0}},
         "commercial": {"margin_on": "basic", "margin_pct": 20, "margin_by_qty": slabs("margin_pct", {1: 20, 1000: 17, 10000: 12, 100000: 10})},
-        "costing_style": "simple",
+        "modes": {"paper_extras": "simple", "printing": "simple", "punching": "simple", "packing": "simple"},     # the rest are on detail
     }
 
 

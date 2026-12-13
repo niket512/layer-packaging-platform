@@ -17,6 +17,7 @@ import re
 
 import designs
 import dieline
+import quote_tree
 from dielines import rigid as rigid_geo
 
 INCH = 39.37        # inches per metre
@@ -24,6 +25,7 @@ INCH = 39.37        # inches per metre
 # ---------------------------------------------------------------- rate card
 
 DEFAULT_RATE_CARD = {
+    "qty_columns": [1, 1000, 5000, 10000],     # 13 Dec: the quantity breaks every "× Q" summary row uses (boxes)
     "profile": {"name": "", "city": "", "area": "", "pincode": "", "contact": "", "phone": "", "years": "", "gst": "",
                 # information only (13 Dec, phase 5): the engine never reads these; Snaplogo uses them to match briefs
                 "certifications": [],     # FSC, ISO 9001, food grade, pharma GMP, other
@@ -128,6 +130,7 @@ DEFAULT_RATE_CARD = {
             "run_pct": {"plain": 2.0, "flexo": 3.0, "offset": 2.0, "digital": 1.5, "die_cut": 1.0,
                         "complex_die": 1.5, "screen": 3.0},
             "cost_pct": 5,                # 13 Dec: mode "cost": one % of the box cost, added after every cost and before margin
+            "cost_by_qty": None,          # 13 Dec: the same by quantity: [{min_qty, pct}]; blank = cost_pct
         },
     },
     "board_rates": {                      # bought corrugated sheets, standard grade, before inward freight
@@ -140,6 +143,9 @@ DEFAULT_RATE_CARD = {
         "corrugation_per_kg": 9,          # old single rate, ₹ per kg: read only to seed the first row of corrugation_by_qty
         "corrugation_by_qty": [],         # the one corrugation input: [{min_qty (boxes), per_kg}], first row from 1 box
         "conversion_mode": "pieces",      # 13 Dec: "pieces" = corrugation + each machine from the dieline (as before) | "constant"
+        "conversion_by_qty": None,        # 13 Dec: constant mode by quantity: [{min_qty (boxes), value ₹/kg}]; blank = conversion_per_kg
+        "conversion_includes_cutting": True,   # False: die punching is priced on its own (the Punching summary), not inside the one rate
+        "joint_per_box": None,            # 13 Dec: Joining summary, any joint: [{min_qty, value ₹/box}]; used with the Joining node on summary
         "conversion_per_kg": None,        # constant mode: one conversion rate, ₹ per kg of board run (corrugation, slotting,
                                           # creasing, cutting, joining); printing, finishing, packing and tooling stay as they are
         "pasting_per_m2": 7,              # litho-lam: printed sheet onto single-face flute (₹/m², or ₹/sheet: pasting_unit)
@@ -158,7 +164,9 @@ DEFAULT_RATE_CARD = {
         "slot_crease": {"offered": True, "setup": 400, "per_1000": 450, "per_kg": 0, "basis": None},
         "die_cut": {"offered": True, "die_base": 1200, "cut_per_inch": 15, "crease_per_inch": 15,
                     "perf_per_inch": 25, "setup": 800, "per_1000": 600, "per_kg": 0, "basis": None,
-                    "segregation_per_1000": 0},      # 13 Dec: separating the punched boxes from the waste, ₹ per 1,000 boxes; 0 = none
+                    "segregation_per_1000": 0,       # 13 Dec: separating the punched boxes from the waste, ₹ per 1,000 boxes; 0 = none
+                    # Punching summary (13 Dec): ₹ a sheet by quantity [{min_qty, value}] and the die, one-time (blank = inside the sheet rate)
+                    "simple_per_sheet_by_qty": None, "simple_die": None, "die_flat": None},
         "rotary_die": {"offered": False, "die_base": 8000, "rule_per_inch": 120, "setup": 1500, "per_1000": 250,
                        "per_kg": 0, "basis": None},
         "digital_cut": {"offered": False, "setup": 300, "per_sheet": 30, "per_kg": 0, "basis": None},
@@ -187,6 +195,8 @@ DEFAULT_RATE_CARD = {
         "flexo_makeready": 500,           # per colour
         "flexo_per_1000": 250,            # per colour per 1,000 sheets
         "flexo_pantone_setup": None,      # extra set-up for a Pantone ink (mixing, wash-up), ₹ a job; None = priced as a normal colour
+        # Printing summary (13 Dec): ₹ a sheet per colour by quantity [{min_qty, value}], and a minimum a job (plates and make-ready inside)
+        "simple": {"per_sheet_by_qty": None, "min_job": None},
         "offset_plate": 800,              # per colour
         "offset_plate_unit": "plate",     # plate (₹ a plate) | m2 (₹ per m² of press sheet, a plate a colour)
         "offset_makeready": 450,          # per colour
@@ -233,6 +243,7 @@ DEFAULT_RATE_CARD = {
     },
     "commercial": {
         "margin_pct": 15,
+        "margin_on": "cost",              # 13 Dec: cost (margin on cost + wastage) | basic (wastage and margin both on the cost before wastage, added)
         "margin_by_qty": [],              # optional MOQ-wise margin: [{min_qty, margin_pct}]; empty = margin_pct
         "gst_pct": 5,                     # HSN 4819, since 22 Sep 2025
         "tooling": "separate",            # separate | spread
@@ -265,6 +276,7 @@ DEFAULT_RATE_CARD = {
         "glue_flap_mm": 35,
         "sheet_trim_mm": 10,              # corrugated sheet: trim on every edge
         "sheet_gap_mm": 4,                # corrugated sheet: gap between blanks
+        "sheet_gripper_mm": 0,            # 13 Dec: the machine's gripper edge, added once to the sheet length; 0 = none
         "max_ups": 24,                    # 13 Dec: most blanks on one corrugated sheet (ups) the factory runs
         "min_sheet_mm": None,             # 13 Dec: smallest corrugated sheet its machines take [w, l]; None = no minimum
         "press_trim_mm": 8,               # litho-lam top sheet on the press
@@ -910,7 +922,151 @@ def full_rate_card(rc):
     lad = full["making"].get("corrugation_by_qty")
     if isinstance(lad, list) and not any(isinstance(sl, dict) and sl.get("min_qty") == 1 for sl in lad):
         full["making"]["corrugation_by_qty"] = [{"min_qty": 1, "per_kg": full["making"]["corrugation_per_kg"]}] + lad
+    full["modes"] = node_modes(rc, full)                 # 13 Dec: which side of each tick node prices (all "detail" for a saved card)
     return full
+
+
+# ---------------------------------------------------------------- Quotation tree: modes and the effective card (13 Dec)
+# Each tick node of the tree (quote_tree.TREE) is on its summary ("simple") or its detail. A card saved before this change has
+# no `modes`: every node is "detail", which prices exactly as before. conversion, wastage and tooling mirror an existing key
+# (quote_tree.MIRROR). The factory's detail values are never overwritten: the engine prices from effective_card(), a copy.
+
+def node_modes(raw, full=None):
+    """{tick node id: "simple" | "detail"} for a card."""
+    full = full or deep_merge(DEFAULT_RATE_CARD, raw or {})
+    saved = (raw or {}).get("modes")
+    saved = saved if isinstance(saved, dict) else {}
+    out = {}
+    for nid in quote_tree.TICK_IDS:
+        if nid in quote_tree.MIRROR:
+            path, simple = quote_tree.MIRROR[nid]
+            out[nid] = "simple" if _get_path(full, path) == simple else "detail"
+        else:
+            out[nid] = "simple" if saved.get(nid) == "simple" else "detail"
+    return out
+
+
+def _t_paper_extras(c):                  # kraft only: our take-up; starch is inside conversion
+    m, d = c["materials"], DEFAULT_RATE_CARD["materials"]
+    for k in ("paper_gsm_extra", "kraft_shade_extra", "white_top_by_bf", "takeup"):
+        if k in d:
+            m[k] = copy.deepcopy(d[k])
+    m["starch_gsm"] = 0
+
+
+def _t_slotting(c):                      # one combined slotting-and-creasing pass
+    for k in ("cutter_creaser", "slotter", "creaser", "printer_slotter"):
+        if isinstance(c["operations"].get(k), dict):
+            c["operations"][k]["offered"] = False
+
+
+def _t_stitching(c):                     # a rate a joint; no wire by the kilo
+    o = c["operations"].get("stitch")
+    if isinstance(o, dict):
+        for w in ("gi", "copper", "nickel"):
+            o[w + "_per_kg"] = None
+
+
+def _t_sheet_size(c):                    # our standard sheet settings
+    g, d = c["geometry"], DEFAULT_RATE_CARD["geometry"]
+    for k in ("sheet_trim_mm", "sheet_gap_mm", "sheet_gripper_mm", "glue_flap_mm", "blank_allowance_by_ply", "allowance_by_family",
+              "max_ups", "min_sheet_mm"):
+        if k in d:
+            g[k] = copy.deepcopy(d[k])
+    c["capability"]["split_big_boxes"] = DEFAULT_RATE_CARD["capability"].get("split_big_boxes", True)
+
+
+def _t_print_waste(c):
+    for k in ("print_wastage_pct", "finish_wastage_pct", "lamination_wastage_pct"):
+        c["materials"][k] = None
+
+
+def _t_packing(c):
+    c["making"]["packing_per_box"] = 0
+
+
+def _t_finish_minimums(c):
+    sm = c.get("step_minimums")
+    if isinstance(sm, dict):
+        for k in ("laminate", "varnish", "spot_uv", "foil", "emboss", "metallic_ink"):
+            sm[k] = None
+
+
+def _t_hot_foil(c):                      # foil by the run and the block, not by the square inch
+    for k in ("foil_per_sq_in", "foil_block_per_sq_in", "foil_min_block"):
+        c["finishing"][k] = None
+
+
+def _t_other_charges(c):
+    c["other_charges"] = []
+
+
+def _t_delivery(c):                      # ex-works: freight at actuals; no priced sample
+    fr = c["commercial"].get("freight")
+    if isinstance(fr, dict):
+        for k in ("local", "state", "national"):
+            fr[k] = None
+    c["commercial"]["sample_inr"] = None
+
+
+STATIC_SIMPLE = {"paper_extras": _t_paper_extras, "slotting": _t_slotting, "stitching": _t_stitching, "sheet_size": _t_sheet_size,
+                 "print_waste": _t_print_waste, "packing": _t_packing, "finish_minimums": _t_finish_minimums, "hot_foil": _t_hot_foil,
+                 "other_charges": _t_other_charges, "delivery": _t_delivery}
+
+
+def effective_card(rate_card):
+    """The card the engine prices from: full_rate_card, with every node on its summary standing in for its detail. A card
+    with no node on summary comes back unchanged (today's prices)."""
+    full = full_rate_card(rate_card)
+    on = [k for k in STATIC_SIMPLE if full["modes"].get(k) == "simple"]
+    if not on:
+        return full
+    full = copy.deepcopy(full)
+    for k in on:
+        STATIC_SIMPLE[k](full)
+    return full
+
+
+def with_summary_rates(rc, q):
+    """The rates a summary row gives by quantity (boxes), read at q: punching a sheet, the die, joining a box. A blank
+    row leaves the card's own rates (our typical values) in force. Returns rc itself when no such node is on summary."""
+    modes = rc.get("modes") or {}
+    if not any(modes.get(k) == "simple" for k in ("punching", "die_cost", "joining")):
+        return rc
+    out = dict(rc)
+    ops = out["operations"] = dict(rc["operations"])
+    dc = ops.get("die_cut") or {}
+    if modes.get("punching") == "simple":
+        rate = _slab_value(dc.get("simple_per_sheet_by_qty"), q, "value", None)
+        if rate is not None:
+            ops["die_cut"] = {**dc, "die_base": _num(dc.get("simple_die")), "cut_per_inch": 0, "crease_per_inch": 0, "perf_per_inch": 0,
+                              "setup": 0, "per_1000": rate * 1000, "per_kg": 0, "segregation_per_1000": 0, "basis": "sheets"}
+            if isinstance(ops.get("rotary_die"), dict):
+                ops["rotary_die"] = {**ops["rotary_die"], "die_base": _num(dc.get("simple_die")), "rule_per_inch": 0, "setup": 0,
+                                     "per_1000": rate * 1000, "per_kg": 0}
+            if isinstance(ops.get("digital_cut"), dict):
+                ops["digital_cut"] = {**ops["digital_cut"], "setup": 0, "per_sheet": rate, "per_kg": 0}
+            if isinstance(ops.get("strip"), dict):
+                ops["strip"] = {**ops["strip"], "per_1000": 0}
+    elif modes.get("die_cost") == "simple" and _isnum(dc.get("die_flat")):
+        ops["die_cut"] = {**dc, "die_base": dc["die_flat"], "cut_per_inch": 0, "crease_per_inch": 0, "perf_per_inch": 0}
+    if modes.get("joining") == "simple":
+        v = _slab_value(rc["making"].get("joint_per_box"), q, "value", None)
+        if v is not None:
+            for j in ("side_glue", "stitch", "tape_joint", "lock_bottom"):
+                if isinstance(ops.get(j), dict):
+                    ops[j] = {**ops[j], "per_box": v}
+    return out
+
+
+def _print_summary(rc, s, carton, pm, q):
+    """(₹ a sheet per colour, minimum a job) from the Printing summary at q, when that node is on summary and the factory gave
+    a rate; else None (the detail rates price it)."""
+    if carton or s.get("route") != "corrugated" or pm == "none" or (rc.get("modes") or {}).get("printing") != "simple":
+        return None
+    sm = (rc.get("printing") or {}).get("simple") or {}
+    rate = _slab_value(sm.get("per_sheet_by_qty"), q, "value", None)
+    return None if rate is None else (rate, _num(sm.get("min_job")))
 
 
 DESIGN_MATERIAL_ROUTES = {"corrugated": ("corrugated",), "carton": ("card", "litholam")}
@@ -3389,7 +3545,7 @@ def bought_insert_rate(rc, kind):
 
 def quote(spec, rate_card, maker=None, breaks=None):
     """Price a spec with a rate card. Returns the itemised quote (dict)."""
-    rc = full_rate_card(rate_card)
+    rc = effective_card(rate_card)
     s = norm_spec(spec, rc)
     rc = with_carton_die(rc, s)
     if s["route"] == "rigid":                          # its own engine: greyboard pieces, wraps, hand work
@@ -3529,13 +3685,15 @@ def complex_die(geo):
     return bool(geo.get("cutouts") or geo.get("perf_m") or dens > COMPLEX_RULE_M2)
 
 
-def wastage_plan(s, rc, geo, route):
+def wastage_plan(s, rc, geo, route, q=None):
     """Sheets lost to wastage: set-up sheets for each operation in the route (cutting, printing by colour,
     lamination) plus a running % by print method and die complexity. Old cards use their single flat %."""
     m = rc["materials"]
     w = m.get("wastage") or {}
     if w.get("mode") == "cost":                   # 13 Dec: no wastage sheets at all; the % is added to the cost at the end
         pct = w.get("cost_pct") if _isnum(w.get("cost_pct")) else DEFAULT_RATE_CARD["materials"]["wastage"]["cost_pct"]
+        if q is not None:
+            pct = _slab_value(w.get("cost_by_qty"), q, "pct", pct)          # by quantity (13 Dec); blank = the one %
         return {"mode": "cost", "setup_sheets": 0, "parts": [], "run_pct": 0, "cost_pct": pct,
                 "text": f"Wastage: {pct:g}% of the box cost, added before margin", "detail": ""}
     if w.get("mode") == "flat":
@@ -3703,7 +3861,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     ups, sheet_m2 = layout["ups"], layout["sheet_m2"]
     if geo.get("split_pieces"):                       # C12: a box made in pieces takes that many blanks
         ups = ups / geo["split_pieces"]
-    wp = wastage_plan(s, rc, geo, route)
+    wp = wastage_plan(s, rc, geo, route, q)
     cmode = wp.get("mode") == "cost"                  # 13 Dec: one % of cost: trim, start-up, pasting and print wastage % are not used
     waste = wp["run_pct"] / 100
     sheets = math.ceil(q / ups * (1 + waste)) + wp["setup_sheets"]
@@ -3720,6 +3878,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if geo.get("litho_seam"):                         # C12: each big sheet's top is printed as 2 press sheets
         psheets *= 2
     rc = with_qty_rates(rc, q, sheets, psheets)       # Q4: the factory's tiers on run rates, at this quantity
+    rc = with_summary_rates(rc, q)                    # 13 Dec: summary rows by quantity (punching, die, joining)
     m, mk, pr, fn, cm, ops = rc["materials"], rc["making"], rc["printing"], rc["finishing"], rc["commercial"], rc["operations"]
     minimums = rc.get("step_minimums") or {}
     applied = set()
@@ -3824,7 +3983,14 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         add("pasting", lpaste)
 
     # printing
-    if pm == "flexo":
+    psum = _print_summary(rc, s, carton, pm, q)
+    if psum is not None:                              # 13 Dec: the Printing summary: ₹ a sheet per colour; the minimum carries plates and make-ready
+        prate, pmin = psum
+        raw_run = psheets * cols * sides * prate
+        run = max(raw_run, pmin)
+        printing += run
+        op("Print", pm, psheets * sides, 0, run, f"{cols} colour" + (f" · minimum ₹{pmin:,.0f} applied" if pmin and raw_run < pmin else ""), pm)
+    elif pm == "flexo":
         print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups   # per sheet (Kasif, 12 Dec)
         fpass = psheets
         mr = cols * sides * pr["flexo_makeready"] + (_num(pr.get("flexo_pantone_setup")) if s.get("pantone") else 0)
@@ -4065,21 +4231,42 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     # 13 Dec: constant conversion. The factory gives one ₹/kg for corrugation and every machine (slotting, creasing, cutting,
     # joining); it replaces those pieces. Board made from reels only; dies and plates stay one-time.
-    if not carton and not by_weight and src != "sheets" and mk.get("conversion_mode") == "constant" \
-            and _isnum(mk.get("conversion_per_kg")):                  # board made here from reels
-        pieces = sum(cost.pop(k, 0.0) for k in CONV_PIECES)
-        conv = board_kg * mk["conversion_per_kg"]
+    crate = None
+    if not carton and not by_weight and src != "sheets" and mk.get("conversion_mode") == "constant":      # board made here from reels
+        crate = _slab_value(mk.get("conversion_by_qty"), q, "value", mk.get("conversion_per_kg"))        # by quantity (13 Dec)
+    if _isnum(crate):
+        # "Punching is inside conversion" unticked: a die route's cutting is priced on its own (the Punching summary or detail)
+        keep = ("cutting",) if route in ("die_cut", "rotary_die", "digital_cut") and mk.get("conversion_includes_cutting") is False else ()
+        corr_amt = cost.get("corrugation", 0.0)
+        pieces = sum(cost.pop(k, 0.0) for k in CONV_PIECES if k not in keep)
+        conv = board_kg * crate
         box += conv - pieces
         add("conversion", conv)
-        op("Conversion (your one rate)", "corrugator", sheets, 0, conv, f"₹{mk['conversion_per_kg']:g}/kg × {board_kg:,.0f} kg of board; replaces corrugation and machine pieces")
+        # the machine rows this rate replaces keep their hours but carry no cost of their own (the step list must add up)
+        inside = {"paster", "slotter", "cutter_creaser", "creaser", "printer_slotter", "glue", "stitch", "tape", "lockbottom", "hand_glue"}
+        if not keep:
+            inside |= {"diecut", "rotary", "plotter", "strip"}
+        for r_ in routing:
+            if r_["machine"] in inside and (r_["setup_inr"] or r_["run_inr"]):
+                r_.update(setup_inr=0, run_inr=0, run_rate=None, note=(r_["note"] + " · " if r_["note"] else "") + "inside your conversion rate")
+            elif r_["op"] == "Paper and corrugation":
+                r_["run_inr"] = round(r_["run_inr"] - corr_amt)
+                r_["run_rate"] = round(r_["run_inr"] / r_["units"], 4) if r_["units"] else None
+                r_["note"] = (r_["note"] + " · " if r_["note"] else "") + "corrugation is inside your conversion rate"
+        op("Conversion (your one rate)", "corrugator", sheets, 0, conv, f"₹{crate:g}/kg × {board_kg:,.0f} kg of board; replaces corrugation"
+           + (" and the machine pieces" if not keep else " (punching priced on its own)"))
 
     # 13 Dec: wastage as one % of the box cost (board, conversion, print, finish, cut-outs, insert), after every cost and before margin.
     # A price by weight already holds its own allowance.
+    wastage_post = []
     if cmode and not by_weight:
         wbase = box + printing + finish + feats + insert
         wamt = wbase * wp["cost_pct"] / 100
         if wamt:
-            box += wamt
+            if cm.get("margin_on") == "basic":         # 13 Dec: wastage and margin both on the cost before wastage, then added: basic × (1 + margin% + wastage%)
+                wastage_post = [("wastage", "Wastage", wamt)]
+            else:
+                box += wamt                            # margin on cost + wastage (as before)
             add("wastage", wamt)
             routing.append({"op": f"Wastage ({wp['cost_pct']:g}% of cost)", "machine": "overhead", "units": 0, "setup_inr": 0, "run_inr": round(wamt),
                             "hours": 0, "note": "", "run_rate": None, "base": wbase, "wastage_pct": wp["cost_pct"]})
@@ -4088,7 +4275,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     lines, per_box, split, one_time_total = _economics(q, s, rc, [
         ("box", "Box (board, cutting, joining)", box), ("printing", "Printing", printing),
         ("finish", "Lamination and finish", finish), ("features", "Cut-outs and window", feats),
-        ("insert", "Insert", insert), ("other", "Other charges", other)], cost, other_rows, one_time)
+        ("insert", "Insert", insert), ("other", "Other charges", other)], cost, other_rows, one_time, post=wastage_post)
     weight_box = geo["net_m2"] * board["kg_m2"]
     if routing:
         routing[0]["note"] = (routing[0]["note"] + " · " if routing[0]["note"] else "") + wp["text"]
@@ -4105,7 +4292,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     }
 
 
-def _economics(q, s, rc, amounts, cost, other_rows, one_time):
+def _economics(q, s, rc, amounts, cost, other_rows, one_time, post=()):
     """Margin, calibration and repeat discount on each cost line, the minimum-job top-up and tooling (separate lines
     or spread), then the cost split. amounts: [(line key, label, ₹ before margin)]. Marks spread tooling `included`
     in one_time. Returns (lines, per_box, cost split, one-time total). Shared by every route."""
@@ -4115,6 +4302,7 @@ def _economics(q, s, rc, amounts, cost, other_rows, one_time):
     disc = 1 - (cm.get("repeat_discount_pct", 0) / 100 if REPEAT_DISCOUNT_ON and s["design_status"] == "repeat" else 0)
     k = margin * calib * disc
     lines = [{"key": key, "label": label, "per_box": inr * k / q} for key, label, inr in amounts]
+    lines += [{"key": key, "label": label, "per_box": inr * calib * disc / q} for key, label, inr in post]    # not scaled by margin (13 Dec)
     lines = [l for l in lines if l["per_box"] > 0.0005]
     per_box = sum(l["per_box"] for l in lines)
     min_job = mk.get("min_job_value") or 0
@@ -4460,6 +4648,7 @@ def _debug_trace(out, s, rc):
     def sec(title, rows):
         secs.append({"title": title, "rows": [r for r in rows if r]})
     secs.append({"title": "Variables used", "vars": _debug_vars(out, s, rc)})      # 13 Dec: each input, its meaning and source
+    secs.append({"title": "Costing by node", "rows": _debug_modes(rc, s)})            # which side, summary or detail, priced each part
     ins, outs, t = geo["inner_mm"], geo["outer_mm"], geo["caliper_mm"]
     card = _card(s)
     own_t = None if card else (((rc.get("geometry") or {}).get("caliper_mm") or {}).get(s["flute"]))
@@ -4524,8 +4713,12 @@ def _debug_trace(out, s, rc):
             ["Conversion (one rate)", f"{f(c.get('board_kg', 0), 1)} kg × ₹{mk['conversion_per_kg']:g}/kg", rs(c.get("board_kg", 0) * mk["conversion_per_kg"], 0)] if const else None])
     elif b:
         sec("5 · Board cost", [["Bought sheets" if b["kind"] == "sheets" else "Carton board", f"{f(b['area'], 1)} m² × ₹{f(b['inr_m2'], 3)}/m²", rs(b["material"], 0)]])
-    steps, tot = [], 0
+    steps, tot, wrow = [], 0, None
+    basic_w = cm.get("margin_on") == "basic"
     for r in sel.get("routing") or []:
+        if basic_w and r.get("wastage_pct") is not None:       # wastage and margin both sit on the cost before wastage (below)
+            wrow = r
+            continue
         su, rn = r.get("setup_inr") or 0, r.get("run_inr") or 0
         tot += su + rn
         rate, u = r.get("run_rate"), r.get("units")
@@ -4534,10 +4727,12 @@ def _debug_trace(out, s, rc):
         if r.get("wastage_pct") is not None:                   # 13 Dec: wastage = the cost so far × the factory's %
             run = f"{rs(r['base'], 0)} × {r['wastage_pct']:g}%"
         if r["op"] == "Paper and corrugation" and b.get("kind") == "reels":         # its two parts, from section 5
-            run = f"{rs(b['material'], 0)} paper + {rs(b['corr'], 0)} corrugation"
+            run = (f"{rs(b['material'], 0)} paper" if "inside your conversion rate" in (r.get("note") or "")
+                   else f"{rs(b['material'], 0)} paper + {rs(b['corr'], 0)} corrugation")
         steps.append([r["op"], (f"₹{su:,} set-up + " if su else "") + run, rs(su + rn, 0)])
-    steps.append(["Total cost", " + ".join(rs(x[2].replace("₹", "").replace(",", "") and float(x[2].replace("₹", "").replace(",", "")), 0) for x in steps), rs(tot, 0)])
-    steps.append(["Cost a box", f"{rs(tot, 0)} ÷ {q:,} boxes", rs(tot / q)])
+    tl = "Cost before wastage" if wrow else "Total cost"
+    steps.append([tl, " + ".join(rs(x[2].replace("₹", "").replace(",", "") and float(x[2].replace("₹", "").replace(",", "")), 0) for x in steps), rs(tot, 0)])
+    steps.append([tl.replace("Total cost", "Cost a box") if not wrow else "Basic a box", f"{rs(tot, 0)} ÷ {q:,} boxes", rs(tot / q)])
     sec("6 · Cost of each step", steps)
     mpct, cal = margin_for(cm, q), calib_factor(rc)
     disc = cm.get("repeat_discount_pct", 0) if REPEAT_DISCOUNT_ON and s["design_status"] == "repeat" else 0
@@ -4546,9 +4741,15 @@ def _debug_trace(out, s, rc):
     mult = f"(1 + {mpct:g}%)" + (f" × {cal:.3f} calibration" if abs(cal - 1) > 1e-9 else "") + (f" × (1 − {disc:g}%)" if disc else "")
     extra = [l_ for l_ in sel["lines"] if l_["key"] in ("min_job", "tooling")]
     rows = [["Price a box", f"{rs(pre)} × {mult}" + "".join(f" + {rs(l_['per_box'])} {l_['label'].lower()}" for l_ in extra), rs(sel["per_box"])]]
+    if wrow:                                          # 13 Dec: basic × (1 + margin% + wastage%), the way a costing sheet adds them
+        wpct = wrow["wastage_pct"]
+        mult = f"(1 + {mpct:g}% + {wpct:g}%)" + (f" × {cal:.3f} calibration" if abs(cal - 1) > 1e-9 else "") + (f" × (1 − {disc:g}%)" if disc else "")
+        rows = [["Wastage", f"{rs(pre)} × {wpct:g}%", rs(pre * wpct / 100)],
+                ["Profit", f"{rs(pre)} × {mpct:g}%", rs(pre * mpct / 100)],
+                ["Price a box", f"{rs(pre)} × {mult}" + "".join(f" + {rs(l_['per_box'])} {l_['label'].lower()}" for l_ in extra), rs(sel["per_box"])]]
     mj = mk.get("min_job_value") or 0
     if mj:
-        rows.append(["Minimum job check", f"{rs(pre * k)} × {q:,} = {rs(pre * k * q, 0)} vs {rs(mj, 0)}", "top-up added" if any(l_["key"] == "min_job" for l_ in extra) else "no top-up"])
+        rows.append(["Minimum job check", f"{rs(sel['per_box'] if wrow else pre * k)} × {q:,} = {rs((sel['per_box'] if wrow else pre * k) * q, 0)} vs {rs(mj, 0)}", "top-up added" if any(l_["key"] == "min_job" for l_ in extra) else "no top-up"])
     sec("7 · Margin and price", rows)
     one = [o_ for o_ in sel.get("one_time") or [] if not o_.get("included")]
     tm = out.get("terms") or {}
@@ -4631,26 +4832,41 @@ def _debug_vars(out, s, rc):
             add("Trim %", "Corrugator reel and side trim", f"{m.get('trim_pct', 0):g}%", "materials.trim_pct")
         if _num(m.get("startup_m")) and not cmode:
             add("Start-up", "Board lost starting the corrugator, per order", f"{m['startup_m']:g} m", "materials.startup_m")
-        if mk.get("conversion_mode") == "constant" and _isnum(mk.get("conversion_per_kg")):
-            add("Conversion", "One rate for corrugation and every machine", f"₹{mk['conversion_per_kg']:g}/kg", "making.conversion_per_kg")
+        crate = _slab_value(mk.get("conversion_by_qty"), q, "value", mk.get("conversion_per_kg"))
+        if mk.get("conversion_mode") == "constant" and _isnum(crate):
+            add("Conversion", f"One rate for corrugation and every machine, at {q:,} boxes", f"₹{crate:g}/kg",
+                "making.conversion_by_qty" if mk.get("conversion_by_qty") else "making.conversion_per_kg")
         else:
             add("Corrugation", f"Running the corrugator at {q:,} boxes", f"₹{corrugation_rate(mk, q):g}/kg", "making.corrugation_by_qty")
     w = sel.get("wastage") or {}
     if cmode:
-        add("Wastage", "Spoilage and trim, as a share of the box cost; added before margin", f"{w.get('cost_pct', 0):g}%", "materials.wastage.cost_pct")
+        add("Wastage", f"Spoilage and trim, as a share of the box cost, at {q:,} boxes", f"{w.get('cost_pct', 0):g}%",
+            "materials.wastage.cost_by_qty" if (rc["materials"].get("wastage") or {}).get("cost_by_qty") else "materials.wastage.cost_pct")
     else:
         add("Run waste", "Running wastage for this print and cutting", f"{w.get('run_pct', 0):g}%", "materials.wastage.run_pct")
         for p_ in w.get("parts") or []:
             add(f"Set-up {p_['key'].replace('_', ' ')}", "Sheets lost setting up this step", f"{p_['sheets']} sheets", "materials.wastage.setup_sheets")
     ops = rc.get("operations") or {}
     used = [out["route"]] + [k for k, lab in OP_LABEL.items() if k != out["route"] and any((r.get("op") or "").startswith(lab) for r in sel.get("routing") or [])]
+    modes = rc.get("modes") or {}
+    dcs = ops.get("die_cut") or {}
+    pun = _slab_value(dcs.get("simple_per_sheet_by_qty"), q, "value", None) if modes.get("punching") == "simple" else None
     for k in used:
+        if k == "die_cut" and pun is not None:                 # the Punching summary stands in for the machine rates
+            add("Punching", f"Punching a sheet at {q:,} boxes, die inside" if not _num(dcs.get("simple_die")) else f"Punching a sheet at {q:,} boxes; die one-time ₹{dcs['simple_die']:,.0f}",
+                f"₹{pun:g}/sheet", "operations.die_cut.simple_per_sheet_by_qty")
+            continue
         o = ops.get(k) or {}
         vals = " · ".join(f"{fk.replace('_', ' ')} {o[fk]:g}" for fk in ("setup", "per_1000", "per_kg", "per_box", "segregation_per_1000")
                           if _isnum(o.get(fk)) and o.get(fk))
         add(OP_LABEL.get(k, k), "Your machine rates for this step", vals or "–", f"operations.{k}")
     pm = s["print_method"]
-    if pm != "none":
+    psum = _print_summary(rc, s, card, pm, q)
+    if psum is not None:                              # the Printing summary stands in for plates, make-ready and run
+        add("Print", f"A sheet, per colour, at {q:,} boxes", f"₹{psum[0]:g}/sheet/colour", "printing.simple.per_sheet_by_qty")
+        if psum[1]:
+            add("Print minimum", "Smallest printing charge for a job; plates and make-ready are inside it", f"₹{psum[1]:,.0f}", "printing.simple.min_job")
+    elif pm != "none":
         pv = rc.get("printing") or {}
         keys = [k for k in pv if k.startswith(pm + "_") and _isnum(pv.get(k)) and pv.get(k)]
         add(f"Print ({pm})", "Plates, make-ready and run rates", " · ".join(f"{k[len(pm) + 1:].replace('_', ' ')} {pv[k]:g}" for k in keys[:4]) or "–", f"printing.{pm}")
@@ -4683,3 +4899,28 @@ def _ups_tried(out, s, rc, sel):
         return ["Ups tried (landed ₹ a box, tooling spread)", " · ".join(f"{u} up ₹{v:,.2f}" for u, v in got), f"{best[0]} up (cheapest)"]
     except Exception:                                 # the working never breaks over this line
         return None
+
+
+NODE_SIDES = [   # id, title, what the summary stands for, what the detail is
+    ("conversion", "Conversion", "one ₹/kg for corrugation and every machine, by quantity", "corrugation and each machine, from the dieline"),
+    ("paper_extras", "Paper extras", "kraft only, our take-up; starch inside conversion", "your shades, white top, duplex, take-up and starch"),
+    ("slotting", "Slotting and creasing", "one combined pass", "each machine you ticked"),
+    ("joining", "Joining", "one ₹ a box for any joint, by quantity", "each joint from its own rate"),
+    ("printing", "Printing", "₹ a sheet per colour by quantity, a minimum a job", "plates, make-ready and run for your method"),
+    ("punching", "Punching", "₹ a sheet by quantity, die inside or one-time", "die, make-ready, punching run, segregation"),
+    ("wastage", "Wastage", "a % of cost by quantity", "set-up sheets and running % by machine"),
+    ("sheet_size", "Sheet and size", "our standard trim, gap and flaps", "your trim, gap, gripper and flaps"),
+    ("packing", "Packing", "inside conversion", "₹ a box"),
+]
+
+
+def _debug_modes(rc, s):
+    """[title, what priced it, summary | detail] for the parts of this quote the tree has a choice for."""
+    modes = rc.get("modes") or {}
+    rows = []
+    for nid, title, simple, detail in NODE_SIDES:
+        if nid == "printing" and s.get("print_method") == "none":
+            continue
+        on = modes.get(nid) == "simple"
+        rows.append([title, simple if on else detail, "summary" if on else "detail"])
+    return rows

@@ -77,7 +77,7 @@ TREE = [
               L("making.corrugation_by_qty", qty=True, unit="₹/kg"), L("making.sheet_pasting_per_m2"), L("making.paster_sheets_hr"),
           ]),
           T("slotting", "Slotting and creasing", "corrugated",
-            summary=[OPS("slot_crease", qty=["per_1000"])],
+            summary=[OPS("slot_crease")],
             detail=[OPS("cutter_creaser"), OPS("slotter"), OPS("creaser"), OPS("printer_slotter"), OPS("hole_punch")]),
           T("joining", "Joining", "corrugated",
             summary=[NEW("making.joint_per_box", "Any joint, per box", "₹/box", qty=True)],
@@ -93,7 +93,7 @@ TREE = [
                NEW("printing.simple.min_job", "Printing minimum (plates and make-ready inside)", "₹/job")],
       detail=[
           G("flexo", "Flexo printing", "corrugated", [
-              L("printing.flexo_plate_per_cm2"), L("printing.flexo_makeready"), L("printing.flexo_per_1000", qty=True),
+              L("printing.flexo_plate_per_cm2"), L("printing.flexo_makeready"), L("printing.flexo_per_1000"),
               L("step_minimums.flexo"), L("printing.flexo_pantone_setup"),
           ]),
           G("board_offset", "Offset printing on board", "corrugated", [
@@ -103,7 +103,7 @@ TREE = [
               L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
           ]),
           G("screen", "Screen printing", "corrugated", [
-              L("printing.screen_setup"), L("printing.screen_per_1000", qty=True), L("step_minimums.screen"),
+              L("printing.screen_setup"), L("printing.screen_per_1000"), L("step_minimums.screen"),
           ]),
       ]),
 
@@ -196,7 +196,7 @@ TREE = [
           G("die_flat", "Die punching (flat die)", "common", [
               T("die_cost", "Die cost", "common", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
                 detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
-              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"], qty=["setup", "per_1000", "segregation_per_1000"]),
+              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"], qty=["setup", "segregation_per_1000"]),
               OPS("die_cut", only=["per_kg"]),
               OPS("strip"),
           ]),
@@ -340,3 +340,16 @@ def _nodes(n):
     yield n
     for c in (n["summary"] + n["detail"]) if n["kind"] == "tick" else n["children"]:
         yield from _nodes(c)
+
+
+# ---------------------------------------------------------------- ids the engine reads (data only, no catalog needed)
+
+
+def tick_ids(tree=None):
+    """Every tick node's id, depth first."""
+    return [n["id"] for n in nodes(tree or TREE) if n["kind"] == "tick"]
+
+
+TICK_IDS = tick_ids()
+# A tick that writes an existing key instead of modes.<id>: id -> (key, the value that means "summary")
+MIRROR = {n["id"]: (n["mode"]["path"], n["mode"]["simple"]) for n in nodes(TREE) if n["kind"] == "tick" and n.get("mode")}
