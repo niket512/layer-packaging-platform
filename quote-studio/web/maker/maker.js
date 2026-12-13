@@ -397,7 +397,7 @@ function discard() {
 }
 
 function renderHeader() {
-  $('makerSel').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
+  $('makerSel')?.replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.id }, `${m.name}${m.city ? ' · ' + m.city : ''}`)));
   const dv = S.draft && S.server ? dirtyViews() : {};
   $('draftFactory').textContent = dv.factory ? 'Unpublished' : '';
   $('draftQuote').textContent = dv.quote ? 'Unpublished' : '';
