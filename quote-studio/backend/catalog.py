@@ -157,6 +157,8 @@ RATE_SECTIONS = [
          ("materials.grades", "Board grades", "table:grades",
           "One table per ply you make. Type each paper's GSM and BF (GSM 60–500, BF 10–45); the check beside each row shows the board it makes. "
           "Duplex top paper is priced at your litho-lam top sheet rate. Untick Offered to hide a grade from brands."),
+         ("geometry.caliper_mm", "Board thickness", "table:caliper",          # 13 Dec: asked with the flutes, our recommendation in grey
+          "Whole board, liners included (not the flute alone); sets the outside size and the blank"),
      ]},
     {"id": "sheet_pasting", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Corrugating and pasting",
      "intro": "Running the corrugator, and pasting the liners onto single-face board on a single-facer line.",
@@ -258,7 +260,8 @@ RATE_SECTIONS = [
          ("geometry.glue_flap_mm", "Glue flap", "mm", "Slotted boxes only. Tuck-end and die-cut styles size their own flap"),
          ("geometry.sheet_trim_mm", "Sheet trim, each edge", "mm", "Trimmed off every edge of the corrugated sheet"),
          ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
-         ("geometry.caliper_mm", "Board thickness", "table:caliper", "Whole board, liners included (not the flute alone); sets the outside size and the blank"),
+         ("geometry.max_ups", "Most blanks on one sheet (ups)", "ups", "The most boxes you cut from one corrugated sheet; we pick the cheapest ups up to this for each quantity"),
+         ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "Width × length your machines can't go below; small blanks then run more ups or on a bigger sheet"),
          ("materials.takeup.E", "Take-up, E-flute", "×", "How much more paper a wave uses than its flat area", "capability.flutes~E&" + REELS),
          ("materials.takeup.B", "Take-up, B-flute", "×", "", "capability.flutes~B&" + REELS),
          ("materials.takeup.C", "Take-up, C-flute", "×", "", "capability.flutes~C&" + REELS),

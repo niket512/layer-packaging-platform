@@ -856,7 +856,7 @@ function fieldInput(path, label, unit, help) {
     const rows = caliperKeys();                         // one row per ticked combination (and 7/9-ply as made)
     input = el('div', { class: 'bfgrid' }, Object.keys(val || {}).filter(k => rows.has(k)).map(k => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
       el('span', {}, k.startsWith('ply_') ? `${k.slice(4)}-ply board` : `${k.length * 2 + 1}-ply ${k} board`),   // whole board, liners included, not the flute
-      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[k] ?? '', 'aria-label': `${k} board thickness, liners included, mm`, class: cellBad(`${path}.${k}`),
+      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, ...calCell(path, k, val[k]), 'aria-label': `${k} board thickness, liners included, mm`, class: cellBad(`${path}.${k}`),
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
       el('em', {}, 'mm')))));
   } else if (unit === 'calibration') {
@@ -1373,6 +1373,11 @@ function comboTicks(path, label) {
   return el('div', { class: 'combos' }, group('Single wall', 3, ticks.single), group('Double wall', 5, ticks.double), group('Triple wall', 7, ticks.triple),
     legacy.length ? group('Also on your card', null, legacy) : null,
     !cur.size ? el('div', { class: 'help gmsg' }, 'Tick at least one, or your flute board can\'t be quoted.') : null);
+}
+// 13 Dec: our recommended thickness shows grey (placeholder) until the factory types its own; a blank cell prices at it
+function calCell(path, k, v) {
+  const d = dflt(`${path}.${k}`);
+  return v == null || (d != null && Number(v) === Number(d)) ? { value: '', placeholder: d != null ? `${d}` : '' } : { value: v };
 }
 // board thickness rows: one per ticked combination; 7/9-ply rows for the old 7/9-ply codes (catalog.caliper_rows)
 function caliperKeys() {

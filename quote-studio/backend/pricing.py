@@ -263,6 +263,8 @@ DEFAULT_RATE_CARD = {
         "glue_flap_mm": 35,
         "sheet_trim_mm": 10,              # corrugated sheet: trim on every edge
         "sheet_gap_mm": 4,                # corrugated sheet: gap between blanks
+        "max_ups": 24,                    # 13 Dec: most blanks on one corrugated sheet (ups) the factory runs
+        "min_sheet_mm": None,             # 13 Dec: smallest corrugated sheet its machines take [w, l]; None = no minimum
         "press_trim_mm": 8,               # litho-lam top sheet on the press
         "press_gap_mm": 6,
         "press_gripper_mm": 10,
@@ -2563,7 +2565,11 @@ def layout_options(s, rc, geo, route=None):
             return out
         return dieline.layouts(bw, bh, *cap["press_max_mm"], *cap["press_min_mm"], **press)
     mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
-    return dieline.layouts(bw, bh, *mx, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"))
+    mn = _geo(rc, "min_sheet_mm")
+    mn = mn if isinstance(mn, (list, tuple)) and len(mn) == 2 and all(_isnum(x) for x in mn) else (0, 0)
+    mu = _geo(rc, "max_ups")
+    return dieline.layouts(bw, bh, *mx, *mn, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"),
+                           max_ups=max(1, int(mu)) if _isnum(mu) else 24)
 
 
 def choose_plan(s, rc, geo, board, q=None):
