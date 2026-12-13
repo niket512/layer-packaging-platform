@@ -2722,12 +2722,26 @@ def layout_options(s, rc, geo, route=None):
         if out:
             return out
         return dieline.layouts(bw, bh, *cap["press_max_mm"], *cap["press_min_mm"], **press)
+    ov = s.get("sheet_override")
+    if isinstance(ov, dict) and isinstance(ov.get("sheet_mm"), (list, tuple)) and len(ov["sheet_mm"]) == 2:
+        return [_override_layout(s, rc, bw, bh, ov)]          # 13 Dec (P3): the factory typed its own sheet and ups for this quote
     mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
     mn = _geo(rc, "min_sheet_mm")
     mn = mn if isinstance(mn, (list, tuple)) and len(mn) == 2 and all(_isnum(x) for x in mn) else (0, 0)
     mu = _geo(rc, "max_ups")
     return dieline.layouts(bw, bh, *mx, *mn, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"),
                            max_ups=max(1, int(mu)) if _isnum(mu) else 24)
+
+
+def _override_layout(s, rc, bw, bh, ov):
+    """The sheet and ups the factory typed for this quote. The price follows it whatever our dieline says; `fits` records whether our
+    blank for the design really holds that many on that sheet (when it does not, the quote is flagged for review)."""
+    w, l = float(ov["sheet_mm"][0]), float(ov["sheet_mm"][1])
+    fit = dieline.layouts(bw, bh, w, l, w, l, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"), gripper=_num(_geo(rc, "sheet_gripper_mm")))
+    n = int(ov["ups"]) if _isnum(ov.get("ups")) and ov["ups"] >= 1 else max((x["ups"] for x in fit), default=1)
+    area = w * l / 1e6
+    return {"ups": n, "cols": n, "rows": 1, "rotated": False, "sheet_mm": [w, l], "sheet_m2": round(area, 4), "m2_per_box": round(area / n, 5),
+            "utilisation": round(min(1.0, n * bw * bh / (w * l)), 3), "override": True, "fits": any(x["ups"] >= n for x in fit)}
 
 
 def choose_plan(s, rc, geo, board, q=None):
@@ -3574,6 +3588,9 @@ def quote(spec, rate_card, maker=None, breaks=None):
         out["review"] = review = review + [n for n in geo2["big_notes"]]
         out["status_hint"] = "needs_review"
     _, route, src, layout = plan
+    if layout.get("override") and not layout.get("fits"):
+        out["review"] = list(out["review"]) + ["Your sheet is smaller than our blank for this design: the price follows your sheet. Check the size."]
+        out["status_hint"] = "needs_review"
     out.update(layout=layout, route=route, board_source=src,
                route_options=[{"route": r, "label": ROUTE_LABEL[r], "landed_per_box": round(v, 2)}
                               for r, v in sorted(per_route.items(), key=lambda x: x[1])])
@@ -4669,14 +4686,16 @@ def _debug_trace(out, s, rc):
         trim = _geo(rc, "press_trim_mm" if press else "sheet_trim_mm")
         sw = lay["cols"] * bw + (lay["cols"] - 1) * gap + 2 * trim
         sh = lay["rows"] * bh + (lay["rows"] - 1) * gap + 2 * trim
+        ovr = bool(lay.get("override"))                  # P3: typed for this quote: no layout arithmetic to show
         sec("2 · Sheet and ups", [
-            ["Ups", f"{lay['cols']} across × {lay['rows']} along" + (" (blank turned)" if lay.get("rotated") else ""), f"{lay['ups']}"],
-            ["Sheet width", f"{lay['cols']} × {mm(bw)} + ({lay['cols']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sw)} mm"
+            ["Sheet and ups", "typed for this quote", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} mm · {lay['ups']} up"] if ovr else None,
+            None if ovr else ["Ups", f"{lay['cols']} across × {lay['rows']} along" + (" (blank turned)" if lay.get("rotated") else ""), f"{lay['ups']}"],
+            None if ovr else ["Sheet width", f"{lay['cols']} × {mm(bw)} + ({lay['cols']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sw)} mm"
              + (f" → {mm(lay['sheet_mm'][0])}" if abs(sw - lay["sheet_mm"][0]) > 1 else "")],
-            ["Sheet length", f"{lay['rows']} × {mm(bh)} + ({lay['rows']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sh)} mm"
+            None if ovr else ["Sheet length", f"{lay['rows']} × {mm(bh)} + ({lay['rows']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sh)} mm"
              + (f" → {mm(lay['sheet_mm'][1])}" if abs(sh - lay["sheet_mm"][1]) > 1 else "")],
             ["Sheet area", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} ÷ 1,000,000", f"{f(lay['sheet_m2'], 4)} m²"],
-            _ups_tried(out, s, rc, sel),
+            None if ovr else _ups_tried(out, s, rc, sel),
             ["Cutting route (cheapest)", " vs ".join(f"{o['label']} {rs(o['landed_per_box'])}" for o in out.get("route_options") or []),
              ROUTE_LABEL.get(out['route'], out['route'])]])
     if not card and board.get("layers"):

@@ -1591,7 +1591,28 @@ def _field_ok(k, v):
         return False
 
 
+def _clean_sheet_override(ov):
+    """The sheet and ups a factory typed for one quote: {"sheet_mm": [w, l], "ups": n | None}, or None. Factory side only."""
+    try:
+        w, l = (float(x) for x in ov["sheet_mm"])
+        n = ov.get("ups")
+        n = int(n) if n not in (None, "", "auto") else None
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not (50 <= w <= 5000 and 50 <= l <= 5000) or (n is not None and not 1 <= n <= 48):
+        return None
+    return {"sheet_mm": [w, l], "ups": n}
+
+
 def test_brief(fields, rc):
+    """test_brief_core, plus a sheet the factory typed for this quote (P3), kept out of the brand's spec fields."""
+    ov = fields.get("sheet_override") if isinstance(fields, dict) else None
+    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k != "sheet_override"} if isinstance(fields, dict) else fields, rc)
+    ov = _clean_sheet_override(ov) if ov else None
+    return ({**sp, "sheet_override": ov} if ov else sp), assumed
+
+
+def _test_brief_core(fields, rc):
     """(pricing spec, assumed) for a test brief: the fields as a brand brief at this factory, gaps filled by the brand
     studio's own rules. assumed: [{key, label, value, why}] for what the factory left out."""
     if not isinstance(fields, dict):

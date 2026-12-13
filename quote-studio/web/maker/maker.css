@@ -1417,3 +1417,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qsheet .qhead span:first-child { text-align: left; }
 .qsheet .qhead .qcol, .qsheet .qhead span:last-child { justify-self: stretch; }
 .qsheet .qtyrow > * { min-width: 0; }
+.qjsheetedit { margin-top: 6px; }
+.qjsheetform { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.qjsheetform input { width: 84px; height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; text-align: right; }
+.qjsheetform select { height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; }

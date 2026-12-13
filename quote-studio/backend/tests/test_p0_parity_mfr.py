@@ -61,7 +61,7 @@ def his_card():
 
 
 class Engine(unittest.TestCase):
-    @unittest.expectedFailure       # P1 builds the summary paths, P3 the sheet override; P4 removes this mark
+    # (P4, 13 Dec: the summary paths exist since P1 and the sheet override since P3, so the mark is gone)
     def test_the_engine_reproduces_his_rates(self):
         for q, want in EXPECTED.items():
             r = ROWS[q]

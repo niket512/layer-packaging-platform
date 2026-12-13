@@ -4041,6 +4041,7 @@ function testFields() {
   if (orderCan(t).foil && Number(t.foil_sq_in) > 0) f.foil_sq_in = Number(t.foil_sq_in);
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
+  if (type === 'corrugated' && t.sheet_override) f.sheet_override = t.sheet_override;      // P3: the sheet typed for this quote
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
     if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
@@ -4573,6 +4574,24 @@ function fillDieline(q) {
   host.replaceChildren(vd, rigid ? rigidParts(q.geometry?.rigid, 'wrap') : sheet);
   try { renderDieline(vd, q.geometry); } catch { vd.replaceChildren(ph('No dieline for this box')); }
   if (!rigid) try { renderSheet(sheet, q.layout, q.geometry.blank_mm); } catch { sheet.remove(); }
+  if (S.testType === 'corrugated' && q.layout && !rigid) host.append(sheetControl(q));
+}
+// P3: the sheet and ups for this quote. Ours by default; a factory that cuts a different sheet types its own and the price follows it.
+function sheetControl(q) {
+  const t = S.tests[S.testType], lay = q.layout, ov = t.sheet_override;
+  const box = el('div', { class: 'qjsheetedit' });
+  const show = () => {
+    const w = el('input', { type: 'number', min: 50, step: 'any', value: Math.round((ov?.sheet_mm || lay.sheet_mm)[0]), 'aria-label': 'Sheet width, mm' });
+    const l = el('input', { type: 'number', min: 50, step: 'any', value: Math.round((ov?.sheet_mm || lay.sheet_mm)[1]), 'aria-label': 'Sheet length, mm' });
+    const u = el('select', { 'aria-label': 'Blanks on the sheet' }, [['', 'Auto'], ...[1, 2, 3, 4, 5, 6, 8].map(n => [String(n), `${n} up`])].map(([v, tx]) => el('option', { value: v, selected: String(ov?.ups ?? '') === v }, tx)));
+    box.replaceChildren(el('div', { class: 'qjsheetform' }, w, el('span', {}, '×'), l, el('span', {}, 'mm'), u,
+      el('button', { type: 'button', class: 'btn sm', onclick: () => { if (Number(w.value) >= 50 && Number(l.value) >= 50) { t.sheet_override = { sheet_mm: [Number(w.value), Number(l.value)], ups: u.value ? Number(u.value) : null }; saveTests(); priceSoon(); } } }, 'Use this sheet'),
+      ov ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { delete t.sheet_override; saveTests(); priceSoon(); } }, 'Use ours') : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')));
+  };
+  const line = () => box.replaceChildren(el('span', { class: 'muted small' }, `Sheet ${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm · ${lay.ups} up${ov ? ' (yours, for this quote)' : ''} `),
+    el('button', { type: 'button', class: 'linkish small', onclick: show }, ov ? 'Change' : 'Edit'));
+  line();
+  return box;
 }
 
 // ---- price: per box (with this quote's adjustment), order, one-time, breaks; then Compare with your quote
