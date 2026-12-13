@@ -2487,10 +2487,18 @@ const COMMON_INTRO = { quote: 'One press, one die-cutter: these rates price ever
 // open but greyed while the summary is in use (and the other way round). A group is a heading whose rows are always in use. The
 // tick never deletes a value: the side not in use keeps what the factory typed. Corrugated and the "For every box type" band are
 // drawn from the tree; Mono carton and Rigid keep their sections until P5.
-const TREE_LIVE = ['corrugated', 'common'];
-const nodeModeOf = (n, data) => (n.mode ? (get(data, n.mode.path) === n.mode.simple ? 'simple' : 'detail') : (get(data, `modes.${n.id}`) === 'simple' ? 'simple' : 'detail'));
+const TREE_LIVE = ['corrugated', 'carton', 'rigid', 'common'];
+const nodeModeOf = (n, data) => (n.id === 'rigid_hand' ? (typeof get(data, 'rigid.hand.labour_day_inr') === 'number' || (data === S.draft && S.rigidHandMode === 'labour') ? 'detail' : 'simple') : n.mode ? (get(data, n.mode.path) === n.mode.simple ? 'simple' : 'detail') : (get(data, `modes.${n.id}`) === 'simple' ? 'simple' : 'detail'));
 const nodeMode = n => nodeModeOf(n, S.draft);
 function setNodeMode(n, m) {
+  if (n.id === 'rigid_hand') {                       // per piece (summary) or labour time (detail): the engine's own rule is "a day's wage is set"
+    if (m === 'detail') S.rigidHandMode = 'labour';
+    else {
+      if (typeof get(S.draft, 'rigid.hand.labour_day_inr') === 'number' && !confirm("Stop using labour time? Your day's wage will be cleared.")) { render(); return; }
+      S.rigidHandMode = null; setp(S.draft, 'rigid.hand.labour_day_inr', null);
+    }
+    saveDraft(); livePreview(); render(); return;
+  }
   if (n.mode) setp(S.draft, n.mode.path, m === 'simple' ? n.mode.simple : n.mode.detail);
   else setp(S.draft, `modes.${n.id}`, m);
   saveDraft(); livePreview(); render();
@@ -2524,8 +2532,8 @@ function qtyCols() {
   return [...set].sort((a, b) => a - b);
 }
 function treeSecsFor(g) {
-  return (S.cat.quote_tree || []).filter(n => n.tab === g && !n.hidden).map(n => ({
-    id: n.id, view: 'quote', tab: n.tab, title: n.title, tree: n, when: n.when || null,
+  return (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden).map(n => ({
+    id: n.tab === g ? n.id : `${n.id}@${g}`, view: 'quote', tab: g, title: n.title, tree: n, when: n.when || null,
     fields: [...treeWalk(n)].filter(([l, idle]) => !l.op && !idle && !treeMeta().bases.has(l.path)).map(([l]) => [l.path, l.label, l.unit, '', l.when || '']) }));
 }
 function treePaths(sec) {
@@ -2539,7 +2547,7 @@ function treePaths(sec) {
   return { paths, vals };
 }
 function treeDirty(where) {
-  const mine = (S.cat.quote_tree || []).filter(n => n.tab === where);
+  const mine = (S.cat.quote_tree || []).filter(n => n.tab === where || (n.also || []).includes(where));
   const paths = new Set(['qty_columns']);
   for (const n of mine) { for (const [l] of treeWalk(n)) paths.add(l.path); const w = m => { if (m.mode) paths.add(m.mode.path); else if (m.kind === 'tick') paths.add(`modes.${m.id}`); (m.kind === 'tick' ? [...m.summary, ...m.detail] : m.children || []).forEach(c => c.kind && w(c)); }; w(n); }
   return [...paths].some(p => JSON.stringify(get(S.draft, p) ?? null) !== JSON.stringify(get(S.server?.data, p) ?? null));

@@ -311,10 +311,12 @@ DEFAULT_RATE_CARD = {
         "folder_gluer": {"setup": 800, "per_1000": 250, "lock_per_1000": 150,   # straight-line; crash-lock extra
                          "min_mm": None, "max_mm": None},                       # smallest and largest carton blank [w, l]; stored only
         "hand_glue_per_box": None,        # hand gluing the side seam, ₹ a box; None = not offered (cheaper one is used)
+        "glue_per_box_by_qty": None,      # 13 Dec (P5): the Gluing summary: [{min_qty, value ₹/box}]
         "die": {"base": None, "rule_per_inch": None},   # carton die (flat): None = the die-cutting rates in operations
         # T7: the carton line's own die-cutter (platen, Bobst) for card cartons and rigid wraps; each blank = the same rate
         # under operations.die_cut. A minimum is step_minimums.carton_die_cut.
-        "die_cut": {"die_base": None, "cut_per_inch": None, "crease_per_inch": None, "setup": None, "per_1000": None},
+        "die_cut": {"die_base": None, "cut_per_inch": None, "crease_per_inch": None, "setup": None, "per_1000": None,
+                    "simple_per_sheet_by_qty": None, "simple_die": None},         # 13 Dec (P5): the Die-cutting summary
         "min_qty": 1000,                  # carton MOQ: smaller orders come for review
     },
     "rigid": {                            # rigid (set-up) boxes: used only when capability.materials has rigid. Rates to
@@ -341,6 +343,7 @@ DEFAULT_RATE_CARD = {
         "inside": {"paper_per_m2": None, "gold_per_m2": None, "fit_per_shell": None},   # inside lining (R4): paper
                                           # (blank = the outside wrap's rate), gold paper (blank = not offered), fitting
         "wrap_waste_pct": 5,              # running % on wrap sheets (print, lamination, die-cutting)
+        "make_per_box_by_qty": None,      # 13 Dec (P5): the Making summary: all-in ₹ a box [{min_qty, value}]
         "turn_in_mm": 15,                 # wrap folded over the top edge into the box
         "lid_clear_mm": 1.0,              # gap each side between the base and the lid (or sleeve)
         "hand": {
@@ -568,8 +571,8 @@ def validate_rate_card(rc):
     if isinstance(bi, dict) and any(k in INSERT_BOUGHT and _isnum(v) and v < 0 for k, v in bi.items()):
         bad.append("bought_inserts")
     cdc = full["carton"].get("die_cut")                           # T7: the carton line's die-cutter, each rate blank or 0 and up
-    if not isinstance(cdc, dict) or any(k not in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000") or (
-            v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)) for k, v in cdc.items()):
+    if not isinstance(cdc, dict) or any(k not in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000", "simple_per_sheet_by_qty", "simple_die") or (
+            k != "simple_per_sheet_by_qty" and v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)) for k, v in cdc.items()):
         bad.append("carton.die_cut")
     for k, o in full["operations"].items():                       # Q3: a machine's largest sheet, stitching wire and pin numbers
         if not isinstance(o, dict):
@@ -943,6 +946,8 @@ def node_modes(raw, full=None):
             out[nid] = "simple" if _get_path(full, path) == simple else "detail"
         else:
             out[nid] = "simple" if saved.get(nid) == "simple" else "detail"
+    if isinstance(full.get("rigid"), dict):           # rigid hand work: per piece (summary) unless a day's wage is set (labour time, detail)
+        out["rigid_hand"] = "detail" if _isnum(((full["rigid"].get("hand") or {}).get("labour_day_inr"))) else "simple"
     return out
 
 
@@ -1027,15 +1032,20 @@ def effective_card(rate_card):
     return full
 
 
-def with_summary_rates(rc, q):
+def with_summary_rates(rc, q, carton=False):
     """The rates a summary row gives by quantity (boxes), read at q: punching a sheet, the die, joining a box. A blank
     row leaves the card's own rates (our typical values) in force. Returns rc itself when no such node is on summary."""
     modes = rc.get("modes") or {}
-    if not any(modes.get(k) == "simple" for k in ("punching", "die_cost", "joining")):
+    if not any(modes.get(k) == "simple" for k in ("punching", "die_cost", "joining", "carton_die")):
         return rc
     out = dict(rc)
     ops = out["operations"] = dict(rc["operations"])
     dc = ops.get("die_cut") or {}
+    cdie = (rc.get("carton") or {}).get("die_cut") or {}
+    if carton and modes.get("carton_die") == "simple" and _slab_value(cdie.get("simple_per_sheet_by_qty"), q, "value", None) is not None:
+        dc = {**dc, "simple_per_sheet_by_qty": cdie["simple_per_sheet_by_qty"], "simple_die": cdie.get("simple_die")}      # the carton line's own summary
+        ops["die_cut"] = dc
+        modes = {**modes, "punching": "simple"}
     if modes.get("punching") == "simple":
         rate = _slab_value(dc.get("simple_per_sheet_by_qty"), q, "value", None)
         if rate is not None:
@@ -1062,9 +1072,12 @@ def with_summary_rates(rc, q):
 def _print_summary(rc, s, carton, pm, q):
     """(₹ a sheet per colour, minimum a job) from the Printing summary at q, when that node is on summary and the factory gave
     a rate; else None (the detail rates price it)."""
-    if carton or s.get("route") != "corrugated" or pm == "none" or (rc.get("modes") or {}).get("printing") != "simple":
+    if pm == "none":
         return None
-    sm = (rc.get("printing") or {}).get("simple") or {}
+    node, key = ("carton_print", "simple_card") if carton else ("printing", "simple") if s.get("route") == "corrugated" else (None, None)
+    if node is None or (rc.get("modes") or {}).get(node) != "simple":
+        return None
+    sm = (rc.get("printing") or {}).get(key) or {}
     rate = _slab_value(sm.get("per_sheet_by_qty"), q, "value", None)
     return None if rate is None else (rate, _num(sm.get("min_job")))
 
@@ -3337,7 +3350,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     make = rigid_make(rc)
     use = make_choice or ("machine" if make == "machine" or make == "both" and mach_total < hand_total else "hand")
     shells = q * tot["wrapped_pieces"]
-    if use == "machine":
+    mrate = _slab_value(r.get("make_per_box_by_qty"), q, "value", None) if (rc.get("modes") or {}).get("rigid_making") == "simple" else None
+    if mrate is not None:                                    # 13 Dec (P5): the Making summary: all in, a box (wrapping, corners, board cutting, assembly)
+        box += q * mrate
+        add("hand_work", q * mrate)
+        op("Making (your rate)", "rigid_hand", shells, 0, q * mrate, f"₹{mrate:g} a box")
+    elif use == "machine":
         box += mach_total
         add("hand_work", mach_total)
         op("Wrap on the machine line", "rigid_machine", shells, _num(mach_r.get("setup")),
@@ -3349,14 +3367,15 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
            f"{tot['wrapped_pieces']} a box; size " + "/".join(p["wrap_band"] for p in wrapped)
            + (f"; {mins:g} min a box at ₹{hand_r['labour_day_inr']:g} a day" if by_minutes else "")
            + (f"; × {hf:g} for the wrap" if hf != 1 else ""))
-    bcut = _num(hand_r.get("board_cut_setup")) + q * tot["board_pieces"] * _num(hand_r.get("board_cut_per_piece"))
-    asm = 0.0 if by_minutes and use == "hand" else q * _num(hand_r.get("assembly_per_box")) * factor
-    box += bcut + asm
-    add("hand_work", bcut + asm)
-    routing[0]["setup_inr"] += round(_num(hand_r.get("board_cut_setup")))
-    routing[0]["run_inr"] += round(bcut - _num(hand_r.get("board_cut_setup")))      # cutting labour, beside the board
-    if asm:
-        op("Assemble", "fitting", q, 0, asm, f"× {factor:g}")
+    if mrate is None:
+        bcut = _num(hand_r.get("board_cut_setup")) + q * tot["board_pieces"] * _num(hand_r.get("board_cut_per_piece"))
+        asm = 0.0 if by_minutes and use == "hand" else q * _num(hand_r.get("assembly_per_box")) * factor
+        box += bcut + asm
+        add("hand_work", bcut + asm)
+        routing[0]["setup_inr"] += round(_num(hand_r.get("board_cut_setup")))
+        routing[0]["run_inr"] += round(bcut - _num(hand_r.get("board_cut_setup")))      # cutting labour, beside the board
+        if asm:
+            op("Assemble", "fitting", q, 0, asm, f"× {factor:g}")
 
     # closures and inserts
     ex, ins_r = r.get("extras") or {}, r.get("inserts") or {}
@@ -3895,7 +3914,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if geo.get("litho_seam"):                         # C12: each big sheet's top is printed as 2 press sheets
         psheets *= 2
     rc = with_qty_rates(rc, q, sheets, psheets)       # Q4: the factory's tiers on run rates, at this quantity
-    rc = with_summary_rates(rc, q)                    # 13 Dec: summary rows by quantity (punching, die, joining)
+    rc = with_summary_rates(rc, q, _card(s))          # 13 Dec: summary rows by quantity (punching, die, joining, carton die-cutting)
     m, mk, pr, fn, cm, ops = rc["materials"], rc["making"], rc["printing"], rc["finishing"], rc["commercial"], rc["operations"]
     minimums = rc.get("step_minimums") or {}
     applied = set()
@@ -4128,7 +4147,15 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     # joints
     joint_ops = [j for j in joint_ops_for(s) if ops[j]["offered"]]
-    if carton and joint_ops_for(s):                  # the carton line's folder-gluer: set-up + run (+ crash-lock bottom)
+    grate = _slab_value((rc.get("carton") or {}).get("glue_per_box_by_qty"), q, "value", None) if carton and (rc.get("modes") or {}).get("carton_glue") == "simple" else None
+    if carton and joint_ops_for(s) and grate is not None:      # 13 Dec (P5): the Gluing summary: one ₹ a box
+        pieces = max(1, int(geo.get("pieces") or 1))
+        jc = q * pieces * grate
+        box += jc
+        add("joining", jc)
+        op("Gluing", "folder_gluer", q * pieces, 0, jc, "your rate a box")
+        joint_ops = []
+    elif carton and joint_ops_for(s):                  # the carton line's folder-gluer: set-up + run (+ crash-lock bottom)
         fg = (rc.get("carton") or {}).get("folder_gluer") or {}
         lock = "lock_bottom" in joint_ops_for(s)
         pieces = max(1, int(geo.get("pieces") or 1))

@@ -394,7 +394,7 @@ class RateCardForm(unittest.TestCase):
         self.assertNotIn("rigid", catalog.quote_tabs(MAKERS["MK-LAKEVIEW"]))
         self.assertEqual(catalog.quote_tabs(MAKERS["MK-KAVERI"]), ["corrugated", "carton", "rigid"])
         vis = catalog.visible_fields(IVORY, "quote") + catalog.visible_fields(IVORY, "factory")
-        for p in ("rigid.greyboard", "rigid.wraps", "rigid.hand.wrap_per_shell", "capability.rigid.make", "rigid.min_qty"):
+        for p in ("rigid.greyboard", "rigid.wraps", "rigid.hand.board_cut_per_piece", "capability.rigid.make", "rigid.min_qty"):      # (13 Dec: Ivory prices hand work by labour time, so the per-piece wrapping rate is not asked)
             self.assertIn(p, vis)
         self.assertNotIn("rigid.machine.setup", vis)                       # Ivory works by hand
         self.assertIn("rigid.machine.setup", catalog.visible_fields(card(**{"capability.rigid.make": "both"}), "quote"))

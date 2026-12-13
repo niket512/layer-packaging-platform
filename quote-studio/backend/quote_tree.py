@@ -14,10 +14,10 @@ will draw (phase P2).
 # ---------------------------------------------------------------- builders (plain dicts, JSON-safe)
 
 
-def L(path, qty=False, label=None, unit=None, key="value", base=None):
+def L(path, qty=False, label=None, unit=None, key="value", base=None, always=False):
     """An input that exists today. qty: one cell per quantity column, stored as slabs [{min_qty, <key>}]; base: the single
     value the first column writes (its own leaf, drawn inside the row). label/unit: only where today's catalog has none."""
-    return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base}
+    return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "always": always}
 
 
 def NEW(path, label, unit, qty=False, key="value", base=None, when=None):
@@ -130,7 +130,7 @@ TREE = [
         ]),
     ]),
 
-    T("carton_print", "Printing on card", "carton",
+    T("carton_print", "Printing on card", "carton", also=["rigid"],
       summary=[NEW("printing.simple_card.per_sheet_by_qty", "Print on card, per sheet per colour", "₹/sheet/colour", qty=True),
                NEW("printing.simple_card.min_job", "Printing minimum (plates and make-ready inside)", "₹/job")],
       detail=[
@@ -143,7 +143,7 @@ TREE = [
           ]),
       ]),
 
-    T("carton_die", "Die-cutting, carton line", "carton",
+    T("carton_die", "Die-cutting, carton line", "carton", also=["rigid"],
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Die-cutting, per sheet", "₹/sheet", qty=True),
                NEW("carton.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹")],
       detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
@@ -155,7 +155,7 @@ TREE = [
               L("carton.folder_gluer.min_mm"), L("carton.folder_gluer.max_mm"), L("step_minimums.folder_gluer"),
               L("carton.hand_glue_per_box")]),
 
-    T("carton_press", "Press and flaps (set once)", "carton", note="Our standard sizes", detail=[
+    T("carton_press", "Press and flaps (set once)", "carton", also=["rigid"], note="Our standard sizes", detail=[
         L("geometry.press_trim_mm"), L("geometry.press_gap_mm"), L("geometry.press_gripper_mm"), L("carton.glue_flap_mm"),
     ]),
 
@@ -171,8 +171,8 @@ TREE = [
       summary=[NEW("rigid.make_per_box_by_qty", "Making, all in", "₹/box", qty=True)],
       detail=[
           T("rigid_hand", "Hand work", "rigid",
-            summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"), L("rigid.hand.board_cut_setup"),
-                     L("rigid.hand.board_cut_per_piece"), L("rigid.hand.assembly_per_box"), L("rigid.inside.fit_per_shell")],
+            summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"), L("rigid.hand.board_cut_setup", always=True),
+                     L("rigid.hand.board_cut_per_piece", always=True), L("rigid.hand.assembly_per_box"), L("rigid.inside.fit_per_shell", always=True)],       # labour time replaces wrapping, corners and assembly only
             detail=[L("rigid.hand.labour_day_inr"), L("rigid.hand.minutes")]),
           G("rigid_machine", "Machine line", "rigid", [
               L("rigid.machine.setup"), L("rigid.machine.per_shell"), L("rigid.machine.min_mm"), L("rigid.machine.max_mm"),
@@ -272,8 +272,8 @@ RETIRED = [
     "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it
 ]
 
-# The tabs Quotation draws from the tree. Mono carton and Rigid keep today's sections until P5.
-LIVE_TABS = ("corrugated", "common")
+# The tabs Quotation draws from the tree (all of them since P5).
+LIVE_TABS = ("corrugated", "carton", "rigid", "common")
 
 # Quantity columns every "× Q" row uses (Quotation sets them once, above the tabs).
 QTY_COLUMNS_DEFAULT = [1, 1000, 5000, 10000]
