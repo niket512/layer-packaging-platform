@@ -2620,14 +2620,14 @@ function rangeLines(path, label, build) {
   return { note, plus, lines };
 }
 // a number cell: value, "Typical x" until confirmed, the needed star, the edited dot on its row
-function numCell(path, aria, rowEl) {
+function numCell(path, aria, rowEl, unit) {
   const st = startOf(path), cur = get(S.draft, path), d = get(S.cat.rate_card_defaults, path);
   const unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(path, cur);
   const inp = el('input', { type: 'number', step: 'any', min: 0, 'data-path': path, value: unconf && cur != null && same(cur, d) ? '' : (cur ?? ''), 'aria-label': aria,
     placeholder: unconf && !isConfirmed(path) ? (st === 'check' && typeof d === 'number' ? `Typical ${d}` : '') : '',
     class: cellBad(path) || '',
     oninput: e => { setp(S.draft, path, numOrNull(e.target.value)); saveDraft(); livePreview(); if (unconf) { confirmPath(path); inp.closest('.stc')?.classList.remove('start-needed'); } rowEl()?.classList.add('edited'); } });
-  return el('div', { class: 'stc' + (unconf && st === 'needed' ? ' start-needed' : '') }, inp);
+  return el('div', { class: 'stc' + (unconf && st === 'needed' ? ' start-needed' : '') + (unit ? ' hasun' : '') }, inp, unit ? el('em', { class: 'stun' }, unit) : null);
 }
 // one table: cols [{k, title}], rows [{label, info, cells: {k: element}, range: {path, run: k}, paths}]
 function sheetTable(cols, rows, { first = 'Item' } = {}) {
@@ -2652,6 +2652,67 @@ function sheetTable(cols, rows, { first = 'Item' } = {}) {
   out.append(tbl);
   if (rows.some(r => r.idle)) out.classList.add('idle');
   return out;
+}
+// a table from a list of configured rows: {label, when, cells: {col: [path, unit?, when?]}, per, run: col, min: path, info}
+function cfgSheet(cols, defs, { first = 'Item', minOnce = new Set() } = {}) {
+  const rows = [];
+  for (const d of defs) {
+    if (d.when && !shown(d.when)) continue;
+    const row = { label: d.label, cells: {}, paths: [], info: d.info };
+    const rowEl = () => row.rowEl;
+    for (const [col, [path, unit, when]] of Object.entries(d.cells)) {
+      if (when && !shown(when)) continue;
+      row.cells[col] = numCell(path, `${d.label}, ${col}`, rowEl, unit); row.paths.push(path);
+    }
+    if (d.per) row.cells.per = el('div', { class: 'stc stfix' }, d.per);
+    if (d.min && !minOnce.has(d.min)) { minOnce.add(d.min); row.cells.min = numCell(d.min, `${d.label}, minimum for a job`, rowEl); row.paths.push(d.min); }
+    if (d.run && d.cells[d.run] && rangeable(d.cells[d.run][0])) row.range = { path: d.cells[d.run][0], run: d.run };
+    row.info = d.info || (d.cells[d.run || Object.keys(d.cells)[0]] || [])[0];
+    rows.push(row);
+  }
+  if (!rows.length) return null;
+  const used = new Set(rows.flatMap(r => Object.keys(r.cells)));
+  return sheetTable(cols.filter(c => used.has(c.k)), rows, { first });
+}
+const PRINT_COLS = [{ k: 'plate', title: 'Plate ₹' }, { k: 'ready', title: 'Make-ready ₹' }, { k: 'run', title: 'Run ₹' }, { k: 'per', title: 'per' }, { k: 'min', title: 'Minimum ₹/job' }, { k: 'other', title: 'Other ₹' }];
+function printSheet() {
+  return cfgSheet(PRINT_COLS, [
+    { label: 'Flexo', when: 'capability.print_methods~flexo', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
+      cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹/colour'], run: ['printing.flexo_per_1000'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone'] } },
+    { label: 'Offset on board', when: 'capability.offset_on_board', run: 'run', per: '1,000 sheets, a colour',
+      cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹/colour'], run: ['printing.board_offset_per_1000'] } },
+    { label: 'Digital', when: 'capability.print_methods~digital', run: 'run', per: 'm² of sheet',
+      cells: { ready: ['printing.digital_setup', '₹/job'], run: ['printing.digital_per_m2'], other: ['printing.digital_white_per_m2', 'white ₹/m²'] } },
+    { label: 'Screen', when: 'capability.print_methods~screen', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.screen',
+      cells: { ready: ['printing.screen_setup', '₹/colour'], run: ['printing.screen_per_1000'] } },
+  ], { first: 'Method' });
+}
+function cardPrintSheet() {
+  const unit = get(S.draft, 'printing.offset_plate_unit') === 'm2' ? '₹/m²' : '₹/colour';
+  return cfgSheet(PRINT_COLS, [
+    { label: 'Offset', when: 'capability.print_methods~offset', min: 'step_minimums.offset',
+      cells: { plate: ['printing.offset_plate', unit], ready: ['printing.offset_makeready', '₹/colour'], other: ['printing.offset_extra_pass', 'second pass ₹/job'] } },
+    { label: 'Digital on card', when: 'capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid', run: 'run', per: 'm² of sheet',
+      cells: { ready: ['printing.digital_card_setup', '₹/job'], run: ['printing.digital_card_per_m2'] } },
+  ], { first: 'Method' });
+}
+const FIN_COLS = [{ k: 'm2', title: 'Run ₹/m²' }, { k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'min', title: 'Minimum ₹/job' }];
+function finishSheet() {
+  const lam = (k, label, min) => ({ label, when: `capability.finishes~${k}`, run: 'm2', min, cells: { m2: [`finishing.${k}_per_m2`] } });
+  const eff = (label, ext, cells, min, run) => ({ label, when: `capability.extras~${ext}`, run, min, cells });
+  return cfgSheet(FIN_COLS, [
+    lam('gloss_lam', 'Gloss lamination', 'step_minimums.laminate'), lam('matte_lam', 'Matte lamination', 'step_minimums.laminate'),
+    lam('soft_touch', 'Soft-touch lamination', 'step_minimums.laminate'), lam('thermal', 'Thermal lamination', 'step_minimums.laminate'), lam('pet_lam', 'PET lamination', 'step_minimums.laminate'),
+    lam('varnish', 'Water-based coating', 'step_minimums.varnish'), lam('uv_varnish', 'UV varnish', 'step_minimums.varnish'), lam('drip_off', 'Drip-off UV', 'step_minimums.varnish'),
+    lam('uv_matte', 'UV matte coating', 'step_minimums.varnish'), lam('food_grade', 'Food-grade coating', 'step_minimums.varnish'),
+    eff('Spot UV', 'spot_uv', { m2: ['finishing.spot_uv_per_m2'], block: ['finishing.spot_uv_block'] }, 'step_minimums.spot_uv', 'm2'),
+    eff('Cold foil', 'cold_foil', { block: ['finishing.cold_foil_block'], run1000: ['finishing.cold_foil_per_1000'] }, 'step_minimums.foil', 'run1000'),
+    eff('Emboss', 'emboss', { block: ['finishing.emboss_block'], run1000: ['finishing.emboss_per_1000'] }, 'step_minimums.emboss', 'run1000'),
+    eff('Deboss', 'deboss', { block: ['finishing.deboss_block'], run1000: ['finishing.deboss_per_1000'] }, 'step_minimums.emboss', 'run1000'),
+    eff('Metallic ink', 'metallic_ink', { block: ['finishing.metallic_ink_setup'], run1000: ['finishing.metallic_ink_per_1000'] }, 'step_minimums.metallic_ink', 'run1000'),
+    eff('Raised UV', 'raised_uv', { block: ['finishing.raised_uv_block'], run1000: ['finishing.raised_uv_per_1000'] }, 'step_minimums.spot_uv', 'run1000'),
+    eff('Textured effect', 'textured', { block: ['finishing.textured_block'], run1000: ['finishing.textured_per_1000'] }, 'step_minimums.emboss', 'run1000'),
+  ], { first: 'Finish' });
 }
 const OP_COLS = { die: 'Die ₹', cutr: 'Cutting rule ₹/inch', crease: 'Creasing rule ₹/inch', perf: 'Perforation ₹/inch', setup: 'Set-up ₹/job', run: 'Run ₹', per: 'per', seg: 'Segregation ₹/1,000 boxes', film: 'Film ₹/m²', min: 'Minimum ₹/job' };
 const OP_ORDER = ['die', 'cutr', 'crease', 'perf', 'setup', 'run', 'per', 'seg', 'film', 'min'];
@@ -2893,11 +2954,18 @@ function tickContent(n, depth, anc) {
     dtl.length ? tickRow(n, det, anc) : null,
     dtl.length ? el('div', { class: 'tside tdet' + (det ? '' : ' off') }, ...dtl) : null];
 }
+// groups drawn as one sheet (14 Dec): Printing and Finishing; the leaves the sheet doesn't hold follow it as plain rows
+const findIn = (n, test) => { for (const c of (n.kind === 'tick' ? [...n.summary, ...n.detail] : n.children || [])) { if (test(c)) return c; const r = c.kind ? findIn(c, test) : null; if (r) return r; } return null; };
+const SHEET_NODES = {
+  printing: () => [printSheet()],
+  carton_print: (n, depth, anc) => [cardPrintSheet(), ...treeKids(['printing.offset_plate_unit', 'printing.offset_slabs', 'printing.pantone_setup'].map(p => findIn(n, c => c.path === p)).filter(Boolean), depth + 1, { anc, side: false })],
+  finishing: (n, depth, anc) => { const hf = findIn(n, c => c.id === 'hot_foil'); return [finishSheet(), hf ? treeNode(hf, depth + 1, anc) : null]; },
+};
 function treeNode(n, depth, anc) {
   if (n.hidden || (n.when && !shown(n.when))) return null;
   const keep = grpTitle; grpTitle = n.title;
   let body;
-  try { body = [].concat((n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean); } finally { grpTitle = keep; }
+  try { body = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, depth, anc) : n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean); } finally { grpTitle = keep; }
   if (!body.length) return null;
   const inside = n.id === 'punching' && punchInside() ? 'Punching is inside your conversion rate. Untick it under Conversion to price punching on its own. The die stays a separate line.'
     : n.id === 'joining' && joinInside() ? 'Joining is inside your conversion rate. Untick it under Conversion to price joining on its own.' : null;
@@ -2905,7 +2973,7 @@ function treeNode(n, depth, anc) {
 }
 function treeSecBody(sec) {
   const n = sec.tree;
-  const kids = [].concat((n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
+  const kids = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, 0, false) : n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
   if (!kids.length) return null;
   const box = el('div', { class: 'tree wide', 'data-node': n.id }, ...kids);
   [...box.querySelectorAll('.formgrid.rows > .sheethead')].forEach((h, i) => { if (i && /^Item\s*Rate\s*Unit$/i.test(h.textContent.replace(/\s+/g, ' ').trim().replace(/ /g, ''))) h.remove(); });     // one header row a section

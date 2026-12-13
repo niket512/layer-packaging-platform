@@ -1458,3 +1458,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .strow .stl .qrm { margin-left: auto; width: 28px; height: 28px; border: 0; background: transparent; color: var(--ink-500); cursor: pointer; }
 .strow .stl .qfromi { width: 6.2em; height: 30px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; text-align: right; font: 500 13.5px var(--mono, ui-monospace, monospace); background: var(--sheet); }
 .strow.sthead { border-radius: 0; }
+.strow .stc.hasun { position: relative; }
+.strow .stc.hasun input { padding-right: 58px; }
+.strow .stc .stun { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: var(--ink-500); pointer-events: none; white-space: nowrap; }
