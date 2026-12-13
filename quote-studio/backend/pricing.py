@@ -4465,9 +4465,9 @@ def _debug_trace(out, s, rc):
         sh = lay["rows"] * bh + (lay["rows"] - 1) * gap + 2 * trim
         sec("2 · Sheet and ups", [
             ["Ups", f"{lay['cols']} across × {lay['rows']} along" + (" (blank turned)" if lay.get("rotated") else ""), f"{lay['ups']}"],
-            ["Sheet width", f"{lay['cols']} × {mm(bw)} + {lay['cols'] - 1} × {gap} gap + 2 × {trim} trim", f"{mm(sw)} mm"
+            ["Sheet width", f"{lay['cols']} × {mm(bw)} + ({lay['cols']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sw)} mm"
              + (f" → {mm(lay['sheet_mm'][0])}" if abs(sw - lay["sheet_mm"][0]) > 1 else "")],
-            ["Sheet length", f"{lay['rows']} × {mm(bh)} + {lay['rows'] - 1} × {gap} gap + 2 × {trim} trim", f"{mm(sh)} mm"
+            ["Sheet length", f"{lay['rows']} × {mm(bh)} + ({lay['rows']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sh)} mm"
              + (f" → {mm(lay['sheet_mm'][1])}" if abs(sh - lay["sheet_mm"][1]) > 1 else "")],
             ["Sheet area", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} ÷ 1,000,000", f"{f(lay['sheet_m2'], 4)} m²"],
             ["Cutting route (cheapest)", " vs ".join(f"{o['label']} {rs(o['landed_per_box'])}" for o in out.get("route_options") or []),
