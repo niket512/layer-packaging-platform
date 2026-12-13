@@ -258,7 +258,7 @@ RATE_SECTIONS = [
          ("geometry.glue_flap_mm", "Glue flap", "mm", "Slotted boxes only. Tuck-end and die-cut styles size their own flap"),
          ("geometry.sheet_trim_mm", "Sheet trim, each edge", "mm", "Trimmed off every edge of the corrugated sheet"),
          ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
-         ("geometry.caliper_mm", "Board thickness", "table:caliper", "Sets the outside size of the box (inside + 2 × thickness)"),
+         ("geometry.caliper_mm", "Board thickness", "table:caliper", "Whole board, liners included (not the flute alone); sets the outside size and the blank"),
          ("materials.takeup.E", "Take-up, E-flute", "×", "How much more paper a wave uses than its flat area", "capability.flutes~E&" + REELS),
          ("materials.takeup.B", "Take-up, B-flute", "×", "", "capability.flutes~B&" + REELS),
          ("materials.takeup.C", "Take-up, C-flute", "×", "", "capability.flutes~C&" + REELS),

@@ -855,8 +855,8 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:caliper') {
     const rows = caliperKeys();                         // one row per ticked combination (and 7/9-ply as made)
     input = el('div', { class: 'bfgrid' }, Object.keys(val || {}).filter(k => rows.has(k)).map(k => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
-      el('span', {}, k.startsWith('ply_') ? `${k.slice(4)}-ply` : `${k}-flute`),
-      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[k] ?? '', 'aria-label': `${k} board thickness, mm`, class: cellBad(`${path}.${k}`),
+      el('span', {}, k.startsWith('ply_') ? `${k.slice(4)}-ply board` : `${k.length * 2 + 1}-ply ${k} board`),   // whole board, liners included, not the flute
+      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[k] ?? '', 'aria-label': `${k} board thickness, liners included, mm`, class: cellBad(`${path}.${k}`),
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
       el('em', {}, 'mm')))));
   } else if (unit === 'calibration') {
