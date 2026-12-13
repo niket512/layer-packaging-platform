@@ -25,9 +25,10 @@ def NEW(path, label, unit, qty=False, key="value", base=None, when=None):
     return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "when": when, "new": True}
 
 
-def OPS(key, only=None, qty=()):
-    """Every field of one operation (catalog.OPERATIONS); only: a subset; qty: the ones given per quantity column."""
-    return {"ops": key, "only": list(only) if only else None, "qty": list(qty)}
+def OPS(key, only=None, qty=(), always=False):
+    """Every field of one operation (catalog.OPERATIONS); only: a subset; qty: the ones given per quantity column; always: priced
+    on both sides of its tick (the combined slotting pass and the stitching rate a joint also count on detail), never greyed."""
+    return {"ops": key, "only": list(only) if only else None, "qty": list(qty), "always": always}
 
 
 def T(id, title, tab, summary=(), detail=(), when=None, note=None, mode=None, also=None, hidden=False):
@@ -79,13 +80,13 @@ TREE = [
               L("making.corrugation_by_qty", qty=True, unit="₹/kg", key="per_kg"), L("making.sheet_pasting_per_m2"), L("making.paster_sheets_hr"),
           ]),
           T("slotting", "Slotting and creasing", "corrugated",
-            summary=[OPS("slot_crease")],
+            summary=[OPS("slot_crease", always=True)],
             detail=[OPS("cutter_creaser"), OPS("slotter"), OPS("creaser"), OPS("printer_slotter"), OPS("hole_punch")]),
           T("joining", "Joining", "corrugated",
             summary=[NEW("making.joint_per_box", "Any joint, per box", "₹/box", qty=True)],
             detail=[
                 OPS("side_glue"), OPS("tape_joint"), OPS("lock_bottom"),
-                T("stitching", "Stitching", "corrugated", summary=[OPS("stitch", only=["per_box"])],
+                T("stitching", "Stitching", "corrugated", summary=[OPS("stitch", only=["per_box"], always=True)],
                   detail=[OPS("stitch", only=["gi_per_kg", "copper_per_kg", "nickel_per_kg", "pin_spacing_mm", "g_per_pin"])]),
             ]),
       ]),
@@ -271,6 +272,9 @@ RETIRED = [
     "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it
 ]
 
+# The tabs Quotation draws from the tree. Mono carton and Rigid keep today's sections until P5.
+LIVE_TABS = ("corrugated", "common")
+
 # Quantity columns every "× Q" row uses (Quotation sets them once, above the tabs).
 QTY_COLUMNS_DEFAULT = [1, 1000, 5000, 10000]
 
@@ -297,11 +301,12 @@ def build(rate_sections, operations, tree=None):
                 if x["only"] and fk not in x["only"]:
                     continue
                 out.append({"path": f"operations.{o['key']}.{fk}", "qty": fk in x["qty"], "label": f"{o['label']}: {lab}", "unit": unit,
-                            "when": None, "key": "value", "base": None, "op": o["key"], "field": fk})
+                            "when": None, "key": "value", "base": None, "op": o["key"], "field": fk, "always": bool(x.get("always"))})
             return out
         label, unit, when = fields.get(x["path"], (None, None, None))
         return [{"path": x["path"], "qty": x["qty"], "label": x.get("label") or label or x["path"], "unit": x.get("unit") or unit or "",
-                 "when": x.get("when") or when, "key": x.get("key") or "value", "base": x.get("base"), **({"new": True} if x.get("new") else {})}]
+                 "when": x.get("when") or when, "key": x.get("key") or "value", "base": x.get("base"), "always": bool(x.get("always")),
+                 **({"new": True} if x.get("new") else {})}]
 
     def walk(n):
         if "kind" not in n:

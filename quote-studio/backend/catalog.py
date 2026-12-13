@@ -705,7 +705,7 @@ def visible_fields(rc, view="quote"):
         idle = inactive_paths(full)
         out = [p for p in out if p not in idle]
         for n in quote_tree.nodes(QUOTE_TREE):
-            if n["kind"] == "tick" and not n.get("hidden") and full["modes"].get(n["id"]) == "simple":
+            if n["kind"] == "tick" and n["tab"] in quote_tree.LIVE_TABS and not n.get("hidden") and full["modes"].get(n["id"]) == "simple":
                 out += [l["path"] for x in n["summary"] for l in quote_tree._leaves(x)
                         if l.get("new") and l["path"] not in out and (not l.get("when") or shown(l["when"], full, need))]
     return out
@@ -715,12 +715,15 @@ def inactive_paths(full):
     """Paths of the side of each tick node that does not price this card: its detail when the node is on its summary, its
     summary when on detail. Greyed in Quotation, kept in the card, never a needed answer."""
     modes = full.get("modes") or pricing.node_modes(full)
+    buys = full.get("board_source", "reels") != "reels"        # a factory that buys sheets still slots and joins those boxes
     out = set()
     for n in quote_tree.nodes(QUOTE_TREE):
-        if n["kind"] != "tick":
+        if n["kind"] != "tick" or n["tab"] not in quote_tree.LIVE_TABS:
             continue
         for x in (n["detail"] if modes.get(n["id"]) == "simple" else n["summary"]):
-            out |= {l["path"] for l in quote_tree._leaves(x)}
+            if buys and n["id"] == "conversion" and x.get("id") in ("slotting", "joining"):
+                continue
+            out |= {l["path"] for l in quote_tree._leaves(x) if not l.get("always")}
     return out
 
 

@@ -5,7 +5,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import catalog  # noqa: E402
+import catalog
+import quote_tree  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 JS = (ROOT / "web" / "maker" / "maker.js").read_text()
@@ -26,7 +27,7 @@ def all_paths():
 class Catalog(unittest.TestCase):
     def test_every_field_has_exactly_one_state(self):
         m = catalog.start_map()
-        self.assertEqual(set(m), all_paths())
+        self.assertEqual(set(m), all_paths() | {l["path"] for l in quote_tree.leaves(catalog.QUOTE_TREE)})      # + the tree's summary rows (13 Dec)
         self.assertTrue(set(m.values()) <= STATES)
 
     def test_the_founders_decisions(self):
