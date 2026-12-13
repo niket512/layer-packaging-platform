@@ -1941,12 +1941,17 @@ function wastageExample() {
 }
 
 function wastageBlock() {
-  const flat = get(S.draft, 'materials.wastage.mode') === 'flat';     // old cards keep one flat %
+  const mode = get(S.draft, 'materials.wastage.mode');
+  const cost = mode === 'cost', flat = mode === 'flat';     // 13 Dec: one % of the box cost; old cards may still hold one flat % of sheets
   const setMode = m => { setp(S.draft, 'materials.wastage.mode', m); saveDraft(); livePreview(); render(); };
+  const btn = (on, label, m) => el('button', { type: 'button', class: on ? 'on' : '', 'aria-pressed': on ? 'true' : 'false', onclick: () => setMode(m) }, label);
   const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'How wastage is worked out' },
-    el('button', { type: 'button', class: flat ? 'on' : '', 'aria-pressed': flat ? 'true' : 'false', onclick: () => setMode('flat') }, 'Simple %'),
-    el('button', { type: 'button', class: flat ? '' : 'on', 'aria-pressed': flat ? 'false' : 'true', onclick: () => setMode('dynamic') }, 'Per job (recommended)'));
+    btn(cost, '% of box cost', 'cost'), flat ? btn(true, 'Old: % of sheets', 'flat') : null, btn(!cost && !flat, 'Per job (detailed)', 'dynamic'));
   const segRow = el('div', { class: 'lrow' }, seg, infoBtn('materials.wastage.mode', 'how wastage is worked out'));
+  if (cost) {
+    return el('div', { class: 'wide wastage' }, segRow,
+      el('div', { class: 'formgrid' }, fieldInput('materials.wastage.cost_pct', 'Wastage', '%', '')));
+  }
   if (flat) {
     return el('div', { class: 'wide wastage' }, segRow,
       el('p', { class: 'wnote', style: { marginTop: '10px' } }, 'One percentage added to every job, whatever the box. Per job is fairer: short runs carry their set-up sheets, long runs don\'t pay for them.'),
@@ -1979,7 +1984,7 @@ function wastageBlock() {
 // T7: the rows a box type alone reads (flexo and slotting for corrugated; offset for carton and the rigid wrap) sit in that type's
 // own Wastage, with the same keys; the Simple % / Per job switch stays in For every box type, and these rows follow it.
 function wastageRows(type) {
-  if (get(S.draft, 'materials.wastage.mode') === 'flat') return null;
+  if (['flat', 'cost'].includes(get(S.draft, 'materials.wastage.mode'))) return null;
   const asRows = gridView();
   const cell = (group, [k, label, when], unit) => shown(when) ? el('div', { class: 'field' + (asRows ? ' row' : '') },
     el('div', { class: 'lrow' }, el('label', {}, label), infoBtn(`materials.wastage.${group}.${k}`, label)),
@@ -2980,7 +2985,8 @@ function secSummary(st) {
     }
     case 'rigid_board': return has('rigid.greyboard') ? ESS_SHORT['rigid.greyboard'](get(d, 'rigid.greyboard')) || genericSummary(st) : genericSummary(st);
     case 'rigid_wrap': return has('rigid.wraps') ? ESS_SHORT['rigid.wraps'](get(d, 'rigid.wraps')) || genericSummary(st) : genericSummary(st);
-    case 'wastage': return get(d, 'materials.wastage.mode') === 'flat' ? `${num(get(d, 'materials.wastage_pct'))}% on every job`
+    case 'wastage': return get(d, 'materials.wastage.mode') === 'cost' ? `${num(get(d, 'materials.wastage.cost_pct'))}% of the box cost`
+      : get(d, 'materials.wastage.mode') === 'flat' ? `${num(get(d, 'materials.wastage_pct'))}% on every job`
       : `Set-up sheets per job + ${num(wastageVal('run_pct', 'plain'))}% plain running`;
     case 'other': { const oc = (d.other_charges || []).filter(c => c && c.name); return oc.length ? many(oc.map(c => c.name)) : 'None'; }
     case 'commercial': return [has('commercial.margin_pct') && `Margin ${num(get(d, 'commercial.margin_pct'))}%`,
@@ -3320,7 +3326,8 @@ function alsoCard(tab) {
     .concat((cap.extras || []).includes('spot_uv') ? [`Spot UV ${r(g('finishing.spot_uv_per_m2'), 2)}/m²`] : [],
       (cap.extras || []).includes('foil') ? [`Foil ${r(g('finishing.foil_per_1000'))}/1,000`] : []);
   if (fin.length) rows.push(['Finishing', fin.join(' · '), 'finishing']);
-  if (g('materials.wastage.mode') === 'flat') rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% on every job`, 'wastage']);
+  if (g('materials.wastage.mode') === 'cost') rows.push(['Wastage', `${num(g('materials.wastage.cost_pct'))}% of the box cost`, 'wastage']);
+  else if (g('materials.wastage.mode') === 'flat') rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% on every job`, 'wastage']);
   else {
     const pr = tab === 'carton' || tab === 'rigid' ? 'offset' : (cap.print_methods || []).includes('flexo') ? 'flexo' : 'plain';
     rows.push(['Wastage', pr === 'plain' ? `Plain run ${num(wastageVal('run_pct', 'plain'))}%`
@@ -4496,10 +4503,10 @@ function yoursInput(val, label, onval, step = 'any') {
 
 // the engine's cost split in the groups an estimator's sheet uses; rows keep their own parts as the detail line
 const SPLIT_GROUP = { paper: 'board', starch: 'board', bought: 'board', weight: 'board', carton_board: 'board', greyboard: 'board', wrap_paper: 'board',
-  conversion: 'conv', corrugation: 'conv', sheet_pasting: 'conv', pasting: 'conv', cutting: 'conv', joining: 'conv', packing: 'conv', features: 'conv', insert: 'conv',
+  conversion: 'conv', wastage: 'waste', corrugation: 'conv', sheet_pasting: 'conv', pasting: 'conv', cutting: 'conv', joining: 'conv', packing: 'conv', features: 'conv', insert: 'conv',
   print: 'print', finishing: 'finish', hand_work: 'hand', closures: 'hand', other: 'other', margin: 'margin', min_job: 'min_job', tooling: 'tooling' };
 const GROUP_LABEL = { board: { corrugated: 'Paper and board', carton: 'Board', rigid: 'Greyboard and wrap paper' }, conv: 'Conversion',
-  print: 'Print', finish: 'Finish', hand: 'Hand work and fittings', other: 'Other charges' };
+  print: 'Print', finish: 'Finish', hand: 'Hand work and fittings', other: 'Other charges', waste: 'Wastage' };
 function splitGroups(rows, type) {
   const out = [], by = {};
   for (const r of rows || []) {
@@ -4517,7 +4524,7 @@ function splitGroups(rows, type) {
   return out.filter(g => core.has(g.key) || g.per_box >= 0.005).map(g => ({ ...g, per_box: Math.round(g.per_box * 100) / 100 }));
 }
 
-const SPLIT_TONE = { board: '#B98550', conv: '#5B6478', print: '#2D4F7C', finish: '#7A5BA8', hand: '#3E8A6E', other: '#A9AFBC', margin: '#17794F', min_job: '#8F5B00', tooling: '#A8432B' };
+const SPLIT_TONE = { waste: '#C9A227', board: '#B98550', conv: '#5B6478', print: '#2D4F7C', finish: '#7A5BA8', hand: '#3E8A6E', other: '#A9AFBC', margin: '#17794F', min_job: '#8F5B00', tooling: '#A8432B' };
 function splitCard(q) {
   const groups = splitGroups(q.selected.cost_split, S.testType).filter(g => g.per_box > 0);
   const tot = groups.reduce((a, g) => a + g.per_box, 0) || 1;

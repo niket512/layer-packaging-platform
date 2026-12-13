@@ -127,6 +127,7 @@ DEFAULT_RATE_CARD = {
                              "screen_per_colour": 15},
             "run_pct": {"plain": 2.0, "flexo": 3.0, "offset": 2.0, "digital": 1.5, "die_cut": 1.0,
                         "complex_die": 1.5, "screen": 3.0},
+            "cost_pct": 5,                # 13 Dec: mode "cost": one % of the box cost, added after every cost and before margin
         },
     },
     "board_rates": {                      # bought corrugated sheets, standard grade, before inward freight
@@ -3533,6 +3534,10 @@ def wastage_plan(s, rc, geo, route):
     lamination) plus a running % by print method and die complexity. Old cards use their single flat %."""
     m = rc["materials"]
     w = m.get("wastage") or {}
+    if w.get("mode") == "cost":                   # 13 Dec: no wastage sheets at all; the % is added to the cost at the end
+        pct = w.get("cost_pct") if _isnum(w.get("cost_pct")) else DEFAULT_RATE_CARD["materials"]["wastage"]["cost_pct"]
+        return {"mode": "cost", "setup_sheets": 0, "parts": [], "run_pct": 0, "cost_pct": pct,
+                "text": f"Wastage: {pct:g}% of the box cost, added before margin", "detail": ""}
     if w.get("mode") == "flat":
         pct = m["wastage_pct"]
         return {"mode": "flat", "setup_sheets": 0, "parts": [], "run_pct": pct, "text": f"Wastage: {pct:g}%",
@@ -3573,7 +3578,7 @@ def startup_m2(rc, layout):
     """Board (m²) the corrugator runs while it comes up to speed: metres per order × the sheet's width (its shorter
     side, a conservative web width). Per-job wastage only: a flat % already covers it."""
     m = rc["materials"]
-    if (m.get("wastage") or {}).get("mode") == "flat":
+    if (m.get("wastage") or {}).get("mode") in ("flat", "cost"):
         return 0.0
     metres = _num(m.get("startup_m"))
     return metres * min(layout["sheet_mm"]) / 1000 if metres > 0 else 0.0
@@ -3699,12 +3704,13 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if geo.get("split_pieces"):                       # C12: a box made in pieces takes that many blanks
         ups = ups / geo["split_pieces"]
     wp = wastage_plan(s, rc, geo, route)
+    cmode = wp.get("mode") == "cost"                  # 13 Dec: one % of cost: trim, start-up, pasting and print wastage % are not used
     waste = wp["run_pct"] / 100
     sheets = math.ceil(q / ups * (1 + waste)) + wp["setup_sheets"]
     ws = {p_["key"]: p_["sheets"] for p_ in wp["parts"]}
     area = sheets * sheet_m2
     board_kg = area * board["kg_m2"]                  # board through the cutting machine, wastage included
-    pw = m.get("print_wastage_pct")                   # print and finishing runs: their own running %, or the board's sheets
+    pw = None if cmode else m.get("print_wastage_pct")                   # print and finishing runs: their own running %, or the board's sheets
     if pw is None:
         psheets = sheets
     else:
@@ -3787,16 +3793,16 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         add("bought", material)
         op("Buy corrugated sheets", "corrugator", sheets, 0, material, board["label"])
     else:
-        trim = 1 + m.get("trim_pct", 0) / 100
+        trim = 1 if cmode else 1 + m.get("trim_pct", 0) / 100
         startup = startup_m2(rc, layout)              # corrugator start-up board, once per order (per-job wastage)
         area_r = area + startup
         lines = paste_lines(s, rc)                    # single facer: pasted layers (3-ply 1, 5-ply 2, 7-ply 3)
-        if lines and _num(m.get("pasting_waste_pct")):
+        if lines and not cmode and _num(m.get("pasting_waste_pct")):
             area_r *= 1 + _num(m["pasting_waste_pct"]) / 100           # misaligned / rejected pasted sheets
         material = area_r * board["inr_m2"] * trim
         starch = area_r * sum(l_["gsm"] / 1000 * l_["per_kg"] for l_ in board["layers"] if l_["role"] == "Starch") * trim
         corr = area_r * board["corr_kg_m2"] * corrugation_rate(mk, q) * trim
-        calc["board"] = {"kind": "reels", "area": area, "startup": startup, "paste_pct": _num(m.get("pasting_waste_pct")) if lines else 0,
+        calc["board"] = {"kind": "reels", "area": area, "startup": startup, "paste_pct": _num(m.get("pasting_waste_pct")) if lines and not cmode else 0,
                          "area_r": area_r, "trim": trim, "inr_m2": board["inr_m2"], "material": material, "starch": starch,
                          "corr_kg_m2": board["corr_kg_m2"], "corr_rate": corrugation_rate(mk, q), "corr": corr}
         box += material + corr
@@ -3861,10 +3867,10 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     # surface finish
     f = s["finish"]
-    fw = m.get("finish_wastage_pct")                   # finishing: its own running %, or blank: the print sheets
+    fw = None if cmode else m.get("finish_wastage_pct")                   # finishing: its own running %, or blank: the print sheets
     fsheets = psheets if fw is None else math.ceil(q / ups * (1 + fw / 100)) + ws.get("lamination", 0)
     farea = parea if fw is None else fsheets * sheet_m2
-    lw = m.get("lamination_wastage_pct")               # lamination: its own running %, or blank: the finishing sheets
+    lw = None if cmode else m.get("lamination_wastage_pct")               # lamination: its own running %, or blank: the finishing sheets
     lsheets = fsheets if lw is None else math.ceil(q / ups * (1 + lw / 100)) + ws.get("lamination", 0)
     larea = farea if lw is None else lsheets * sheet_m2
     jobs = _finish_jobs(s, fn, fsheets, farea, fsheets * ups, lsheets, larea)
@@ -4067,6 +4073,17 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         add("conversion", conv)
         op("Conversion (your one rate)", "corrugator", sheets, 0, conv, f"₹{mk['conversion_per_kg']:g}/kg × {board_kg:,.0f} kg of board; replaces corrugation and machine pieces")
 
+    # 13 Dec: wastage as one % of the box cost (board, conversion, print, finish, cut-outs, insert), after every cost and before margin.
+    # A price by weight already holds its own allowance.
+    if cmode and not by_weight:
+        wbase = box + printing + finish + feats + insert
+        wamt = wbase * wp["cost_pct"] / 100
+        if wamt:
+            box += wamt
+            add("wastage", wamt)
+            routing.append({"op": f"Wastage ({wp['cost_pct']:g}% of cost)", "machine": "overhead", "units": 0, "setup_inr": 0, "run_inr": round(wamt),
+                            "hours": 0, "note": "", "run_rate": None, "base": wbase, "wastage_pct": wp["cost_pct"]})
+
     # economics
     lines, per_box, split, one_time_total = _economics(q, s, rc, [
         ("box", "Box (board, cutting, joining)", box), ("printing", "Printing", printing),
@@ -4244,7 +4261,7 @@ SPLIT_LABEL = {"conversion": "Conversion", "greyboard": "Greyboard", "wrap_paper
                "closures": "Closures and inserts", "glue": "Glue", "rejection": "Rejection", "carton_board": "Carton board", "paper": "Paper", "bought": "Board (bought sheets)", "weight": "Board, making and margin (by weight)",
                "starch": "Starch", "corrugation": "Corrugation", "sheet_pasting": "Sheet pasting", "pasting": "Litho-lam pasting", "cutting": "Cutting",
                "joining": "Joining", "packing": "Packing", "print": "Print", "finishing": "Finishing",
-               "features": "Cut-outs and window", "insert": "Insert"}
+               "features": "Cut-outs and window", "insert": "Insert", "wastage": "Wastage"}
 
 
 def _moq_review(review, qty, moq, rules, kind=""):
@@ -4491,8 +4508,9 @@ def _debug_trace(out, s, rc):
     upst = f(ups, 2).rstrip("0").rstrip(".")
     sec("4 · Sheets", [
         ["Net sheets", f"⌈{q:,} boxes ÷ {upst} up⌉", f"{net:,}"],
-        ["Set-up sheets", " + ".join(f"{p_['key'].replace('_', ' ')} {p_['sheets']}" for p_ in w.get("parts") or []) or "0", f"{w.get('setup_sheets', 0)}"],
-        ["Sheets run", f"⌈{net:,} × (1 + {w.get('run_pct', 0):g}%)⌉ + {w.get('setup_sheets', 0)}", f"{sel['sheets']:,}"],
+        None if w.get("mode") == "cost" else ["Set-up sheets", " + ".join(f"{p_['key'].replace('_', ' ')} {p_['sheets']}" for p_ in w.get("parts") or []) or "0", f"{w.get('setup_sheets', 0)}"],
+        ["Sheets run", "no wastage sheets: wastage is a % of the cost (step 6)" if w.get("mode") == "cost"
+         else f"⌈{net:,} × (1 + {w.get('run_pct', 0):g}%)⌉ + {w.get('setup_sheets', 0)}", f"{sel['sheets']:,}"],
         ["Board area", f"{sel['sheets']:,} × {f((lay or {}).get('sheet_m2', 0), 4)} m²", f"{f(c.get('area', 0), 1)} m²"],
         ["Board weight", f"{f(c.get('area', 0), 1)} m² × {f(board.get('kg_m2', 0), 3)} kg/m²", f"{f(c.get('board_kg', 0), 1)} kg"],
         ["Print sheets", "your print wastage", f"{c['psheets']:,}"] if c.get("psheets") and c.get("psheets") != sel["sheets"] else None])
@@ -4513,6 +4531,8 @@ def _debug_trace(out, s, rc):
         rate, u = r.get("run_rate"), r.get("units")
         what = "boxes" if u == q else "sheets"
         run = f"{u:,} {what} × ₹{rate:g}" if rate and u else rs(rn, 0)
+        if r.get("wastage_pct") is not None:                   # 13 Dec: wastage = the cost so far × the factory's %
+            run = f"{rs(r['base'], 0)} × {r['wastage_pct']:g}%"
         if r["op"] == "Paper and corrugation" and b.get("kind") == "reels":         # its two parts, from section 5
             run = f"{rs(b['material'], 0)} paper + {rs(b['corr'], 0)} corrugation"
         steps.append([r["op"], (f"₹{su:,} set-up + " if su else "") + run, rs(su + rn, 0)])
@@ -4605,18 +4625,23 @@ def _debug_vars(out, s, rc):
                 add("Take-up", f"{l_['role'].split(' ')[0]} paper used per m² of board, the waves included", f"× {l_['takeup']:g}", f"materials.takeup.{l_['role'].split('-')[0]}")
                 break
         add("Starch", "Starch per glue line and its price", f"{m['starch_gsm']:g} g/m² · ₹{m.get('starch_per_kg', STARCH_PER_KG):g}/kg", "materials.starch_per_kg")
+    cmode = (sel.get("wastage") or {}).get("mode") == "cost"
     if not card and (sel.get("calc") or {}).get("board", {}).get("kind") == "reels":
-        add("Trim %", "Corrugator reel and side trim", f"{m.get('trim_pct', 0):g}%", "materials.trim_pct")
-        if _num(m.get("startup_m")):
+        if not cmode:
+            add("Trim %", "Corrugator reel and side trim", f"{m.get('trim_pct', 0):g}%", "materials.trim_pct")
+        if _num(m.get("startup_m")) and not cmode:
             add("Start-up", "Board lost starting the corrugator, per order", f"{m['startup_m']:g} m", "materials.startup_m")
         if mk.get("conversion_mode") == "constant" and _isnum(mk.get("conversion_per_kg")):
             add("Conversion", "One rate for corrugation and every machine", f"₹{mk['conversion_per_kg']:g}/kg", "making.conversion_per_kg")
         else:
             add("Corrugation", f"Running the corrugator at {q:,} boxes", f"₹{corrugation_rate(mk, q):g}/kg", "making.corrugation_by_qty")
     w = sel.get("wastage") or {}
-    add("Run waste", "Running wastage for this print and cutting", f"{w.get('run_pct', 0):g}%", "materials.wastage.run_pct")
-    for p_ in w.get("parts") or []:
-        add(f"Set-up {p_['key'].replace('_', ' ')}", "Sheets lost setting up this step", f"{p_['sheets']} sheets", "materials.wastage.setup_sheets")
+    if cmode:
+        add("Wastage", "Spoilage and trim, as a share of the box cost; added before margin", f"{w.get('cost_pct', 0):g}%", "materials.wastage.cost_pct")
+    else:
+        add("Run waste", "Running wastage for this print and cutting", f"{w.get('run_pct', 0):g}%", "materials.wastage.run_pct")
+        for p_ in w.get("parts") or []:
+            add(f"Set-up {p_['key'].replace('_', ' ')}", "Sheets lost setting up this step", f"{p_['sheets']} sheets", "materials.wastage.setup_sheets")
     ops = rc.get("operations") or {}
     used = [out["route"]] + [k for k, lab in OP_LABEL.items() if k != out["route"] and any((r.get("op") or "").startswith(lab) for r in sel.get("routing") or [])]
     for k in used:

@@ -242,6 +242,7 @@ RATE_SECTIONS = [
          ("capability.litholam_make", "Litho-lam pasted by", "litholam_make", "Machine or hand. Sets lead time only", LITHO),
      ]},
     {"id": "wastage_corrugated", "view": "quote", "tab": "corrugated", "line": "flute", "rows": "corrugated", "title": "Wastage",
+     "when": "materials.wastage.mode!=cost",                      # 13 Dec: one % of cost leaves nothing to set here
      "intro": "Board lost making the sheet. Set-up sheets and the running % for each machine are in Wastage under For every box type.",
      "fields": [
          ("materials.trim_pct", "Corrugator trim", "%", "Board lost to reel and side trim (3% is typical)", REELS),
@@ -331,7 +332,7 @@ RATE_SECTIONS = [
          ("printing.digital_card_setup", "Digital set-up on card", "₹/job", "",
           "capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid"),
      ]},
-    {"id": "wastage_carton", "view": "quote", "tab": "carton", "rows": "carton", "title": "Wastage",
+    {"id": "wastage_carton", "view": "quote", "tab": "carton", "rows": "carton", "title": "Wastage", "when": "materials.wastage.mode!=cost",
      "intro": "Sheets lost on the carton line. Die-cutting and the other shared machines are in Wastage under For every box type.",
      "fields": []},
     {"id": "curve_carton", "view": "quote", "tab": "carton", "title": "Price by quantity", "special": "curve",

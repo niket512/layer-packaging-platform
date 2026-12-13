@@ -506,8 +506,8 @@
  },
  {
   "key": "materials.wastage.mode",
-  "label": "Simple % / Per job (recommended)",
-  "text": "Wastage can be one flat percentage on every job. Or it can be per job: set-up sheets spoiled on each machine, plus a percentage lost during the run."
+  "label": "How wastage is worked out",
+  "text": "One % of the box cost: you give a single number and we add it to the cost of the box (board, conversion, print, finish) before your margin. Per job (detailed): set-up sheets spoiled on each machine, plus a percentage lost while running."
  },
  {
   "key": "materials.wastage_pct",
@@ -2143,5 +2143,10 @@
   "key": "finishing.food_grade_per_m2",
   "label": "Food-grade coating",
   "text": "What you charge per m² of sheet for a coating that is safe for direct food contact. Blank means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "materials.wastage.cost_pct",
+  "label": "Wastage",
+  "text": "The share of the box cost lost to spoilage, trim and set-up. We add it to the cost of the box after every cost is counted and before your margin. For example, 5% on a ₹10 cost adds ₹0.50."
  }
 ]

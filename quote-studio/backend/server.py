@@ -1413,7 +1413,7 @@ def h_makers(_, __):
 def h_maker_create(_, body):
     data = pricing.deep_merge({}, body.get("data") or {})
     data.setdefault("profile", {}).setdefault("name", body.get("name") or "New factory")
-    data.setdefault("materials", {}).setdefault("wastage", {"mode": "dynamic"})   # new factories: per-job wastage
+    data.setdefault("materials", {}).setdefault("wastage", {"mode": "cost", "cost_pct": 5})   # new factories: one % of the box cost (13 Dec)
     cap_ = data.get("capability") or {}
     if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
         cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked

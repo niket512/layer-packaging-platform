@@ -266,8 +266,9 @@ class NewCard(unittest.TestCase):
             for lay in ("middle", "middle2"):
                 self.assertEqual(saved[k][f"{lay}_gsm"], base["medium_gsm"], k)
                 self.assertEqual(saved[k][f"{lay}_bf"], base["medium_bf"], k)
-        # a new card prices with per-job wastage (12 Dec, Kasif's workspace; simple 5% gave 41.43)
-        self.assertEqual(pricing.quote(TEST_BOX, db.maker_get(r["id"])["data"])["selected"]["per_box"], 40.39)
+        # a new card prices with one wastage % of the box cost (13 Dec; before that per-job wastage gave 40.39, simple 5% of sheets 41.43)
+        self.assertEqual(db.maker_get(r["id"])["data"]["materials"]["wastage"], {"mode": "cost", "cost_pct": 5})
+        self.assertEqual(pricing.quote(TEST_BOX, db.maker_get(r["id"])["data"])["selected"]["per_box"], 40.04)
         self.assertEqual(pricing.quote(TEST_BOX, {"materials": {"wastage": {"mode": "dynamic"}}})["selected"]["per_box"],
                          41.9)
         self.assertEqual(pricing.validate_rate_card(db.maker_get(r["id"])["data"]), [])
