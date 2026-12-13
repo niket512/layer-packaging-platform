@@ -19,7 +19,7 @@ def fn(name):
 
 class Monthly(unittest.TestCase):
     def test_rows_mode_covers_quotation_and_monthly(self):
-        self.assertIn("const gridView = () => S.view === 'quote' || S.view === 'monthly';", JS)
+        self.assertIn("const gridView = () => S.view === 'quote' || S.view === 'monthly' || S.view === 'factory';", JS)
         self.assertIn("const asRow = rowOK && gridView();", JS)
         self.assertIn("const bulkBar = gridView() && bfs.length", JS)
 

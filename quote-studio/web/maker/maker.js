@@ -931,7 +931,8 @@ function fieldInput(path, label, unit, help) {
   const typical = (st === 'check' && unconf && typeof d === 'number') || ((S.view === 'quote' || st === 'check') && typeof d === 'number' && typeof val === 'number' && val === d && !everPublished() && !isConfirmed(path))
     ? el('span', { class: 'typtag', title: 'Our typical rate: change it if yours differs' }, 'Typical') : null;
   if (typical) input.addEventListener('input', () => typical.remove(), { once: true });
-  const needTag = unconf && st === 'needed' ? el('span', { class: 'needtag', title: "Your own answer: we don't guess this one" }, 'Needed') : null;
+  const reqEmpty = !unconf && gridView() && path.startsWith('profile.') && missing().some(([p]) => p === path);      // a published factory with a required answer still empty
+  const needTag = (unconf && st === 'needed') || reqEmpty ? el('span', { class: 'needtag', title: "Your own answer: we don't guess this one" }, 'Needed') : null;
   const asRow = rowOK && gridView();
   const foldHelp = gridView() && !!help && !warnHelp;       // Quotation and Monthly prices: a help line moves behind the label's ⓘ (tables too)
   if (foldHelp && !INFO[infoKey(path)]) INFO[path] = { key: path, label, text: help };
@@ -953,6 +954,10 @@ function fieldInput(path, label, unit, help) {
     head, input, help && !foldHelp ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
+  if (reqEmpty) {
+    node.classList.add('start-needed');
+    node.addEventListener('input', () => { if (String(get(S.draft, path) ?? '').trim()) { node.classList.remove('start-needed'); needTag?.remove(); } });
+  }
   if (unconf) {                                         // any answer, even the same number, confirms it
     if (st === 'needed') node.classList.add('start-needed');
     const done = () => { confirmPath(path); node.classList.remove('start-needed'); needTag?.remove(); typical?.remove(); };
@@ -2344,7 +2349,7 @@ function homeOf(sec, d = S.draft) {
 // prices stay in each box type's Essentials (buildSteps), so a new factory sees one flow.
 function monthlyOn() { return everPublished() && keyFields(S.cat.monthly || []).length > 0; }
 function monthlyPaths() { return keyFields(S.cat.monthly || []).map(m => m.f[0]); }
-const gridView = () => S.view === 'quote' || S.view === 'monthly';       // T1/T4: these tabs take their rates as grid rows
+const gridView = () => S.view === 'quote' || S.view === 'monthly' || S.view === 'factory';       // T1/T4/T5: these tabs take their answers as grid rows
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();
@@ -2374,9 +2379,9 @@ function dirtyIn(where, view = S.view) {
 }
 
 // ---------------------------------------------------------------- the two rate views
-const VIEW_TEXT = {
-  factory: ['Factory & capability', 'What you make, for whom, and how. Set it once; change it when you add a machine, a design or a die.'],
-  quote: ['Quotation', 'Your rates. Update them when mill rates change: every new quote uses what you last published.'],
+const VIEW_TEXT = {       // the headings (T3/T5: their lead lines are gone, the Quotation and Factory views show each fact once)
+  factory: ['Factory & capability'],
+  quote: ['Quotation'],
 };
 const TAB_INTRO = {
   quote: { corrugated: 'Board, flexo and slotting. Update when the mill rate changes.',
@@ -2397,7 +2402,7 @@ function secBody(sec) {
   const skip = new Set(inCarton ? sec.corrugated_only || [] : []);
   const handOff = sec.id === 'rigid_hand' ? (handMode() === 'labour' ? HAND_PIECE : HAND_LABOUR) : [];
   const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0])).map(f => { tiersOff = !!sec.ess; try { return fieldInput(...f); } finally { tiersOff = false; } });
-  const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : el('div', { class: 'formgrid' + (S.view === 'quote' ? ' rows' : '') }, fields(sec.fields));
+  const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : el('div', { class: 'formgrid' + (gridView() ? ' rows' : '') }, fields(sec.fields));
   if (sec.id === 'board') { const d = duplexRate(); if (d) body.append(d); }
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
   if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
@@ -2425,7 +2430,7 @@ function secBody(sec) {
   if (!body.childElementCount) return null;
   // the basis note: a section the weight method skips says so before its inputs, and the price section names the basis
   const intro = get(S.draft, 'method') === 'weight' && sec.intro_weight ? sec.intro_weight : sec.intro;
-  return [intro && S.view !== 'quote' ? el('p', { class: 'muted small intro' }, intro) : null, body];
+  return [intro && !gridView() ? el('p', { class: 'muted small intro' }, intro) : null, body];
 }
 
 // T3: rigid hand work is priced per piece or by labour time. The mode is the engine's own rule: a day's wage set = labour time.
@@ -3296,7 +3301,7 @@ function rateView(view) {
       : i === firstMoved && !main[i][0].printing ? el('h3', { class: 'tabsub' }, g === 'rigid' ? 'Offset printing for the wrap' : 'Flute board for litho-lam') : null, n]),
       moreGroup(R, g, more.map(([s]) => s), more.map(([, n]) => n))];
   };
-  const sheet = view === 'quote';                       // T3: Quotation shows each fact once, so it has no list of its own sections, status strips or intro lines
+  const sheet = view === 'quote' || view === 'factory';       // T3/T5: these tabs show each fact once, so no list of their own sections, status strips or intro lines
   const [nav, jump] = sheet ? [null, null] : stepNav(R);
   const wrap = el('div');
   wrap.append(...[el('div', { class: 'vhead' }, el('h1', {}, title),
@@ -3308,8 +3313,7 @@ function rateView(view) {
   if (view === 'factory') {
     const make = secBody(secById('make'));
     left.append(el('section', { class: 'band fac', 'aria-labelledby': 'bh-top' },
-      el('div', { class: 'bandhead' }, el('h2', { id: 'bh-top' }, 'Your factory'),
-        el('p', { class: 'muted small' }, 'Who you are, and the box types you make.')),
+      el('div', { class: 'bandhead' }, el('h2', { id: 'bh-top' }, 'Your factory')),
       groupNodes('top'),
       make ? el('section', { class: 'makestrip', id: 'sec-make', 'aria-labelledby': 'h-make' },
         el('h3', { id: 'h-make' }, 'What you make'), ...make) : null));
@@ -3321,7 +3325,7 @@ function rateView(view) {
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
   left.append(el('section', { class: `band type ${tab || ''}`, 'aria-labelledby': 'bh-type' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-type' }, 'By box type'),
-      view === 'quote' ? madeLine() : el('p', { class: 'muted small' }, 'Asked for each box type you make. Switch type with the tabs.')),
+      view === 'quote' ? madeLine() : sheet ? null : el('p', { class: 'muted small' }, 'Asked for each box type you make. Switch type with the tabs.')),
     tabBar(tabs), tabs.length ? panel : null));
   const common = el('section', { class: 'band common' + (dirtyIn('common', view) ? ' dirty' : ''), id: 'sec-common', 'aria-labelledby': 'bh-common' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-common' }, 'For every box type',

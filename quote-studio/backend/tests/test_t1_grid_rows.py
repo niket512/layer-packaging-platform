@@ -27,11 +27,11 @@ class Rows(unittest.TestCase):
         for no in ("multi:", "groups:", "mm×mm", "table:", "calibration", "combos", "'date'"):
             self.assertNotIn(no, got, f"{no} must stay as it was")
 
-    def test_only_quotation_and_monthly_use_rows(self):                 # (T4 added Monthly prices)
+    def test_the_three_rate_tabs_use_rows(self):                 # (T4 added Monthly prices, T5 Factory)
         fi = field_input()
         self.assertIn("const asRow = rowOK && gridView();", fi)
-        self.assertIn("const gridView = () => S.view === 'quote' || S.view === 'monthly';", JS)
-        self.assertIn("class: 'formgrid' + (S.view === 'quote' ? ' rows' : '')", JS)
+        self.assertIn("const gridView = () => S.view === 'quote' || S.view === 'monthly' || S.view === 'factory';", JS)
+        self.assertIn("class: 'formgrid' + (gridView() ? ' rows' : '')", JS)
 
     def test_help_moves_behind_the_info_button(self):
         fi = field_input()

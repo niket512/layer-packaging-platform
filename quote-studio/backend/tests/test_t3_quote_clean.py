@@ -23,7 +23,7 @@ class QuotationIsClean(unittest.TestCase):
 
     def test_rateview_skips_the_repeats_for_quotation_only(self):
         rv = fn("rateView")
-        self.assertIn("const sheet = view === 'quote';", rv)
+        self.assertIn("const sheet = view === 'quote' || view === 'factory';", rv)
         self.assertIn("const [nav, jump] = sheet ? [null, null] : stepNav(R);", rv)
         self.assertIn("sheet ? null : el('p', { class: 'lead' }, lead)].filter(Boolean)", rv)         # append(null) prints "null"
         self.assertIn("if (!sheet) { if (R.ret) wrap.append(attention(R)); else wrap.append(onbBar()); }", rv)
@@ -31,14 +31,11 @@ class QuotationIsClean(unittest.TestCase):
         self.assertIn("sheet ? null : el('p', { class: 'muted small' }, COMMON_INTRO[view])", rv)
         self.assertIn("...[nav, live].filter(Boolean)", rv)
 
-    def test_factory_view_keeps_its_strips_until_t5(self):
-        rv = fn("rateView")
-        self.assertIn("attention(R)", rv)
-        self.assertIn("onbBar()", rv)
-        self.assertIn("stepNav(R)", rv)
+    def test_monthly_view_has_no_such_strips(self):                 # (Factory & capability joined Quotation in T5)
+        self.assertNotIn("attention(R)", fn("monthlyView") + fn("monthlyCard"))
 
-    def test_section_intros_only_off_in_quotation(self):
-        self.assertIn("intro && S.view !== 'quote' ? el('p', { class: 'muted small intro' }, intro) : null", JS)
+    def test_section_intros_off_in_the_grid_tabs(self):
+        self.assertIn("intro && !gridView() ? el('p', { class: 'muted small intro' }, intro) : null", JS)
 
     def test_no_view_switch_button(self):
         sb = fn("savebar")
