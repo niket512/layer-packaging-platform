@@ -561,6 +561,14 @@ function cutRunField(op, sheetKey, label, help) {
 }
 const BASIS = () => S.cat.choices.other_basis || { box: 'per box', sheet: 'per sheet', kg: 'per kg of board', m2: 'per m² of sheet', job: 'per job' };
 
+// N2 (13 Dec): how a field starts for a factory that has not published (catalog START): needed (amber, empty), check (empty with a
+// grey "Typical x" until the factory types or presses "Looks right"), once, optional. A published factory sees today's page.
+const startOf = p => ((S.view === 'quote' || S.view === 'factory') && !everPublished() ? (S.cat.start || {})[p] || null : null);
+const isConfirmed = p => !!flow().confirmed[p];
+const confirmPath = p => { if (!flow().confirmed[p]) { flow().confirmed[p] = true; saveFlow(); } };
+const blankVal = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
+// still the factory's unanswered field: blank, or still exactly our typical value and not confirmed
+const unconfirmed = (p, v) => { const d = get(S.cat.rate_card_defaults, p); return !isConfirmed(p) && (blankVal(v) || (d != null && same(v, d))); };
 function fieldInput(path, label, unit, help) {
   const cm = path.match(/^operations\.(slot_crease|die_cut|rotary_die|digital_cut|cutter_creaser|slotter|creaser|printer_slotter|hole_punch)\.(per_1000|per_sheet)$/);
   if (cm) return cutRunField(cm[1], cm[2], label, help);
@@ -807,16 +815,33 @@ function fieldInput(path, label, unit, help) {
   const wide = unit.startsWith('multi:') || unit.startsWith('table:') || unit === 'combos';
   // first setup only: a rate still at our default says so (no per-field note once the factory has published)
   const d = get(S.cat.rate_card_defaults, path);
-  const typical = S.view === 'quote' && typeof d === 'number' && typeof val === 'number' && val === d && !everPublished()
+  const st = startOf(path), unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(path, val);
+  const typical = (S.view === 'quote' || st === 'check') && typeof d === 'number' && typeof val === 'number' && val === d && !everPublished() && !isConfirmed(path)
     ? el('span', { class: 'typtag', title: 'Our typical rate: change it if yours differs' }, 'Typical') : null;
   if (typical) input.addEventListener('input', () => typical.remove(), { once: true });
+  const needTag = unconf && st === 'needed' ? el('span', { class: 'needtag', title: "Your own answer: we don't guess this one" }, 'Needed') : null;
   const head = lab(label, path, (S.cat.trade_names || {})[path]);
   if (typical) head.append(typical);                    // one look for "Typical": a small tag beside the label
+  if (needTag) head.append(needTag);
+  if (unconf) {                                         // a plain number or text box still at our typical value shows empty: needed = bare, check = grey "Typical x"
+    const box = input.matches?.('input') ? input : input.querySelector?.('input[type=number], input[type=text]');
+    if (box && !wide && !blankVal(val) && !Array.isArray(val) && typeof val !== 'object') {
+      box.value = '';
+      if (st === 'check') box.placeholder = `Typical ${val}`;
+    }
+  }
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
   const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
     head, input, help ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
+  if (unconf) {                                         // any answer, even the same number, confirms it
+    if (st === 'needed') node.classList.add('start-needed');
+    const done = () => { confirmPath(path); node.classList.remove('start-needed'); needTag?.remove(); typical?.remove(); };
+    node.addEventListener('input', done, { once: true });
+    node.addEventListener('change', done, { once: true });
+    if (wide) node.addEventListener('click', done, { once: true });      // chips and tables confirm on a tap
+  }
   return !wide && typeof unit === 'string' && unit && !unit.startsWith('table:') ? withTiers(node, path, unit) : node;
 }
 
@@ -2223,6 +2248,7 @@ function secBody(sec) {
   const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : el('div', { class: 'formgrid' }, fields(sec.fields));
   if (sec.id === 'board') { const d = duplexRate(); if (d) body.append(d); }
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
+  if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
   if (sec.id === 'capability' && (get(S.draft, 'capability.print_methods') || []).includes('offset') && !quoteTabs().some(t => t === 'carton' || t === 'rigid'))
     body.append(el('p', { class: 'warnline wide' }, 'Offset prints litho-lam sheets and mono cartons. Tick litho-lam under Corrugated board, or Mono carton under What you make, to give offset rates.'));
   if (sec.id === 'corrugated' && sec.view === 'factory' && backings().includes('flute') && !(get(S.draft, 'capability.print_methods') || []).includes('offset'))
@@ -2295,6 +2321,20 @@ function essLinks(list) {
         el('button', { type: 'button', class: 'linkbtn', 'aria-label': `Edit ${f[1]}`, onclick: () => jumpToPath(f[0], true) }, 'Edit ›')); }));
 }
 
+// N2: one button per section confirms every typical value in it (new factories only)
+function looksRight(sec) {
+  if ((S.view !== 'quote' && S.view !== 'factory') || everPublished()) return null;
+  const paths = [];
+  for (const f of sec.fields || []) if (shown(f[4]) && (S.cat.start || {})[f[0]] === 'check') paths.push(f[0]);
+  if (sec.ops === 'rates') for (const o of S.cat.operations) if ((sec.op_keys || []).includes(o.key) && impliedOps().has(o.key) && S.draft.operations?.[o.key]?.offered)
+    for (const [fk] of o.fields) { const p = `operations.${o.key}.${fk}`; if ((S.cat.start || {})[p] === 'check') paths.push(p); }
+  const todo = paths.filter(p => typeof get(S.cat.rate_card_defaults, p) === 'number' && unconfirmed(p, get(S.draft, p)));
+  if (!todo.length) return null;
+  return el('div', { class: 'looksright wide' },
+    el('button', { type: 'button', class: 'btn line sm', onclick: () => { todo.forEach(confirmPath); render(); } }, `Looks right: keep these ${todo.length} typical rate${todo.length === 1 ? '' : 's'}`),
+    el('span', { class: 'muted small' }, 'Or type your own above.'));
+}
+
 // The litho-lam top sheet ₹/kg also prices a duplex top liner on board grades. Board and paper shows it read-only
 // when that input is on screen elsewhere, or as its only input when the factory has no litho-lam.
 function duplexRate() {
@@ -2336,7 +2376,7 @@ function flow() {
   if (S.flowCache?.id === S.id) return S.flowCache.f;
   let f = {};
   try { f = JSON.parse(localStorage.getItem(flowKey()) || '{}') || {}; } catch { f = {}; }
-  for (const k of ['done', 'cur', 'tabCur', 'more', 'changed', 'closed']) if (!f[k] || typeof f[k] !== 'object') f[k] = {};
+  for (const k of ['done', 'cur', 'tabCur', 'more', 'changed', 'closed', 'confirmed']) if (!f[k] || typeof f[k] !== 'object') f[k] = {};
   S.flowCache = { id: S.id, f };
   return f;
 }
@@ -2412,7 +2452,7 @@ function finePaths(sec, skip) {
   return { paths, vals };
 }
 function typicalOf(st) {
-  const n = st.vals.filter(p => same(get(S.draft, p), dflt(p))).length;
+  const n = st.vals.filter(p => dflt(p) != null && same(get(S.draft, p), dflt(p)) && !isConfirmed(p)).length;     // a blank-by-default field is not a typical value      // N2: "Looks right" or a typed answer ends "typical"
   return { n, all: st.vals.length > 0 && n === st.vals.length };
 }
 

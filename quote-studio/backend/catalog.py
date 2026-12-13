@@ -1065,12 +1065,82 @@ RETIRED_DEMO_MAKERS = ["MK-LITHO", "MK-CORR", "MK-DIGI"]     # removed from the 
 DEMO_VERSION = 10         # bump to refresh the demo factories in an existing database
 
 
+# ---------------------------------------------------------------- N2 (13 Dec): how a field starts for a NEW factory
+# needed   the factory's own answer; nothing we guess is safe (empty, amber, counted, blocks Publish from N3)
+# check    a typical value prices until the factory looks at it (grey placeholder "Typical x", "Looks right")
+# once     standard, rarely different: the collapsed "Set once" sections
+# optional blank is a valid answer (the field's own blank meaning)
+# Factories that have published see today's page; this only shapes the first setup.
+START_NEEDED = {
+    "profile.name", "profile.contact", "profile.phone", "profile.city", "profile.pincode",
+    "capability.materials", "capability.carton_backings",
+    "capability.flute_combos", "board_source", "capability.board_make",
+    "capability.press_max_mm", "capability.press_units",
+    "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
+    "capability.rigid.inserts",
+    "capability.print_methods", "capability.max_colours", "capability.finishes", "capability.inserts",
+    # mill prices (founder, 13 Dec: needed)
+    "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",
+    "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
+    "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps",
+    # margin (founder, 13 Dec: needed)
+    "commercial.margin_pct",
+}
+START_OPTIONAL = {      # has a typical value, but leaving it alone is a valid answer
+    "profile.testing_lab", "profile.certifications", "profile.samples", "capability.pantone", "capability.extras",
+    "capability.litholam_seam", "capability.litholam_make", "capability.white_inside", "materials.inside_paper",
+    "materials.kraft_shade_extra", "materials.white_top_by_bf", "materials.duplex_back", "bought_inserts.unit",
+    "commercial.tooling_margin", "commercial.freight.unit", "commercial.sample_unit", "capability.extras_metallic",
+    "finishing.metallic_paper_unit", "making.pasting_unit", "rigid.hand.minutes", "rigid.kappa",
+}
+START_OP_OPTIONAL = {"per_kg", "max_sheet_mm", "pin_spacing_mm", "gi_per_kg", "copper_per_kg", "nickel_per_kg", "wire_gsm"}
+
+
+def _default_of(path):
+    d = pricing.DEFAULT_RATE_CARD
+    for k in path.split("."):
+        if not isinstance(d, dict) or k not in d:
+            return None
+        d = d[k]
+    return d
+
+
+def _has_value(d):
+    return not (d is None or d is False or d == "" or d == [] or d == {})
+
+
+def field_start(path, sec=None, op_field=None):
+    """needed | check | once | optional for one field (N2)."""
+    if path in START_NEEDED:
+        return "needed"
+    if path in START_OPTIONAL:
+        return "optional"
+    if sec is not None and sec.get("collapsed"):
+        return "once"
+    if op_field in START_OP_OPTIONAL:
+        return "optional"
+    return "check" if _has_value(_default_of(path)) else "optional"
+
+
+def start_map():
+    """{path: state} for every Quotation and Factory field and every operation field."""
+    out = {}
+    for sec in RATE_SECTIONS:
+        for f in sec["fields"]:
+            out.setdefault(f[0], field_start(f[0], sec))
+        for k in sec.get("op_keys") or []:
+            op = next(o for o in OPERATIONS if o["key"] == k)
+            for fk, *_ in op["fields"]:
+                out.setdefault(f"operations.{k}.{fk}", field_start(f"operations.{k}.{fk}", sec, fk))
+    return out
+
+
 def payload():
     return {"enums": {k: {str(a): b for a, b in v.items()} for k, v in spec.ENUMS.items()},
             "fields": spec.FIELDS, "rate_sections": RATE_SECTIONS, "choices": {k: {str(a): b for a, b in v.items()}
                                                                               for k, v in CHOICES.items()},
             "rate_card_defaults": pricing.DEFAULT_RATE_CARD, "samples": SAMPLE_SPECS, "rigid_samples": RIGID_SAMPLE_SPECS,
-            "operations": OPERATIONS,
+            "operations": OPERATIONS, "start": start_map(),
             "style_needs": {st: {"cut": pricing.CUT_ROUTES[st], "joint": pricing.JOINTS[st]} for st in pricing.CUT_ROUTES},
             "features": {k: v for k, v in pricing.dieline.FEATURES.items()},
             "wastage": WASTAGE, "quote_tabs": QUOTE_TABS, "joint_ops": pricing.JOINT_OPS, "typical": spec.TYPICAL,

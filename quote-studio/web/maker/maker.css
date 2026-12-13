@@ -1076,3 +1076,9 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .warnline { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff7e6; color: #7a4b00; font-size: 13px; }
 .gsuggest { border: 1px dashed var(--ink-300); background: none; border-radius: 999px; min-height: 34px; padding: 0 11px; font-size: 13px; color: var(--ink-700); cursor: pointer; }
 .gsuggest:hover { border-color: var(--accent); color: var(--accent); }
+
+/* N2: how a field starts for a factory that has not published */
+.needtag { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fdecc8; color: #8a5300; font-size: 11px; font-weight: 700; }
+.field.start-needed:not(.wide) input, .field.start-needed:not(.wide) select { border-color: #d98a00; box-shadow: 0 0 0 1px #f5d28a; }
+.field.start-needed.wide { outline: 1px dashed #d98a00; outline-offset: 4px; border-radius: 8px; }
+.looksright { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
