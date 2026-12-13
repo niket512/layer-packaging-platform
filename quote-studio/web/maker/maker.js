@@ -2620,7 +2620,7 @@ function opBlocks(run) {
     const items = g.items.filter(([l]) => !(CUT_OPS.includes(g.op) && l.field === 'per_kg'));
     const kids = items.map(([l, idle]) => { const f = fieldInput(l.path, l.label.replace(`${o.label}: `, ''), l.unit, ''); return f && idle ? greyOut(f) : f; }).filter(Boolean);
     if (items.some(([l]) => ['setup', 'per_1000', 'per_sheet'].includes(l.field))) { const m = stepMin(g.op); if (m) kids.push(items.every(([, i]) => i) ? greyOut(m) : m); }
-    if (kids.length) out.push(el('div', { class: 'opcard on' }, el('div', { class: 'ophead' }, el('b', {}, o.label)), rowsGrid(kids, 'opgrid')));
+    if (kids.length) out.push(el('div', { class: 'opcard on' }, o.label === grpTitle ? null : el('div', { class: 'ophead' }, el('b', {}, o.label)), rowsGrid(kids, 'opgrid')));
   }
   if (!out.length && missing) out.push(el('p', { class: 'muted small' }, 'Tick the machines you run under ',
     el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', 'machines_corrugated') }, 'Factory & capability'), '.'));
@@ -2643,6 +2643,15 @@ function wastageCells(idle) {
   return idle ? greyOut(box) : box;
 }
 // a node's rows: runs of plain rows share one sheet (with its header row), quantity rows another, operations are blocks; nested nodes break a run
+// 14 Dec: one conversion rate covers punching and joining unless the factory unticks it; those rows are then idle ("inside your conversion rate")
+const convOne = () => get(S.draft, 'making.conversion_mode') === 'constant' && get(S.draft, 'board_source') === 'reels';
+const punchInside = () => convOne() && get(S.draft, 'making.conversion_includes_cutting') !== false;
+const joinInside = () => convOne() && get(S.draft, 'making.conversion_includes_joining') !== false;
+const PUNCH_OPS = ['die_cut', 'rotary_die', 'digital_cut', 'strip'], DIE_FIELDS = ['die_base', 'cut_per_inch', 'crease_per_inch', 'perf_per_inch', 'rule_per_inch'];
+const JOIN_OPS = ['side_glue', 'tape_joint', 'lock_bottom', 'stitch'];
+const insideConv = c => (punchInside() && ((c.op && PUNCH_OPS.includes(c.op) && !DIE_FIELDS.includes(c.field)) || c.path === 'operations.die_cut.simple_per_sheet_by_qty'))
+  || (joinInside() && ((c.op && JOIN_OPS.includes(c.op) && c.field === 'per_box') || c.path === 'making.joint_per_box'));
+let grpTitle = '';
 function treeKids(list, depth, ctx) {
   const out = [], meta = treeMeta();
   let run = [], kind = null;
@@ -2657,7 +2666,7 @@ function treeKids(list, depth, ctx) {
     if (c.kind) { flush(); const e = treeNode(c, depth, ctx.anc || ctx.side); if (e) out.push(e); continue; }
     if (c.when && !shown(c.when)) continue;
     if (meta.bases.has(c.path) || c.path === 'materials.wastage.run_pct') continue;
-    const idle = ctx.anc || (ctx.side && !c.always);
+    const idle = ctx.anc || (ctx.side && !c.always) || insideConv(c);
     if (c.path === 'materials.wastage.setup_sheets') { flush(); out.push(wastageCells(idle)); continue; }
     const k = c.op ? 'op' : c.qty ? 'qty' : 'plain';
     if (k !== kind) { flush(); kind = k; }
@@ -2683,9 +2692,13 @@ function tickContent(n, depth, anc) {
 }
 function treeNode(n, depth, anc) {
   if (n.hidden || (n.when && !shown(n.when))) return null;
-  const body = [].concat((n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean);
+  const keep = grpTitle; grpTitle = n.title;
+  let body;
+  try { body = [].concat((n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean); } finally { grpTitle = keep; }
   if (!body.length) return null;
-  return el('div', { class: `tnode t${n.kind} d${Math.min(depth + 1, 3)}`, 'data-node': n.id }, el('div', { class: 'ttitle' }, n.title), ...body);
+  const inside = n.id === 'punching' && punchInside() ? 'Punching is inside your conversion rate. Untick it under Conversion to price punching on its own. The die stays a separate line.'
+    : n.id === 'joining' && joinInside() ? 'Joining is inside your conversion rate. Untick it under Conversion to price joining on its own.' : null;
+  return el('div', { class: `tnode t${n.kind} d${Math.min(depth + 1, 3)}`, 'data-node': n.id }, el('div', { class: 'ttitle' }, n.title), inside ? el('p', { class: 'tnote' }, inside) : null, ...body);
 }
 function treeSecBody(sec) {
   const n = sec.tree;

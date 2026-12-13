@@ -43,6 +43,7 @@ def G(id, title, tab, children, when=None, also=None, hidden=False):
 
 
 REELS = "board_source=reels|board_source=both"
+WHITE = "capability.board_colours~white"
 PRINTS = "capability.print_methods~flexo|capability.print_methods~offset|capability.print_methods~digital|capability.print_methods~screen"
 
 # ---------------------------------------------------------------- the tree
@@ -54,9 +55,12 @@ TREE = [
             L("materials.paper_bf"),
             L("board_rates.unit"), L("board_rates.ply_3"), L("board_rates.ply_5"), L("board_rates.ply_7"), L("board_rates.ply_9"),
             L("board_rates.inward_freight_pct"),
+            L("materials.kraft_shades"), L("materials.kraft_shade_extra"),
+            NEW("materials.white_top_per_kg", "White-top liner", "₹/kg", when=WHITE + "&" + REELS),
+            L("materials.duplex_per_kg"), L("materials.duplex_back"), L("materials.duplex_white_back_per_kg"),
+            NEW("board_rates.white_top_pct", "White board bought as sheets, extra", "%", when=WHITE + "&board_source=sheets"),
             T("paper_extras", "Paper extras", "corrugated", note="Kraft only; our take-up and starch", when=REELS, detail=[
-                L("materials.paper_gsm_extra"), L("materials.kraft_shades"), L("materials.kraft_shade_extra"), L("materials.white_top_by_bf"),
-                L("materials.duplex_per_kg"), L("materials.duplex_back"), L("materials.duplex_white_back_per_kg"),
+                L("materials.paper_gsm_extra"), L("materials.white_top_by_bf"),
                 L("capability.white_inside"), L("materials.inside_paper"),
                 L("materials.starch_per_kg"), L("materials.starch_gsm"),
                 L("materials.takeup.E"), L("materials.takeup.B"), L("materials.takeup.C"), L("materials.takeup.A"), L("materials.takeup.F"),
@@ -74,7 +78,8 @@ TREE = [
       mode={"path": "making.conversion_mode", "simple": "constant", "detail": "pieces"},
       summary=[NEW("making.conversion_by_qty", "Conversion, all in", "₹/kg", qty=True, base="making.conversion_per_kg"),
                L("making.conversion_per_kg"),
-               NEW("making.conversion_includes_cutting", "Punching is inside conversion", "bool")],
+               NEW("making.conversion_includes_cutting", "Punching is inside my conversion rate", "bool"),
+               NEW("making.conversion_includes_joining", "Joining is inside my conversion rate", "bool")],
       detail=[
           G("corrugating", "Corrugating", "corrugated", [
               L("making.corrugation_by_qty", qty=True, unit="₹/kg", key="per_kg"), L("making.sheet_pasting_per_m2"), L("making.paster_sheets_hr"),

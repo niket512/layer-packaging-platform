@@ -2251,8 +2251,13 @@
  },
  {
   "key": "making.conversion_includes_cutting",
-  "label": "Punching is inside conversion",
+  "label": "Punching is inside my conversion rate",
   "text": "Tick if your conversion rate already covers die punching. Untick if you price punching on its own (see Punching and cutting)."
+ },
+ {
+  "key": "making.conversion_includes_joining",
+  "label": "Joining is inside my conversion rate",
+  "text": "Tick if your conversion rate already covers gluing, stitching and taping. Untick if you price joining on its own (see Joining)."
  },
  {
   "key": "making.joint_per_box",

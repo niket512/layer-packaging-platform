@@ -144,6 +144,7 @@ DEFAULT_RATE_CARD = {
         "corrugation_by_qty": [],         # the one corrugation input: [{min_qty (boxes), per_kg}], first row from 1 box
         "conversion_mode": "pieces",      # 13 Dec: "pieces" = corrugation + each machine from the dieline (as before) | "constant"
         "conversion_by_qty": None,        # 13 Dec: constant mode by quantity: [{min_qty (boxes), value ₹/kg}]; blank = conversion_per_kg
+        "conversion_includes_joining": True,    # False: joining (glue, stitch, tape, lock-bottom) is priced on its own, not inside the one rate
         "conversion_includes_cutting": True,   # False: die punching is priced on its own (the Punching summary), not inside the one rate
         "joint_per_box": None,            # 13 Dec: Joining summary, any joint: [{min_qty, value ₹/box}]; used with the Joining node on summary
         "conversion_per_kg": None,        # constant mode: one conversion rate, ₹ per kg of board run (corrugation, slotting,
@@ -953,7 +954,7 @@ def node_modes(raw, full=None):
 
 def _t_paper_extras(c):                  # kraft only: our take-up; starch is inside conversion
     m, d = c["materials"], DEFAULT_RATE_CARD["materials"]
-    for k in ("paper_gsm_extra", "kraft_shade_extra", "white_top_by_bf", "takeup"):
+    for k in ("paper_gsm_extra", "takeup"):
         if k in d:
             m[k] = copy.deepcopy(d[k])
     m["starch_gsm"] = 0
@@ -4281,6 +4282,9 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if _isnum(crate):
         # "Punching is inside conversion" unticked: a die route's cutting is priced on its own (the Punching summary or detail)
         keep = ("cutting",) if route in ("die_cut", "rotary_die", "digital_cut") and mk.get("conversion_includes_cutting") is False else ()
+        keep_join = mk.get("conversion_includes_joining") is False               # 14 Dec: joining priced on its own
+        if keep_join:
+            keep = keep + ("joining",)
         corr_amt = cost.get("corrugation", 0.0)
         pieces = sum(cost.pop(k, 0.0) for k in CONV_PIECES if k not in keep)
         conv = board_kg * crate
@@ -4288,6 +4292,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         add("conversion", conv)
         # the machine rows this rate replaces keep their hours but carry no cost of their own (the step list must add up)
         inside = {"paster", "slotter", "cutter_creaser", "creaser", "printer_slotter", "glue", "stitch", "tape", "lockbottom", "hand_glue"}
+        if keep_join:
+            inside -= {"glue", "stitch", "tape", "lockbottom", "hand_glue"}
         if not keep:
             inside |= {"diecut", "rotary", "plotter", "strip"}
         for r_ in routing:
