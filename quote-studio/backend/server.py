@@ -1511,6 +1511,15 @@ def _grade_name(rc, k):
     return spec.ENUMS["strength"].get(k) or str(g.get("label") or k.replace("_", " ").capitalize())
 
 
+def _bs_est_tag(rc, key, ply):
+    """Quote a job's grade list: our BS estimate when the factory hasn't given its own (its own is already in the label)."""
+    g = rc["materials"]["grades"].get(key)
+    if not isinstance(g, dict) or pricing.grade_bs(g, ply) is not None:
+        return ""
+    est = pricing.grade_bs_est(pricing.grade_at(g, ply), ply)
+    return f" · ≈BS {est:g}" if est else ""
+
+
 def test_options(rc):
     """What the Test and calibrate form offers per box type at this factory: the designs it makes in that material and
     the boards, prints, finishes and extras it runs (the same lists the brand studio offers)."""
@@ -1523,9 +1532,9 @@ def test_options(rc):
         finishes = ["none"] + finishes
     extras = [x for x in cap.get("extras") or [] if x in pricing.EXTRAS]
     folded_inserts = [k for k in spec.ENUMS["insert"] if k not in ("satin", "velvet")] if cap.get("inserts") else ["none"]
-    grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}",
-               "by_ply": {str(p): f"{_grade_name(rc, k)} · " + pricing.grade_label(rc, k, p).split(" · ", 1)[-1]
-                          for p in cap.get("plies") or [3]}}          # 5-ply shows its own layup (8 Dec)
+    grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}{_bs_est_tag(rc, k, 3)}",
+               "by_ply": {str(p): f"{_grade_name(rc, k)} · " + pricing.grade_label(rc, k, p).split(" · ", 1)[-1] + _bs_est_tag(rc, k, p)
+                          for p in cap.get("plies") or [3]}}          # 5-ply shows its own layup (8 Dec); BS (13 Dec)
               for k in pricing.grades_offered(rc)]
     colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
     out = {"types": [], "max_colours": cap.get("max_colours") or 4, "finishes": finishes, "extras": extras,
@@ -1552,7 +1561,8 @@ def test_options(rc):
             t["grades"], t["colours"], t["inserts"] = grades, colours, folded_inserts
             if mat == "corrugated":
                 t["white_inside"] = bool(pricing.white_inside(rc))      # Quote a job: the white-inside choice shows only where offered
-                t["prints"] = [m for m in prints if m != "offset"] or ["none"]
+                # 13 Dec: offset on a corrugated box only when the factory prints offset straight onto board (no litho-lam)
+                t["prints"] = [m for m in prints if m != "offset" or pricing.offset_on_board(rc)] or ["none"]
                 t["shades"] = pricing.kraft_shades(rc)      # natural, plus the kraft shades stocked
             else:
                 bks = pricing.backings_offered(rc)

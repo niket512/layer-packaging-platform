@@ -4161,7 +4161,7 @@ function testForm(t) {
     boardGroup = [
       el('div', { class: 'row2' },
         type === 'corrugated' ? fld('Ply', 'test.ply', sel('ply', t._plies.map(p => [p, `${p}-ply`]), { num: true, redraw: true }), 'ply') : null,
-        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
+        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 2 ? `${x} (triple wall)` : x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
       fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.label])), 'strength'),
       type === 'corrugated' && to.colours.length > 1 ? fld('Board colour', 'test.board_colour', sel('board_colour', labels(to.colours, E.board_colour), { redraw: true }), 'board_colour') : null,
@@ -4363,7 +4363,7 @@ function printSeg(t, type, changed) {
   return el('div', { class: 'seg qjpm', id: 'qjpm', role: 'group', 'aria-label': 'Printing' }, t.prints.map(m => el('button', {
     type: 'button', class: t.print_method === m ? 'on' : '', 'data-m': m, 'aria-pressed': t.print_method === m ? 'true' : 'false',
     onclick: () => { if (t.print_method !== m) { t.print_method = m; changed('print_method', true); } } },
-    el('b', {}, el('span', { class: 'qjstar' }), type === 'corrugated' && m === 'offset' ? 'Litho-lam' : (lab[m] || m).split(',')[0]),
+    el('b', {}, el('span', { class: 'qjstar' }), (lab[m] || m).split(',')[0]),
     el('small', {}, PM_HINT[m] || ''), el('span', { class: 'qjpmd' }))));
 }
 function fillMethods(q) {
@@ -4379,7 +4379,8 @@ function fillMethods(q) {
     d.textContent = m === cur?.method || diff == null ? '' : `${diff > 0 ? '+' : '−'}₹${Math.abs(diff).toLocaleString('en-IN')} job`;
   });
 }
-const printLabels = (type, backing) => ({ ...S.cat.enums.print_method, ...(type === 'rigid' || (type === 'carton' && backing === 'card') ? { offset: 'Offset' } : {}) });
+const printLabels = (type, backing) => ({ ...S.cat.enums.print_method, ...(type === 'rigid' || (type === 'carton' && backing === 'card') ? { offset: 'Offset' } : {}),
+  ...(type === 'corrugated' ? { offset: 'Offset on board' } : {}) });       // 13 Dec: no litho-lam; offset prints straight onto the board
 
 function briefLine(q) {
   const s = q.spec || {}, E = S.cat.enums, d = (S.cat.designs || []).find(x => x.code === s.design);
