@@ -67,6 +67,7 @@ class Rest(unittest.TestCase):
     def test_debug_formula_on_quote_a_job(self):
         self.assertIn("function formulaBox(q)", JS)
         self.assertIn("formulaBox(q),", JS)
+        self.assertIn("How this price is calculated (debug)", JS)
 
 
 if __name__ == "__main__":

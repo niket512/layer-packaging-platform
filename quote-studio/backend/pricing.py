@@ -153,7 +153,8 @@ DEFAULT_RATE_CARD = {
         # "sheets" | "kg"); None = a card saved before the choice: both rates are added, as they always were
         "slot_crease": {"offered": True, "setup": 400, "per_1000": 450, "per_kg": 0, "basis": None},
         "die_cut": {"offered": True, "die_base": 1200, "cut_per_inch": 15, "crease_per_inch": 15,
-                    "perf_per_inch": 25, "setup": 800, "per_1000": 600, "per_kg": 0, "basis": None},
+                    "perf_per_inch": 25, "setup": 800, "per_1000": 600, "per_kg": 0, "basis": None,
+                    "segregation_per_1000": 0},      # 13 Dec: separating the punched boxes from the waste, ₹ per 1,000 boxes; 0 = none
         "rotary_die": {"offered": False, "die_base": 8000, "rule_per_inch": 120, "setup": 1500, "per_1000": 250,
                        "per_kg": 0, "basis": None},
         "digital_cut": {"offered": False, "setup": 300, "per_sheet": 30, "per_kg": 0, "basis": None},
@@ -3620,6 +3621,7 @@ QTY_RATE_PATHS = {
     "operations.digital_cut.per_sheet": "sheets",
     "printing.flexo_per_1000": "psheets", "printing.screen_per_1000": "psheets", "printing.offset_per_1000": "psheets",
     "operations.side_glue.per_box": "boxes", "operations.stitch.per_box": "boxes", "operations.tape_joint.per_box": "boxes",
+    "operations.die_cut.setup": "boxes", "operations.die_cut.segregation_per_1000": "boxes",      # 13 Dec: punching make-ready and segregation by quantity
     "operations.lock_bottom.per_box": "boxes", "operations.hand_assembly.per_box": "boxes", "operations.strip.per_1000": "boxes",
     "carton.folder_gluer.per_1000": "boxes", "carton.folder_gluer.lock_per_1000": "boxes",
     **{f"finishing.{k}": "boxes" for k in ("gloss_lam_per_m2", "matte_lam_per_m2", "varnish_per_m2", "spot_uv_per_m2", "foil_per_1000",
@@ -3891,6 +3893,10 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         tool("die", f"Cutting die, {sum(rule_in.values()) * ups:,.0f} in of rule", die, held)
         run = o["setup"] + floor("die_cut", o["setup"], cut_sheets * o["per_1000"] / 1000 + per_kg)
         op("Die-cut and crease", "diecut", sheets, o["setup"], run - o["setup"], mnote("die_cut", f"{ups} up"), route)
+        seg = q * _num(o.get("segregation_per_1000")) / 1000          # 13 Dec: punching = make-ready + punching run + segregation
+        if seg:
+            run += seg
+            op("Segregation (separating punched boxes)", "diecut", q, 0, seg, "", route)
     elif route == "rotary_die":
         die = o["die_base"] + ups * sum(rule_in.values()) * o["rule_per_inch"]
         tool("die", f"Rotary die, {sum(rule_in.values()) * ups:,.0f} in of rule", die, held)

@@ -617,6 +617,13 @@ def shown(when, rc, need=None):
     if not when:
         return True
     full = pricing.full_rate_card(rc)
+    carton_made = "carton" in pricing.materials_offered(full)
+
+    def listed(p):
+        # 13 Dec bug fix: a mono-carton backing left saved after Mono carton is unticked must not keep its fields asked
+        if p == "capability.carton_backings" and not carton_made:
+            return []
+        return [str(x) for x in (_get(full, p) or [])]
 
     def one(c):
         if c.startswith("need:"):
@@ -624,10 +631,10 @@ def shown(when, rc, need=None):
             return c[5:] in n
         if "!~" in c:                                      # list does not contain (T5)
             p, v = c.split("!~", 1)
-            return v not in [str(x) for x in (_get(full, p) or [])]
+            return v not in listed(p)
         if "~" in c:
             p, v = c.split("~", 1)
-            return v in [str(x) for x in (_get(full, p) or [])]
+            return v in listed(p)
         if "!=" in c:
             p, v = c.split("!=", 1)
             x = _get(full, p)
@@ -758,7 +765,8 @@ OPERATIONS = [
      "what": "A wooden die with steel rules cuts and creases the sheet. The die is made once and reused on reorders.",
      "fields": [("die_base", "Die, fixed part", "₹"), ("cut_per_inch", "Cutting rule", "₹/inch"),
                 ("crease_per_inch", "Creasing rule", "₹/inch"), ("perf_per_inch", "Perforation rule", "₹/inch"),
-                ("setup", "Die-cutting set-up", "₹/job"), ("per_1000", "Die-cutting run", "₹/1,000 sheets"),
+                ("setup", "Make-ready", "₹/job"), ("per_1000", "Punching run", "₹/1,000 sheets"),
+                ("segregation_per_1000", "Segregation", "₹/1,000 boxes"),
                 ("per_kg", "Die-cutting run, per kg of board", "₹/kg")]},
     {"key": "rotary_die", "label": "Die-cutting, rotary die", "used_for": "Very long runs of any die-cut style",
      "what": "A curved die on a cylinder: a costlier die but a faster, cheaper run.",

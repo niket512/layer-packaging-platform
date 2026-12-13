@@ -578,12 +578,14 @@ function impliedOps(d = S.draft) {
   for (const [op, when] of Object.entries(S.cat.always_ops || {})) if (shown(when)) out.add(op);
   return out;
 }
+// a mono-carton backing left saved after Mono carton is unticked is not "made" (13 Dec bug fix: it kept carton fields asked)
+const listedOf = p => (p === 'capability.carton_backings' && !madeTypes().includes('carton') ? [] : (get(S.draft, p) || [])).map(String);
 function shown(when) {
   if (!when) return true;
   return when.split('&').every(group => group.split('|').some(c => {
     if (c.startsWith('need:')) return impliedOps().has(c.slice(5));
-    if (c.includes('!~')) { const [p, v] = c.split('!~'); return !(get(S.draft, p) || []).map(String).includes(v); }
-    if (c.includes('~')) { const [p, v] = c.split('~'); return (get(S.draft, p) || []).map(String).includes(v); }
+    if (c.includes('!~')) { const [p, v] = c.split('!~'); return !listedOf(p).includes(v); }
+    if (c.includes('~')) { const [p, v] = c.split('~'); return listedOf(p).includes(v); }
     if (c.includes('!=')) { const [p, v] = c.split('!='); return String(get(S.draft, p)) !== v; }
     if (c.includes('=')) { const [p, v] = c.split('='); return String(get(S.draft, p)) === v; }
     return !!get(S.draft, c);
@@ -4339,21 +4341,37 @@ function priceCard(q) {
     formulaBox(q),
     compareBox(q));
 }
-// Debug: the arithmetic behind the price, from the engine's own numbers (cost lines, one-time, sheets, wastage, how the box is built)
+// Debug: the arithmetic behind the price, step by step, from the engine's own numbers (nothing is re-priced here)
 function formulaBox(q) {
-  const sel = q.selected, rs = x => inr(x, 2);
+  const sel = q.selected, rs = (x, d = 2) => inr(x, d), qty = sel.qty;
+  const w = sel.wastage || {}, ups = q.layout?.ups || 1;
+  const routing = sel.routing || q.routing || [];
   const parts = (sel.cost_split || []).filter(r => Math.abs(r.per_box) >= 0.005);
-  const sum = parts.reduce((a, r) => a + r.per_box, 0);
+  const marg = parts.find(r => r.key === 'margin'), cost = parts.filter(r => r.key !== 'margin').reduce((a, r) => a + r.per_box, 0);
   const one = (sel.one_time || []).filter(o => !o.included);
-  const lines = [
-    `Per box = ${parts.map(r => `${r.label} ${rs(r.per_box)}`).join(' + ')} = ${rs(sum)}` + (Math.abs(sum - sel.per_box) >= 0.01 ? ` (engine per box ${rs(sel.per_box)})` : ''),
-    `Boxes = ${rs(sel.per_box)} × ${num(sel.qty)} = ${inr(sel.order_value, 0)}`,
-    one.length ? `One-time = ${one.map(o => `${o.label} ${inr(o.inr, 0)}`).join(' + ')} = ${inr(sel.one_time_total, 0)}` : 'One-time = none (or in the box price)',
-    `Before GST = ${inr(sel.order_value, 0)} + ${inr(one.length ? sel.one_time_total : 0, 0)} = ${inr(sel.order_value + (one.length ? sel.one_time_total : 0), 0)}`,
-    sel.sheets != null ? `Sheets = ${num(sel.sheets)}${sel.wastage ? ` (wastage: ${typeof sel.wastage === 'object' ? Object.entries(sel.wastage).map(([k, v]) => `${k} ${typeof v === 'number' ? num(v) : v}`).join(', ') : sel.wastage})` : ''}` : null,
-    ...(q.explain || [])];
-  return el('details', { class: 'qjformula' }, el('summary', { class: 'small' }, 'Formula (debug)'),
-    el('ol', { class: 'small mono' }, lines.filter(Boolean).map(t => el('li', {}, t))));
+  const oneT = one.reduce((a, o) => a + o.inr, 0);
+  const sec = (title, rows) => el('div', { class: 'qjf-sec' }, el('b', {}, title), el('ol', {}, rows.filter(Boolean).map(t => el('li', {}, t))));
+  const net = w.net_sheets ?? Math.ceil(qty / ups);
+  return el('details', { class: 'qjformula' }, el('summary', { class: 'small' }, 'How this price is calculated (debug)'),
+    sec('1 · Size and sheet', (q.explain || []).slice(0, 3)),
+    sec('2 · Sheets', [
+      `Net sheets = ${num(qty)} boxes ÷ ${ups} up = ${num(net)}`,
+      w.setup_sheets != null ? `Set-up sheets = ${w.detail ? w.detail.split(';')[0] : ''} = ${num(w.setup_sheets)}` : null,
+      w.run_pct != null ? `Running wastage = ${num(net)} × ${w.run_pct}% = ${num(Math.round(net * w.run_pct / 100))}` : null,
+      `Sheets run = ${num(sel.sheets)}`]),
+    sec('3 · Each step (set-up + run = total, ÷ boxes)', routing.map(r => `${r.op}: ${rs(r.setup_inr || 0, 0)} + ${rs(r.run_inr || 0, 0)} = ${rs((r.setup_inr || 0) + (r.run_inr || 0), 0)} ÷ ${num(qty)} = ${rs(((r.setup_inr || 0) + (r.run_inr || 0)) / qty)} a box` + (r.note ? ` (${r.units ? num(r.units) + ' units · ' : ''}${r.note})` : ''))),
+    sec('4 · Per box', [
+      // the manufacturer's costing sheet: material, then conversion (corrugation and the machines: slotting, creasing, cutting, joining), print, finish
+      ...splitGroups(parts.filter(r => r.key !== 'margin'), S.testType).map(g => `${g.label} = ${g.parts.length > 1 ? g.parts.map(p => `${p.label} ${rs(p.per_box)}`).join(' + ') + ' = ' : ''}${rs(g.per_box)}`),
+      `Cost = ${splitGroups(parts.filter(r => r.key !== 'margin'), S.testType).map(g => `${g.label} ${rs(g.per_box)}`).join(' + ')} = ${rs(cost)}`,
+      marg ? `Margin = ${rs(marg.per_box)} (${cost ? (marg.per_box / cost * 100).toFixed(1) : 0}% of cost)` : 'Margin = none',
+      `Price per box = ${rs(cost)} + ${rs(marg ? marg.per_box : 0)} = ${rs(sel.per_box)}`]),
+    sec('5 · Order', [
+      `Boxes = ${rs(sel.per_box)} × ${num(qty)} = ${rs(sel.order_value, 0)}`,
+      one.length ? `One-time = ${one.map(o => `${o.label} ${rs(o.inr, 0)}`).join(' + ')} = ${rs(oneT, 0)}` : 'One-time = none (or spread into the box price)',
+      `Before GST = ${rs(sel.order_value, 0)} + ${rs(oneT, 0)} = ${rs(sel.order_value + oneT, 0)}`,
+      q.terms ? `GST ${q.terms.gst_pct}% = ${rs((sel.order_value + oneT) * q.terms.gst_pct / 100, 0)} · total ${rs((sel.order_value + oneT) * (1 + q.terms.gst_pct / 100), 0)}` : null]),
+    (q.explain || []).length > 3 ? sec('6 · Notes from the engine', q.explain.slice(3)) : null);
 }
 
 // offset is litho-laminated only on flute: a card carton and a rigid wrap print offset straight onto the sheet
