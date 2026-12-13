@@ -1082,3 +1082,11 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .field.start-needed:not(.wide) input, .field.start-needed:not(.wide) select { border-color: #d98a00; box-shadow: 0 0 0 1px #f5d28a; }
 .field.start-needed.wide { outline: 1px dashed #d98a00; outline-offset: 4px; border-radius: 8px; }
 .looksright { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+
+/* N4: the new-factory progress line, section badges, needed rows in Essentials */
+.onbbar { display: none; }
+.onbbar.on { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 10px 0 14px; padding: 10px 14px; border-radius: 12px; background: #fff7e6; border: 1px solid #f5d28a; color: #6b4300; font-size: 14px; }
+.onbbtns { display: flex; gap: 8px; }
+.needbadge { margin-left: 8px; padding: 1px 9px; border-radius: 999px; background: #fdecc8; color: #8a5300; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+.essrow.needrow .esslab { color: #8a5300; }
+.essrow.needrow .essval { color: #8a5300; font-weight: 700; }

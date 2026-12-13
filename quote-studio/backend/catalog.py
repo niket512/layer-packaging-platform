@@ -1191,6 +1191,19 @@ def onboarding_needed(raw):
     return [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
 
 
+def onboarding_status(raw):
+    """What the page's progress line shows (N4): the needed fields still unanswered, and how many this factory has to answer in all."""
+    shown_paths = set(visible_fields(raw, "quote")) | set(visible_fields(raw, "factory"))
+    labels = {f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}
+    order = {}
+    for i, sec in enumerate(RATE_SECTIONS):
+        for j, f in enumerate(sec["fields"]):
+            order.setdefault(f[0], (i, j))
+    mine = [p for p in START_NEEDED if p in shown_paths and (p != "capability.carton_backings" or "carton" in pricing.materials_offered(raw))]
+    todo = sorted((p for p in mine if not _met(p, raw)), key=lambda p: (order.get(p, (999, 0)), p))
+    return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo], "total": len(mine)}
+
+
 _TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"}
 
 

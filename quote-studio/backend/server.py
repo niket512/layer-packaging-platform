@@ -1448,6 +1448,14 @@ def h_maker_get(m, _):
     return out
 
 
+def h_maker_onboarding(m, body):
+    """N4: what a factory that has not published still has to answer, for the draft the page sends (nothing is saved)."""
+    data = body.get("data")
+    if not isinstance(data, dict):
+        raise ApiError(400, "data must be an object")
+    return catalog.onboarding_status(data)
+
+
 def h_maker_put(m, body):
     cur = get_maker(m[0])
     data = body.get("data")
@@ -2396,7 +2404,7 @@ def _module_routes():
 ROUTES = [
     ("GET", r"/api/health", h_health), ("GET", r"/api/catalog", h_catalog),
     ("GET", r"/api/makers", h_makers), ("POST", r"/api/makers", h_maker_create),
-    ("GET", r"/api/makers/([\w-]+)", h_maker_get), ("PUT", r"/api/makers/([\w-]+)", h_maker_put),
+    ("POST", r"/api/makers/([\w-]+)/onboarding", h_maker_onboarding), ("GET", r"/api/makers/([\w-]+)", h_maker_get), ("PUT", r"/api/makers/([\w-]+)", h_maker_put),
     ("POST", r"/api/makers/([\w-]+)/calibrate", h_maker_calibrate),
     ("POST", r"/api/makers/([\w-]+)/two-point", h_maker_two_point),
     ("POST", r"/api/makers/([\w-]+)/test", h_maker_test),

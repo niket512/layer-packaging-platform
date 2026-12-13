@@ -282,6 +282,7 @@ async function loadMaker(id) {
   }
   blankifyNewCard();
   syncServerOwned();
+  S.onb = null; refreshOnboarding();
   S.open = null; S.testResult = null; S.testCal = null; S.testOpts = null; S.tests = store(testKey()) || {}; resetQuote(); S.errPaths = []; S.liveNode = null;
   renderHeader();
   await Promise.all([refreshInbox(false), loadServerDesigns()]);
@@ -373,6 +374,69 @@ function saveDraft() {
   store(draftKey(), { data: S.draft, saved_at: Date.now() });
   renderHeader();
   updateSavebar();
+  refreshOnboarding();
+}
+
+// N4 (13 Dec): the new-factory progress line. The server says which needed answers are still missing in what this draft would publish
+// (POST /onboarding, nothing saved); the page shows the count, a jump to the next one, the badge on each section and the Publish label.
+let onbTimer = null;
+function refreshOnboarding() {
+  if (!S.id || !S.draft || everPublished()) { S.onb = null; return; }
+  clearTimeout(onbTimer);
+  onbTimer = setTimeout(async () => {
+    try { S.onb = await req('POST', `/api/makers/${S.id}/onboarding`, { data: publishPayload() }); } catch { return; }
+    paintOnboarding();
+  }, 350);
+}
+function visiblePaths() {                              // the fields this factory shows now, in both views
+  const out = new Set();
+  for (const sec of S.cat.rate_sections) {
+    if (sec.tab && homeOf(sec) == null) continue;
+    if (sec.when && !shown(sec.when)) continue;
+    for (const f of sec.fields) if (shown(f[4])) out.add(f[0]);
+    if (sec.ops === 'rates') for (const o of S.cat.operations) if ((sec.op_keys || []).includes(o.key) && impliedOps().has(o.key) && S.draft.operations?.[o.key]?.offered)
+      for (const [fk] of o.fields) out.add(`operations.${o.key}.${fk}`);
+  }
+  return out;
+}
+const typicalLeft = () => { const vis = visiblePaths(); return Object.entries(S.cat.start || {}).filter(([p, st]) => st === 'check' && vis.has(p)
+  && typeof get(S.cat.rate_card_defaults, p) === 'number' && unconfirmed(p, get(S.draft, p))).length; };
+function onbBar() {
+  const box = el('div', { class: 'onbbar' });
+  if (everPublished() || !S.onb) return box;
+  const n = S.onb.needed.length, done = S.onb.total - n, typ = typicalLeft();
+  box.classList.add('on');
+  box.append(el('div', { class: 'onbline' },
+    el('b', {}, n ? 'Your quotes go live when the needed answers are in.' : 'Every needed answer is in. You can publish.'),
+    ` ${done} of ${S.onb.total} done` + (typ ? ` · ${typ} typical rates to check` : '') + '.'),
+  el('div', { class: 'onbbtns' },
+    n ? el('button', { type: 'button', class: 'btn sm', onclick: goNextNeeded }, 'Next needed') : null,
+    typ ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { go('quote'); setTimeout(() => jumpTo('ess-' + (curTab() || 'common')), 60); } }, 'Check typical rates') : null));
+  return box;
+}
+function goNextNeeded() {
+  const first = S.onb?.needed?.[0];
+  if (!first) return;
+  const sec = S.cat.rate_sections.find(sc => secPaths(sc).some(p => hit(p, first.path)));
+  S.flashPath = first.path;
+  if (sec && sec.view !== S.view) go(sec.view, sec.id); else jumpToPath(first.path, true);
+}
+function paintOnboarding() {
+  document.querySelector('.onbbar')?.replaceWith(onbBar());
+  const need = S.onb?.needed || [];
+  document.querySelectorAll('.stp').forEach(n => {
+    const st = n._st; if (!st) return;
+    const c = st.ess ? 0 : need.filter(x => st.paths.some(p => hit(p, x.path))).length;
+    let b = n.querySelector('.needbadge');
+    if (!c) { b?.remove(); return; }
+    if (!b) { b = el('span', { class: 'needbadge' }); n.querySelector('.sthead')?.insertBefore(b, n.querySelector('.sthead .chev')); }
+    b.textContent = `${c} needed`;
+  });
+  const pub = document.querySelector('[data-publish]');
+  if (pub) {
+    pub.disabled = everPublished() ? !isDirty() : false;
+    pub.replaceChildren(need.length && !everPublished() ? `Fill ${need.length} more to publish` : 'Publish', ...(need.length && !everPublished() ? [] : [el('span', { class: 'long' }, 'to Snaplogo')]));
+  }
 }
 
 // N3: what a first publish sends. A needed field the factory has not answered (a tick, a choice or a size still at our typical value and
@@ -387,6 +451,7 @@ function publishPayload() {
   return out;
 }
 async function publish() {
+  if (!everPublished() && S.onb?.needed?.length) { goNextNeeded(); toast(`Fill ${S.onb.needed.length} more before you publish.`); return; }
   try {
     if (!get(S.draft, 'materials.rates_updated')) {          // a first publish dates the mill prices too (the factory no longer types it)
       const d = new Date();
@@ -475,7 +540,7 @@ function render() {
   else if (S.view === 'designs') v.append(designsView());
   else if (S.view === 'test') v.append(testView());
   else v.append(S.open ? reviewView() : inboxView());
-  if (S.view === 'quote' || S.view === 'factory') layoutVars();
+  if (S.view === 'quote' || S.view === 'factory') { layoutVars(); if (S.onb) paintOnboarding(); }
   if (S.jump) {
     const target = document.getElementById('sec-' + S.jump) || document.getElementById('fam-' + S.jump);
     S.jump = null;
@@ -596,7 +661,7 @@ const startOf = p => {
   return (S.cat.start || {})[p] || null;
 };
 const isConfirmed = p => !!flow().confirmed[p];
-const confirmPath = p => { if (!flow().confirmed[p]) { flow().confirmed[p] = true; saveFlow(); } };
+const confirmPath = p => { if (!flow().confirmed[p]) { flow().confirmed[p] = true; saveFlow(); refreshOnboarding(); } };
 const blankVal = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
 // still the factory's unanswered field: blank, or still exactly our typical value and not confirmed
 const hasBlankLeaf = v => (v && typeof v === 'object' ? Object.values(v).some(hasBlankLeaf) : v == null);     // an unanswered number, or a table row without its price
@@ -2352,11 +2417,15 @@ function essValue(path, unit) {
   return [String(v), false];
 }
 function essLinks(list) {
-  const set = list.filter(f => { const [, soft] = essValue(f[0], f[2]); return !soft; }).length;
+  const fresh = !everPublished();
+  const open = f => fresh && !!startOf(f[0]) && (startOf(f[0]) === 'needed' || startOf(f[0]) === 'check') && unconfirmed(f[0], get(S.draft, f[0]));
+  const rank = f => (open(f) ? (startOf(f[0]) === 'needed' ? 0 : 1) : 2);                       // N4: the unanswered needed rows first, then typical ones
+  if (fresh) list = [...list].sort((a, b) => rank(a) - rank(b));
+  const set = list.filter(f => { const [, soft] = essValue(f[0], f[2]); return !soft && !open(f); }).length;
   return el('div', { class: 'wide esslinks' },
     el('div', { class: 'esshead muted small' }, `Check these first · ${set} of ${list.length} set`),
-    list.map(f => { const [txt, soft] = essValue(f[0], f[2]);
-      return el('div', { class: 'essrow' }, el('span', { class: 'esslab' }, f[1]), el('span', { class: 'essval' + (soft ? ' soft' : '') }, txt),
+    list.map(f => { const [txt, soft] = essValue(f[0], f[2]); const need = open(f) && startOf(f[0]) === 'needed';
+      return el('div', { class: 'essrow' + (need ? ' needrow' : '') }, el('span', { class: 'esslab' }, f[1]), el('span', { class: 'essval' + (soft || open(f) ? ' soft' : '') }, need ? 'Needed' : open(f) && /^₹|^\d/.test(txt) ? `Typical ${txt}` : txt),
         el('button', { type: 'button', class: 'linkbtn', 'aria-label': `Edit ${f[1]}`, onclick: () => jumpToPath(f[0], true) }, 'Edit ›')); }));
 }
 
@@ -3165,7 +3234,7 @@ function rateView(view) {
   wrap.append(el('div', { class: 'vhead' }, el('h1', {}, title),
     view === 'quote' ? el('span', { class: 'badge warn' }, 'Update when mill rates change') : null),
   el('p', { class: 'lead' }, lead));
-  if (R.ret) wrap.append(attention(R));
+  if (R.ret) wrap.append(attention(R)); else wrap.append(onbBar());
   const left = el('div', { class: 'secs' });
   left.append(jump);
   if (view === 'factory') {
