@@ -1700,7 +1700,7 @@ function gradesEditor(path) {
   const midTitle = (l, t) => (l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t);
   const layerCols = [...GRADE_LAYERS.map(([layer, title, legacy]) => ({ layer, title, legacy, mid: false })), ...mids.map(([layer, title]) => ({ layer, title: midTitle(layer, title), legacy: null, mid: true }))];
   const bsPlies = [3, 5, 7].filter(p => plies.includes(p));
-  const nCols = 1 + layerCols.length * 2 + bsPlies.length + 3;
+  const nCols = 1 + layerCols.length * 2 + bsPlies.length + 2;
   const gradeBody = key => {
     const g = grades[key] || {};
     const fixed = FIXED_GRADES.includes(key);
@@ -1737,9 +1737,10 @@ function gradesEditor(path) {
     const bs = bsRow(path, key, g, val, plies);
     return el('tbody', { class: 'grade' + (g.offered === false ? ' off' : ''), 'data-key': key, 'data-rk': [...path.split('.'), key].join('|') },
       el('tr', { class: 'grow' },
-        el('td', { class: 'gnm' }, name, fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base') : null),
+        el('td', { class: 'gnm' }, name, fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base') : null,
+          (g.top_paper || 'kraft') !== 'kraft' ? el('div', { class: 'gtop muted small' }, `Top: ${(S.cat.choices.top_paper || {})[g.top_paper] || g.top_paper} `, el('button', { type: 'button', class: 'linkbtn', title: 'Choose the outside paper in Factory & capability → Outside paper instead', onclick: () => { edit(key, 'top_paper', 'kraft'); render(); } }, 'clear')) : null),
         ...layerCols.flatMap(cells), ...bs.tds,
-        el('td', { class: 'gpaper' }, paper), el('td', { class: 'goff' }, offered),
+        el('td', { class: 'goff' }, offered),
         el('td', { class: 'gact' }, bs.link, fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, '✕'))),
       bs.sub ? el('tr', { class: 'gsubrow', hidden: true }, el('td', { colspan: nCols }, bs.sub)) : null);
   };
@@ -1748,10 +1749,9 @@ function gradesEditor(path) {
     el('tr', {}, el('th', { rowspan: 2, class: 'gnm' }, 'Grade'),
       ...layerCols.map(c => el('th', { colspan: 2, class: 'gl' }, c.title, c.mid ? el('span', { class: 'gmidfor' }, ` ${midFor}`) : null, infoBtn(`${path}.standard.${c.layer}_gsm`, `${c.title} GSM and BF`))),
       bsPlies.length ? el('th', { colspan: bsPlies.length, class: 'gl' }, 'BS kg/cm²', infoBtn(`${path}.standard.bs`, 'Bursting strength')) : null,
-      el('th', { rowspan: 2 }, 'Top paper', infoBtn(`${path}.standard.top_paper`, 'Top paper')),
       el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2, class: 'gact' })),
     el('tr', {}, ...layerCols.flatMap(() => [el('th', { class: 'gs' }, 'GSM'), el('th', { class: 'gs' }, 'BF')]), ...bsPlies.map(p => el('th', { class: 'gs' }, `${p}-ply`))));
-  const colw = [170, ...layerCols.flatMap(() => [60, 52]), ...bsPlies.map(() => 62), 96, 72, 84];
+  const colw = [150, ...layerCols.flatMap(() => [56, 46]), ...bsPlies.map(() => 56), 64, 76];
   const rows = el('div', { class: 'gtablewrap' }, el('table', { class: 'gtable', style: { width: `${colw.reduce((x, y) => x + y, 0)}px` } },
     el('colgroup', {}, colw.map(w => el('col', { style: { width: `${w}px` } }))), gthead, keys.map(gradeBody)));
   // one-time note on a card saved before middle liners existed: they price as the inner liner until changed
