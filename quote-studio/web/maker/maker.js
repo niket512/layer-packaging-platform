@@ -20,6 +20,8 @@ const $ = id => document.getElementById(id);
 const clone = o => JSON.parse(JSON.stringify(o ?? null));
 const get = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
 const setp = (o, p, v) => { const ks = p.split('.'); const last = ks.pop(); ks.reduce((a, k) => (a[k] ??= {}), o)[last] = v; };
+const getArr = (o, ks) => ks.reduce((a, k) => (a == null ? a : a[k]), o);                                   // path as a list (keys may hold a dot, like "2.0")
+const setArr = (o, ks, v) => { const last = ks[ks.length - 1]; ks.slice(0, -1).reduce((a, k) => (a[k] ??= {}), o)[last] = v; };
 const draftKey = () => `snaplogo.maker.draft.${S.id}`;
 const FIXED_GRADES = ['standard', 'medium', 'heavy', 'extra_heavy'];
 const WASTE_DEFAULT = {
@@ -278,11 +280,25 @@ async function loadMaker(id) {
     const cur = get(S.draft, p), srv = get(S.server.data, p);
     if ((!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());
   }
+  blankifyNewCard();
   syncServerOwned();
   S.open = null; S.testResult = null; S.testCal = null; S.testOpts = null; S.tests = store(testKey()) || {}; resetQuote(); S.errPaths = []; S.liveNode = null;
   renderHeader();
   await Promise.all([refreshInbox(false), loadServerDesigns()]);
   render();
+}
+
+// N3 (13 Dec): a factory that has not published answers its own numbers. The server sends the typical values filled in (so a blank still prices);
+// S.server.blank lists the ones nobody has answered. The draft shows them blank until typed or confirmed ("Looks right"); an untouched one
+// stays blank on a publish, which the server refuses until the needed ones are in. A value the factory already changed is left alone.
+function blankifyNewCard() {
+  const bl = S.server?.blank;
+  if (!Array.isArray(bl) || everPublished()) return;
+  for (const [ks, repl] of bl) {
+    if (isConfirmed(ks.join('.'))) continue;
+    if (!same(getArr(S.draft, ks), getArr(S.server.data, ks))) continue;      // typed already
+    setArr(S.draft, ks, clone(repl));
+  }
 }
 
 // Dies and uploaded design files are saved on the server straight away (no publish), so the draft always
@@ -359,6 +375,17 @@ function saveDraft() {
   updateSavebar();
 }
 
+// N3: what a first publish sends. A needed field the factory has not answered (a tick, a choice or a size still at our typical value and
+// not confirmed) goes out blank, so the server can list what is missing; a published factory sends its draft as it is.
+function publishPayload() {
+  if (everPublished()) return S.draft;
+  const out = clone(S.draft);
+  for (const [p, st] of Object.entries(S.cat.start || {})) if (st === 'needed') {
+    const v = get(out, p);
+    if (v != null && unconfirmed(p, v)) setp(out, p, null);
+  }
+  return out;
+}
 async function publish() {
   try {
     if (!get(S.draft, 'materials.rates_updated')) {          // a first publish dates the mill prices too (the factory no longer types it)
@@ -366,7 +393,7 @@ async function publish() {
       setp(S.draft, 'materials.rates_updated', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
     }
     const changed = changedSteps();
-    S.server = await api.makerSave(S.id, S.draft);
+    S.server = await api.makerSave(S.id, publishPayload(), !everPublished());
     const f = flow(), now = Date.now();
     for (const id of changed) f.changed[id] = now;
     f.published = true;
@@ -563,12 +590,21 @@ const BASIS = () => S.cat.choices.other_basis || { box: 'per box', sheet: 'per s
 
 // N2 (13 Dec): how a field starts for a factory that has not published (catalog START): needed (amber, empty), check (empty with a
 // grey "Typical x" until the factory types or presses "Looks right"), once, optional. A published factory sees today's page.
-const startOf = p => ((S.view === 'quote' || S.view === 'factory') && !everPublished() ? (S.cat.start || {})[p] || null : null);
+const startOf = p => {
+  if ((S.view !== 'quote' && S.view !== 'factory') || everPublished()) return null;
+  if (p === 'capability.carton_backings' && !madeTypes().includes('carton')) return null;      // the litho-lam tick under Corrugated board is optional; the mono carton list is needed
+  return (S.cat.start || {})[p] || null;
+};
 const isConfirmed = p => !!flow().confirmed[p];
 const confirmPath = p => { if (!flow().confirmed[p]) { flow().confirmed[p] = true; saveFlow(); } };
 const blankVal = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
 // still the factory's unanswered field: blank, or still exactly our typical value and not confirmed
-const unconfirmed = (p, v) => { const d = get(S.cat.rate_card_defaults, p); return !isConfirmed(p) && (blankVal(v) || (d != null && same(v, d))); };
+const hasBlankLeaf = v => (v && typeof v === 'object' ? Object.values(v).some(hasBlankLeaf) : v == null);     // an unanswered number, or a table row without its price
+const unconfirmed = (p, v) => {
+  if (v && typeof v === 'object' && hasBlankLeaf(v)) return true;
+  const d = get(S.cat.rate_card_defaults, p);
+  return !isConfirmed(p) && (blankVal(v) || (d != null && same(v, d)));
+};
 function fieldInput(path, label, unit, help) {
   const cm = path.match(/^operations\.(slot_crease|die_cut|rotary_die|digital_cut|cutter_creaser|slotter|creaser|printer_slotter|hole_punch)\.(per_1000|per_sheet)$/);
   if (cm) return cutRunField(cm[1], cm[2], label, help);
@@ -816,7 +852,7 @@ function fieldInput(path, label, unit, help) {
   // first setup only: a rate still at our default says so (no per-field note once the factory has published)
   const d = get(S.cat.rate_card_defaults, path);
   const st = startOf(path), unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(path, val);
-  const typical = (S.view === 'quote' || st === 'check') && typeof d === 'number' && typeof val === 'number' && val === d && !everPublished() && !isConfirmed(path)
+  const typical = (st === 'check' && unconf && typeof d === 'number') || ((S.view === 'quote' || st === 'check') && typeof d === 'number' && typeof val === 'number' && val === d && !everPublished() && !isConfirmed(path))
     ? el('span', { class: 'typtag', title: 'Our typical rate: change it if yours differs' }, 'Typical') : null;
   if (typical) input.addEventListener('input', () => typical.remove(), { once: true });
   const needTag = unconf && st === 'needed' ? el('span', { class: 'needtag', title: "Your own answer: we don't guess this one" }, 'Needed') : null;
@@ -825,10 +861,12 @@ function fieldInput(path, label, unit, help) {
   if (needTag) head.append(needTag);
   if (unconf) {                                         // a plain number or text box still at our typical value shows empty: needed = bare, check = grey "Typical x"
     const box = input.matches?.('input') ? input : input.querySelector?.('input[type=number], input[type=text]');
-    if (box && !wide && !blankVal(val) && !Array.isArray(val) && typeof val !== 'object') {
-      box.value = '';
-      if (st === 'check') box.placeholder = `Typical ${val}`;
+    if (box && !wide && !Array.isArray(val) && (val == null || typeof val !== 'object')) {
+      if (!blankVal(val)) box.value = '';
+      if (st === 'check' && typeof d === 'number') box.placeholder = `Typical ${d}`;
     }
+    const sel = st === 'needed' ? (input.matches?.('select') ? input : input.querySelector?.('select')) : null;
+    if (sel) { const o = document.createElement('option'); o.value = ''; o.textContent = 'Choose…'; o.disabled = true; sel.prepend(o); sel.value = ''; }   // no answer yet: no option looks picked
   }
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
   const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
@@ -840,7 +878,8 @@ function fieldInput(path, label, unit, help) {
     const done = () => { confirmPath(path); node.classList.remove('start-needed'); needTag?.remove(); typical?.remove(); };
     node.addEventListener('input', done, { once: true });
     node.addEventListener('change', done, { once: true });
-    if (wide) node.addEventListener('click', done, { once: true });      // chips and tables confirm on a tap
+    if (wide && !(val && typeof val === 'object' && hasBlankLeaf(val))) node.addEventListener('click', done, { once: true });      // chips confirm on a tap; a table waits for its prices
+    else if (!wide && typeof unit === 'string' && unit.startsWith('groups:')) node.addEventListener('click', done, { once: true });
   }
   return !wide && typeof unit === 'string' && unit && !unit.startsWith('table:') ? withTiers(node, path, unit) : node;
 }
@@ -2331,7 +2370,7 @@ function looksRight(sec) {
   const todo = paths.filter(p => typeof get(S.cat.rate_card_defaults, p) === 'number' && unconfirmed(p, get(S.draft, p)));
   if (!todo.length) return null;
   return el('div', { class: 'looksright wide' },
-    el('button', { type: 'button', class: 'btn line sm', onclick: () => { todo.forEach(confirmPath); render(); } }, `Looks right: keep these ${todo.length} typical rate${todo.length === 1 ? '' : 's'}`),
+    el('button', { type: 'button', class: 'btn line sm', onclick: () => { todo.forEach(p => { setp(S.draft, p, get(S.cat.rate_card_defaults, p)); confirmPath(p); }); saveDraft(); livePreview(); render(); } }, `Looks right: keep these ${todo.length} typical rate${todo.length === 1 ? '' : 's'}`),
     el('span', { class: 'muted small' }, 'Or type your own above.'));
 }
 

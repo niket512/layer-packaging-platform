@@ -1135,6 +1135,103 @@ def start_map():
     return out
 
 
+# ---------------------------------------------------------------- N3 (13 Dec): what a new factory must answer before its first publish
+# Works on the card exactly as the page sends it: an unanswered needed field is blank (None / empty), not our typical value.
+# A factory that has published before is never checked (server.h_maker_put).
+def _raw_get(o, path):
+    for k in path.split("."):
+        o = o.get(k) if isinstance(o, dict) else None
+    return o
+
+
+def _num(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool)
+
+
+def _ticked(raw, path, default):
+    v = _raw_get(raw, path)
+    return v if isinstance(v, list) and v else default
+
+
+def _met(path, raw):
+    """Is this needed field answered in the card the page sent?"""
+    v = _raw_get(raw, path)
+    if path == "materials.paper_bf":
+        return isinstance(v, dict) and bool(v) and all(_num(x) for x in v.values())
+    if path == "making.corrugation_by_qty":
+        return isinstance(v, list) and bool(v) and isinstance(v[0], dict) and _num(v[0].get("per_kg"))
+    if path == "carton.boards":
+        return isinstance(v, dict) and any(isinstance(b, dict) and b.get("offered") is not False and _num(b.get("per_kg"))
+                                           and b.get("gsm") for b in v.values())
+    if path in ("rigid.greyboard", "rigid.wraps"):
+        cap = "capability.rigid.greyboard" if path == "rigid.greyboard" else "capability.rigid.wraps"
+        key = "per_kg" if path == "rigid.greyboard" else "rate"
+        ticks = _ticked(raw, cap, [])
+        return bool(ticks) and isinstance(v, dict) and all(isinstance(v.get(str(t)), dict) and _num(v[str(t)].get(key)) for t in ticks)
+    if path == "capability.press_max_mm":
+        return isinstance(v, list) and len(v) == 2 and all(_num(x) and x > 0 for x in v)
+    if path == "capability.inserts":
+        return isinstance(v, bool)
+    if path == "capability.carton_backings":                # also the optional litho-lam tick under Corrugated board: needed only with mono carton
+        return "carton" not in pricing.materials_offered(raw) or (isinstance(v, list) and bool(v))
+    d = _default_of(path)
+    if _num(d):
+        return _num(v)
+    if isinstance(d, list) or d is None and path in ("capability.materials", "capability.carton_backings", "capability.flute_combos"):
+        return isinstance(v, list) and bool(v)
+    if isinstance(d, str) or path.startswith("profile."):
+        return isinstance(v, str) and bool(v.strip())
+    return v not in (None, "", [], {})
+
+
+def onboarding_needed(raw):
+    """[(path, label)] of the needed fields this factory shows and has not answered (empty = ready to publish)."""
+    shown_paths = set(visible_fields(raw, "quote")) | set(visible_fields(raw, "factory"))
+    labels = {f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}
+    return [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
+
+
+_TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"}
+
+
+def blank_paths(raw):
+    """What the page blanks in a new factory's draft: [[path as a list, replacement]]. GET returns the typical values filled in
+    (a blank prices on them); the page shows the numbers still at our typical value as unanswered, and a publish sends them blank."""
+    out = []
+    full = pricing.card_for_form(raw)
+    bf = _raw_get(raw, "materials.paper_bf")
+    keys = list(bf) if isinstance(bf, dict) and bf else list(pricing.NEW_CARD_PAPER_BF)
+    if not (isinstance(bf, dict) and bf and all(_num(x) for x in bf.values())):
+        out.append([["materials", "paper_bf"], {k: (bf.get(k) if isinstance(bf, dict) and _num(bf.get(k)) else None) for k in keys}])
+    ladder = _raw_get(raw, "making.corrugation_by_qty")
+    if not (isinstance(ladder, list) and ladder and isinstance(ladder[0], dict) and _num(ladder[0].get("per_kg"))):
+        out.append([["making", "corrugation_by_qty"], [{"min_qty": 1, "per_kg": None}]])
+    for k in (full.get("carton") or {}).get("boards") or {}:
+        b = _raw_get(raw, f"carton.boards.{k}") or {}
+        if not _num(b.get("per_kg")):
+            out.append([["carton", "boards", k, "per_kg"], None])
+    for t in (full.get("rigid") or {}).get("greyboard") or {}:
+        g = (_raw_get(raw, "rigid.greyboard") or {}).get(t) or {}
+        if not _num(g.get("per_kg")):
+            out.append([["rigid", "greyboard", t, "per_kg"], None])
+    for w in (full.get("rigid") or {}).get("wraps") or {}:
+        g = (_raw_get(raw, "rigid.wraps") or {}).get(w) or {}
+        if not _num(g.get("rate")):
+            out.append([["rigid", "wraps", w, "rate"], None])
+    for path in ("capability.materials", "capability.carton_backings", "capability.flute_combos"):      # the page derives these; the factory chooses them
+        v = _raw_get(raw, path)
+        if not (isinstance(v, list) and v):
+            out.append([path.split("."), None])
+    for path, st in start_map().items():
+        if st not in ("needed", "check") or path in _TABLE_START:
+            continue
+        d = _default_of(path)
+        if not _num(d) or _num(_raw_get(raw, path)):
+            continue
+        out.append([path.split("."), None])
+    return out
+
+
 def payload():
     return {"enums": {k: {str(a): b for a, b in v.items()} for k, v in spec.ENUMS.items()},
             "fields": spec.FIELDS, "rate_sections": RATE_SECTIONS, "choices": {k: {str(a): b for a, b in v.items()}

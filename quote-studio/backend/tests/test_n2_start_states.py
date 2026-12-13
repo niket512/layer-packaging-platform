@@ -59,14 +59,14 @@ class Catalog(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_markers(self):
         for needle in ("const startOf = ", "const isConfirmed", "const unconfirmed = ", "'needtag'", "start-needed", "function looksRight",
-                       "`Typical ${val}`", "'confirmed'"):
+                       "`Typical ${d}`", "'confirmed'"):
             self.assertIn(needle, JS)
         self.assertIn(".needtag", CSS)
         self.assertIn(".field.start-needed", CSS)
 
     def test_only_a_factory_that_has_not_published_sees_it(self):
         i = JS.index("const startOf = ")
-        self.assertIn("!everPublished()", JS[i:JS.index("\n", i)])
+        self.assertIn("everPublished()) return null;", JS[i:JS.index("\n};", i)])
 
 
 if __name__ == "__main__":

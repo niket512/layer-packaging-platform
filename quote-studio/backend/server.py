@@ -1440,9 +1440,12 @@ def new_card_grades(data):
 def h_maker_get(m, _):
     r = get_maker(m[0])
     # the workspace edits this: an old card's wall construction and paper stock written out (same offered set, same prices)
-    return {"id": r["id"], "active": r["active"], "slug": r.get("slug"), "data": pricing.card_for_form(r["data"]),
-            "updated": r["updated"], "rates_set": bool(r.get("rates_set_at")),
-            "brand_link": f"/b/{r['slug']}" if r.get("rates_set_at") and r.get("slug") else None}
+    out = {"id": r["id"], "active": r["active"], "slug": r.get("slug"), "data": pricing.card_for_form(r["data"]),
+           "updated": r["updated"], "rates_set": bool(r.get("rates_set_at")),
+           "brand_link": f"/b/{r['slug']}" if r.get("rates_set_at") and r.get("slug") else None}
+    if not r.get("rates_set_at"):                   # N3: a new factory's unanswered numbers (the page shows them blank)
+        out["blank"] = catalog.blank_paths(r["data"])
+    return out
 
 
 def h_maker_put(m, body):
@@ -1450,6 +1453,11 @@ def h_maker_put(m, body):
     data = body.get("data")
     if not isinstance(data, dict):
         raise ApiError(400, "data must be an object")
+    if body.get("first_publish") and not cur.get("rates_set_at"):      # N3: the page's first publish: the needed fields must be answered
+        need = catalog.onboarding_needed(data)
+        if need:
+            raise ApiError(400, "Fill these in before you publish: " + ", ".join(lbl for _p, lbl in need[:8]) + (f" and {len(need) - 8} more" if len(need) > 8 else ""),
+                           {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})
     bad = pricing.validate_rate_card(data)
     if bad:
         raise ApiError(400, "These rates need a number: " + ", ".join(bad), {"fields": bad})

@@ -76,7 +76,7 @@ class BfList(unittest.TestCase):
 
     def test_new_card_defaults(self):
         d = pricing.new_card_papers({})
-        self.assertEqual(d["materials"]["paper_bf"], {"16": 36, "18": 38, "20": 41, "22": 44, "24": 47})
+        self.assertEqual(d["materials"]["paper_bf"], {"16": None, "18": None, "20": None, "22": None, "24": None})   # N3: the BF rows, prices left for the factory
         eh = pricing.full_rate_card(d)["materials"]["grades"]["extra_heavy"]
         self.assertEqual((eh["top_bf"], eh["inner_bf"]), (24, 24))
         self.assertEqual(pricing.full_rate_card({})["materials"]["grades"]["extra_heavy"]["top_bf"], 25)   # old cards

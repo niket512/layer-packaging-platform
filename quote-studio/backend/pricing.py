@@ -442,7 +442,7 @@ def new_card_papers(data):
     factory sent win. Saved and demo cards never pass through here, so they keep 25 BF and their prices."""
     mat = data.setdefault("materials", {})
     if not isinstance(mat.get("paper_bf"), dict) or not mat["paper_bf"]:
-        mat["paper_bf"] = dict(NEW_CARD_PAPER_BF)
+        mat["paper_bf"] = {bf: None for bf in NEW_CARD_PAPER_BF}      # N3: the BF rows, with the prices left for the factory (a blank prices on the defaults)
     mat.setdefault("paper_bf_whole", True)
     grades = mat.setdefault("grades", {})
     for key, bf in NEW_CARD_TOP_BF.items():
@@ -484,8 +484,8 @@ def validate_rate_card(rc):
     walk(DEFAULT_RATE_CARD, full, "")
     bad = [p for p in bad if not p.startswith("materials.paper_bf.")]      # the factory's own list of BFs, below
     raw_bf = ((rc or {}).get("materials") or {}).get("paper_bf")
-    if isinstance(raw_bf, dict):                     # a BF row with no price would be dropped on save (a blank keeps the default)
-        bad += [f"materials.paper_bf.{k}" for k, v in raw_bf.items() if v is None]
+    if isinstance(raw_bf, dict) and any(_isnum(v) for v in raw_bf.values()):    # a BF row with no price among priced ones would be dropped on save
+        bad += [f"materials.paper_bf.{k}" for k, v in raw_bf.items() if v is None]     # (a new card's rows are all blank until its first publish: see catalog.onboarding_needed)
     cdie = (full.get("carton") or {}).get("die")
     cdie = cdie if isinstance(cdie, dict) else {}
     for p, x in (("geometry.blank_allowance_mm", full["geometry"].get("blank_allowance_mm")),
