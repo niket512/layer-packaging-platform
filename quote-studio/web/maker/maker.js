@@ -4029,7 +4029,7 @@ function orderCan(t) {
 // the brief sent to the server: every field a brand brief carries for this box type
 function testFields() {
   const type = S.testType, t = S.tests[type];
-  const f = { material: type, inner_dims: [t.l, t.w, t.h].map(Number), quantity: Number(t.quantity), design_status: t.design_status,
+  const f = { material: type, inner_dims: [t.l, t.w, t.h].map(Number), quantity: Number(t.quantity), design_status: 'new',
     print_method: t.print_method, print_colours: t.print_method === 'none' ? 0 : t.print_colours,
     print_sides: t.print_sides, coverage: t.coverage, finish: t.finish, extras: t.extras };
   if (t.design) f.design = t.design; else f.style = t.style;
@@ -4414,9 +4414,13 @@ function testForm(t) {
         fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 2 ? `${x} (triple wall)` : x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
       fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.label])), 'strength'),
-      type === 'corrugated' && to.colours.length > 1 ? fld('Board colour', 'test.board_colour', sel('board_colour', labels(to.colours, E.board_colour), { redraw: true }), 'board_colour') : null,
-      type === 'corrugated' && (to.shades || []).length > 1 && t.board_colour !== 'white'
-        ? fld('Kraft shade', 'test.kraft_shade', sel('kraft_shade', labels(to.shades, C.kraft_shade || E.kraft_shade)), 'kraft_shade') : null,
+      type === 'corrugated' && (to.colours.length > 1 || (to.shades || []).length > 1) ? fld('Board colour', 'test.board_colour', (() => {     // P6: colour and kraft shade are one choice
+        const shades = to.shades || [], SL = C.kraft_shade || E.kraft_shade || {};
+        const opts = to.colours.flatMap(c => (c === 'kraft' && shades.length > 1 ? shades.map(s => [`kraft|${s}`, SL[s] || s]) : [[c, E.board_colour[c] || c]]));
+        const cur = t.board_colour === 'kraft' && shades.length > 1 ? `kraft|${t.kraft_shade || shades[0]}` : t.board_colour;
+        return el('select', { 'aria-label': 'Board colour', onchange: e => { const [c, s] = e.target.value.split('|'); t.board_colour = c; if (s) t.kraft_shade = s; changed('board_colour', true); } },
+          opts.map(([v, tx]) => el('option', { value: v, selected: v === cur }, tx)));
+      })(), 'board_colour') : null,
       type === 'corrugated' && to.white_inside ? fld('Inside colour', 'test.inside_colour', sel('inside_colour', labels(['brown', 'white'], { brown: 'Brown', white: 'White inside' })), 'inside_colour') : null,
     ];
   }
@@ -4441,6 +4445,8 @@ function testForm(t) {
     el('div', { class: 'row2' }, fld('Quantity', 'test.quantity', inp('quantity', { min: 10, 'aria-label': 'Quantity' }), 'quantity'),
       fld('Also price at', 'test.quantity_breaks', el('input', { type: 'text', inputmode: 'numeric', value: t.breaks, placeholder: 'e.g. 2000, 5000',
         'aria-label': 'Also price at these quantities', oninput: e => { t.breaks = e.target.value; changed('breaks'); } }), 'breaks')),
+  ];
+  const quoteTextGroup = [       // P6: words in the quote text only, never priced
     el('div', { class: 'row2' },
       fld('Deliver to', 'test.deliver', el('input', { type: 'text', value: t.pincode || t.city || '', placeholder: 'Pincode or city', 'aria-label': 'Deliver to, pincode or city',
         oninput: e => {
@@ -4452,16 +4458,15 @@ function testForm(t) {
       fld('Sample', 'test.sample', sel('sample', [['', '—'], ...Object.entries(E.sample)]), 'sample'),
       fld('Artwork', 'test.artwork', sel('artwork', [['', '—'], ...Object.entries(E.artwork)]), 'artwork')),
   ];
-  const moreKeys = ['coverage', 'print_sides', 'extras', 'foil_sq_in', 'insert', 'items_per_box', 'features', 'design_status'];
+  const moreKeys = ['coverage', 'print_sides', 'extras', 'foil_sq_in', 'insert', 'items_per_box', 'features'];
   const more = [
-    pr ? el('div', { class: 'row2' }, fld('Print coverage', 'test.coverage', sel('coverage', labels(['logo', 'partial', 'full'], E.coverage)), 'coverage'),
+    pr ? el('div', { class: 'row2' }, t.print_method === 'flexo' ? fld('Print coverage', 'test.coverage', sel('coverage', labels(['logo', 'partial', 'full'], E.coverage)), 'coverage') : null,      // it sizes the flexo plates only
       fld('Print sides', 'test.print_sides', sel('print_sides', labels(['outside', 'both'], E.print_sides)), 'print_sides')) : null,
     o.extras.length ? fld('Extras', 'test.extras', chips('extras', o.extras, C.extras), 'extras') : null,
     can.foil ? fld('Foil area (sq in)', 'test.foil_sq_in', inp('foil_sq_in', { min: 0.5, max: 200, step: 'any', inputmode: 'decimal', placeholder: 'e.g. 3', 'aria-label': 'Foil area in square inches' }), 'foil_sq_in') : null,
-    type === 'rigid' ? null : el('div', { class: 'row2' }, fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert'),
-      fld('Items per box', 'test.items_per_box', inp('items_per_box', { min: 1, max: 48 }), 'items_per_box')),
+    type === 'rigid' ? null : el('div', { class: 'row2' }, fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert), { redraw: true }), 'insert'),
+      t.insert && t.insert !== 'none' ? fld('Items per box', 'test.items_per_box', inp('items_per_box', { min: 1, max: 48 }), 'items_per_box') : null),       // it only sizes the partitions
     type === 'rigid' ? null : fld('Cut into the box', 'test.features', chips('features', Object.keys(S.cat.features), S.cat.features), 'features'),
-    fld('New or reorder', 'test.design_status', sel('design_status', E.design_status), 'design_status'),
   ];
   const grp = (title, kids) => el('div', { class: 'tgrp' }, el('h3', { class: 'tgh' }, title), ...kids.filter(Boolean));
   const moreOpen = moreKeys.some(k => Q.amber.has(k)) || S.testMoreOpen;
@@ -4472,7 +4477,9 @@ function testForm(t) {
     grp('Box', boxGroup),
     grp(type === 'rigid' ? 'Board, wrap and fittings' : 'Board', boardGroup),
     grp('Print and finish', printGroup),
-    grp('Order and delivery', orderGroup),
+    grp('Order', orderGroup),
+    el('details', { class: 'tgrp qjmore', open: (t.pincode || t.city || t.needed_in_days || t.sample || t.artwork) ? true : null },
+      el('summary', { class: 'tgh' }, 'For the quote text: delivery, timing, sample, artwork'), ...quoteTextGroup.filter(Boolean)),
     moreBox);
 }
 
