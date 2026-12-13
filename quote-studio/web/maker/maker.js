@@ -1323,7 +1323,7 @@ function stockWarnings() {
   const box = el('div', { id: 'stockwarn' });
   if (!ps || typeof ps !== 'object') return box;
   const stocked = [...Object.values(ps.kraft || {}), ps.white_top || [], ps.duplex || []].some(l => (l || []).length);
-  if (!stocked) { box.append(el('div', { class: 'gnote', role: 'note' }, 'Tap the GSMs of the papers you stock. Until you do, we do not check your grades against your stock.')); return box; }
+  if (!stocked) { box.append(el('div', { class: 'gnote plain', role: 'note' }, 'Tap the GSMs of the papers you stock. Until you do, we do not check your grades against your stock.')); return box; }
   const grades = get(S.draft, 'materials.grades') || {}, plies = plyMade(), white = (get(S.draft, 'capability.board_colours') || ['kraft', 'white']).includes('white');
   const out = [];
   for (const [key, g] of Object.entries(grades)) {
@@ -1555,38 +1555,45 @@ function suggestPapers(bs, ply) {
   out.sort((a, b) => a.inr - b.inr || a.est - b.est);
   return out.slice(0, 3);
 }
+// 13 Dec: a grade's BS sits in its own row as one cell per ply (our estimate in grey); "Suggest" opens a line under the
+// grade only when tapped, and a BS far above what the papers give shows there too. Returns { tds, sub, link }.
 function bsRow(path, key, g, val, plies) {
   const made = [3, 5, 7].filter(p => plies.includes(p));
-  if (!made.length) return null;
-  const warn = el('p', { class: 'muted small warn bswarn' });
+  if (!made.length) return { tds: [], sub: null, link: null };
+  const warn = el('div', { class: 'bswarn small' });
+  const out = el('div', { class: 'bssuggest small' });
+  const ask = el('input', { type: 'number', min: 1, max: 60, step: 'any', placeholder: 'BS', 'aria-label': 'BS to suggest papers for', class: 'bsask' });
+  const tool = el('div', { class: 'bstool', hidden: true }, el('span', { class: 'muted' }, `Papers for BS`), ask,
+    el('span', { class: 'muted' }, `kg/cm² at ${made[0]}-ply`),
+    el('button', { type: 'button', class: 'btn line sm', onclick: () => {
+      const bs = Number(ask.value), p = made[0];
+      if (!(bs > 0)) { toast('Enter a BS in kg/cm²'); return; }
+      const sug = suggestPapers(bs, p);
+      out.replaceChildren(...(sug.length ? sug.map(x => el('div', {}, `${x.lg}/${x.mg}/${x.lg} GSM · BF ${x.lb}/${x.mb}/${x.lb} ≈ BS ${x.est} · ₹${x.inr.toFixed(2)}/m² paper `,
+        el('button', { type: 'button', class: 'linkbtn', onclick: () => {
+          const gg = get(S.draft, `${path}.${key}`) || {};
+          Object.assign(gg, { top_gsm: x.lg, top_bf: x.lb, inner_gsm: x.lg, inner_bf: x.lb, medium_gsm: x.mg, medium_bf: x.mb, bs: { ...(gg.bs || {}), [p]: bs } });
+          setp(S.draft, `${path}.${key}`, gg); saveDraft(); livePreview(); render();
+        } }, 'Use'))) : [el('div', {}, `No mix of your listed BFs reaches BS ${bs} at ${p}-ply.`)]));
+      sync();
+    } }, 'Suggest'), out);
+  const sub = el('div', { class: 'gbs' }, tool, warn);
+  const sync = () => { sub.closest('tr')?.toggleAttribute('hidden', tool.hidden && !warn.textContent); };
   const check = () => {
     const gg = get(S.draft, `${path}.${key}`) || {};
     const bad = made.filter(p => { const v = Number((gg.bs || {})[p]), e = estBs(gg, val, p); return v > 0 && e && v > e * 1.25; });
     warn.textContent = bad.length ? bad.map(p => `${p}-ply BS ${gg.bs[p]} is more than 25% above what these papers give (about ${estBs(gg, val, p)})`).join('; ') : '';
+    sync();
   };
-  const inputs = made.map(p => el('label', { class: 'bfcell' }, el('span', {}, `BS ${p}-ply`),
-    el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 1, max: 60, value: (g.bs || {})[p] ?? '',
-      placeholder: estBs(g, val, p) != null ? `${estBs(g, val, p)} est.` : '', class: cellBad(`${path}.${key}.bs.${p}`),
-      'aria-label': `Bursting strength at ${p}-ply, kg per cm²`,
-      oninput: e => { const gg = get(S.draft, `${path}.${key}`) || {}; const bs = { ...(gg.bs || {}) }; const v = numOrNull(e.target.value);
-        if (v == null) delete bs[p]; else bs[p] = v; gg.bs = Object.keys(bs).length ? bs : null; setp(S.draft, `${path}.${key}`, gg);
-        saveDraft(); livePreview(); check(); } }), el('em', {}, 'kg/cm²'))));
-  const ask = el('input', { type: 'number', min: 1, max: 60, step: 'any', placeholder: 'BS', 'aria-label': 'BS to suggest papers for', style: { width: '5em' } });
-  const out = el('div', { class: 'bssuggest muted small' });
-  const go = el('button', { type: 'button', class: 'btn ghost sm', onclick: () => {
-    const bs = Number(ask.value), p = made[0];
-    if (!(bs > 0)) { toast('Enter a BS in kg/cm²'); return; }
-    const sug = suggestPapers(bs, p);
-    out.replaceChildren(...(sug.length ? sug.map(x => el('div', {}, `${x.lg}/${x.mg}/${x.lg} GSM · BF ${x.lb}/${x.mb}/${x.lb} ≈ BS ${x.est} · ₹${x.inr.toFixed(2)}/m² paper `,
-      el('button', { type: 'button', class: 'linkbtn', onclick: () => {
-        const gg = get(S.draft, `${path}.${key}`) || {};
-        Object.assign(gg, { top_gsm: x.lg, top_bf: x.lb, inner_gsm: x.lg, inner_bf: x.lb, medium_gsm: x.mg, medium_bf: x.mb, bs: { ...(gg.bs || {}), [p]: bs } });
-        setp(S.draft, `${path}.${key}`, gg); saveDraft(); livePreview(); render();
-      } }, 'Use'))) : [el('div', {}, `No mix of your listed BFs reaches BS ${bs} at ${p}-ply.`)]));
-  } }, `Suggest papers (${made[0]}-ply)`);
+  const tds = made.map(p => el('td', { class: 'gc gbsc' }, el('input', { type: 'number', step: 'any', min: 1, max: 60, value: (g.bs || {})[p] ?? '',
+    placeholder: estBs(g, val, p) != null ? `${estBs(g, val, p)}` : '', title: 'Grey = our estimate from these papers', class: cellBad(`${path}.${key}.bs.${p}`),
+    'aria-label': `Bursting strength at ${p}-ply, kg per cm²`,
+    oninput: e => { const gg = get(S.draft, `${path}.${key}`) || {}; const bs = { ...(gg.bs || {}) }; const v = numOrNull(e.target.value);
+      if (v == null) delete bs[p]; else bs[p] = v; gg.bs = Object.keys(bs).length ? bs : null; setp(S.draft, `${path}.${key}`, gg);
+      saveDraft(); livePreview(); check(); } })));
+  const link = el('button', { type: 'button', class: 'linkbtn small', title: 'Suggest papers for a BS', onclick: () => { tool.hidden = !tool.hidden; sync(); if (!tool.hidden) ask.focus(); } }, 'Suggest');
   setTimeout(check, 0);
-  return el('div', { class: 'gbs' }, el('div', { class: 'gsub muted small' }, 'Bursting strength (BS), as you sell it', infoBtn(`${path}.${key}.bs`, 'Bursting strength')),
-    el('div', { class: 'bfgrid' }, inputs), el('div', { class: 'chips', style: { marginTop: '4px' } }, ask, go), out, warn);
+  return { tds, sub, link, made };
 }
 
 // C4: Paper by BF as chips the factory adds and removes. The list is saved whole (materials.paper_bf_whole), so a BF
@@ -1677,7 +1684,8 @@ function gradesEditor(path) {
   // and the layup sit on a sub-row under it. Same edit(), same paths as before: only the layout changed.
   const midTitle = (l, t) => (l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t);
   const layerCols = [...GRADE_LAYERS.map(([layer, title, legacy]) => ({ layer, title, legacy, mid: false })), ...mids.map(([layer, title]) => ({ layer, title: midTitle(layer, title), legacy: null, mid: true }))];
-  const nCols = 1 + layerCols.length * 2 + 3;
+  const bsPlies = [3, 5, 7].filter(p => plies.includes(p));
+  const nCols = 1 + layerCols.length * 2 + bsPlies.length + 3;
   const gradeBody = key => {
     const g = grades[key] || {};
     const fixed = FIXED_GRADES.includes(key);
@@ -1686,11 +1694,10 @@ function gradesEditor(path) {
       Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)));
     const offered = el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': 'Offered',
       onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('.grade').classList.toggle('off', !e.target.checked); } });
-    const layupText = gg => [5, 7].filter(p => plies.includes(p)).map(p => `${p}-ply ${layup(gg, p)}`).join(' · ');
     const refresh = target => {
       const gg = get(S.draft, `${path}.${key}`) || {}, box = target.closest('.grade');
       box.querySelector('.gname').textContent = gradeTitle(gg);
-      const lu = box.querySelector('.glayup'); if (lu) lu.textContent = layupText(gg);
+      box.querySelectorAll('.gbsc input').forEach((i, n) => { const e = estBs(gg, val, bsPlies[n]); i.placeholder = e != null ? `${e}` : ''; });
       box.querySelectorAll('input[data-mid]').forEach(i => {         // a middle liner not set yet follows its fallback
         const [l, w] = i.dataset.mid.split(' ');
         if (i !== target && gg[`${l}_${w}`] == null) i.value = midVal(gg, l, w);
@@ -1716,20 +1723,20 @@ function gradesEditor(path) {
     return el('tbody', { class: 'grade' + (g.offered === false ? ' off' : ''), 'data-key': key, 'data-rk': [...path.split('.'), key].join('|') },
       el('tr', { class: 'grow' },
         el('td', { class: 'gnm' }, name, fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base') : null),
-        ...layerCols.flatMap(cells),
+        ...layerCols.flatMap(cells), ...bs.tds,
         el('td', { class: 'gpaper' }, paper), el('td', { class: 'goff' }, offered),
-        el('td', { class: 'gact' }, fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, '✕'))),
-      mids.length || bs ? el('tr', { class: 'gsubrow' }, el('td', { colspan: nCols },
-        mids.length ? el('div', { class: 'glayup muted small' }, layupText(g)) : null, bs)) : null);
+        el('td', { class: 'gact' }, bs.link, fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, '✕'))),
+      bs.sub ? el('tr', { class: 'gsubrow', hidden: true }, el('td', { colspan: nCols }, bs.sub)) : null);
   };
   const midFor = plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply';
   const gthead = el('thead', {},
     el('tr', {}, el('th', { rowspan: 2, class: 'gnm' }, 'Grade'),
       ...layerCols.map(c => el('th', { colspan: 2, class: 'gl' }, c.title, c.mid ? el('span', { class: 'gmidfor' }, ` ${midFor}`) : null, infoBtn(`${path}.standard.${c.layer}_gsm`, `${c.title} GSM and BF`))),
+      bsPlies.length ? el('th', { colspan: bsPlies.length, class: 'gl' }, 'BS kg/cm²', infoBtn(`${path}.standard.bs`, 'Bursting strength')) : null,
       el('th', { rowspan: 2 }, 'Top paper', infoBtn(`${path}.standard.top_paper`, 'Top paper')),
       el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2, class: 'gact' })),
-    el('tr', {}, ...layerCols.flatMap(() => [el('th', { class: 'gs' }, 'GSM'), el('th', { class: 'gs' }, 'BF')])));
-  const colw = [150, ...layerCols.flatMap(() => [58, 58]), 88, 58, 38];
+    el('tr', {}, ...layerCols.flatMap(() => [el('th', { class: 'gs' }, 'GSM'), el('th', { class: 'gs' }, 'BF')]), ...bsPlies.map(p => el('th', { class: 'gs' }, `${p}-ply`))));
+  const colw = [170, ...layerCols.flatMap(() => [60, 52]), ...bsPlies.map(() => 62), 96, 72, 84];
   const rows = el('div', { class: 'gtablewrap' }, el('table', { class: 'gtable', style: { width: `${colw.reduce((x, y) => x + y, 0)}px` } },
     el('colgroup', {}, colw.map(w => el('col', { style: { width: `${w}px` } }))), gthead, keys.map(gradeBody)));
   // one-time note on a card saved before middle liners existed: they price as the inner liner until changed
