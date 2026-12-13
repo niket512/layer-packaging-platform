@@ -36,7 +36,7 @@ class Headers(unittest.TestCase):
 
     def test_small_tables_get_their_own_headers(self):
         fi = fn("fieldInput")
-        self.assertIn("g.prepend(sheetHeadRow(TABLE_HEADS[unit] || ['Item', 'Rate', 'Unit']))", fi)
+        self.assertIn("g.prepend(sheetHeadRow(TABLE_HEADS[unit]))", fi)           # (V3: only the named small tables; the grades editor holds other grids)
         self.assertIn("sheetTable ? ' sheettable' : ''", fi)
         self.assertIn("sheetHeadRow(['Grade', 'Price', 'Unit', ''], 'bfhead')", fn("paperBfEditor"))
         for unit in ("table:white_top_bf", "table:gsm_extra", "table:shade_extra", "table:caliper", "table:rigid_bands", "table:rigid_minutes"):

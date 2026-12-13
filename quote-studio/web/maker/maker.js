@@ -772,7 +772,8 @@ function fieldInput(path, label, unit, help) {
     };
     a.oninput = b.oninput = ch;
     a.onblur = b.onblur = () => { const v = keep(); if (a.value === '' || !(Number(a.value) > 0)) a.value = v[0] ?? ''; if (b.value === '' || !(Number(b.value) > 0)) b.value = v[1] ?? ''; a.classList.remove('bad'); b.classList.remove('bad'); msg.textContent = ''; };
-    input = el('div', { class: 'pairwrap' }, el('div', { class: 'pair' }, a, el('span', { class: 'muted' }, '×'), b), msg);
+    rowOK = true;
+    input = el('div', { class: 'pairwrap' }, el('div', { class: 'pair' }, a, el('span', { class: 'muted' }, '×'), b, el('em', { class: 'pairunit' }, 'mm')), msg);
   } else if (SELECTS.includes(unit)) {
     rowOK = true;
     input = el('select', { onchange: e => change(e.target.value, true) },
@@ -814,6 +815,8 @@ function fieldInput(path, label, unit, help) {
         'aria-label': `Extra for paper ${t}, rupees per kg`,
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
       el('em', {}, '+₹/kg')))));
+  } else if (unit === 'table:kraft_shades' && gridView()) {       // V3: folded into the shade table below (a Stocked tick per shade)
+    return null;
   } else if (unit === 'table:kraft_shades') {       // kraft shades stocked: natural always on, others tick on/off
     const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)' };
     const cur = new Set(['natural', ...(Array.isArray(val) ? val : [])]);
@@ -825,8 +828,13 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:shade_extra') {        // let the factory enter the premium before enabling the shade
     const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)' };
     const stocked = get(S.draft, 'materials.kraft_shades') || [];
-    input = el('div', { class: 'bfgrid' }, Object.entries(ch).filter(([k]) => k !== 'natural').map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
-      el('span', {}, stocked.includes(k) ? t : `${t} · not stocked`),
+    const tick = k => el('input', { type: 'checkbox', checked: stocked.includes(k), 'aria-label': `Stock ${(ch[k] || k)} kraft`, onchange: e => {      // V3: the tick that was the "Kraft shades you stock" chips
+      const cur = new Set(['natural', ...(get(S.draft, 'materials.kraft_shades') || [])]);
+      e.target.checked ? cur.add(k) : cur.delete(k);
+      setp(S.draft, 'materials.kraft_shades', Object.keys(ch).filter(x => cur.has(x))); saveDraft(); livePreview(); render();
+    } });
+    input = el('div', { class: 'bfgrid shades' }, Object.entries(ch).filter(([k]) => k !== 'natural').map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
+      gridView() ? el('span', { class: 'shadeticks' }, tick(k), ' ', t, ' stocked') : el('span', {}, stocked.includes(k) ? t : `${t} · not stocked`),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[k] ?? '', placeholder: '0', class: cellBad(`${path}.${k}`),
         'aria-label': `Extra for ${t} kraft, rupees per kg`,
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
@@ -947,12 +955,13 @@ function fieldInput(path, label, unit, help) {
     if (sel) { const o = document.createElement('option'); o.value = ''; o.textContent = 'Choose…'; o.disabled = true; sel.prepend(o); sel.value = ''; }   // no answer yet: no option looks picked
   }
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
+  const chipRow = gridView() && (unit.startsWith('multi:') || unit.startsWith('groups:') || unit === 'combos');
   const sheetTable = gridView() && unit.startsWith('table:');
   if (sheetTable) {                                     // V2: a header row inside the small label | cell | unit tables
     const g = input.matches?.('.bfgrid') ? input : input.querySelector?.('.bfgrid');
-    if (g && !g.querySelector(':scope > .sheethead')) g.prepend(sheetHeadRow(TABLE_HEADS[unit] || ['Item', 'Rate', 'Unit']));
+    if (g && TABLE_HEADS[unit] && !g.querySelector(':scope > .sheethead')) g.prepend(sheetHeadRow(TABLE_HEADS[unit]));
   }
-  const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (sheetTable ? ' sheettable' : '') + (asRow ? ' row' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
+  const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (sheetTable ? ' sheettable' : '') + (chipRow ? ' chiprow' : '') + (asRow ? ' row' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
     head, input, help && !foldHelp ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
@@ -1241,9 +1250,8 @@ function rigidWraps(path) {
       head('Priced', 'unit', 'how the wrap is priced'), head('Rate', 'rate', 'wrap rate'), head('Time ×', 'hand_factor', 'wrapping time factor')),
     ...rows.map(r => {
       const u = ['m2', 'sheet'].includes(r.row.unit) ? r.row.unit : 'kg';
-      const seg = el('div', { class: 'seg wunit', role: 'group', 'aria-label': `${r.lab}: priced` }, Object.keys(units).map(x =>
-        el('button', { type: 'button', class: x === u ? 'on' : '', 'aria-pressed': String(x === u), title: units[x],
-          onclick: () => { if (x !== u) { rigidPut(path, r.k, 'unit', x); draw(); } } }, short[x] || units[x])));
+      const seg = el('select', { class: 'wunitsel', 'aria-label': `${r.lab}: priced`, onchange: e => { rigidPut(path, r.k, 'unit', e.target.value); draw(); } },
+        Object.keys(units).map(x => el('option', { value: x, selected: x === u }, units[x])));      // V3: three buttons became one choice
       const num_ = (prop, unit, aria) => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: r.row[prop] ?? '',
         class: rowBad(path, r.k, prop), 'aria-label': `${r.lab}, ${aria}`, oninput: e => rigidPut(path, r.k, prop, numOrNull(e.target.value)) }), el('em', {}, unit));
       // per sheet: the sheet size bought (inches), e.g. 20 × 30
@@ -1647,15 +1655,19 @@ function gradesEditor(path) {
     const bs = Object.entries(g.bs || {}).filter(([, x]) => x != null && x !== '').sort((a, b) => a[0] - b[0])[0];
     return `${bs ? `BS ${bs[1]} kg/cm² · ` : ''}${gsm} GSM · BF ${new Set(bfs).size === 1 ? bfs[0] : bfs.join('/')}`;
   };
-  const rows = keys.map(key => {
+  // V3: one table. A grade is a row: its papers (GSM and BF for the top, flute, inner and, where made, middle liners), top paper, offered. Burst strength
+  // and the layup sit on a sub-row under it. Same edit(), same paths as before: only the layout changed.
+  const midTitle = (l, t) => (l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t);
+  const layerCols = [...GRADE_LAYERS.map(([layer, title, legacy]) => ({ layer, title, legacy, mid: false })), ...mids.map(([layer, title]) => ({ layer, title: midTitle(layer, title), legacy: null, mid: true }))];
+  const nCols = 1 + layerCols.length * 2 + 3;
+  const gradeBody = key => {
     const g = grades[key] || {};
     const fixed = FIXED_GRADES.includes(key);
     const name = el('b', { class: 'gname' }, gradeTitle(g));
     const paper = el('select', { 'aria-label': 'Top paper', onchange: e => edit(key, 'top_paper', e.target.value) },
       Object.entries(S.cat.choices.top_paper).map(([k, t]) => el('option', { value: k, selected: (g.top_paper || 'kraft') === k }, t)));
-    const offered = el('label', { class: 'toggle small goffered', title: 'Untick to hide this grade from brands' },
-      el('input', { type: 'checkbox', checked: g.offered !== false, onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('.grade').classList.toggle('off', !e.target.checked); } }),
-      'Offered', infoBtn(`${path}.${key}.offered`, 'Offered'));
+    const offered = el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': 'Offered',
+      onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('.grade').classList.toggle('off', !e.target.checked); } });
     const layupText = gg => [5, 7].filter(p => plies.includes(p)).map(p => `${p}-ply ${layup(gg, p)}`).join(' · ');
     const refresh = target => {
       const gg = get(S.draft, `${path}.${key}`) || {}, box = target.closest('.grade');
@@ -1666,36 +1678,42 @@ function gradesEditor(path) {
         if (i !== target && gg[`${l}_${w}`] == null) i.value = midVal(gg, l, w);
       });
     };
-    // each layer's GSM picks from the papers stocked (a list to choose from; another GSM is allowed, with a warning)
     const paperOf = layer => (layer === 'top' && (g.top_paper || 'kraft') !== 'kraft' ? g.top_paper : 'kraft');
     const stocked = (layer, bf) => { const ps = get(S.draft, 'materials.papers_stocked') || {};
       return (paperOf(layer) === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[paperOf(layer)]) || []; };
-    const cell = (layer, title, value, extra) => {
+    const cells = ({ layer, title, legacy, mid }) => {
+      const value = what => (mid ? midVal(g, layer, what) : val(g, layer, legacy, what));
       const dl = el('datalist', { id: `dl-${key}-${layer}` }, stocked(layer, value('bf')).map(x => el('option', { value: x })));
-      return el('div', { class: 'glayer' },
-        el('span', { class: 'gl' }, title, el('span', { class: 'glu' }, ' GSM · BF'), infoBtn(`${path}.${key}.${layer}_gsm`, `${title} GSM and BF`)),
-        ['gsm', 'bf'].map(what => el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
-          value: value(what), placeholder: what === 'gsm' ? 'GSM 60–500' : 'BF 10–45', ...(extra ? { 'data-mid': `${layer} ${what}` } : {}),
-          ...(what === 'gsm' ? { list: dl.id } : {}),
-          class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
-          'aria-label': `${title} ${what.toUpperCase()}`, oninput: e => {
-            edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
-            if (what === 'bf') dl.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x })));
-            const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
-          } })), dl);
+      return ['gsm', 'bf'].map(what => el('td', { class: 'gc' }, el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
+        value: value(what), placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(mid ? { 'data-mid': `${layer} ${what}` } : {}),
+        ...(what === 'gsm' ? { list: dl.id } : {}),
+        class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
+        'aria-label': `${title} ${what.toUpperCase()}`, oninput: e => {
+          edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
+          if (what === 'bf') dl.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x })));
+          const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
+        } }), what === 'gsm' ? dl : null));
     };
-    const layers = GRADE_LAYERS.map(([layer, title, legacy]) => cell(layer, title, what => val(g, layer, legacy, what)));
-    const midTitle = (l, t) => l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t;
-    const midRow = mids.length ? [el('div', { class: 'gsub muted small' }, plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply'),
-      el('div', { class: 'glayers gmid' }, mids.map(([l, t]) => cell(l, midTitle(l, t), what => midVal(g, l, what), true))),
-      el('div', { class: 'glayup muted small' }, layupText(g))] : [];
-    return el('div', { class: 'grade' + (g.offered === false ? ' off' : '') },
-      el('div', { class: 'ghead' }, name, offered,
-        el('label', { class: 'gpaper' }, el('span', { class: 'muted small' }, 'Top paper'), paper, infoBtn(`${path}.${key}.top_paper`, 'Top paper')),
-        fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base grade')
-          : el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, 'Remove')),
-      el('div', { class: 'glayers' }, layers), ...midRow, bsRow(path, key, g, val, plies));
-  });
+    const bs = bsRow(path, key, g, val, plies);
+    return el('tbody', { class: 'grade' + (g.offered === false ? ' off' : ''), 'data-key': key, 'data-rk': [...path.split('.'), key].join('|') },
+      el('tr', { class: 'grow' },
+        el('td', { class: 'gnm' }, name, fixed ? el('span', { class: 'gfixed muted small', title: 'One of your four base grades, light to heavy; we suggest from these by product weight. Change the papers freely.' }, 'Base') : null),
+        ...layerCols.flatMap(cells),
+        el('td', { class: 'gpaper' }, paper), el('td', { class: 'goff' }, offered),
+        el('td', { class: 'gact' }, fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${gradeTitle(g)}`, onclick: () => remove(key) }, '✕'))),
+      mids.length || bs ? el('tr', { class: 'gsubrow' }, el('td', { colspan: nCols },
+        mids.length ? el('div', { class: 'glayup muted small' }, layupText(g)) : null, bs)) : null);
+  };
+  const midFor = plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply';
+  const gthead = el('thead', {},
+    el('tr', {}, el('th', { rowspan: 2, class: 'gnm' }, 'Grade'),
+      ...layerCols.map(c => el('th', { colspan: 2, class: 'gl' }, c.title, c.mid ? el('span', { class: 'gmidfor' }, ` ${midFor}`) : null, infoBtn(`${path}.standard.${c.layer}_gsm`, `${c.title} GSM and BF`))),
+      el('th', { rowspan: 2 }, 'Top paper', infoBtn(`${path}.standard.top_paper`, 'Top paper')),
+      el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2, class: 'gact' })),
+    el('tr', {}, ...layerCols.flatMap(() => [el('th', { class: 'gs' }, 'GSM'), el('th', { class: 'gs' }, 'BF')])));
+  const colw = [150, ...layerCols.flatMap(() => [58, 58]), 88, 58, 38];
+  const rows = el('div', { class: 'gtablewrap' }, el('table', { class: 'gtable', style: { width: `${colw.reduce((x, y) => x + y, 0)}px` } },
+    el('colgroup', {}, colw.map(w => el('col', { style: { width: `${w}px` } }))), gthead, keys.map(gradeBody)));
   // one-time note on a card saved before middle liners existed: they price as the inner liner until changed
   const old = mids.length && !middleNote() && keys.some(k => (grades[k] || {}).middle_gsm == null);
   const std = grades.standard || {};
@@ -2375,7 +2393,7 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
   g.querySelector(':scope > .field.row')?.before(sheetHeadRow(rowsHeadCols()));        // right above its first row (a table or a switch may come before it)
   return g;
 }
-const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade', 'Extra', 'Unit'],
+const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
   'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
