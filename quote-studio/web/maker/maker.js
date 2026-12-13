@@ -2343,7 +2343,11 @@ function flow() {
 function saveFlow() { try { localStorage.setItem(flowKey(), JSON.stringify(flow())); } catch { /* remembered for this visit only */ } }
 // published before = this browser saw a publish, or what the server holds is a filled-in card: a new card has no city
 // or phone yet (the API returns the full card with defaults, so box types and rates can't tell)
+// N1 (13 Dec): "published before" is what the server recorded (rates_set: the factory's first publish; demos ship set). The admin
+// always gives a new factory a mobile number, so the old test (a phone or a city on the profile) made every admin-created factory
+// look returning on day one. An older server without the field keeps the old test.
 function everPublished() {
+  if (typeof S.server?.rates_set === 'boolean') return S.server.rates_set || !!flow().published;
   const sd = S.server?.data || {};
   return !!(flow().published || String(sd.profile?.city || '').trim() || String(sd.profile?.phone || '').trim());
 }
