@@ -83,6 +83,19 @@ def _money_rows(rows, keys):
     return out
 
 
+def clean_phone(v):
+    """The customer's WhatsApp number as digits with the country code (a 10-digit number gets 91); '' when blank.
+    10 to 13 digits, or a 400. Kept with the job only: it never goes to Snaplogo, the share page or the brand side."""
+    if v in (None, ""):
+        return ""
+    digits = re.sub(r"\D", "", str(v))
+    if len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if not 10 <= len(digits) <= 13:
+        raise JobError(400, "The WhatsApp number must have 10 to 13 digits")
+    return "91" + digits if len(digits) == 10 else digits
+
+
 def snapshot(result):
     """The parts of a POST …/test result a job keeps. Drops rates (board layers' per-kg prices, routing, machine
     hours, wastage) and keeps the cost split for the factory's own view only (never shown on the share page)."""
@@ -105,6 +118,14 @@ def snapshot(result):
     board = result.get("board") if isinstance(result.get("board"), dict) else {}
     terms = result.get("terms") if isinstance(result.get("terms"), dict) else {}
     maker = result.get("maker") if isinstance(result.get("maker"), dict) else {}
+    od = (result.get("test") or {}).get("order") if isinstance((result.get("test") or {}).get("order"), dict) else {}
+    order = {}                                  # what the customer asked beyond the box: words for the quote text, never priced
+    if sp.get("pincode") or sp.get("city"):
+        order["deliver"] = _text(sp.get("pincode") or sp.get("city"), 40)
+    if _num(od.get("needed_in_days"), 1, 365) is not None:
+        order["needed_in_days"] = int(_num(od["needed_in_days"]))
+    if od.get("sample") in ("plain", "printed"):
+        order["sample"] = od["sample"]
     segs = [s for s in (geo.get("segments") or [])[:MAX_SEGMENTS]
             if isinstance(s, list) and len(s) >= 5 and all(_num(x) is not None for x in s[:4])]
     return {
@@ -128,7 +149,8 @@ def snapshot(result):
                      "cost_split": _money_rows(sel.get("cost_split"), ("key", "label", "per_box")),
                      "weight_kg_box": _num(sel.get("weight_kg_box"), 0)},
         "terms": {k: terms.get(k) for k in ("gst_pct", "validity_days", "payment", "lead_days", "freight_basis",
-                                            "tooling")},
+                                            "tooling", "freight")},
+        "order": order,
     }
 
 
@@ -262,11 +284,26 @@ def quote_text(snap, adjust_pct=0, maker_name=None):
     tl = tooling_text(snap)
     if tl:
         lines.append(tl)
+    order = snap.get("order") or {}
+    fr = terms.get("freight") if _num(terms.get("freight"), 0) is not None else None
+    where = order.get("deliver")
+    if fr is not None:                              # a zone freight rate was priced: the amount, as an estimate
+        lines.append(f"Freight to {where or 'your pincode'}: ₹{fr:,.0f} extra (estimate, confirmed at dispatch)")
+    elif where:
+        lines.append(f"Delivery to {where}: ex-works, freight at actuals")
+    asks = []
+    if order.get("needed_in_days"):
+        asks.append(f"Needed in {order['needed_in_days']} days")
+    if order.get("sample"):
+        asks.append(f"{order['sample']} sample requested")
+    if asks:
+        lines.append(" · ".join(asks))
     t = []
     if terms.get("gst_pct") is not None:
         t.append(f"GST {terms['gst_pct']:g}% extra")
     fb = str(terms.get("freight_basis") or "")
-    t.append("ex-works" if not fb or fb.lower().startswith("ex-works") else "freight included")
+    if fr is None and not where:                    # as before: one word on freight when nothing was asked
+        t.append("ex-works" if not fb or fb.lower().startswith("ex-works") else "freight included")
     if terms.get("payment"):
         t.append(str(terms["payment"]).split(",")[0].strip())
     if terms.get("lead_days"):
@@ -301,7 +338,7 @@ def job_out(r, full=True):
     out = {"id": r["id"], "name": r["name"], "created": r["created"], "updated": r["updated"],
            "summary": summary(snap), "price_per_box": first.get("per_box"), "qty": first.get("qty"),
            "adjust_pct": d.get("adjust_pct") or 0, "shared": bool(r.get("share_token")),
-           "sent_to_snaplogo": d.get("brief_id")}
+           "sent_to_snaplogo": d.get("brief_id"), "customer_phone": d.get("customer_phone") or ""}
     if full:
         out.update(form=d.get("form") or {}, result=snap, lead_text=d.get("lead_text") or "",
                    share_url=f"/q/{r['share_token']}" if r.get("share_token") else None,
@@ -322,6 +359,8 @@ def create(mid, body):
     snap = snapshot(body.get("result"))
     data = {"form": form, "snapshot": snap, "adjust_pct": clean_adjust(body.get("adjust_pct")),
             "lead_text": str(body.get("lead_text") or "")[:MAX_LEAD], "quoted_at": db.now()}
+    if body.get("customer_phone"):
+        data["customer_phone"] = clean_phone(body["customer_phone"])
     name = _text(body.get("name"), 80) or _default_name(snap)
     t = db.now()
     jid = db._insert_new("JOB", lambda nid: db.ex(
@@ -341,6 +380,8 @@ def update(mid, jid, body):
         d["adjust_pct"] = clean_adjust(body["adjust_pct"])
     if "lead_text" in body:
         d["lead_text"] = str(body["lead_text"] or "")[:MAX_LEAD]
+    if "customer_phone" in body:
+        d["customer_phone"] = clean_phone(body["customer_phone"])
     name = _text(body["name"], 80) if body.get("name") else r["name"]
     db.ex("update maker_jobs set name=?, data=?, updated=? where id=?", (name, json.dumps(d), db.now(), jid))
     return job_out(_get(mid, jid))

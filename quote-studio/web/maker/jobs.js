@@ -1,7 +1,8 @@
 // "Quote a job" outputs and saved jobs (agent J). Backend: backend/maker_jobs.py via maker_api.py's jobs block.
 //
-// renderOutputs(host, ctx, { form, result, adjustPct, jobId?, name?, leadText?, onSaved? })
-//   The quote text preview and the Copy for WhatsApp / PDF / Share link / Save buttons. Share and PDF save the job
+// renderOutputs(host, ctx, { form, result, adjustPct, jobId?, name?, phone?, leadText?, onSaved?, onField? })
+//   The quote text preview, the customer's name and WhatsApp number, and the Send on WhatsApp / Copy / PDF / Share link / Save buttons.
+//   onField({name?, phone?}) is called as either is typed, so the caller can keep them across re-renders. Share and PDF save the job
 //   first when it has no id yet. Returns { jobId() } so the caller can keep the saved id across re-renders.
 // renderJobs(host, ctx, { onOpen })
 //   "My jobs": latest first; tapping a row fetches the full job and calls onOpen(job) (job.form refills the form,
@@ -23,17 +24,20 @@ async function copyText(text) {
   return ok;
 }
 
-export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = null, name = '', leadText = '', onSaved } = {}) {
+export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = null, name = '', phone = '', leadText = '', onSaved, onField } = {}) {
   const el = ctx.el || elDefault;
   let id = jobId, text = '', busy = false;
   const priced = !!(result && result.can_make && (result.breaks || []).length);
   const pre = el('pre', { class: 'mj-text', 'aria-live': 'polite' }, priced ? 'Writing the quote…' : 'The quote text appears when the job is priced.');
-  const nameIn = el('input', { class: 'mj-name', type: 'text', maxlength: 80, value: name || '', placeholder: 'Job name (customer or box)', 'aria-label': 'Job name' });
+  const nameIn = el('input', { class: 'mj-name', type: 'text', maxlength: 80, value: name || '', placeholder: 'Customer or job name', 'aria-label': 'Customer or job name',
+    oninput: () => onField && onField({ name: nameIn.value }) });
+  const phoneIn = el('input', { class: 'mj-phone', type: 'tel', inputmode: 'tel', maxlength: 20, value: phone || '', placeholder: 'Customer WhatsApp number', 'aria-label': 'Customer WhatsApp number',
+    oninput: () => onField && onField({ phone: phoneIn.value }) });
   const linkRow = el('div', { class: 'mj-link', hidden: true });
   const b = (label, cls, fn) => el('button', { class: `btn ${cls}`, type: 'button', disabled: !priced, onclick: fn }, label);
 
   async function save() {
-    const body = { name: nameIn.value.trim() || undefined, form, result, adjust_pct: adjustPct, lead_text: leadText || undefined };
+    const body = { name: nameIn.value.trim() || undefined, form, result, adjust_pct: adjustPct, lead_text: leadText || undefined, customer_phone: phoneIn.value.trim() };
     const job = id ? await ctx.req('PATCH', `${base(ctx)}/jobs/${id}`, body) : await ctx.req('POST', `${base(ctx)}/jobs`, body);
     id = job.id;
     if (!nameIn.value.trim()) nameIn.value = job.name;
@@ -52,7 +56,20 @@ export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = 
     try { await fn(); } catch (e) { ctx.toast(e.message || 'Something went wrong'); } finally { busy = false; }
   };
 
-  const copyBtn = b('Copy for WhatsApp', 'mj-wa', guard(async () => {
+  // the number the way wa.me wants it: digits with the country code (a 10-digit number is Indian); blank opens WhatsApp's own contact picker
+  const waNumber = () => {
+    let d = phoneIn.value.replace(/\D/g, '');
+    if (d.length === 11 && d[0] === '0') d = d.slice(1);
+    if (d && (d.length < 10 || d.length > 13)) return null;
+    return d.length === 10 ? '91' + d : d;
+  };
+  const sendWaBtn = b('Send on WhatsApp', 'mj-sendwa', () => {
+    const n = waNumber();
+    if (n === null) { ctx.toast('The WhatsApp number must have 10 to 13 digits'); return; }
+    if (!text) { ctx.toast('The quote text is still being written'); return; }
+    window.open(`https://wa.me/${n}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');     // opened inside the tap; nothing is sent from our server
+  });
+  const copyBtn = b('Copy', 'line mj-copy', guard(async () => {
     ctx.toast(await copyText(text) ? 'Quote copied. Paste it in WhatsApp.' : 'Could not copy. Select the text and copy it.');
   }));
   const pdfBtn = b('PDF', 'line', async () => {
@@ -89,8 +106,8 @@ export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = 
 
   host.replaceChildren(el('div', { class: 'mj-out' },
     pre,
-    el('div', { class: 'mj-acts' }, copyBtn, pdfBtn, shareBtn),
-    el('div', { class: 'mj-save' }, nameIn, saveBtn),
+    el('div', { class: 'mj-cust' }, nameIn, phoneIn),
+    el('div', { class: 'mj-acts' }, sendWaBtn, copyBtn, pdfBtn, shareBtn, saveBtn),
     linkRow,
     sendBtn,
     adjustPct ? el('p', { class: 'mj-adj muted small' }, `Prices include your ${adjustPct > 0 ? '+' : ''}${adjustPct}% for this quote only. Your rates are unchanged.`) : null));

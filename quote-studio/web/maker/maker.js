@@ -3526,7 +3526,7 @@ const Q = { lead: '', photos: [], amber: new Set(), undo: null, read: null, busy
 function resetQuote(keepPrefill = true) {
   try { Q.rec?.stop(); } catch { /* not listening */ }
   Object.assign(Q, { lead: '', photos: [], amber: new Set(), undo: null, read: null, busy: false, adjust: 0, applied: null, text: '', cmpOpen: false, from: null,
-    jobId: null, jobName: '', rec: null });
+    jobId: null, jobName: '', jobPhone: '', rec: null });
   if (!keepPrefill) Q.prefilled = {};
 }
 
@@ -3747,7 +3747,7 @@ async function openJob(job) {
     Q.adjust = Number(full.adjust_pct) || 0;
     Q.lead = full.lead_text || '';
     Q.from = full.name || null;
-    Q.jobId = full.id || null; Q.jobName = full.name || '';
+    Q.jobId = full.id || null; Q.jobName = full.name || ''; Q.jobPhone = full.customer_phone || '';
     S.testResult = null;
     render();
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -4375,7 +4375,9 @@ function localQuoteText(q) {
   const spread = sel.one_time.length && sel.one_time.every(o => o.included);
   const breaks = (q.breaks?.length ? q.breaks : [sel]).map(b => `${num(b.qty)} pcs: ${inr(adj(b.per_box), 2)}/box`).join(' · ');
   const tool = spread || !sel.one_time.length ? '' : `${sel.one_time.map(o => o.label.split(',')[0]).join(' + ')} ${inr(sel.one_time_total, 0)} one-time · `;
-  return `*${name}* quote · ${briefLine(q)}\n${breaks}\n${tool}GST ${terms.gst_pct}% extra · ${terms.freight != null ? 'freight ' + inr(terms.freight, 0) : 'ex-works'} · ${terms.lead_days} working days · valid ${terms.validity_days} days`;
+  const f = testFields(), where = f.pincode || f.city;
+  const asks = [f.needed_in_days > 0 ? `Needed in ${f.needed_in_days} days` : '', f.sample && f.sample !== 'none' ? `${f.sample} sample requested` : ''].filter(Boolean).join(' · ');
+  return `*${name}* quote · ${briefLine(q)}\n${breaks}\n${tool}${asks ? asks + '\n' : ''}GST ${terms.gst_pct}% extra · ${terms.freight != null ? `freight to ${where || 'you'} ${inr(terms.freight, 0)} extra` : 'ex-works'} · ${terms.lead_days} working days · valid ${terms.validity_days} days`;
 }
 async function fillText(q) {
   const host = $('qjtext');
@@ -4393,8 +4395,9 @@ async function fillText(q) {
   let pre = null;
   if (m) {
     try {
-      m.renderOutputs(outs, jobsCtx(), { form, result: q, adjustPct: Q.adjust || 0, leadText: Q.lead || '', jobId: Q.jobId, name: Q.jobName,
-        onSaved: job => { Q.jobId = job.id; Q.jobName = job.name; } });
+      m.renderOutputs(outs, jobsCtx(), { form, result: q, adjustPct: Q.adjust || 0, leadText: Q.lead || '', jobId: Q.jobId, name: Q.jobName, phone: Q.jobPhone,
+        onField: v => { if ('name' in v) Q.jobName = v.name; if ('phone' in v) Q.jobPhone = v.phone; },
+        onSaved: job => { Q.jobId = job.id; Q.jobName = job.name; Q.jobPhone = job.customer_phone || Q.jobPhone; } });
       return;
     } catch { /* fall through to the basic buttons */ }
   }
