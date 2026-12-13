@@ -22,8 +22,8 @@ class Debug(unittest.TestCase):
                 d = pricing.debug_trace(q, q["spec"], pricing.with_carton_die(pricing.full_rate_card(rc), q["spec"]))
                 titles = [x["title"] for x in d]
                 self.assertNotIn("Debug", titles, (mid, sp, d))
-                rows = " ".join(r for x in d for r in x["rows"])
-                self.assertIn(f"Price per box = ₹{q['selected']['per_box']:,.2f}", rows)
+                price = [r for x in d for r in x["rows"] if r[0] == "Price a box"]
+                self.assertEqual(price[0][2], f"₹{q['selected']['per_box']:,.2f}", (mid, sp))
                 n += 1
         self.assertGreater(n, 20)
 

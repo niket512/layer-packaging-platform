@@ -46,10 +46,14 @@ class Punching(unittest.TestCase):
 
 
 class Formula(unittest.TestCase):
-    def test_steps(self):
-        for t in ("1 · Size and sheet", "2 · Sheets", "3 · Each step", "4 · Per box", "5 · Order"):
-            self.assertIn(t, JS)
-        self.assertIn("...splitGroups(parts.filter(r => r.key !== 'margin'), S.testType)", JS)       # conversion grouped as on a costing sheet
+    def test_steps(self):                     # 13 Dec: the steps now come from the engine (pricing.debug_trace), as equations
+        import copy, server
+        rc = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        s, _ = server.test_brief({"design": "0201", "inner_dims": [300, 200, 150], "quantity": 1000, "print_method": "flexo", "print_colours": 1}, rc)
+        q = pricing.quote(s, rc)
+        titles = [x["title"] for x in pricing.debug_trace(q, q["spec"], pricing.full_rate_card(rc))]
+        self.assertEqual(titles, ["1 · Box size", "2 · Sheet and ups", "3 · Board per m²", "4 · Sheets", "5 · Board cost",
+                                  "6 · Cost of each step", "7 · Margin and price", "8 · Order"])
 
     def test_corrugation_and_machines_are_conversion(self):
         for k in ("corrugation", "cutting", "joining", "sheet_pasting"):

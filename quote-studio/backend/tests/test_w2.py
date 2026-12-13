@@ -65,9 +65,10 @@ class Rest(unittest.TestCase):
         self.assertIn("die_cut", sec["op_keys"])
 
     def test_debug_formula_on_quote_a_job(self):
-        self.assertIn("function formulaBox(q)", JS)
-        self.assertIn("formulaBox(q),", JS)
-        self.assertIn("How this price is calculated (debug)", JS)
+        # 13 Dec: the working is shown as equations inside "How this price is built" (pricing.debug_trace)
+        self.assertNotIn("formulaBox(", JS)
+        self.assertIn("q.debug.map(", JS)
+        self.assertIn("'How this price is built'", JS)
 
 
 if __name__ == "__main__":
