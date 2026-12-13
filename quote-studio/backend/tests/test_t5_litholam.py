@@ -73,7 +73,7 @@ class FactoryTick(unittest.TestCase):
 
     def test_one_control_shows_at_a_time(self):
         kav = pricing.card_for_form(DEMOS["MK-KAVERI"])
-        self.assertEqual(self.fields(kav), ["capability.carton_backings@corrugated"])
+        self.assertEqual(self.fields(kav), [])                        # (13 Dec: the litho-lam tick under Corrugated board is gone)
         rc = copy.deepcopy(kav)
         rc["capability"].update(materials=["carton"], carton_backings=["flute"])
         self.assertEqual(self.fields(rc), ["capability.carton_backings@make"])      # no corrugated: the What you make list holds it

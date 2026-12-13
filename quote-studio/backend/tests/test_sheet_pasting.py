@@ -116,7 +116,7 @@ class Engine(unittest.TestCase):
 class Form(unittest.TestCase):
     def test_rows_gates_and_info(self):
         rows = {f[0]: f for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        self.assertIn("board_source=reels", rows["capability.board_make"][4])
+        self.assertNotIn("capability.board_make", rows)                 # (13 Dec: "How you make board" is no longer asked; a card that holds single_facer keeps it)
         self.assertIn("making.sheet_pasting_per_m2", catalog.ESSENTIALS)
         self.assertNotIn("making.sheet_pasting_per_m2", catalog.visible_fields(REELS, "quote"))
         sf = with_(REELS, **{"capability.board_make": "single_facer"})

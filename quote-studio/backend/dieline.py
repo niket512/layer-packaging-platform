@@ -39,7 +39,8 @@ def allow_per_side(t, axis=None):
 
 # Board caliper by flute (mm). "none" is a single board (duplex/carton).
 CALIPER = {"E": 1.5, "B": 3.0, "C": 4.0, "A": 4.8, "F": 1.0, "BC": 7.0, "EB": 4.5, "BE": 4.5, "AC": 8.5, "BB": 6.0, "CC": 8.0, "EE": 3.0,
-           "AB": 7.5, "ABC": 12.0, "BBC": 10.0, "none": 0.5}
+           "AB": 7.5, "ABC": 12.0, "BBC": 10.0, "none": 0.5,
+           "G": 0.6, "AA": 9.5, "AAA": 14.5, "ABA": 12.5, "ACA": 13.5, "BBB": 9.0, "BCB": 10.0, "CCC": 12.0}
 
 STYLES = {
     "rsc": "Shipping box (RSC, FEFCO 0201)",

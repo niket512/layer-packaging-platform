@@ -105,7 +105,7 @@ DEFAULT_RATE_CARD = {
             "extra_heavy": {"label": "Extra heavy-duty", "top_gsm": 250, "top_bf": 25, "medium_gsm": 180,
                             "medium_bf": 22, "inner_gsm": 250, "inner_bf": 25, "top_paper": "kraft"},
         },
-        "takeup": {"E": 1.25, "B": 1.35, "C": 1.45, "A": 1.5, "F": 1.2},   # paper used per m² of flute, by flute
+        "takeup": {"E": 1.25, "B": 1.35, "C": 1.45, "A": 1.5, "F": 1.2, "G": 1.15},   # paper used per m² of flute, by flute
         "trim_pct": 3,                    # corrugator reel and side trim on board made from reels
         "startup_m": 0,                   # corrugator start-up, metres of board per order (reels, per-job wastage only)
         "rates_updated": "",              # date the paper prices were set (YYYY-MM-DD); flagged after 30 days
@@ -254,10 +254,11 @@ DEFAULT_RATE_CARD = {
         "press_trim_mm": 8,               # litho-lam top sheet on the press
         "press_gap_mm": 6,
         "press_gripper_mm": 10,
-        "caliper_mm": {"E": 1.5, "B": 3.0, "C": 4.0, "A": 4.8, "F": 1.0,     # board thickness: sets the outside
+        "caliper_mm": {"E": 1.5, "B": 3.0, "C": 4.0, "A": 4.8, "F": 1.0, "G": 0.6,     # board thickness: sets the outside
                        "BC": 7.0, "EB": 4.5, "BE": 4.5, "AC": 8.5,          # size (and the allowance when it is
                        "BB": 6.0, "CC": 8.0, "EE": 3.0,                       # (same-flute double wall)
                        "AB": 7.5, "ABC": 12.0, "BBC": 10.0,                   # (wall construction ticks)
+                       "AA": 9.5, "AAA": 14.5, "ABA": 12.5, "ACA": 13.5, "BBB": 9.0, "BCB": 10.0, "CCC": 12.0,
                        "ply_7": 10.0, "ply_9": 14.0},                        # left blank)
     },
     "other_charges": [],                  # [{name, basis: box|sheet|kg|m2|job, inr}]: misc costs, margin applies
@@ -1394,9 +1395,9 @@ SPEC_DEFAULTS = {
     "greyboard_mm": None, "wrap": None, "closure": None,        # rigid only (dropped on other routes)
 }
 RIGID_KEYS = ("greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "foil_sq_in")   # (the last three: 12 Dec)
-FLUTES_FOR_PLY = {3: ("E", "B", "C", "A", "F"), 5: ("BC", "EB", "BE", "AC", "BB", "CC", "EE", "AB"),
-                  7: ("BC", "BB", "CC", "ABC", "BBC"), 9: ("BC",)}
-SAME_FLUTE = {"BB", "CC", "EE"}          # single-flute double wall: offered only when no mixed pair can be made
+FLUTES_FOR_PLY = {3: ("E", "B", "C", "A", "F", "G"), 5: ("BC", "EB", "BE", "AC", "BB", "CC", "EE", "AB", "AA"),
+                  7: ("BC", "BB", "CC", "ABC", "BBC", "AAA", "ABA", "ACA", "BBB", "BCB", "CCC"), 9: ("BC",)}
+SAME_FLUTE = {"AA", "BB", "CC", "EE"}          # single-flute double wall: offered only when no mixed pair can be made
 PLIES = (3, 5, 7, 9)
 CALIPER_7PLY = 10.0
 CALIPER_9PLY = 14.0
@@ -1843,7 +1844,8 @@ DESIGN_BOARD = {
                  (7, "BB"), (7, "CC"), (9, "BC")],
 }
 # Offered only with explicit wall-construction ticks (old cards never offered them, so their offered set holds)
-DESIGN_BOARD_TICKED = {"lidbase": [(5, "AB")], "shipping": [(5, "AB"), (7, "ABC"), (7, "BBC")]}
+DESIGN_BOARD_TICKED = {"mailer": [(3, "G")], "product": [(3, "G")], "lidbase": [(5, "AB")],
+                       "shipping": [(5, "AB"), (5, "AA"), (7, "ABC"), (7, "BBC"), (7, "AAA"), (7, "ABA"), (7, "ACA"), (7, "BBB"), (7, "BCB"), (7, "CCC")]}
 SHEET_FLUTES = {3: ("E", "B", "C"), 5: ("BC",), 7: ("BC",), 9: ("BC",)}      # what corrugated-sheet suppliers stock
 
 
@@ -1856,10 +1858,10 @@ def combo_key(ply, flute):
 
 COMBO_SPEC = {combo_key(p, f): (p, f) for p in (3, 5, 7, 9) for f in FLUTES_FOR_PLY[p]}
 # the ticks the form offers (TAB3 spec); the rest (EE, CC, BCC, BBB, CCC, BCBC) show only when a card holds them
-COMBO_TICKS = {"single": ["A", "B", "C", "E", "F"], "double": ["BC", "EB", "AC", "AB", "BE", "BB"],
-               "triple": ["ABC", "BBC"]}
+COMBO_TICKS = {"single": ["A", "B", "C", "E", "F", "G"], "double": ["BC", "EB", "AC", "AB", "BE", "AA", "BB", "CC"],
+               "triple": ["ABC", "BBC", "AAA", "ABA", "ACA", "BBB", "BCB", "CCC"]}
 COMBO_ORDER = [c for g in COMBO_TICKS.values() for c in g] + [c for c in COMBO_SPEC if not any(c in g for g in COMBO_TICKS.values())]
-FLUTE_LETTERS = ("E", "B", "C", "A", "F")
+FLUTE_LETTERS = ("E", "B", "C", "A", "F", "G")
 
 
 def flute_combos(rc):
@@ -1900,8 +1902,8 @@ LADDER_HEAVY = [("light", "Light", 3, "B", "standard"), ("everyday", "Everyday",
                 ("extra", "Extra heavy", 7, "BC", "extra_heavy"), ("quad", "Quad wall", 9, "BC", "extra_heavy")]
 LADDERS = {"mailer": LADDER_LIGHT, "product": LADDER_LIGHT, "tray": LADDER_LIGHT,
            "lidbase": LADDER_HEAVY, "shipping": LADDER_HEAVY}
-FLUTE_PITCH = {"F": 2.4, "E": 3.2, "B": 6.5, "C": 7.9, "A": 8.7}          # mm, crest to crest
-PRINT_ON = {"F": "crisp", "E": "crisp", "B": "good", "C": "bold", "A": "bold"}
+FLUTE_PITCH = {"G": 1.8, "F": 2.4, "E": 3.2, "B": 6.5, "C": 7.9, "A": 8.7}          # mm, crest to crest
+PRINT_ON = {"G": "crisp", "F": "crisp", "E": "crisp", "B": "good", "C": "bold", "A": "bold"}
 STACK_NEED = {"none": 3, "light": 3, "medium": 6, "heavy": 8}               # courier handling ≈ 3 high
 # trade rule: burst strength (kg/cm²) → safe load inside a box (kg)
 BURST_TO_KG = [(4, 2), (6, 4), (8.8, 9), (10.5, 16), (12.3, 23), (14.1, 29), (19.3, 43), (24.6, 54)]

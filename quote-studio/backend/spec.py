@@ -30,9 +30,10 @@ ENUMS = {
     "order_frequency": {"one_time": "One-time", "monthly": "Monthly", "quarterly": "Quarterly"},
     "ply": {3: "3-ply", 5: "5-ply", 7: "7-ply", 9: "9-ply"},
     "flute": {"E": "E-flute (thin, smooth print)", "B": "B-flute", "C": "C-flute", "A": "A-flute",
-              "F": "F-flute", "BC": "BC double wall", "EB": "EB double wall",
+              "F": "F-flute", "G": "G-flute (micro)", "AA": "AA double wall", "BC": "BC double wall", "EB": "EB double wall",
               "BE": "BE double wall", "AC": "AC double wall", "AB": "AB double wall", "BB": "BB double wall",
-              "CC": "CC double wall", "EE": "EE double wall", "ABC": "ABC triple wall", "BBC": "BBC triple wall"},
+              "CC": "CC double wall", "EE": "EE double wall", "ABC": "ABC triple wall", "BBC": "BBC triple wall",
+              "AAA": "AAA triple wall", "ABA": "ABA triple wall", "ACA": "ACA triple wall", "BBB": "BBB triple wall", "BCB": "BCB triple wall", "CCC": "CCC triple wall"},
     "board_colour": {"kraft": "Brown kraft", "white": "White"},
     "kraft_shade": {"natural": "Natural brown", "golden": "Golden"},   # kraft board only; missing = natural
     "print_look": {"none": "No print", "logo": "Logo or text, 1–2 colours", "full": "Full-colour design"},
@@ -207,7 +208,7 @@ def clean(key, v):
         return v
     if key == "print_colours":
         v = int(float(v))
-        if not 0 <= v <= 6:
+        if not 0 <= v <= 9:
             raise ValueError("colours")
         return v
     if key == "carton_gsm":

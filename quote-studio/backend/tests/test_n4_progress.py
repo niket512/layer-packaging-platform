@@ -32,8 +32,8 @@ class Status(unittest.TestCase):
     def test_the_carton_list_is_only_counted_with_mono_cartons(self):
         raw = answered(new_raw())
         self.assertNotIn("capability.carton_backings", [x["path"] for x in catalog.onboarding_status(raw)["needed"]])
-        raw["capability"]["materials"] = ["corrugated", "carton"]
-        self.assertIn("capability.carton_backings", [x["path"] for x in catalog.onboarding_status(raw)["needed"]])
+        raw["capability"]["materials"] = ["corrugated", "carton"]       # (13 Dec: litho-lam is no longer offered, so mono cartons are card only and nothing is asked)
+        self.assertNotIn("capability.carton_backings", [x["path"] for x in catalog.onboarding_status(raw)["needed"]])
 
 
 class Endpoint(HttpCase):

@@ -785,7 +785,7 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'colours') {
     rowOK = true;
     input = el('select', { onchange: e => change(Number(e.target.value)) },
-      [0, 1, 2, 3, 4, 5, 6].map(n => el('option', { value: n, selected: val === n }, n)));
+      [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => el('option', { value: n, selected: val === n }, n)));
   } else if (unit === 'table:paper_bf') {          // C4: the factory's own BF list, saved whole (+ Add BF, × remove)
     input = paperBfEditor(path, val);
   } else if (unit === 'table:white_top_bf') {      // C3: white-top ₹/kg by BF; blank = the flat white-top rate
@@ -2569,7 +2569,7 @@ const SCOPE_TAG = { corrugated: 'Corrugated', carton: 'Mono carton', rigid: 'Rig
 const GROUP_TITLE = { top: 'Your factory', common: 'For every box type' };
 const PRINT_ORDER = { corrugated: ['flexo', 'digital', 'screen', 'litholam', 'offset'], carton: ['offset', 'digital_card', 'screen', 'digital'], rigid: ['rigid_wrapprint', 'offset', 'digital_card', 'digital'] };
 const MAKE_BORROW = { rigid: ['carton_cutter'], carton: ['bought_inserts'] };
-const PRINT_BORROW = { corrugated: ['offset'], carton: ['screen'], rigid: ['offset', 'digital_card'] };
+const PRINT_BORROW = { corrugated: [], carton: ['screen'], rigid: ['offset', 'digital_card'] };
 const ALSO_CORRUGATED = { offset: { title: 'Offset printing for litho-lam', intro: 'Prints your litho-lam sheets. Set-up is paid once per order; run cost is per 1,000 sheets.' } };
 const ALSO_RIGID = {
   carton_cutter: { title: 'Die-cutting, wraps', intro: 'Your die-cutter for rigid wraps. Blank uses your corrugated die-cutting rates.' },
@@ -2677,7 +2677,7 @@ const QUOTE_CURVE = false;
 // V4b: the Live sample quote card (and the price in the phone save bar) repeated what the rate rows already say (set true to bring it back)
 const QUOTE_LIVE = false;
 // V4b: sections that left Quotation (their saved values are kept; only the editing is hidden): freight and samples, other charges
-const QUOTE_HIDDEN = new Set(['delivery', 'other']);
+const QUOTE_HIDDEN = new Set(['delivery', 'other', 'litholam']);
 function buildSteps(view) {
   const ret = everPublished();
   const groups = ['top', ...quoteTabs(), 'common'];
@@ -3725,7 +3725,7 @@ function testState() {
     t._flutes = fl; t._plies = plies;
   }
   t.print_method = keep(t.print_method, t.prints, t.prints.find(p => p !== 'none') || 'none');
-  t._maxCol = t.print_method === 'digital' ? 4 : Math.max(1, Math.min(6, o.max_colours || 4));
+  t._maxCol = t.print_method === 'digital' ? 4 : Math.max(1, Math.min(9, o.max_colours || 4));
   if (t.print_method === 'none') t.print_colours = 0;
   else t.print_colours = Math.min(t._maxCol, Math.max(1, Number(t.print_colours) || (type === 'corrugated' ? 1 : 4)));
   t.finish = keep(t.finish, o.finishes, 'none');

@@ -54,13 +54,9 @@ RATE_SECTIONS = [
          ("capability.flute_combos", "Wall construction", "combos",
           "Tick each flute combination you make. Single wall is 3-ply, double wall 5-ply, triple wall 7-ply"),
          ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
-         ("capability.board_make", "How you make board", "board_make",
-          "Automatic line: finished board in one pass. Single facer: 2-ply, then liners pasted on a pasting machine", REELS),
          ("capability.diecut_max_mm", "Largest die-cut sheet", "mm×mm",
           "Only if your die-cutter takes a smaller sheet than your corrugator. Optional; not used in prices yet"),
          ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
-         ("capability.carton_backings", "Litho-lam: offset-printed sheet pasted on flute", "backing_tick:flute",
-          "Tick if you paste an offset-printed sheet onto E or F flute (printed mailers, gift boxes). It adds Mono carton to your box types", "capability.materials~corrugated"),
      ]},
     # "Slotting and joints you run" and "Cutting and extras you run" were removed (TAB3 item 5): the operations a factory
     # runs are implied by the designs it ticks (pricing.design_ops); their switches live in Quotation's "More operations".
@@ -649,7 +645,7 @@ def caliper_rows(rc):
     """Board thickness rows the form shows: one per ticked combination (and the 7/9-ply rows for the plies made)."""
     full = pricing.card_for_form(rc)
     combos = pricing.flute_combos(full) or []
-    keys = [pricing.COMBO_SPEC[c][1] if pricing.COMBO_SPEC[c][0] in (3, 5) or len(c) == 3 and c in ("ABC", "BBC")
+    keys = [pricing.COMBO_SPEC[c][1] if pricing.COMBO_SPEC[c][0] in (3, 5) or len(c) == 3 and pricing.COMBO_SPEC[c][0] == 7
             else f"ply_{pricing.COMBO_SPEC[c][0]}" for c in combos]
     return [k for k in full["geometry"]["caliper_mm"] if k in keys]
 
@@ -798,12 +794,12 @@ CHOICES = {
     "use": {"courier": "Courier and e-commerce", "retail": "Retail shelf", "gift": "Gifting", "bulk": "Bulk and industrial"},
     "category": {**{k: v for k, v in spec.ENUMS["category"].items() if k != "other"},
                  "industrial": "Industrial and auto parts", "pharma": "Pharma and health", "other": "Something else"},
-    "flute_simple": {"E": "E", "B": "B", "C": "C", "A": "A", "F": "F"},
+    "flute_simple": {"E": "E", "B": "B", "C": "C", "A": "A", "F": "F", "G": "G"},
     "print_method": {"none": "Plain", "flexo": "Flexo", "offset": "Offset", "digital": "Digital", "screen": "Screen"},
     "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
     "certification": {"fsc": "FSC", "iso9001": "ISO 9001", "food": "Food grade (FSSC, BRC)", "pharma": "Pharma GMP", "other": "Other"},
     "sample": {"plotter": "Plotter sample", "printed": "Printed sample", "none": "No samples"},
-    "backing": {"card": "Card (duplex, FBB)", "flute": "Also laminate onto flute (litho-lam)"},
+    "backing": {"card": "Card (duplex, FBB)"},          # litho-lam is no longer offered in the form (a card that holds it keeps it)
     "finish": {"none": "None", "gloss_lam": "Gloss lamination", "matte_lam": "Matte lamination", "soft_touch": "Soft-touch lamination",
                "thermal": "Thermal lamination", "varnish": "Aqueous varnish", "uv_varnish": "UV varnish", "drip_off": "Drip-off UV"},
     "extras": {"foil": "Hot foil", "cold_foil": "Cold foil", "emboss": "Emboss", "deboss": "Deboss",
@@ -1079,7 +1075,7 @@ DEMO_VERSION = 10         # bump to refresh the demo factories in an existing da
 START_NEEDED = {
     "profile.name", "profile.contact", "profile.phone", "profile.city", "profile.pincode",
     "capability.materials", "capability.carton_backings",
-    "capability.flute_combos", "board_source", "capability.board_make",
+    "capability.flute_combos", "board_source",
     "capability.press_max_mm", "capability.press_units",
     "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
     "capability.rigid.inserts",
