@@ -14,14 +14,15 @@ will draw (phase P2).
 # ---------------------------------------------------------------- builders (plain dicts, JSON-safe)
 
 
-def L(path, qty=False, label=None, unit=None):
-    """An input that exists today. qty: one cell per quantity column. label/unit: only where today's catalog has none."""
-    return {"path": path, "qty": qty, "label": label, "unit": unit}
+def L(path, qty=False, label=None, unit=None, key="value", base=None):
+    """An input that exists today. qty: one cell per quantity column, stored as slabs [{min_qty, <key>}]; base: the single
+    value the first column writes (its own leaf, drawn inside the row). label/unit: only where today's catalog has none."""
+    return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base}
 
 
-def NEW(path, label, unit, qty=False):
-    """An input the engine does not read yet."""
-    return {"path": path, "qty": qty, "label": label, "unit": unit, "new": True}
+def NEW(path, label, unit, qty=False, key="value", base=None, when=None):
+    """An input the engine reads since P1 but Quotation does not show yet. when: its own show condition."""
+    return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "when": when, "new": True}
 
 
 def OPS(key, only=None, qty=()):
@@ -29,18 +30,19 @@ def OPS(key, only=None, qty=()):
     return {"ops": key, "only": list(only) if only else None, "qty": list(qty)}
 
 
-def T(id, title, tab, summary=(), detail=(), when=None, note=None, mode=None, also=None):
+def T(id, title, tab, summary=(), detail=(), when=None, note=None, mode=None, also=None, hidden=False):
     """tick node. note: a read-only summary line when there is nothing to type. mode: the existing key the tick writes
     ({"path", "simple", "detail"}); None: it writes modes.<id>."""
     return {"kind": "tick", "id": id, "title": title, "tab": tab, "summary": list(summary), "detail": list(detail),
-            "when": when, "note": note, "mode": mode, "also": also}
+            "when": when, "note": note, "mode": mode, "also": also, "hidden": hidden}
 
 
-def G(id, title, tab, children, when=None, also=None):
-    return {"kind": "group", "id": id, "title": title, "tab": tab, "children": list(children), "when": when, "also": also}
+def G(id, title, tab, children, when=None, also=None, hidden=False):
+    return {"kind": "group", "id": id, "title": title, "tab": tab, "children": list(children), "when": when, "also": also, "hidden": hidden}
 
 
 REELS = "board_source=reels|board_source=both"
+PRINTS = "capability.print_methods~flexo|capability.print_methods~offset|capability.print_methods~digital|capability.print_methods~screen"
 
 # ---------------------------------------------------------------- the tree
 
@@ -69,12 +71,12 @@ TREE = [
 
     T("conversion", "Conversion", "corrugated", when=REELS + "|board_source=sheets",
       mode={"path": "making.conversion_mode", "simple": "constant", "detail": "pieces"},
-      summary=[NEW("making.conversion_by_qty", "Conversion, all in", "₹/kg", qty=True),
+      summary=[NEW("making.conversion_by_qty", "Conversion, all in", "₹/kg", qty=True, base="making.conversion_per_kg"),
                L("making.conversion_per_kg"),
                NEW("making.conversion_includes_cutting", "Punching is inside conversion", "bool")],
       detail=[
           G("corrugating", "Corrugating", "corrugated", [
-              L("making.corrugation_by_qty", qty=True, unit="₹/kg"), L("making.sheet_pasting_per_m2"), L("making.paster_sheets_hr"),
+              L("making.corrugation_by_qty", qty=True, unit="₹/kg", key="per_kg"), L("making.sheet_pasting_per_m2"), L("making.paster_sheets_hr"),
           ]),
           T("slotting", "Slotting and creasing", "corrugated",
             summary=[OPS("slot_crease")],
@@ -89,8 +91,8 @@ TREE = [
       ]),
 
     T("printing", "Printing", "corrugated",
-      summary=[NEW("printing.simple.per_sheet_by_qty", "Print, per sheet per colour", "₹/sheet/colour", qty=True),
-               NEW("printing.simple.min_job", "Printing minimum (plates and make-ready inside)", "₹/job")],
+      summary=[NEW("printing.simple.per_sheet_by_qty", "Print, per sheet per colour", "₹/sheet/colour", qty=True, when=PRINTS),
+               NEW("printing.simple.min_job", "Printing minimum (plates and make-ready inside)", "₹/job", when=PRINTS)],
       detail=[
           G("flexo", "Flexo printing", "corrugated", [
               L("printing.flexo_plate_per_cm2"), L("printing.flexo_makeready"), L("printing.flexo_per_1000"),
@@ -98,7 +100,7 @@ TREE = [
           ]),
           G("board_offset", "Offset printing on board", "corrugated", [
               L("printing.board_offset_plate"), L("printing.board_offset_setup"), L("printing.board_offset_per_1000"),
-          ]),
+          ], when="capability.offset_on_board"),
           G("digital", "Digital printing", "corrugated", [
               L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
           ]),
@@ -190,13 +192,13 @@ TREE = [
 
     # ===== For every box type ==================================================================================
     T("punching", "Punching and cutting", "common",
-      summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True),
-               NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹")],
+      summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True, when="need:die_cut"),
+               NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹", when="need:die_cut")],
       detail=[
           G("die_flat", "Die punching (flat die)", "common", [
               T("die_cost", "Die cost", "common", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
                 detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
-              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"], qty=["setup", "segregation_per_1000"]),
+              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
               OPS("die_cut", only=["per_kg"]),
               OPS("strip"),
           ]),
@@ -232,7 +234,7 @@ TREE = [
 
     T("wastage", "Wastage", "common",
       mode={"path": "materials.wastage.mode", "simple": "cost", "detail": "dynamic"},
-      summary=[NEW("materials.wastage.cost_by_qty", "Wastage, % of cost", "%", qty=True),
+      summary=[NEW("materials.wastage.cost_by_qty", "Wastage, % of cost", "%", qty=True, key="pct", base="materials.wastage.cost_pct"),
                L("materials.wastage.cost_pct", label="Wastage, % of cost (from 1 box)", unit="%")],
       detail=[
           L("materials.wastage.setup_sheets", label="Set-up sheets, per machine", unit="sheets"),
@@ -246,16 +248,16 @@ TREE = [
       ]),
 
     G("profit_terms", "Profit and terms", "common", [
-        L("commercial.margin_pct"), L("commercial.margin_by_qty", qty=True, unit="%"),
+        L("commercial.margin_pct"), L("commercial.margin_by_qty", qty=True, unit="%", key="margin_pct", base="commercial.margin_pct"),
         T("tooling", "Die and plates", "common", note="Separate one-time lines",
           mode={"path": "commercial.tooling", "simple": "separate", "detail": "spread"},
           detail=[L("commercial.tooling_spread"), L("commercial.tooling_spread_boxes"), L("commercial.tooling_margin")]),
         L("commercial.gst_pct"), L("commercial.payment"), L("commercial.validity_days"),
         L("commercial.lead.plain"), L("commercial.lead.printed"), L("commercial.lead.new_die"),
-        T("other_charges", "Other charges", "common", note="None", detail=[L("other_charges")]),
+        T("other_charges", "Other charges", "common", note="None", detail=[L("other_charges")], hidden=True),
     ]),
 
-    T("delivery", "Delivery and samples", "common", note="Ex-works: freight at actuals", detail=[
+    T("delivery", "Delivery and samples", "common", note="Ex-works: freight at actuals", hidden=True, detail=[
         L("commercial.freight.unit"), L("commercial.freight.local"), L("commercial.freight.state"), L("commercial.freight.national"),
         L("commercial.sample_inr"), L("commercial.sample_unit"), L("commercial.sample_days"),
     ]),
@@ -295,11 +297,11 @@ def build(rate_sections, operations, tree=None):
                 if x["only"] and fk not in x["only"]:
                     continue
                 out.append({"path": f"operations.{o['key']}.{fk}", "qty": fk in x["qty"], "label": f"{o['label']}: {lab}", "unit": unit,
-                            "when": None})
+                            "when": None, "key": "value", "base": None, "op": o["key"], "field": fk})
             return out
         label, unit, when = fields.get(x["path"], (None, None, None))
         return [{"path": x["path"], "qty": x["qty"], "label": x.get("label") or label or x["path"], "unit": x.get("unit") or unit or "",
-                 "when": when, **({"new": True} if x.get("new") else {})}]
+                 "when": x.get("when") or when, "key": x.get("key") or "value", "base": x.get("base"), **({"new": True} if x.get("new") else {})}]
 
     def walk(n):
         if "kind" not in n:

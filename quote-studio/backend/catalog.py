@@ -701,6 +701,26 @@ def visible_fields(rc, view="quote"):
         for k in sec.get("op_keys") or []:
             if op_shown(full, k, need):
                 out += [f"operations.{k}.{fk}" for fk, *_ in next(o for o in OPERATIONS if o["key"] == k)["fields"]]
+    if view == "quote":                                     # 13 Dec: only the side of each tick node that prices this card
+        idle = inactive_paths(full)
+        out = [p for p in out if p not in idle]
+        for n in quote_tree.nodes(QUOTE_TREE):
+            if n["kind"] == "tick" and not n.get("hidden") and full["modes"].get(n["id"]) == "simple":
+                out += [l["path"] for x in n["summary"] for l in quote_tree._leaves(x)
+                        if l.get("new") and l["path"] not in out and (not l.get("when") or shown(l["when"], full, need))]
+    return out
+
+
+def inactive_paths(full):
+    """Paths of the side of each tick node that does not price this card: its detail when the node is on its summary, its
+    summary when on detail. Greyed in Quotation, kept in the card, never a needed answer."""
+    modes = full.get("modes") or pricing.node_modes(full)
+    out = set()
+    for n in quote_tree.nodes(QUOTE_TREE):
+        if n["kind"] != "tick":
+            continue
+        for x in (n["detail"] if modes.get(n["id"]) == "simple" else n["summary"]):
+            out |= {l["path"] for l in quote_tree._leaves(x)}
     return out
 
 
@@ -1122,6 +1142,8 @@ START_NEEDED = {
     "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.greyboard", "rigid.wraps",
+    # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box
+    "printing.simple.per_sheet_by_qty", "operations.die_cut.simple_per_sheet_by_qty",
     # margin (founder, 13 Dec: needed)
     "commercial.margin_pct",
 }
@@ -1171,6 +1193,8 @@ def start_map():
             op = next(o for o in OPERATIONS if o["key"] == k)
             for fk, *_ in op["fields"]:
                 out.setdefault(f"operations.{k}.{fk}", field_start(f"operations.{k}.{fk}", sec, fk))
+    for leaf in quote_tree.leaves(QUOTE_TREE):             # 13 Dec: the summary rows the tree adds
+        out.setdefault(leaf["path"], field_start(leaf["path"]))
     return out
 
 
@@ -1199,6 +1223,8 @@ def _met(path, raw):
         return isinstance(v, dict) and bool(v) and all(_num(x) for x in v.values())
     if path == "making.corrugation_by_qty":
         return isinstance(v, list) and bool(v) and isinstance(v[0], dict) and _num(v[0].get("per_kg"))
+    if path in SLAB_VALUE_PATHS:                            # a quantity row: answered when its first column has a number
+        return isinstance(v, list) and any(isinstance(sl, dict) and _num(sl.get("value")) for sl in v)
     if path == "carton.boards":
         return isinstance(v, dict) and any(isinstance(b, dict) and b.get("offered") is not False and _num(b.get("per_kg"))
                                            and b.get("gsm") for b in v.values())
@@ -1226,14 +1252,14 @@ def _met(path, raw):
 def onboarding_needed(raw):
     """[(path, label)] of the needed fields this factory shows and has not answered (empty = ready to publish)."""
     shown_paths = set(visible_fields(raw, "quote")) | set(visible_fields(raw, "factory"))
-    labels = {f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}
+    labels = {**{l["path"]: l["label"] for l in quote_tree.leaves(QUOTE_TREE)}, **{f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}}
     return [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
 
 
 def onboarding_status(raw):
     """What the page's progress line shows (N4): the needed fields still unanswered, and how many this factory has to answer in all."""
     shown_paths = set(visible_fields(raw, "quote")) | set(visible_fields(raw, "factory"))
-    labels = {f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}
+    labels = {**{l["path"]: l["label"] for l in quote_tree.leaves(QUOTE_TREE)}, **{f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}}
     order = {}
     for i, sec in enumerate(RATE_SECTIONS):
         for j, f in enumerate(sec["fields"]):
@@ -1243,6 +1269,7 @@ def onboarding_status(raw):
     return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo], "total": len(mine)}
 
 
+SLAB_VALUE_PATHS = {"printing.simple.per_sheet_by_qty", "operations.die_cut.simple_per_sheet_by_qty"}
 _TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"}
 
 
@@ -1290,6 +1317,7 @@ def payload():
                                                                               for k, v in CHOICES.items()},
             "rate_card_defaults": pricing.DEFAULT_RATE_CARD, "samples": SAMPLE_SPECS, "rigid_samples": RIGID_SAMPLE_SPECS,
             "operations": OPERATIONS, "start": start_map(),
+            "quote_tree": QUOTE_TREE, "qty_columns_default": QTY_COLUMNS_DEFAULT,      # 13 Dec: Quotation as a tree (P2)
             "style_needs": {st: {"cut": pricing.CUT_ROUTES[st], "joint": pricing.JOINTS[st]} for st in pricing.CUT_ROUTES},
             "features": {k: v for k, v in pricing.dieline.FEATURES.items()},
             "wastage": WASTAGE, "quote_tabs": QUOTE_TABS, "joint_ops": pricing.JOINT_OPS, "typical": spec.TYPICAL,

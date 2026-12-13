@@ -1414,6 +1414,12 @@ def h_maker_create(_, body):
     data = pricing.deep_merge({}, body.get("data") or {})
     data.setdefault("profile", {}).setdefault("name", body.get("name") or "New factory")
     data.setdefault("materials", {}).setdefault("wastage", {"mode": "cost", "cost_pct": 5})   # new factories: one % of the box cost (13 Dec)
+    # 13 Dec (P2): a new factory starts on every summary of the Quotation tree: one conversion rate, a rate a sheet for print and
+    # punching, wastage and profit added on basic. Each node's tick opens its detail; nothing is lost by choosing either side.
+    import quote_tree
+    data.setdefault("modes", {k: "simple" for k in quote_tree.TICK_IDS if k not in quote_tree.MIRROR})
+    data.setdefault("making", {}).setdefault("conversion_mode", "constant")
+    data.setdefault("commercial", {}).setdefault("margin_on", "basic")
     cap_ = data.get("capability") or {}
     if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
         cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked
