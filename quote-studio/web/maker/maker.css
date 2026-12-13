@@ -1212,3 +1212,23 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .savebar.monthly .pricebar { display: none; }
 .monthlyview { padding-bottom: 12px; }
 @media (max-width: 760px) { .mupd { padding: 10px 10px 12px; } .mupd .mgroup, .mupd .effect { margin-left: 0; margin-right: 0; } }
+
+/* T6: on a phone a rate is two short lines: the label (with its info button and tags), then the cell with its unit beside it.
+   Short-label tables (BF, board thickness, greyboard) stay on one line. Last in the file so it wins. */
+@media (max-width: 560px) {
+  .field.row { grid-template-columns: minmax(0, 1fr) auto; }
+  .field.row > .lrow { grid-column: 1 / -1; padding: 9px 12px 0; min-height: 0; }
+  .field.row .unit input, .field.row > input[type=number] { grid-column: 1; height: 42px; border-left: 0; border-right: 0; text-align: left; }
+  .field.row .unit em { grid-column: 2; padding: 0 12px 0 4px; }
+  .field.row > .toggle { grid-column: 1 / -1; justify-self: start; padding: 2px 12px 10px; }
+  .field.row > select, .field.row > input[type=text] { height: 42px; }
+  .field.row.cutrun > .cutbasis { grid-column: 1 / -1; padding: 6px 12px 8px; }
+  .field.row.cutrun > .cutbasis button { white-space: nowrap; }
+  .field.row.cutrun .cutinputs input { grid-column: 1; grid-row: auto; min-height: 42px; border-left: 0; border-right: 0; text-align: left; }
+  .field.row.cutrun .cutinputs em { grid-column: 2; grid-row: auto; padding: 0 12px 0 4px; }
+  .field.row > .tierrow, .field.row > .tiers { padding-left: 12px; padding-right: 12px; }
+  .formgrid.rows .others { overflow-x: auto; }
+  .formgrid.rows .others .orow { min-width: 480px; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.2fr) minmax(0, 1fr) 80px; }
+  .formgrid.rows .others .orow.head { align-items: center; }
+  .formgrid.rows .others .orow.head .lrow { flex-wrap: nowrap; white-space: nowrap; }
+}
