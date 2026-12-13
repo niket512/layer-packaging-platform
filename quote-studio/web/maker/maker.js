@@ -1002,10 +1002,10 @@ function fieldInput(path, label, unit, help) {
 const qtyBasis = p => (S.cat.qty_rate_paths || {})[p];
 let tiersOff = false;           // T1: no "By quantity" in Essentials or Monthly prices; it belongs under the run rates in the step sections
 function withTiers(node, path, unit) {
-  if (tiersOff) return node;
   const basis = qtyBasis(path);
   if (!basis) return node;
   const tiers = () => (S.draft.qty_rates || {})[path] || [];
+  if (tiersOff && !tiers().length) return node;
   const host = el('div', { class: 'tiers' });
   let open = tiers().length > 0;
   const toggle = el('button', { type: 'button', class: 'linkbtn tiertoggle', onclick: () => { open = !open; paint(); } });
@@ -2524,10 +2524,22 @@ function treeMeta() {
   return (TREE_CACHE = { src: S.cat.quote_tree, bases, qty });
 }
 // the quantity columns: the factory's own, plus any quantity a saved row already holds
+// breaks come from the factory's minimum order (MOQ) until it sets its own; a factory that has already published keeps today's 1 / 1,000 / 5,000 / 10,000
+function moqOf() {
+  const n = [get(S.draft, 'capability.min_qty'), ...(quoteTabs().includes('carton') ? [get(S.draft, 'carton.min_qty')] : []), ...(quoteTabs().includes('rigid') ? [get(S.draft, 'rigid.min_qty')] : [])].map(Number).filter(x => x >= 1);
+  return n.length ? Math.min(...n) : null;
+}
+function ownBreaks() {
+  if (Array.isArray(S.draft.qty_columns) && S.draft.qty_columns.length) return S.draft.qty_columns.map(Number);
+  const moq = moqOf();
+  if (!moq || everPublished()) return (S.cat.qty_columns_default || [1, 1000, 5000, 10000]).map(Number);
+  return [moq, ...[500, 1000, 5000, 10000, 50000].filter(x => x > moq).slice(0, 3)];
+}
+const allQtyLeafPaths = () => [...treeMeta().qty.map(l => l.path), ...Object.keys(S.draft.rates_by_qty || {}).map(k => `rates_by_qty.${k}`)];
+// the quantity columns: the factory's own, plus any quantity a saved row already holds
 function qtyCols() {
-  const own = Array.isArray(S.draft.qty_columns) && S.draft.qty_columns.length ? S.draft.qty_columns : S.cat.qty_columns_default || [1, 1000, 5000, 10000];
-  const set = new Set(own.map(Number).filter(n => n >= 1));
-  for (const l of treeMeta().qty) for (const sl of Array.isArray(get(S.draft, l.path)) ? get(S.draft, l.path) : []) if (sl && Number(sl.min_qty) >= 1) set.add(Number(sl.min_qty));
+  const set = new Set(ownBreaks().filter(n => n >= 1));
+  for (const p of allQtyLeafPaths()) for (const sl of Array.isArray(get(S.draft, p)) ? get(S.draft, p) : []) if (sl && Number(sl.min_qty) >= 1) set.add(Number(sl.min_qty));
   if (!set.size) set.add(1);
   return [...set].sort((a, b) => a - b);
 }
@@ -2548,7 +2560,7 @@ function treePaths(sec) {
 }
 function treeDirty(where) {
   const mine = (S.cat.quote_tree || []).filter(n => n.tab === where || (n.also || []).includes(where));
-  const paths = new Set(['qty_columns']);
+  const paths = new Set(['qty_columns', 'rates_by_qty']);
   for (const n of mine) { for (const [l] of treeWalk(n)) paths.add(l.path); const w = m => { if (m.mode) paths.add(m.mode.path); else if (m.kind === 'tick') paths.add(`modes.${m.id}`); (m.kind === 'tick' ? [...m.summary, ...m.detail] : m.children || []).forEach(c => c.kind && w(c)); }; w(n); }
   return [...paths].some(p => JSON.stringify(get(S.draft, p) ?? null) !== JSON.stringify(get(S.server?.data, p) ?? null));
 }
@@ -2579,12 +2591,12 @@ function qtyRow(l, cols, idle) {
     if (i === 0 && l.base) {
       setp(S.draft, l.base, v);
       const keep = slabList(l).filter(s => Number(s.min_qty) !== cols[0]);       // a slab at the first column would shadow the single value
-      if (keep.length !== slabList(l).length) setp(S.draft, l.path, keep.length ? keep : (Array.isArray(dflt(l.path)) ? [] : null));
+      if (keep.length !== slabList(l).length) setp(S.draft, l.path, keep.length ? keep : (Array.isArray(dflt(l.path)) || l.byq ? [] : null));
     } else {
       const arr = slabList(l).filter(s => Number(s.min_qty) !== cols[i]);
       if (v != null) arr.push({ min_qty: cols[i], [l.key]: v });
       arr.sort((a, b) => a.min_qty - b.min_qty);
-      setp(S.draft, l.path, arr.length ? arr : (Array.isArray(dflt(l.path)) ? [] : null));
+      setp(S.draft, l.path, arr.length ? arr : (Array.isArray(dflt(l.path)) || l.byq ? [] : null));
     }
     saveDraft(); livePreview(); edited(); repaint();
   };
@@ -2595,7 +2607,8 @@ function qtyRow(l, cols, idle) {
       oninput: e => { write(i, numOrNull(e.target.value)); if (i === 0 && unconf) { confirmPath(anchor); row.classList.remove('start-needed'); needTag?.remove(); } } });
     inputs.push(inp);
   });
-  row.append(head, ...inputs.map(inp => el('div', { class: 'qcell' }, inp)), el('div', { class: 'qunit' }, l.unit));
+  row.append(head, ...inputs.map(inp => el('div', { class: 'qcell' }, inp)), el('div', { class: 'qunit' }, l.unit,
+    l.byq && !idle ? el('button', { type: 'button', class: 'linkbtn', title: 'Go back to one rate', onclick: () => { byQSet.delete(l.byq); setp(S.draft, `rates_by_qty.${bqKey(l.byq)}`, []); saveDraft(); livePreview(); render(); } }, 'One rate') : null));
   if (unconf && st === 'needed') row.classList.add('start-needed');
   repaint(); edited();
   return idle ? greyOut(row) : row;
@@ -2643,6 +2656,22 @@ function wastageCells(idle) {
   return idle ? greyOut(box) : box;
 }
 // a node's rows: runs of plain rows share one sheet (with its header row), quantity rows another, operations are blocks; nested nodes break a run
+// 14 Dec: any per-sheet / per-box / per-kg rate can be given by order size (boxes). The first break is the single value; the others are
+// saved in rates_by_qty["<path with ~ for .>"] = [{min_qty, value}]. The breaks themselves are the factory's own (qtyBreaksRow).
+const byQSet = new Set();
+const bqKey = p => p.replaceAll('.', '~');
+const bqRows = p => (get(S.draft, `rates_by_qty.${bqKey(p)}`) || []);
+const byQEligible = l => !l.op && !l.qty && typeof l.unit === 'string' && l.unit.startsWith('₹/') && l.unit !== '₹/job'
+  && (S.cat.box_rate_roots || []).some(r => l.path.startsWith(r)) && !/plate|block|setup|makeready|die_|_die|minimum|pantone|labour|_day/.test(l.path);
+const byQOn = l => byQEligible(l) && (byQSet.has(l.path) || bqRows(l.path).length > 0);
+const byQLeaf = l => ({ ...l, qty: true, path: `rates_by_qty.${bqKey(l.path)}`, base: l.path, key: 'value', byq: l.path });
+function treeField(l, idle) {
+  const keep = tiersOff; tiersOff = true;
+  let f; try { f = fieldInput(l.path, l.label, l.unit, ''); } finally { tiersOff = keep; }
+  if (!f) return null;
+  if (byQEligible(l) && !idle) f.append(el('div', { class: 'tierrow' }, el('button', { type: 'button', class: 'linkbtn tiertoggle', onclick: () => { byQSet.add(l.path); render(); } }, '▸ By quantity')));
+  return idle ? greyOut(f) : f;
+}
 // 14 Dec: one conversion rate covers punching and joining unless the factory unticks it; those rows are then idle ("inside your conversion rate")
 const convOne = () => get(S.draft, 'making.conversion_mode') === 'constant' && get(S.draft, 'board_source') === 'reels';
 const punchInside = () => convOne() && get(S.draft, 'making.conversion_includes_cutting') !== false;
@@ -2657,7 +2686,7 @@ function treeKids(list, depth, ctx) {
   let run = [], kind = null;
   const flush = () => {
     if (!run.length) return;
-    if (kind === 'plain') { const kids = run.map(([l, idle]) => { const f = fieldInput(l.path, l.label, l.unit, ''); return f && idle ? greyOut(f) : f; }).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
+    if (kind === 'plain') { const kids = run.map(([l, idle]) => treeField(l, idle)).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
     else if (kind === 'op') out.push(...opBlocks(run));
     else if (kind === 'qty') out.push(qtySheet(run));
     run = []; kind = null;
@@ -2668,9 +2697,9 @@ function treeKids(list, depth, ctx) {
     if (meta.bases.has(c.path) || c.path === 'materials.wastage.run_pct') continue;
     const idle = ctx.anc || (ctx.side && !c.always) || insideConv(c);
     if (c.path === 'materials.wastage.setup_sheets') { flush(); out.push(wastageCells(idle)); continue; }
-    const k = c.op ? 'op' : c.qty ? 'qty' : 'plain';
+    const k = c.op ? 'op' : c.qty || byQOn(c) ? 'qty' : 'plain';
     if (k !== kind) { flush(); kind = k; }
-    run.push([c, idle]);
+    run.push([byQOn(c) ? byQLeaf(c) : c, idle]);
   }
   flush();
   return out;
@@ -2726,17 +2755,26 @@ function treeSummary(st) {
 }
 // Quotation's quantity breaks: set once, above the box-type tabs; every "× Q" row below uses them
 function qtyBreaksRow() {
-  const own = () => (Array.isArray(S.draft.qty_columns) && S.draft.qty_columns.length ? S.draft.qty_columns : S.cat.qty_columns_default || [1, 1000, 5000, 10000]).map(Number);
+  const own = ownBreaks;
   const save = arr => { setp(S.draft, 'qty_columns', [...new Set(arr.filter(n => n >= 1))].sort((a, b) => a - b)); saveDraft(); livePreview(); render(); };
-  const has = c => treeMeta().qty.some(l => slabList(l).some(s => Number(s.min_qty) === c));
+  const has = c => allQtyLeafPaths().some(p => (Array.isArray(get(S.draft, p)) ? get(S.draft, p) : []).some(s => Number(s.min_qty) === c));
+  const move = (from, to) => {                                   // a break edited: every row's slab at it follows
+    if (!(to >= 1) || to === from || qtyCols().includes(to)) { render(); return; }
+    for (const p of allQtyLeafPaths()) { const arr = get(S.draft, p); if (Array.isArray(arr) && arr.some(x => Number(x.min_qty) === from)) setp(S.draft, p, arr.map(x => Number(x.min_qty) === from ? { ...x, min_qty: to } : x).sort((a, b) => a.min_qty - b.min_qty)); }
+    save(qtyCols().map(c => c === from ? to : c));
+  };
   const add = el('input', { type: 'number', min: 2, step: 1, placeholder: 'boxes', 'aria-label': 'Add a quantity break' });
-  const go_ = () => { const v = Math.round(Number(add.value)); if (v >= 2) save([...own(), v]); };
+  const go_ = () => { const v = Math.round(Number(add.value)); if (v >= 2) save([...qtyCols(), v]); };
   add.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go_(); } });
-  const row = el('div', { class: 'qbreaks', role: 'group', 'aria-label': 'Quantity breaks' }, el('span', { class: 'qbl' }, 'Your quantity breaks', infoBtn('qty_columns', 'quantity breaks')),
-    ...qtyCols().map((c, i) => el('span', { class: 'qchip' }, `from ${num(c)}`, i === 0 || has(c) || !own().includes(c) ? null
-      : el('button', { type: 'button', class: 'qx', 'aria-label': `Remove ${num(c)}`, onclick: () => save(own().filter(x => x !== c)) }, '✕'))),
+  const cols = qtyCols();
+  const row = el('div', { class: 'qbreaks', role: 'group', 'aria-label': 'Quantity breaks' },
+    el('span', { class: 'qbl' }, 'Your quantity breaks', infoBtn('qty_columns', 'quantity breaks')),
+    ...cols.map((c, i) => el('span', { class: 'qchip' },
+      el('input', { class: 'qbi', type: 'number', min: 1, step: 1, value: c, 'aria-label': `Break ${i + 1}, boxes from`, onchange: e => move(c, Math.round(Number(e.target.value))) }),
+      el('span', { class: 'qrange' }, i + 1 < cols.length ? `–${num(cols[i + 1] - 1)}` : '+'),
+      i === 0 || has(c) || !own().includes(c) ? null : el('button', { type: 'button', class: 'qx', 'aria-label': `Remove ${num(c)}`, onclick: () => save(own().filter(x => x !== c)) }, '✕'))),
     el('span', { class: 'qadd' }, add, el('button', { type: 'button', class: 'btn line sm', onclick: go_ }, '+ Add')));
-  if (JSON.stringify(own()) !== JSON.stringify(S.server?.data?.qty_columns ?? S.cat.qty_columns_default)) row.classList.add('edited');
+  if (JSON.stringify(own()) !== JSON.stringify(S.server?.data?.qty_columns ?? (S.server?.data ? S.cat.qty_columns_default : own()))) row.classList.add('edited');
   return row;
 }
 

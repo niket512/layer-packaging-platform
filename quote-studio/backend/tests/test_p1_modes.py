@@ -132,15 +132,6 @@ class SummaryRows(unittest.TestCase):
             row = next(r for r in sel["routing"] if r["machine"] in ("glue", "stitch", "tape", "lockbottom"))
             self.assertAlmostEqual(row["run_inr"] / q / rate, 1, delta=0.01)
 
-    def test_printing_a_sheet_per_colour_with_a_minimum(self):
-        rc = card(modes={"printing": "simple"}, printing__simple={"per_sheet_by_qty": slabs("value", {1: 0.4}), "min_job": 4200})
-        small = quote(rc, SPEC, 500)["selected"]
-        big = quote(rc, SPEC, 100000)["selected"]
-        pr = lambda sel: next(r for r in sel["routing"] if r["op"] == "Print")
-        self.assertEqual(pr(small)["run_inr"], 4200)                              # minimum applied: plates and make-ready inside it
-        self.assertEqual(pr(big)["run_inr"], round(big["print_sheets"] * 1 * 1 * 0.4) if "print_sheets" in big else round(big["sheets"] * 0.4))
-        self.assertFalse([o for o in small["one_time"] if "plate" in o["label"].lower()])
-
     def test_wastage_percent_by_quantity(self):
         rc = card(materials__wastage={"mode": "cost", "cost_pct": 5, "cost_by_qty": slabs("pct", {1: 10, 5000: 3})})
         for q, pct in ((1000, 10), (5000, 3)):
@@ -237,7 +228,7 @@ class DebugView(unittest.TestCase):
             self.assertIn("Wastage", rows)
             node = {x[0]: x[2] for x in next(s for s in d if s["title"] == "Costing by node")["rows"]}
             self.assertEqual((node["Conversion"], node["Printing"], node["Punching"], node["Wastage"], node["Slotting and creasing"]),
-                             ("summary", "summary", "summary", "summary", "detail"))
+                             ("summary", "detail", "summary", "summary", "detail"))
 
 
 if __name__ == "__main__":

@@ -53,10 +53,11 @@ def his_card():
         "capability": {"flutes": ["E"], "plies": [3], "print_methods": ["none", "flexo"], "styles": ["mailer"]},
         "making": {"conversion_mode": "constant", "conversion_includes_cutting": False, "packing_per_box": 0,
                    "conversion_by_qty": slabs("value", {1: 20, 1000: 17, 10000: 12, 100000: 10})},
-        "printing": {"simple": {"per_sheet_by_qty": slabs("value", {1: 0.40}), "min_job": 4200}},
+        "printing": {"flexo_per_1000": 400, "flexo_makeready": 0, "flexo_plate_per_cm2": 0},     # his ₹0.40 a colour a sheet; plates and make-ready inside
+        "step_minimums": {"flexo": 4200},                                                      # his ₹4,200 a job
         "operations": {"die_cut": {"simple_per_sheet_by_qty": slabs("value", {1: 2, 1000: 4, 10000: 2, 100000: 1}), "simple_die": 0}},
         "commercial": {"margin_on": "basic", "margin_pct": 20, "margin_by_qty": slabs("margin_pct", {1: 20, 1000: 17, 10000: 12, 100000: 10})},
-        "modes": {"paper_extras": "simple", "printing": "simple", "punching": "simple", "packing": "simple"},     # the rest are on detail
+        "modes": {"paper_extras": "simple", "punching": "simple", "packing": "simple"},     # the rest are on detail
     }
 
 

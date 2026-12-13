@@ -49,7 +49,7 @@ class PageFiles(unittest.TestCase):
         self.assertNotIn("[['combined', 'One combined rate'], ['machines', 'Machine by machine']]", JS)
 
     def test_by_quantity_is_off_in_essentials_and_monthly(self):
-        self.assertIn("if (tiersOff) return node;", JS)
+        self.assertIn("if (tiersOff && !tiers().length) return node;", JS)
         self.assertGreaterEqual(JS.count("tiersOff = true") + JS.count("tiersOff = !!sec.ess"), 2)
 
     def test_no_demo_is_in_machine_mode(self):

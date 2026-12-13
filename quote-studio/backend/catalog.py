@@ -1146,7 +1146,7 @@ START_NEEDED = {
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.greyboard", "rigid.wraps",
     # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box
-    "printing.simple.per_sheet_by_qty", "operations.die_cut.simple_per_sheet_by_qty",
+    "operations.die_cut.simple_per_sheet_by_qty",
     # margin (founder, 13 Dec: needed)
     "commercial.margin_pct",
 }
@@ -1272,7 +1272,7 @@ def onboarding_status(raw):
     return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo], "total": len(mine)}
 
 
-SLAB_VALUE_PATHS = {"printing.simple.per_sheet_by_qty", "operations.die_cut.simple_per_sheet_by_qty"}
+SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty"}
 _TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"}
 
 
@@ -1324,7 +1324,7 @@ def payload():
             "style_needs": {st: {"cut": pricing.CUT_ROUTES[st], "joint": pricing.JOINTS[st]} for st in pricing.CUT_ROUTES},
             "features": {k: v for k, v in pricing.dieline.FEATURES.items()},
             "wastage": WASTAGE, "quote_tabs": QUOTE_TABS, "joint_ops": pricing.JOINT_OPS, "typical": spec.TYPICAL,
-            "qty_rate_paths": pricing.QTY_RATE_PATHS, "min_steps": list(pricing.MIN_STEPS),
+            "qty_rate_paths": pricing.QTY_RATE_PATHS, "box_rate_roots": list(pricing.BOX_RATE_ROOTS), "min_steps": list(pricing.MIN_STEPS),
             "choice_groups": CHOICE_GROUPS, "essentials": ESSENTIALS, "monthly": MONTHLY, "trade_names": TRADE_NAMES, "common_designs": designs.COMMON_BY_MATERIAL,
             "design_ops": {c: pricing.design_ops(d) for c, d in designs.DESIGNS.items()},
             "combo_ticks": pricing.COMBO_TICKS, "combo_ply": {c: p for c, (p, _f) in pricing.COMBO_SPEC.items()},

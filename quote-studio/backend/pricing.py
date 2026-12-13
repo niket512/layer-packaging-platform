@@ -379,6 +379,7 @@ DEFAULT_RATE_CARD = {
     # qty_rates: {"<rate path>": [{"min_qty": 1, "rate": x}, {"min_qty": 5000, "rate": y}]}; the quantity is boxes, or the
     # sheets the machine runs where the rate is per 1,000 sheets (QTY_RATE_PATHS). step_minimums: {"<step>": ₹ a job}.
     "qty_rates": {},
+    "rates_by_qty": {},                # 14 Dec: {"printing~flexo_per_1000": [{"min_qty", "value"}]}: a rate by order size in boxes
     "step_minimums": {},
     "dies": [],                           # dies the factory holds: {id, design, inner_mm, flute, ups, kind, client, ...}
 }
@@ -586,6 +587,13 @@ def validate_rate_card(rc):
         x = st_.get(f)
         if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0 or (f == "pin_spacing_mm" and x == 0)):
             bad.append(f"operations.stitch.{f}")
+    rb = rc.get("rates_by_qty") if isinstance(rc, dict) else None                    # 14 Dec: any rate by order size (boxes)
+    if rb is not None and not isinstance(rb, dict):
+        bad.append("rates_by_qty")
+    for key, rows in (rb.items() if isinstance(rb, dict) else []):
+        if not isinstance(key, str) or not key.replace("~", ".").startswith(BOX_RATE_ROOTS) or not isinstance(rows, list) or not all(
+                isinstance(r, dict) and _isnum(r.get("min_qty")) and r["min_qty"] >= 1 and _isnum(r.get("value")) and r["value"] >= 0 for r in rows):
+            bad.append(f"rates_by_qty.{key}")
     qr = rc.get("qty_rates") if isinstance(rc, dict) else None                       # Q4: tiers on run rates
     if qr is not None and not isinstance(qr, dict):
         bad.append("qty_rates")
@@ -3863,11 +3871,18 @@ def finish_missing_rate(s, rc):
     return None
 
 
+# rates a factory may give by order size (boxes) in Quotation: the machines and finishes priced per job, not the paper
+BOX_RATE_ROOTS = ("printing.", "finishing.", "operations.", "carton.", "rigid.", "making.packing_per_box", "making.sheet_pasting")
+
+
 def with_qty_rates(rc, q, sheets=None, psheets=None):
     """The rate card with each rate the factory tiered (rc["qty_rates"]) replaced by its tier at this quantity: boxes q,
     or the board sheets / press sheets the machine runs. No tiers = rc itself, so a card without them prices as before."""
     qr = rc.get("qty_rates")
-    if not isinstance(qr, dict) or not qr:
+    if not isinstance(qr, dict):
+        qr = {}
+    rb = rc.get("rates_by_qty")
+    if not qr and not (isinstance(rb, dict) and rb):
         return rc
     out = dict(rc)
     for path, rows in qr.items():
@@ -3885,6 +3900,25 @@ def with_qty_rates(rc, q, sheets=None, psheets=None):
         val = _slab_value(rows, n, "rate", base)
         if val == base:
             continue
+        for k in parts[:-1]:
+            node[k] = dict(node.get(k) or {})
+            node = node[k]
+        node[parts[-1]] = val
+    for key, rows in (rb.items() if isinstance(rb, dict) else ()):             # 14 Dec: any rate by order size in boxes
+        path = key.replace("~", ".")
+        if not isinstance(rows, list) or not rows or not path.startswith(BOX_RATE_ROOTS):
+            continue
+        parts = path.split(".")
+        cur = rc
+        for k in parts[:-1]:
+            cur = (cur or {}).get(k)
+        base = (cur or {}).get(parts[-1]) if isinstance(cur, dict) else None
+        if not _isnum(base):
+            continue
+        val = _slab_value(rows, q, "value", base)
+        if val == base:
+            continue
+        node = out
         for k in parts[:-1]:
             node[k] = dict(node.get(k) or {})
             node = node[k]
@@ -4955,10 +4989,10 @@ def _ups_tried(out, s, rc, sel):
 
 NODE_SIDES = [   # id, title, what the summary stands for, what the detail is
     ("conversion", "Conversion", "one ₹/kg for corrugation and every machine, by quantity", "corrugation and each machine, from the dieline"),
-    ("paper_extras", "Paper extras", "kraft only, our take-up; starch inside conversion", "your shades, white top, duplex, take-up and starch"),
+    ("paper_extras", "Paper extras", "kraft only, our take-up; starch inside conversion", "your light-paper bands, white-top by BF, take-up and starch"),
     ("slotting", "Slotting and creasing", "one combined pass", "each machine you ticked"),
     ("joining", "Joining", "one ₹ a box for any joint, by quantity", "each joint from its own rate"),
-    ("printing", "Printing", "₹ a sheet per colour by quantity, a minimum a job", "plates, make-ready and run for your method"),
+    ("printing", "Printing", "each method has its own rates (not switched)", "plates, make-ready and run for your method"),
     ("punching", "Punching", "₹ a sheet by quantity, die inside or one-time", "die, make-ready, punching run, segregation"),
     ("wastage", "Wastage", "a % of cost by quantity", "set-up sheets and running % by machine"),
     ("sheet_size", "Sheet and size", "our standard trim, gap and flaps", "your trim, gap, gripper and flaps"),

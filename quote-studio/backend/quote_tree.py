@@ -96,24 +96,21 @@ TREE = [
             ]),
       ]),
 
-    T("printing", "Printing", "corrugated",
-      summary=[NEW("printing.simple.per_sheet_by_qty", "Print, per sheet per colour", "₹/sheet/colour", qty=True, when=PRINTS),
-               NEW("printing.simple.min_job", "Printing minimum (plates and make-ready inside)", "₹/job", when=PRINTS)],
-      detail=[
-          G("flexo", "Flexo printing", "corrugated", [
-              L("printing.flexo_plate_per_cm2"), L("printing.flexo_makeready"), L("printing.flexo_per_1000"),
-              L("step_minimums.flexo"), L("printing.flexo_pantone_setup"),
-          ]),
-          G("board_offset", "Offset printing on board", "corrugated", [
-              L("printing.board_offset_plate"), L("printing.board_offset_setup"), L("printing.board_offset_per_1000"),
-          ], when="capability.offset_on_board"),
-          G("digital", "Digital printing", "corrugated", [
-              L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
-          ]),
-          G("screen", "Screen printing", "corrugated", [
-              L("printing.screen_setup"), L("printing.screen_per_1000"), L("step_minimums.screen"),
-          ]),
-      ]),
+    G("printing", "Printing", "corrugated", [
+        G("flexo", "Flexo printing", "corrugated", [
+            L("printing.flexo_per_1000"), L("printing.flexo_makeready"), L("printing.flexo_plate_per_cm2"),
+            L("step_minimums.flexo"), L("printing.flexo_pantone_setup"),
+        ]),
+        G("board_offset", "Offset printing on board", "corrugated", [
+            L("printing.board_offset_per_1000"), L("printing.board_offset_setup"), L("printing.board_offset_plate"),
+        ], when="capability.offset_on_board"),
+        G("digital", "Digital printing", "corrugated", [
+            L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
+        ]),
+        G("screen", "Screen printing", "corrugated", [
+            L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
+        ]),
+    ]),
 
     G("bought_inserts", "Bought inserts", "corrugated", [
         L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
@@ -135,18 +132,15 @@ TREE = [
         ]),
     ]),
 
-    T("carton_print", "Printing on card", "carton", also=["rigid"],
-      summary=[NEW("printing.simple_card.per_sheet_by_qty", "Print on card, per sheet per colour", "₹/sheet/colour", qty=True),
-               NEW("printing.simple_card.min_job", "Printing minimum (plates and make-ready inside)", "₹/job")],
-      detail=[
-          G("offset", "Offset printing", "carton", [
-              L("printing.offset_plate"), L("printing.offset_plate_unit"), L("printing.offset_makeready"), L("printing.pantone_setup"),
-              L("printing.offset_extra_pass"), L("step_minimums.offset"), L("printing.offset_slabs"),
-          ]),
-          G("digital_card", "Digital printing on card", "carton", [
-              L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
-          ]),
-      ]),
+    G("carton_print", "Printing on card", "carton", [
+        G("offset", "Offset printing", "carton", [
+            L("printing.offset_slabs"), L("printing.offset_makeready"), L("printing.offset_plate"), L("printing.offset_plate_unit"),
+            L("printing.pantone_setup"), L("printing.offset_extra_pass"), L("step_minimums.offset"),
+        ]),
+        G("digital_card", "Digital printing on card", "carton", [
+            L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
+        ]),
+    ], also=["rigid"]),
 
     T("carton_die", "Die-cutting, carton line", "carton", also=["rigid"],
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Die-cutting, per sheet", "₹/sheet", qty=True),
