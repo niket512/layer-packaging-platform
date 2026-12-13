@@ -156,7 +156,8 @@ class TestRules(unittest.TestCase):
         allowed = {"material", "design", "style", "inner_dims", "ply", "flute", "strength", "board_colour", "kraft_shade", "backing",
                    "carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure", "print_method", "print_colours",
                    "print_sides", "coverage", "finish", "extras", "insert", "features", "items_per_box", "quantity",
-                   "quantity_breaks", "design_status", "board"}
+                   "quantity_breaks", "design_status", "board",
+                   "pincode", "city", "pantone", "inside_colour", "needed_in_days", "sample"}      # Q1: the order terms
         for lead, _ in LEADS:
             fields, _, _ = LP.read(lead)
             self.assertLessEqual(set(fields), allowed, lead)

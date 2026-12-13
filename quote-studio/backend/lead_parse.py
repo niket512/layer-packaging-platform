@@ -34,6 +34,11 @@ FIELDS (exactly the names the test form sends to POST /api/makers/<id>/test, mak
   quantity        10-1,000,000 (the smallest when the lead lists several)
   quantity_breaks the other quantities listed ("1000/2000/5000" -> quantity 1000, breaks [2000, 5000])
   design_status   new | repeat
+  pincode / city  where to deliver ("deliver to 560058", "dispatch to Pune")
+  pantone         true when an exact brand colour is asked for
+  inside_colour   white ("white inside"; corrugated)
+  needed_in_days  0-365 ("in 10 days", "urgent" = 7)
+  sample          plain | printed
 One key is NOT a test-form field yet (strip it before POST .../test; it maps to an inline grade later):
   board           paper per layer as the rate card names a grade: {top_gsm, top_bf, medium_gsm, medium_bf, inner_gsm,
                   inner_bf, middle_gsm?, middle_bf?}; only the numbers the lead gave.
@@ -475,6 +480,33 @@ class _Lead:
         if ex:
             self.f["extras"] = ex
 
+    # ------------------------------------------------------------ delivery, colour match, timeline (run before quantity)
+    def order_terms(self):
+        r = self.raw
+        pin = re.search(r"(?<![\d.])[1-9]\d{5}(?![\d.])(?!\s*(?:" + QWORD + r"|k\b|gsm|mm|pcs))", r)
+        if pin and re.search(r"pin\s*(code)?|deliver\w*|dispatch|ship\w*|\bto\b|\bat\b", r[max(0, pin.start() - 25):pin.start()]):
+            self.f["pincode"] = pin.group(0)
+        else:
+            m = re.search(r"\b(?:deliver\w*|dispatch|ship\w*|send)\s*(?:to|at|in)\s+([a-z][a-z ]{2,24}?)(?=[\s,.;]|$)", r)
+            if m:
+                for k, city in spec.CITIES.items():
+                    if re.search(r"\b" + k + r"\b", m.group(1)):
+                        self.f["city"] = city
+                        break
+        if re.search(r"\bpantone\b|\bpms\b|exact\s*(brand\s*)?colou?r|colou?r\s*match", r):
+            self.f["pantone"] = True
+        if re.search(r"\b(white\s*inside|inside\s*white|andar\s*(se\s*)?safed|white\s*(liner|from\s*inside))\b", r):
+            self.f["inside_colour"] = "white"
+        d = re.search(r"\b(?:in|within|by|need\w*\s*in)\s+(\d{1,3})\s*(day|days|din|week|weeks|hafte?)\b", r)
+        if d:
+            self.f["needed_in_days"] = int(d.group(1)) * (7 if d.group(2).startswith(("week", "haft")) else 1)
+        elif re.search(r"\b(urgent|asap|immediately|jaldi)\b", r):
+            self.f["needed_in_days"] = 7
+        if re.search(r"\bprinted\s*sample\b", r):
+            self.f["sample"] = "printed"
+        elif re.search(r"\b(plain\s*)?sample\b(?!\s*(?:order|piece\s*size))", r) and "golden sample" not in r:
+            self.f["sample"] = "plain"
+
     # ------------------------------------------------------------ inside, cut-outs, order
     def extras(self):
         r = self.raw
@@ -565,6 +597,7 @@ def read(text):
     L.printing()
     L.finishes()
     L.extras()
+    L.order_terms()
     L.quantity()
     L.finish_size()
     f = {}
@@ -643,7 +676,13 @@ AI_KEYS = {
     "flute": "E | B | C | BC",
     "finish": "none | matte_lam | gloss_lam | varnish",
     "board_colour": "kraft | white",
+    "pincode": "6-digit delivery pincode, only if written",
+    "pantone": "true if an exact brand colour / Pantone is asked for",
+    "inside_colour": "brown | white (white inside the box)",
+    "needed_in_days": "days until needed, integer (urgent = 7)",
+    "sample": "none | plain | printed",
 }
+AI_OPTIONAL = ("pincode", "pantone", "inside_colour", "needed_in_days", "sample")     # asked only when missing keys are
 
 
 def ai_prompt(keys):
@@ -782,6 +821,8 @@ def read_lead(H, mid, body):
                 else:
                     notes.append("Couldn't read the photo. Fill the form from it.")
         want = missing(fields)
+        if want:                                                  # the AI is called only for gaps in the required keys;
+            want += [k for k in AI_OPTIONAL if k not in fields]   # then it may fill these order terms too
         if body.get("ai") and want and text.strip():
             if not H.llm.key():
                 notes.append("AI is off here; rules read what they could.")

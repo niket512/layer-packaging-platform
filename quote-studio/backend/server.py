@@ -1667,6 +1667,8 @@ def h_maker_test(m, body):
         raise ApiError(400, f"Cannot price this: {e}")
     f = pricing.calib_factor(pricing.full_rate_card(rc))
     q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None}
+    flds = body.get("fields") if isinstance(body.get("fields"), dict) else {}
+    q["test"]["order"] = {k: flds[k] for k in ("needed_in_days", "sample", "artwork") if flds.get(k) not in (None, "")}   # words only, never priced
     if q["can_make"]:
         q["test"]["uncalibrated_per_box"] = q["selected"]["per_box"] if abs(f - 1) < 1e-9 else \
             pricing.quote(sp, _with_factor(rc, 1.0), breaks=[sp["quantity"]])["selected"]["per_box"]

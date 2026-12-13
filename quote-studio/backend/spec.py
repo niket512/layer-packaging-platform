@@ -79,6 +79,7 @@ FIELDS = {
     "quantity": "Quantity",
     "quantity_breaks": "Price breaks", "city": "City", "pincode": "Pincode", "needed_in_days": "Needed in",
     "sample": "Sample", "artwork": "Artwork", "notes": "Notes",
+    "foil_sq_in": "Foil area", "inside_colour": "Inside colour",     # Quote a job only (the brand chat never asks)
     "outer_shipper": "Outer shipper",     # mono cartons by courier: cartons per corrugated outer box (0 = none)
 }
 
@@ -242,6 +243,16 @@ def clean(key, v):
         v = re.sub(r"\D", "", str(v))
         if not re.fullmatch(r"[1-9]\d{5}", v):
             raise ValueError("pincode")
+        return v
+    if key == "foil_sq_in":                         # foil area a box, sq in (rigid and mono carton; Quote a job)
+        v = round(float(v), 1)
+        if not 0.5 <= v <= 200:
+            raise ValueError("foil")
+        return v
+    if key == "inside_colour":                      # corrugated liner inside: brown (default) or white
+        v = str(v).strip().lower()
+        if v not in ("brown", "white"):
+            raise ValueError("inside_colour")
         return v
     if key == "pantone":                            # exact brand colour (one more ink on flexo / offset)
         if isinstance(v, str):
@@ -469,7 +480,7 @@ def pricing_spec(eff):
     keys = ["design", "style", "inner_dims", "quantity", "quantity_breaks", "material", "backing", "carton_board",
             "carton_gsm", "greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "ply", "flute", "board_colour", "kraft_shade", "strength",
             "print_method", "print_colours", "pantone", "print_sides", "coverage", "finish", "extras", "features", "insert",
-            "items_per_box", "design_status", "pincode", "city"]
+            "items_per_box", "design_status", "pincode", "city", "foil_sq_in", "inside_colour"]
     return {k: eff.get(k) for k in keys if eff.get(k) is not None}
 
 
