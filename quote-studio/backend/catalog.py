@@ -160,14 +160,20 @@ RATE_SECTIONS = [
          ("geometry.caliper_mm", "Board thickness", "table:caliper",          # 13 Dec: asked with the flutes, our recommendation in grey
           "Whole board, liners included (not the flute alone); sets the outside size and the blank"),
      ]},
-    {"id": "sheet_pasting", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Conversion: corrugating and pasting",
+    # 13 Dec: two ways to charge conversion, asked before the rates it replaces. In pieces: the corrugating and the
+    # slotting-and-joints steps follow. One rate: one ₹/kg instead, and those steps hide (slotting and joints stay for a
+    # factory that also buys sheets, whose boxes still use them; die-cutting stays: it prices mono cartons and extras too)
+    {"id": "conversion", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Conversion charge", "when": REELS,
+     "fields": [
+         ("making.conversion_mode", "How you charge conversion", "conversion_mode",
+          "One rate: a single ₹/kg for corrugation, pasting and every machine. In pieces: corrugation and each machine priced from the dieline"),
+         ("making.conversion_per_kg", "Conversion, all in", "₹/kg", "Corrugation, pasting, slotting, creasing, cutting and joining, per kg of board",
+          "making.conversion_mode=constant"),
+     ]},
+    {"id": "sheet_pasting", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Corrugating and pasting",
+     "when": "making.conversion_mode!=constant",
      "intro": "Running the corrugator, and pasting the liners onto single-face board on a single-facer line.",
      "fields": [
-         # 13 Dec: two ways to charge conversion, asked first: one ₹/kg for everything, or in pieces (corrugation + each machine)
-         ("making.conversion_mode", "How you charge conversion", "conversion_mode",
-          "One rate: a single ₹/kg for corrugation and every machine. In pieces: corrugation and each machine priced from the dieline", REELS),
-         ("making.conversion_per_kg", "Conversion, all in", "₹/kg", "Corrugation, pasting, slotting, creasing, cutting and joining, per kg of board",
-          REELS + "&making.conversion_mode=constant"),
          ("making.corrugation_by_qty", "Corrugation rate by quantity", "table:corr_slabs",
           "Running the corrugator, ₹ per kg of board, from each quantity up. The first row is from 1 box and covers every order; add rows for bigger orders, e.g. ₹8 from 5,000", REELS + "&making.conversion_mode!=constant"),
          ("making.sheet_pasting_per_m2", "Sheet pasting", "₹/m²/layer",
@@ -176,6 +182,7 @@ RATE_SECTIONS = [
           "capability.board_make=single_facer&" + REELS),
      ]},
     {"id": "joints", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Slotting and joints", "ops": "rates",
+     "when": "making.conversion_mode!=constant|board_source=sheets|board_source=both",
      "op_keys": ["slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch", "side_glue", "stitch", "tape_joint", "lock_bottom"],
      "intro": "Slotted boxes and joints on flute board. We price every route you offer and use the cheapest at the ordered quantity.",
      "fields": []},

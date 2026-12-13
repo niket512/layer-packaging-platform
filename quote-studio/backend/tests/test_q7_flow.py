@@ -28,7 +28,7 @@ BOOK = {"design": "R-BOOK", "material": "rigid", "inner_dims": [200, 150, 75], "
         "print_method": "offset", "print_colours": 4, "finish": "matte_lam", "quantity": 1000}
 
 ORDER = {
-    "corrugated": ["board", "board_build", "sheet_pasting", "joints", "bought_inserts", "board_offset", "flexo", "digital", "screen", "litholam", "wastage_corrugated", "curve_corrugated", "geometry"],
+    "corrugated": ["board", "board_build", "conversion", "sheet_pasting", "joints", "bought_inserts", "board_offset", "flexo", "digital", "screen", "litholam", "wastage_corrugated", "curve_corrugated", "geometry"],
     "carton": ["carton", "carton_cutter", "folder", "offset", "digital_card", "wastage_carton", "curve_carton", "press"],
     "rigid": ["rigid_board", "rigid_wrap", "rigid_extras", "rigid_wrapprint", "rigid_hand", "rigid_machine", "wastage_rigid", "curve_rigid", "rigid_setonce"],
 }
@@ -78,7 +78,7 @@ class SectionOrder(unittest.TestCase):
         for p in ("materials.papers_stocked", "materials.grades", "capability.white_inside", "materials.inside_paper"):
             self.assertEqual(where[p], "board_build", p)
         self.assertEqual(where["making.corrugation_by_qty"], "sheet_pasting")
-        self.assertEqual(next(s for s in catalog.RATE_SECTIONS if s["id"] == "sheet_pasting")["title"], "Conversion: corrugating and pasting")     # 13 Dec: the conversion choice is asked here
+        self.assertEqual(next(s for s in catalog.RATE_SECTIONS if s["id"] == "sheet_pasting")["title"], "Corrugating and pasting")
 
     def test_no_field_was_lost_or_doubled(self):
         paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"] if f[0] != "capability.carton_backings"]

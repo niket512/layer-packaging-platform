@@ -42,9 +42,22 @@ class Form(unittest.TestCase):
         self.assertIn("making.conversion_mode", paths)
         self.assertIn("making.conversion_per_kg", paths)
         self.assertNotIn("geometry.allowance_by_family", paths)
-        sec = next(s for s in catalog.RATE_SECTIONS if s["id"] == "sheet_pasting")      # asked first, where corrugation is priced
-        self.assertEqual([f[0] for f in sec["fields"][:2]], ["making.conversion_mode", "making.conversion_per_kg"])     # worked out from the dieline, not asked
+        ids = [s["id"] for s in catalog.RATE_SECTIONS]                                 # asked before what it replaces
+        self.assertLess(ids.index("conversion"), ids.index("sheet_pasting"))
+        self.assertLess(ids.index("conversion"), ids.index("joints"))
         self.assertIn("geometry.caliper_mm", paths)                 # thickness is asked, and feeds the dieline
+
+    def test_one_rate_hides_the_pieces(self):
+        def vis(mode, src="reels"):
+            rc = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+            rc.setdefault("making", {})["conversion_mode"] = mode
+            rc["board_source"] = src
+            return set(catalog.visible_fields(rc))
+        pieces, one = vis("pieces"), vis("constant")
+        self.assertIn("making.corrugation_by_qty", pieces); self.assertNotIn("making.corrugation_by_qty", one)
+        self.assertIn("operations.slot_crease.setup", pieces); self.assertNotIn("operations.slot_crease.setup", one)
+        self.assertIn("making.conversion_per_kg", one); self.assertNotIn("making.conversion_per_kg", pieces)
+        self.assertIn("operations.slot_crease.setup", vis("constant", "both"))      # bought-sheet boxes still need them     # worked out from the dieline, not asked
 
 
 if __name__ == "__main__":
