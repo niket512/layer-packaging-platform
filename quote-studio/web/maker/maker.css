@@ -1375,14 +1375,22 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .eqvars tr.vown .vsrc { color: var(--accent); font-weight: 600; }
 @media (max-width: 600px) { .eqvars col.v1 { width: 26%; } .eqvars col.v2 { width: 0; } .eqvars col.v3 { width: 30%; } .eqvars col.v4 { width: 44%; } .eqvars th:nth-child(2), .eqvars td:nth-child(2) { display: none; } }
 
-/* ---------------------------------------------------------------- Quotation as a tree (13 Dec, P2) */
-.tree { display: grid; gap: 10px; }
-.tnode { border: 1px solid var(--ink-200); border-radius: 8px; background: var(--sheet); overflow: hidden; }
-.tnode .ttitle { background: var(--sheet-title, #ECEEF2); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-500); padding: 6px 10px; }
-.tnode > .formgrid, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 8px; }
-.tnode .tnode { border-style: dashed; }
-.tnode.d2 .ttitle, .tnode.d3 .ttitle { background: var(--sheet-head, #F6F7F4); }
-.tickrow { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-weight: 600; font-size: 13px; cursor: pointer; padding: 6px 10px; background: var(--sheet-head, #F6F7F4); border: 1px solid var(--ink-200); border-radius: 6px; }
+/* ---------------------------------------------------------------- Quotation as a tree (13 Dec, P2; one layout system 14 Dec)
+   three levels: the section card, a group (a plain title on a hairline rule, no box), and rows on one shared column grid */
+.tree { display: block; }
+.tnode { border: 0; border-radius: 0; background: none; overflow: visible; margin: 22px 0 0; }
+.tnode .ttitle { background: none; font-size: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); padding: 10px 0 8px; border-top: 1px solid var(--ink-200); }
+.tnode .tnode { margin-top: 14px; }
+.tnode .tnode .ttitle { font-size: 13.5px; border-top: 1px dashed var(--ink-200); color: var(--ink-700, #3b4440); }
+.tnode > .formgrid, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 0; }
+.tnode > .tside { margin-bottom: 8px; }
+.tree .formgrid.rows { border: 0; border-top: 1px solid var(--ink-200); border-bottom: 1px solid var(--ink-200); border-radius: 0; background: none; }
+.tree .opcard, .tree .opcard.on { border: 0; background: none; padding: 0; }
+.tree .field.row .unit input, .tree .field.row > input, .tree .field.row > select { border: 1px solid var(--ink-200); border-radius: 6px; height: 32px; margin: 4px 0; background: var(--sheet); padding: 0 10px; }
+.tree .field.row > select { max-width: 100%; }
+.tree .field.row .unit em { padding: 0 12px 0 10px; }
+.tree .field.row.idle .unit input, .tree .field.row.idle > input { background: transparent; border-color: transparent; }
+.tickrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 500; font-size: 13px; cursor: pointer; padding: 2px 0; background: none; border: 0; color: var(--ink-700, #3b4440); }
 .tickrow input { accent-color: var(--accent); width: 16px; height: 16px; }
 .tickrow.edited::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); }
 .tnote { margin: 4px 2px 8px; color: var(--ink-500); font-size: 13px; }
@@ -1402,7 +1410,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qjsheetform select { height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; }
 @media (max-width: 600px) {
   .tree, .tnode, .tside, .tnode .opcard, .tnode .formgrid.rows { min-width: 0; max-width: 100%; }
-  .tnode > .formgrid, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 6px 4px; }
+  .tnode > .formgrid, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 6px 0; }
 }
 
 /* 14 Dec: ranges under a rate (qtySlabs inside Quotation's rows) */
@@ -1427,3 +1435,9 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .slabs.rq .slrow.head > span:nth-child(2) { grid-column: 3 / 5; }
 .slabs.rq > .btn { justify-self: start; }
 .slabs.rq .slrow input:disabled { background: transparent; border-color: transparent; color: var(--ink-500); }
+/* 14 Dec: a table's title in Quotation is a plain subtitle, and its table lines up with the rows around it */
+.tree .formgrid.rows > .field.sheettable { padding: 2px 0 10px; }
+.tree .formgrid.rows > .field.sheettable > .lrow { background: none; border: 0; padding: 12px 0 6px; margin: 0; }
+.tree .formgrid.rows > .field.sheettable > .lrow > label { font-size: 13.5px; font-weight: 600; }
+.tree .formgrid.rows > .field.sheettable > :not(.lrow) { margin-left: 0; margin-right: 0; }
+.tree .formgrid.rows > .field:not(.row) { padding-left: 0; padding-right: 0; }

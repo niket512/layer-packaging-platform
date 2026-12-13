@@ -2720,6 +2720,7 @@ function treeSecBody(sec) {
   const kids = [].concat((n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
   if (!kids.length) return null;
   const box = el('div', { class: 'tree wide', 'data-node': n.id }, ...kids);
+  [...box.querySelectorAll('.formgrid.rows > .sheethead')].forEach((h, i) => { if (i && /^Item\s*Rate\s*Unit$/i.test(h.textContent.replace(/\s+/g, ' ').trim().replace(/ /g, ''))) h.remove(); });     // one header row a section
   const lr = looksRight({ fields: sec.fields });
   if (lr) box.append(lr);
   return [null, box];
