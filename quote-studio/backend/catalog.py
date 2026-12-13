@@ -160,13 +160,18 @@ RATE_SECTIONS = [
          ("geometry.caliper_mm", "Board thickness", "table:caliper",          # 13 Dec: asked with the flutes, our recommendation in grey
           "Whole board, liners included (not the flute alone); sets the outside size and the blank"),
      ]},
-    {"id": "sheet_pasting", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Corrugating and pasting",
+    {"id": "sheet_pasting", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Conversion: corrugating and pasting",
      "intro": "Running the corrugator, and pasting the liners onto single-face board on a single-facer line.",
      "fields": [
+         # 13 Dec: two ways to charge conversion, asked first: one ₹/kg for everything, or in pieces (corrugation + each machine)
+         ("making.conversion_mode", "How you charge conversion", "conversion_mode",
+          "One rate: a single ₹/kg for corrugation and every machine. In pieces: corrugation and each machine priced from the dieline", REELS),
+         ("making.conversion_per_kg", "Conversion, all in", "₹/kg", "Corrugation, pasting, slotting, creasing, cutting and joining, per kg of board",
+          REELS + "&making.conversion_mode=constant"),
          ("making.corrugation_by_qty", "Corrugation rate by quantity", "table:corr_slabs",
           "Running the corrugator, ₹ per kg of board, from each quantity up. The first row is from 1 box and covers every order; add rows for bigger orders, e.g. ₹8 from 5,000", REELS + "&making.conversion_mode!=constant"),
          ("making.sheet_pasting_per_m2", "Sheet pasting", "₹/m²/layer",
-          "Per pasted layer: 3-ply once, 5-ply twice, 7-ply three times. Blank: in your corrugation ₹/kg", "capability.board_make=single_facer&" + REELS),
+          "Per pasted layer: 3-ply once, 5-ply twice, 7-ply three times. Blank: in your corrugation ₹/kg", "capability.board_make=single_facer&" + REELS + "&making.conversion_mode!=constant"),
          ("making.paster_sheets_hr", "Pasting machine speed", "sheets/hr", "Per pass. Sets lead time only, never the price",
           "capability.board_make=single_facer&" + REELS),
      ]},
@@ -188,12 +193,6 @@ RATE_SECTIONS = [
          ("bought_inserts.eva", "EVA foam insert", "₹", "", "capability.inserts"),
          ("bought_inserts.pulp", "Moulded pulp insert", "₹", "", "capability.inserts"),
          ("bought_inserts.honeycomb", "Honeycomb insert", "₹", "", "capability.inserts"),
-     ]},
-    {"id": "conversion", "view": "quote", "tab": "corrugated", "title": "Conversion charge",
-     "fields": [
-         ("making.conversion_mode", "How you charge conversion", "conversion_mode",
-          "One rate: a single ₹/kg for corrugation and every machine. In pieces: corrugation and each machine priced from the dieline"),
-         ("making.conversion_per_kg", "Conversion, all in", "₹/kg", "Corrugation, slotting, creasing, cutting and joining, per kg of board", "making.conversion_mode=constant"),
      ]},
     {"id": "board_offset", "view": "quote", "tab": "corrugated", "title": "Offset printing on board", "when": "capability.offset_on_board",
      "fields": [

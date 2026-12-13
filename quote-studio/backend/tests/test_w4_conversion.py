@@ -41,7 +41,9 @@ class Form(unittest.TestCase):
         paths = {f[0] for s in catalog.RATE_SECTIONS for f in s["fields"]}
         self.assertIn("making.conversion_mode", paths)
         self.assertIn("making.conversion_per_kg", paths)
-        self.assertNotIn("geometry.allowance_by_family", paths)     # worked out from the dieline, not asked
+        self.assertNotIn("geometry.allowance_by_family", paths)
+        sec = next(s for s in catalog.RATE_SECTIONS if s["id"] == "sheet_pasting")      # asked first, where corrugation is priced
+        self.assertEqual([f[0] for f in sec["fields"][:2]], ["making.conversion_mode", "making.conversion_per_kg"])     # worked out from the dieline, not asked
         self.assertIn("geometry.caliper_mm", paths)                 # thickness is asked, and feeds the dieline
 
 
