@@ -4359,6 +4359,10 @@ function formulaBox(q) {
   const oneT = one.reduce((a, o) => a + o.inr, 0);
   const sec = (title, rows) => el('div', { class: 'qjf-sec' }, el('b', {}, title), el('ol', {}, rows.filter(Boolean).map(t => el('li', {}, t))));
   const net = w.net_sheets ?? Math.ceil(qty / ups);
+  // 13 Dec: the engine's own working (pricing.debug_trace): size, ups, board per m², sheets, each step's rate, margin, order
+  if (Array.isArray(q.debug) && q.debug.length)
+    return el('details', { class: 'qjformula' }, el('summary', { class: 'small' }, 'How this price is calculated (debug)'),
+      ...q.debug.map(x => sec(x.title, x.rows || [])));
   return el('details', { class: 'qjformula' }, el('summary', { class: 'small' }, 'How this price is calculated (debug)'),
     sec('1 · Size and sheet', (q.explain || []).slice(0, 3)),
     sec('2 · Sheets', [

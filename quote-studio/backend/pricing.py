@@ -3732,6 +3732,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     routing, one_time = [], []
     box, printing, finish, feats, insert, other = 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
     cost = {}                                         # cost split before margin: paper, corrugation, cutting, ...
+    calc = {}                                         # 13 Dec: the working behind the board cost, for the debug formula
 
     def add(key, inr):
         cost[key] = cost.get(key, 0.0) + inr
@@ -3741,7 +3742,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         if machine == "paster" and _num(mk.get("paster_sheets_hr")) > 0:
             speed = _num(mk["paster_sheets_hr"])            # the factory's own paster speed (lead time only)
         r = {"op": name, "machine": machine, "units": units, "setup_inr": round(setup),
-             "run_inr": round(run), "hours": round(setup_h + units / speed, 2), "note": note}
+             "run_inr": round(run), "hours": round(setup_h + units / speed, 2), "note": note,
+             "run_rate": round(run / units, 4) if units else None}          # 13 Dec: ₹ per unit, for the debug formula
         if ws.get(waste_key):
             r["setup_sheets"] = ws[waste_key]
             r["note"] = (note + " · " if note else "") + f"{ws[waste_key]} set-up sheets"
@@ -3762,6 +3764,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     # board: made from paper reels, or bought as sheets
     if carton:                        # carton board sheets, bought by the kg (wastage included)
         material = area * board["inr_m2"]
+        calc["board"] = {"kind": "carton", "area": area, "inr_m2": board["inr_m2"], "material": material}
         box += material
         add("carton_board", material)
         op("Carton board sheets", "sheeter", sheets, 0, material, board["label"])
@@ -3773,6 +3776,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         op("Board", "corrugator", sheets, 0, 0, "priced by weight")
     elif src == "sheets":
         material = area * sheet_board_rate(s, rc, board)
+        calc["board"] = {"kind": "sheets", "area": area, "inr_m2": sheet_board_rate(s, rc, board), "material": material}
         if pm == "offset" and s["route"] == "litholam":          # printed top sheet on bought board
             material += area * m["top_sheet_gsm"] / 1000 * m["top_sheet_per_kg"]
         box += material
@@ -3788,6 +3792,9 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         material = area_r * board["inr_m2"] * trim
         starch = area_r * sum(l_["gsm"] / 1000 * l_["per_kg"] for l_ in board["layers"] if l_["role"] == "Starch") * trim
         corr = area_r * board["corr_kg_m2"] * corrugation_rate(mk, q) * trim
+        calc["board"] = {"kind": "reels", "area": area, "startup": startup, "paste_pct": _num(m.get("pasting_waste_pct")) if lines else 0,
+                         "area_r": area_r, "trim": trim, "inr_m2": board["inr_m2"], "material": material, "starch": starch,
+                         "corr_kg_m2": board["corr_kg_m2"], "corr_rate": corrugation_rate(mk, q), "corr": corr}
         box += material + corr
         add("paper", material - starch)
         add("starch", starch)
@@ -4073,6 +4080,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         "routing": routing, "machine_hours": round(sum(r["hours"] for r in routing), 1),
         "wastage": {**wp, "net_sheets": math.ceil(q / ups)},
         "die_reuse": {"id": held["id"], "design": held.get("design"), "ups": held.get("ups")} if held else None,
+        "calc": {**calc, "board_kg": board_kg, "area": area, "psheets": psheets, "ups": ups},
     }
 
 
@@ -4394,3 +4402,134 @@ def calibrate(spec, rate_card, actual_per_box, qty=None):
     factor = round(max(0.2, (actual_per_box - fixed) / scaled), 3) if scaled > 0 else 1.0
     return {"ok": True, "model_per_box": model, "actual_per_box": actual_per_box, "factor": factor, "note": note,
             "cost_split": sel.get("cost_split")}
+
+
+# ---------------------------------------------------------------- debug formula (13 Dec)
+
+def debug_trace(out, s, rc):
+    """The whole working behind a corrugated or carton quote, as [{title, rows}], every number with where it came from.
+    Shown on Quote a job under "How this price is calculated (debug)". Reads only what the engine already used."""
+    try:
+        return _debug_trace(out, s, rc)
+    except Exception as e:                            # the debug view never breaks a quote
+        return [{"title": "Debug", "rows": [f"Could not build the working: {e}"]}]
+
+
+def _debug_trace(out, s, rc):
+    f = lambda x, d=2: f"{x:,.{d}f}"
+    geo, lay, board, sel = out["geometry"], out["layout"], out["board"], out["selected"]
+    q, c, cm, mk = sel["qty"], sel.get("calc") or {}, rc["commercial"], rc["making"]
+    secs = []
+    sec = lambda title, rows: secs.append({"title": title, "rows": [r for r in rows if r]})
+    ins, outs, t = geo["inner_mm"], geo["outer_mm"], geo["caliper_mm"]
+    card = _card(s)
+    own_t = None if card else (((rc.get("geometry") or {}).get("caliper_mm") or {}).get(s["flute"]))
+    sec("1 · Inputs", [
+        f"Design {s.get('design') or s['style']} · inside {' × '.join(f(x, 0) for x in ins)} mm · {q:,} boxes",
+        f"Board: {board.get('label') or board.get('grade_label')}" + ("" if card else f" · made from {'paper reels' if out.get('board_source') == 'reels' else out.get('board_source')}"),
+        f"Print: {s['print_method']}" + (f", {s['print_colours']} colour(s), {s['print_sides']}" if s["print_method"] != "none" else ""),
+        f"Cutting route chosen: {ROUTE_LABEL.get(out['route'], out['route'])}"])
+    al = {} if card or s["style"] not in SLOTTED else allowance_for(rc, s["ply"])
+    sec("2 · Size (inside → outside → blank)", [
+        f"Board thickness t = {f(t, 1)} mm" + ("" if card else (" (your value)" if _isnum(own_t) else f" (recommended for {s['flute']})")),
+        f"Outside = inside + board walls = " + " × ".join(f"({f(a, 0)} + {f(o_ - a, 1)})" for a, o_ in zip(ins, outs))
+        + f" = {' × '.join(f(x, 0) for x in outs)} mm" + (" (2t on each side)" if all(abs(o_ - a - 2 * t) < 0.05 for a, o_ in zip(ins, outs))
+                                                       else f" (this design adds its own walls; 2t = {f(2 * t, 1)})"),
+        None if not al else (f"Blank allowance (slotted): length {al['allowance_len']} mm, width {al['allowance_deckle']} mm (your by-ply row)"
+                           if al.get("allowance_len") is not None or al.get("allowance_deckle") is not None
+                           else f"Blank allowance (slotted): 4 × t = {f(4 * t, 1)} mm"),
+        None if not al else f"Glue flap = {_geo(rc, 'glue_flap_mm')} mm",
+        *_panel_rows(geo, f),
+        f"Blank (from the dieline) = {' × '.join(f(x, 0) for x in geo['blank_mm'])} mm = {f(geo['blank_m2'], 4)} m²"
+        + (f" · made in {geo['split_pieces']} pieces" if geo.get("split_pieces") else ""),
+        f"Rule: {geo['cut_m']} m cut + {geo['crease_m']} m crease" + (f" + {geo['perf_m']} m perforation" if geo.get("perf_m") else "")])
+    if lay:
+        bw, bh = (geo["blank_mm"][1], geo["blank_mm"][0]) if lay.get("rotated") else geo["blank_mm"]
+        press = (s["print_method"] == "offset" and not geo.get("litho_seam")) or card
+        gap = _geo(rc, "press_gap_mm" if press else "sheet_gap_mm")
+        trim = _geo(rc, "press_trim_mm" if press else "sheet_trim_mm")
+        mx = rc["capability"]["press_max_mm" if press else "max_sheet_mm"]
+        sec("3 · Sheet layout (ups)", [
+            f"Limits: largest sheet {mx[0]} × {mx[1]} mm" + ("" if press else f", most ups {_geo(rc, 'max_ups')}"
+                + (f", smallest sheet {_geo(rc, 'min_sheet_mm')[0]} × {_geo(rc, 'min_sheet_mm')[1]} mm" if _geo(rc, "min_sheet_mm") else "")),
+            f"Ups = {lay['cols']} across × {lay['rows']} along = {lay['ups']}" + (" (blank turned)" if lay.get("rotated") else ""),
+            f"Sheet width = {lay['cols']} × {f(bw, 0)} + {lay['cols'] - 1} × {gap} gap + 2 × {trim} trim = {f(lay['cols'] * bw + (lay['cols'] - 1) * gap + 2 * trim, 0)} mm"
+            + (f" → {lay['sheet_mm'][0]} (min/standard sheet)" if abs(lay['cols'] * bw + (lay['cols'] - 1) * gap + 2 * trim - lay['sheet_mm'][0]) > 1 else ""),
+            f"Sheet length = {lay['rows']} × {f(bh, 0)} + {lay['rows'] - 1} × {gap} gap + 2 × {trim} trim = {f(lay['rows'] * bh + (lay['rows'] - 1) * gap + 2 * trim, 0)} mm"
+            + (f" → {lay['sheet_mm'][1]} (min/standard sheet/gripper)" if abs(lay['rows'] * bh + (lay['rows'] - 1) * gap + 2 * trim - lay['sheet_mm'][1]) > 1 else ""),
+            f"Sheet = {lay['sheet_mm'][0]} × {lay['sheet_mm'][1]} mm = {f(lay['sheet_m2'], 4)} m² · {f(lay['m2_per_box'], 4)} m² a box · {round(lay['utilisation'] * 100)}% used",
+            "Other routes, landed ₹ a box: " + " · ".join(f"{o['label']} {f(o['landed_per_box'])}" for o in out.get("route_options") or []),
+            "Chosen: the cheapest route and ups at this quantity, tooling included"])
+    if not card and board.get("layers"):
+        rows = []
+        for l_ in board["layers"]:
+            g_ = l_.get("gsm", 0)
+            tk = f"{l_['flat_gsm']} × {l_['takeup']} take-up = " if l_.get("takeup") else ""
+            rows.append(f"{l_['role']}: {tk}{f(g_, 0)} g/m² × ₹{l_.get('per_kg', 0)}/kg ÷ 1000 = ₹{f(g_ * l_.get('per_kg', 0) / 1000, 3)}/m²")
+        gf = board.get("grade_factor", 1)
+        rows.append(f"Board = {f(board['kg_m2'], 3)} kg/m² · ₹{f(board['inr_m2'], 3)}/m²" + (f" (grade factor × {gf})" if gf != 1 else ""))
+        sec("4 · Board (per m²)", rows)
+    w = sel.get("wastage") or {}
+    ups = c.get("ups") or (lay or {}).get("ups") or 1
+    net = w.get("net_sheets") or math.ceil(q / ups)
+    sec("5 · Sheets and board", [
+        f"Net sheets = {q:,} ÷ {f(ups, 2).rstrip('0').rstrip('.')} up = {net:,} (rounded up)",
+        f"Running wastage {w.get('run_pct', 0)}% + set-up sheets {w.get('setup_sheets', 0)} ({'; '.join(f'{p_["key"]} {p_["sheets"]}' for p_ in w.get('parts') or [])})",
+        f"Sheets run = ⌈{net:,} × (1 + {w.get('run_pct', 0)}%)⌉ + {w.get('setup_sheets', 0)} = {sel['sheets']:,}",
+        f"Board area = {sel['sheets']:,} × {f((lay or {}).get('sheet_m2', 0), 4)} m² = {f(c.get('area', 0), 1)} m²",
+        f"Board weight = {f(c.get('area', 0), 1)} m² × {f(board.get('kg_m2', 0), 3)} kg/m² = {f(c.get('board_kg', 0), 1)} kg",
+        f"Print sheets = {c['psheets']:,} (your print wastage)" if c.get("psheets") and c.get("psheets") != sel["sheets"] else None])
+    b = c.get("board") or {}
+    if b.get("kind") == "reels":
+        sec("6 · Board cost", [
+            f"Area run = {f(b['area'], 1)} m² + {f(b['startup'], 1)} m² corrugator start-up" + (f", × (1 + {b['paste_pct']}% pasting waste)" if b.get("paste_pct") else "") + f" = {f(b['area_r'], 1)} m²",
+            f"Paper + starch = {f(b['area_r'], 1)} m² × ₹{f(b['inr_m2'], 3)}/m² × {f(b['trim'], 3)} trim = ₹{f(b['material'], 0)} (starch ₹{f(b['starch'], 0)} of it)",
+            f"Corrugation = {f(b['area_r'], 1)} m² × {f(b['corr_kg_m2'], 3)} kg/m² × ₹{b['corr_rate']:g}/kg × {f(b['trim'], 3)} = ₹{f(b['corr'], 0)}"
+            + (" (replaced by your one conversion rate)" if mk.get("conversion_mode") == "constant" and _isnum(mk.get("conversion_per_kg")) else "")])
+    elif b:
+        sec("6 · Board cost", [f"{'Bought sheets' if b['kind'] == 'sheets' else 'Carton board'} = {f(b['area'], 1)} m² × ₹{f(b['inr_m2'], 3)}/m² = ₹{f(b['material'], 0)}"])
+    steps, tot = [], 0
+    for r in sel.get("routing") or []:
+        su, rn = r.get("setup_inr") or 0, r.get("run_inr") or 0
+        tot += su + rn
+        rate = r.get("run_rate")
+        runs = f"{r['units']:,} × ₹{rate:g}" if rate and r.get("units") else f"₹{rn:,}"
+        steps.append(f"{r['op']}: set-up ₹{su:,} + run {runs} = ₹{su + rn:,} → ₹{f((su + rn) / q)} a box" + (f" · {r['note']}" if r.get("note") else ""))
+    steps.append(f"All steps = ₹{tot:,.0f} → ₹{f(tot / q)} a box (before margin)")
+    sec("7 · Each step (set-up + units × rate)", steps)
+    mpct, cal = margin_for(cm, q), calib_factor(rc)
+    disc = cm.get("repeat_discount_pct", 0) if REPEAT_DISCOUNT_ON and s["design_status"] == "repeat" else 0
+    k = (1 + mpct / 100) * cal * (1 - disc / 100)
+    pre = sum(l_["per_box"] for l_ in sel["lines"] if l_["key"] not in ("min_job", "tooling")) / k if k else 0
+    mj = mk.get("min_job_value") or 0
+    sec("8 · Price per box", [
+        f"Cost before margin = ₹{f(pre)} a box",
+        f"× (1 + {mpct:g}% margin" + (f" at {q:,} boxes, your quantity slab" if len(cm.get("margin_by_qty") or []) else "") + ")"
+        + (f" × {cal:.3f} calibration" if abs(cal - 1) > 1e-9 else "") + (f" × (1 − {disc:g}% repeat)" if disc else "")
+        + f" = × {k:.4f}",
+        *[f"{l_['label']} = ₹{f(l_['per_box'])}" for l_ in sel["lines"]],
+        f"Minimum job ₹{mj:,}: {'top-up added' if any(l_['key'] == 'min_job' for l_ in sel['lines']) else 'not needed'}" if mj else None,
+        f"Price per box = ₹{f(sel['per_box'])}"])
+    one = [o_ for o_ in sel.get("one_time") or [] if not o_.get("included")]
+    tm = out.get("terms") or {}
+    sec("9 · Order", [
+        f"Boxes = ₹{f(sel['per_box'])} × {q:,} = ₹{sel['order_value']:,}",
+        ("One-time = " + " + ".join(f"{o_['label']} ₹{o_['inr']:,}" for o_ in one) + f" = ₹{sel['one_time_total']:,}") if one else "One-time = none (or spread into the box price)",
+        f"Freight = ₹{tm['freight']:,} ({tm.get('freight_basis')})" if tm.get("freight") else None,
+        f"Before GST ₹{tm.get('total_before_gst', 0):,} + GST {tm.get('gst_pct')}% ₹{tm.get('gst', 0):,} = ₹{tm.get('total_with_gst', 0):,}" if tm else None])
+    return secs
+
+
+def _panel_rows(geo, f):
+    """The blank's length and width from its panels (x, y, w, h, name), e.g. glue flap + Side + End + Side + End."""
+    ps = [p_ for p_ in geo.get("panels") or [] if isinstance(p_, (list, tuple)) and len(p_) >= 5]
+    if not ps or geo.get("split_pieces"):
+        return []
+    row = sorted((p_ for p_ in ps if abs(p_[1] - ps[0][1]) < 0.5), key=lambda p_: p_[0])
+    bl, bw = geo["blank_mm"]
+    x0, xe = row[0][0], bl - (row[-1][0] + row[-1][2])
+    parts = ([f"{'glue flap' if geo.get('style') in SLOTTED else 'flap'} {f(x0, 0)}"] if x0 > 0.5 else []) + [f"{p_[4]} {f(p_[2], 0)}" for p_ in row] + ([f"{f(xe, 0)} edge"] if xe > 0.5 else [])
+    top, h = row[0][1], row[0][3]
+    bot = bw - top - h
+    return [f"Panels: {' + '.join(parts)} = {f(bl, 0)} mm long",
+            f"Height: {('flap ' + f(top, 0) + ' + ') if top > 0.5 else ''}panel {f(h, 0)}{(' + flap ' + f(bot, 0)) if bot > 0.5 else ''} = {f(bw, 0)} mm wide"]
