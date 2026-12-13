@@ -58,12 +58,11 @@ TREE = [
             L("materials.kraft_shades"), L("materials.kraft_shade_extra"),
             NEW("materials.white_top_per_kg", "White-top liner", "₹/kg", when=WHITE + "&" + REELS),
             L("materials.duplex_per_kg"), L("materials.duplex_back"), L("materials.duplex_white_back_per_kg"),
+            NEW("materials.duplex_grey_per_kg", "Duplex, grey back", "₹/kg"),
             NEW("board_rates.white_top_pct", "White board bought as sheets, extra", "%", when=WHITE + "&board_source=sheets"),
-            T("paper_extras", "Paper extras", "corrugated", note="Kraft only; our take-up and starch", when=REELS, detail=[
+            T("paper_extras", "Paper extras", "corrugated", note="Kraft only; take-up and starch GSM are set once under Factory & capability", when=REELS, detail=[
                 L("materials.paper_gsm_extra"), L("materials.white_top_by_bf"),
-                L("capability.white_inside"), L("materials.inside_paper"),
-                L("materials.starch_per_kg"), L("materials.starch_gsm"),
-                L("materials.takeup.E"), L("materials.takeup.B"), L("materials.takeup.C"), L("materials.takeup.A"), L("materials.takeup.F"),
+                L("materials.starch_per_kg"),
             ]),
         ]),
         G("grades", "Board grades", "corrugated", [
@@ -281,6 +280,7 @@ RETIRED = [
     "materials.top_sheet_per_kg", "materials.top_sheet_gsm", "making.pasting_unit", "making.pasting_per_m2", "making.litholam_setup",
     "making.litholam_setup_sheets", "capability.litholam_seam", "capability.litholam_make",
     "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it
+    "capability.white_inside", "materials.inside_paper",             # 14 Dec: replaced by the inside papers a factory offers (capability.inside_faces)
 ]
 
 # The tabs Quotation draws from the tree (all of them since P5).

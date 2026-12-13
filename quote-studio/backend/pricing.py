@@ -46,6 +46,8 @@ DEFAULT_RATE_CARD = {
         "extras": [],
         "inserts": True,
         "board_colours": ["kraft", "white"],  # board colours offered (white = white-top liner)
+        "outside_faces": None,            # 14 Dec: the papers a brief can have on the outside: kraft, golden, white_top, duplex_grey, duplex_white;
+        "inside_faces": None,             # the inside: kraft, white_top, duplex_grey, duplex_white. None = worked out from the settings below (old cards)
         "white_inside": False,            # C2: offers a white inner liner ("brown outside, white inside"); the paper is
                                           # materials.inside_paper. False = brown inside only (today)
         "max_sheet_mm": [2000, 1400],     # largest corrugated sheet
@@ -90,6 +92,7 @@ DEFAULT_RATE_CARD = {
         "kraft_shades": None,             # kraft shades stocked besides natural (always stocked); None = natural only
         "white_top_per_kg": 52,
         "white_top_by_bf": {},            # C3: white-top ₹/kg by BF ({bf: ₹}); a blank or missing row = white_top_per_kg
+        "duplex_grey_per_kg": None,       # 14 Dec: grey-back duplex ₹/kg; None = duplex_per_kg
         "duplex_per_kg": None,            # C3: duplex liner ₹/kg (grey back); None = top_sheet_per_kg, as before
         "duplex_back": "grey",            # C3: the duplex stocked: grey back | white back
         "duplex_white_back_per_kg": None,  # C3: white-back duplex ₹/kg; None = duplex_per_kg (then the top sheet price)
@@ -864,6 +867,13 @@ def _paper_problems(full):
             bad.append(f"materials.{f}")
     if m.get("duplex_back") not in ("grey", "white"):
         bad.append("materials.duplex_back")
+    for key, allowed in (("outside_faces", OUTSIDE_FACES), ("inside_faces", INSIDE_FACES)):          # 14 Dec
+        v = full["capability"].get(key)
+        if v is not None and (not isinstance(v, list) or any(x not in allowed for x in v)):
+            bad.append(f"capability.{key}")
+    dg = full["materials"].get("duplex_grey_per_kg")
+    if dg is not None and (isinstance(dg, bool) or not isinstance(dg, (int, float)) or dg < 0):
+        bad.append("materials.duplex_grey_per_kg")
     if m.get("inside_paper") not in ("white_top", "duplex"):
         bad.append("materials.inside_paper")
     if full["capability"].get("white_inside") not in (True, False, None):
@@ -941,6 +951,10 @@ def full_rate_card(rc):
     if isinstance(lad, list) and not any(isinstance(sl, dict) and sl.get("min_qty") == 1 for sl in lad):
         full["making"]["corrugation_by_qty"] = [{"min_qty": 1, "per_kg": full["making"]["corrugation_per_kg"]}] + lad
     full["modes"] = node_modes(rc, full)                 # 13 Dec: which side of each tick node prices (all "detail" for a saved card)
+    if cap.get("outside_faces") is None:                 # 14 Dec: the faces written out, worked out from the old settings (same offer)
+        cap["outside_faces"] = outside_faces(full)
+    if cap.get("inside_faces") is None:
+        cap["inside_faces"] = inside_faces(full)
     return full
 
 
@@ -968,7 +982,7 @@ def node_modes(raw, full=None):
 
 def _t_paper_extras(c):                  # kraft only: our take-up; starch is inside conversion
     m, d = c["materials"], DEFAULT_RATE_CARD["materials"]
-    for k in ("paper_gsm_extra", "takeup"):
+    for k in ("paper_gsm_extra",):                        # take-up is the factory's own corrugator setting now (Factory & capability)
         if k in d:
             m[k] = copy.deepcopy(d[k])
     m["starch_gsm"] = 0
@@ -1720,6 +1734,17 @@ def norm_spec(spec, rc=None):
         s.pop(k, None)
     if s.get("inside_colour") != "white" or s["route"] != "corrugated" or (rc is not None and not white_inside(rc)):
         s.pop("inside_colour", None)              # C2: white inside only on corrugated, where the factory offers it
+    if s["route"] != "corrugated" or s.get("print_method") == "offset":      # 14 Dec: the outside and inside papers a brief names
+        s.pop("outside_face", None); s.pop("inside_face", None)             # (litho-lam covers the outside with its own sheet)
+    else:
+        if s.get("outside_face") not in OUTSIDE_FACES or (rc is not None and s["outside_face"] not in outside_faces(rc)):
+            s.pop("outside_face", None)
+        if s.get("inside_face") not in INSIDE_FACES or (rc is not None and s["inside_face"] not in inside_faces(rc)):
+            s.pop("inside_face", None)
+        if s.get("outside_face"):                  # the legacy colour follows it, for the look of the box
+            s["board_colour"] = "kraft" if FACE_KIND[s["outside_face"]] == "kraft" else "white"
+            if s["outside_face"] != "golden":
+                s.pop("kraft_shade", None)
     if s.get("kraft_shade") not in KRAFT_SHADES or s["kraft_shade"] == "natural" or s["route"] != "corrugated" \
             or s.get("board_colour") == "white" or (rc is not None and s["kraft_shade"] not in kraft_shades(rc)):
         s.pop("kraft_shade", None)                # a shade only on a kraft corrugated board the factory stocks it for
@@ -1844,11 +1869,53 @@ def white_top_rate(m, bf):
     return v if _isnum(v) else m["white_top_per_kg"]
 
 
-def duplex_rate(m):
-    """C3: duplex ₹/kg: white back (when stocked and priced) → duplex_per_kg → the top sheet price (old cards)."""
-    if m.get("duplex_back") == "white" and _isnum(m.get("duplex_white_back_per_kg")):
+def duplex_rate(m, back=None):
+    """C3: duplex ₹/kg: white back (when stocked and priced) → duplex_per_kg → the top sheet price (old cards).
+    back ("grey" | "white", 14 Dec): the back a brief names, priced on its own; None = the card's one back, as before."""
+    if back == "white" and _isnum(m.get("duplex_white_back_per_kg")):
+        return m["duplex_white_back_per_kg"]
+    if back == "grey" and _isnum(m.get("duplex_grey_per_kg")):
+        return m["duplex_grey_per_kg"]
+    if back is None and m.get("duplex_back") == "white" and _isnum(m.get("duplex_white_back_per_kg")):
         return m["duplex_white_back_per_kg"]
     return m["duplex_per_kg"] if _isnum(m.get("duplex_per_kg")) else m["top_sheet_per_kg"]
+
+
+OUTSIDE_FACES = {"kraft": "Brown kraft", "golden": "Golden kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back",
+                 "duplex_white": "Duplex, white back"}
+INSIDE_FACES = {"kraft": "Brown kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}
+FACE_KIND = {"kraft": "kraft", "golden": "kraft", "white_top": "white_top", "duplex_grey": "duplex", "duplex_white": "duplex"}
+FACE_BACK = {"duplex_grey": "grey", "duplex_white": "white"}
+
+
+def outside_faces(rc):
+    """The outside papers a factory offers: its own list (capability.outside_faces), else worked out from its old settings
+    (shades, board colours, a grade on duplex) so an old card offers exactly what it did."""
+    cap, m = (rc or {}).get("capability") or {}, (rc or {}).get("materials") or {}
+    own = cap.get("outside_faces")
+    if isinstance(own, list):
+        return [f for f in OUTSIDE_FACES if f in own] or ["kraft"]
+    out = ["kraft"]
+    if "golden" in (m.get("kraft_shades") or []):
+        out.append("golden")
+    if "white" in (cap.get("board_colours") or []):
+        out.append("white_top")
+    if any((g or {}).get("top_paper") == "duplex" for g in (m.get("grades") or {}).values()):
+        out.append("duplex_white" if m.get("duplex_back") == "white" else "duplex_grey")
+    return out
+
+
+def inside_faces(rc):
+    cap, m = (rc or {}).get("capability") or {}, (rc or {}).get("materials") or {}
+    own = cap.get("inside_faces")
+    if isinstance(own, list):
+        return [f for f in INSIDE_FACES if f in own] or ["kraft"]
+    out = ["kraft"]
+    if cap.get("white_inside") is True:
+        out.append(m.get("inside_paper") if m.get("inside_paper") in INSIDE_PAPERS else "white_top")
+        if out[-1] == "duplex":
+            out[-1] = "duplex_white" if m.get("duplex_back") == "white" else "duplex_grey"
+    return out
 
 
 INSIDE_PAPERS = {"white_top": "White-top kraft", "duplex": "Duplex"}
@@ -1857,6 +1924,9 @@ INSIDE_PAPERS = {"white_top": "White-top kraft", "duplex": "Duplex"}
 def white_inside(rc):
     """C2: the inner liner paper a factory offers for a white inside (white_top | duplex), or None (brown only)."""
     cap, m = (rc or {}).get("capability") or {}, (rc or {}).get("materials") or {}
+    if isinstance(cap.get("inside_faces"), list):                    # 14 Dec: the factory's own list of inside papers
+        whites = [f for f in inside_faces(rc) if f != "kraft"]
+        return ("white_top" if "white_top" in whites else "duplex") if whites else None
     if cap.get("white_inside") is not True:
         return None
     return m.get("inside_paper") if m.get("inside_paper") in INSIDE_PAPERS else "white_top"
@@ -1923,6 +1993,8 @@ def paper_price_of(m):
 def kraft_shades(rc):
     """Kraft shades the factory stocks: natural always, then the ones ticked (materials.kraft_shades)."""
     sh = ((rc or {}).get("materials") or {}).get("kraft_shades")
+    if isinstance(((rc or {}).get("capability") or {}).get("outside_faces"), list):          # 14 Dec: golden is a face now
+        sh = ["golden"] if "golden" in outside_faces(rc) else []
     return ["natural"] + [x for x in KRAFT_SHADES if x != "natural" and isinstance(sh, list) and x in sh]
 
 
@@ -1956,22 +2028,38 @@ def board_build(s, rc):
     layers = []
     liners = grade_layers(grade, ply)
     n_liners = len(liners)
-    shade = s.get("kraft_shade") if s.get("board_colour") != "white" else None
+    ofc, ifc = s.get("outside_face"), s.get("inside_face")           # 14 Dec: the faces a brief names (Quote a job)
+    ofc = ofc if ofc in OUTSIDE_FACES else None
+    ifc = ifc if ifc in INSIDE_FACES else None
+    own_faces = (rc.get("capability") or {}).get("outside_faces")
+    top_kind = FACE_KIND[ofc] if ofc else ("duplex" if paper == "duplex" else "white_top" if (s["board_colour"] == "white" or paper == "white_top") else "kraft")
+    if not ofc and top_kind == "white_top" and isinstance(own_faces, list) and "white_top" not in own_faces and any(f.startswith("duplex") for f in own_faces):
+        top_kind = "duplex"                                          # a factory that offers duplex but no white-top: white means its duplex
+        ofc = next(f for f in own_faces if f.startswith("duplex"))
+    obk = FACE_BACK.get(ofc)
+    shade = ("golden" if ofc == "golden" else None) if ofc else (s.get("kraft_shade") if s.get("board_colour") != "white" else None)
     tint = shade_extra(rc, shade)                            # visible kraft liners only (top and inner): stacks on
                                                              # the BF price + light-paper band, or on a chip price
-    inside = white_inside(rc) if s.get("inside_colour") == "white" and s.get("route", "corrugated") == "corrugated" else None
+    if s.get("route", "corrugated") != "corrugated":
+        inside, ibk = None, None
+    elif ifc:
+        inside = None if ifc == "kraft" else FACE_KIND[ifc]
+        ibk = FACE_BACK.get(ifc)
+    else:
+        inside = white_inside(rc) if s.get("inside_colour") == "white" else None
+        ibk = None
     for i, (gsm, bf) in enumerate(liners):
         if i == 0 and litholam:
             layers.append({"role": "Printed top sheet", "gsm": m["top_sheet_gsm"], "per_kg": m["top_sheet_per_kg"],
                            "corrugated": False})
-        elif i == 0 and paper == "duplex":
-            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m)),
+        elif i == 0 and top_kind == "duplex":
+            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, obk)),
                            "corrugated": True, "paper": "duplex"})
-        elif i == 0 and (s["board_colour"] == "white" or paper == "white_top"):
+        elif i == 0 and top_kind == "white_top":
             layers.append({"role": "White-top liner", "gsm": gsm, "bf": bf, "per_kg": own("white_top", bf, gsm, white_top_rate(m, bf)),
                            "corrugated": True, "paper": "white_top"})
         elif i == n_liners - 1 and i and inside == "duplex":           # C2: white inside, priced at that paper's rate
-            layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m)),
+            layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, ibk)),
                            "corrugated": True, "paper": "duplex", "inside": True})
         elif i == n_liners - 1 and i and inside == "white_top":
             layers.append({"role": "White-top inner liner", "gsm": gsm, "bf": bf,
@@ -2014,7 +2102,7 @@ def board_build(s, rc):
         extra_out["bs"] = bs
     return {"ply": ply, "flute": flute, "strength": key, "grade_label": grade_label(rc, key, ply) if bs is not None
             else grade_label(rc, key), **extra_out,
-            "top_paper": paper, "layers": layers, "gsm": round(gsm, 1),
+            "top_paper": (top_kind if top_kind != "kraft" else paper) if not litholam else paper, "layers": layers, "gsm": round(gsm, 1),
             "kg_m2": round(gsm / 1000, 4), "corr_kg_m2": round(corr_gsm / 1000, 4),
             "inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers), 3),
             "corr_inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers if l["corrugated"]), 3),

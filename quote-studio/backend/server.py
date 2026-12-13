@@ -1567,6 +1567,7 @@ def test_options(rc):
             t["grades"], t["colours"], t["inserts"] = grades, colours, folded_inserts
             if mat == "corrugated":
                 t["white_inside"] = bool(pricing.white_inside(rc))      # Quote a job: the white-inside choice shows only where offered
+                t["outside_faces"], t["inside_faces"] = pricing.outside_faces(rc), pricing.inside_faces(rc)      # 14 Dec: the papers a brief can name
                 # 13 Dec: offset on a corrugated box only when the factory prints offset straight onto board (no litho-lam)
                 t["prints"] = [m for m in prints if m != "offset" or pricing.offset_on_board(rc)] or ["none"]
                 t["shades"] = pricing.kraft_shades(rc)      # natural, plus the kraft shades stocked
@@ -1607,9 +1608,14 @@ def _clean_sheet_override(ov):
 def test_brief(fields, rc):
     """test_brief_core, plus a sheet the factory typed for this quote (P3), kept out of the brand's spec fields."""
     ov = fields.get("sheet_override") if isinstance(fields, dict) else None
-    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k != "sheet_override"} if isinstance(fields, dict) else fields, rc)
+    faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
+    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face")} if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
-    return ({**sp, "sheet_override": ov} if ov else sp), assumed
+    if faces.get("outside_face") not in pricing.outside_faces(rc):
+        faces.pop("outside_face", None)
+    if faces.get("inside_face") not in pricing.inside_faces(rc):
+        faces.pop("inside_face", None)
+    return ({**sp, **faces, **({"sheet_override": ov} if ov else {})}), assumed
 
 
 def _test_brief_core(fields, rc):

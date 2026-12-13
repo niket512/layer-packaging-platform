@@ -156,7 +156,7 @@ class StaticNodes(unittest.TestCase):
     def test_paper_extras(self):
         e = self.eff("paper_extras", materials__takeup={"E": 2.0, "B": 2.0}, materials__starch_gsm=20)
         self.assertEqual(e["materials"]["starch_gsm"], 0)
-        self.assertEqual(e["materials"]["takeup"], pricing.DEFAULT_RATE_CARD["materials"]["takeup"])
+        self.assertEqual(e["materials"]["takeup"]["E"], 2.0)          # 14 Dec: take-up is the factory's own corrugator setting, kept
 
     def test_slotting_is_one_pass(self):
         e = self.eff("slotting", operations__slotter={"offered": True}, operations__creaser={"offered": True})

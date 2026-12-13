@@ -698,6 +698,7 @@ function fieldInput(path, label, unit, help) {
       el('button', {
       type: 'button', class: 'chip' + (cur.has(k) ? ' on' : ''), 'aria-pressed': cur.has(k) ? 'true' : 'false', 'data-k': k,
       onclick: () => {
+        if (cur.has(k) && k === 'kraft' && (unit === 'multi:outside_faces' || unit === 'multi:inside_faces')) { toast('Brown kraft is always offered.'); return; }
         // at least one box type, and a way to make mono cartons while they are on
         const left = [...cur].filter(x => x !== k);
         if (cur.has(k) && unit === 'multi:material' && !left.some(x => x === 'corrugated' || x === 'carton')) {
@@ -2688,6 +2689,14 @@ function treeQty(l, idle) {
   });
   return [first, ...rows];
 }
+// Quote a job: the faces a brief names also set the older colour fields, for the look of the box and for old rate cards
+const WHITE_OUT = ['white_top', 'duplex_grey', 'duplex_white'];
+function syncFaces(t) {
+  if (!t.outside_face) return;
+  t.board_colour = WHITE_OUT.includes(t.outside_face) ? 'white' : 'kraft';
+  t.kraft_shade = t.outside_face === 'golden' ? 'golden' : 'natural';
+  t.inside_colour = t.inside_face && t.inside_face !== 'kraft' ? 'white' : 'brown';
+}
 function treeField(l, idle) {
   const keep = tiersOff; tiersOff = true;
   let f; try { f = fieldInput(l.path, l.label, l.unit, ''); } finally { tiersOff = keep; }
@@ -2702,12 +2711,25 @@ const JOIN_OPS = ['side_glue', 'tape_joint', 'lock_bottom', 'stitch'];
 const insideConv = c => (punchInside() && ((c.op && PUNCH_OPS.includes(c.op) && !DIE_FIELDS.includes(c.field)) || c.path === 'operations.die_cut.simple_per_sheet_by_qty'))
   || (joinInside() && ((c.op && JOIN_OPS.includes(c.op) && c.field === 'per_box') || c.path === 'making.joint_per_box'));
 let grpTitle = '';
+// 14 Dec: the papers a factory buys besides plain kraft: one row each for the papers it offers as an outside or inside face
+const PAPER_LEAVES = new Set(['materials.kraft_shades', 'materials.kraft_shade_extra', 'materials.white_top_per_kg', 'materials.duplex_per_kg', 'materials.duplex_back',
+  'materials.duplex_white_back_per_kg', 'materials.duplex_grey_per_kg']);
+function paperRows(idle) {
+  const offered = new Set([...(get(S.draft, 'capability.outside_faces') || []), ...(get(S.draft, 'capability.inside_faces') || [])]);
+  const rows = [], add = (path, label, unit) => { const f = treeField({ path, label, unit }, idle); if (f) rows.push(f); };
+  if (offered.has('golden')) add('materials.kraft_shade_extra.golden', 'Golden kraft, extra over natural', '+₹/kg');
+  if (offered.has('white_top')) add('materials.white_top_per_kg', 'White-top kraft', '₹/kg paper');
+  if (offered.has('duplex_grey')) add('materials.duplex_grey_per_kg', 'Duplex, grey back', '₹/kg paper');
+  if (offered.has('duplex_white')) add('materials.duplex_white_back_per_kg', 'Duplex, white back', '₹/kg paper');
+  if (!rows.length) rows.push(el('p', { class: 'tnote' }, 'Only brown kraft is offered. Tick white-top, golden or duplex under Factory & capability → Outside paper or Inside paper to price them here.'));
+  return rows;
+}
 function treeKids(list, depth, ctx) {
   const out = [], meta = treeMeta();
-  let run = [], kind = null;
+  let run = [], kind = null, paperIn = false;
   const flush = () => {
     if (!run.length) return;
-    if (kind === 'plain') { const kids = run.flatMap(([l, idle]) => [].concat(l.qty || byQEligible(l) ? treeQty(l, idle) : treeField(l, idle))).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
+    if (kind === 'plain') { const kids = run.flatMap(([l, idle]) => [].concat(l.paper ? paperRows(idle) : l.qty || byQEligible(l) ? treeQty(l, idle) : treeField(l, idle))).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
     else if (kind === 'op') out.push(...opBlocks(run));
     run = []; kind = null;
   };
@@ -2715,6 +2737,10 @@ function treeKids(list, depth, ctx) {
     if (c.kind) { flush(); const e = treeNode(c, depth, ctx.anc || ctx.side); if (e) out.push(e); continue; }
     if (c.when && !shown(c.when)) continue;
     if (meta.bases.has(c.path) || c.path === 'materials.wastage.run_pct') continue;
+    if (PAPER_LEAVES.has(c.path)) {
+      if (!paperIn) { paperIn = true; if (kind !== 'plain') { flush(); kind = 'plain'; } run.push([{ paper: true, path: '__papers' }, ctx.anc || (ctx.side && !c.always)]); }
+      continue;
+    }
     const idle = ctx.anc || (ctx.side && !c.always) || insideConv(c);
     if (c.path === 'materials.wastage.setup_sheets') { flush(); out.push(wastageCells(idle)); continue; }
     const k = c.op ? 'op' : 'plain';
@@ -4048,7 +4074,12 @@ function testState() {
     t.strength = keep(t.strength, to.grades.map(g => g.key), 'standard');
     t.board_colour = keep(t.board_colour, to.colours, 'kraft');
     t.kraft_shade = keep(t.kraft_shade, to.shades || ['natural'], 'natural');   // corrugated only; natural = BF price
-    if (type === 'corrugated') t.inside_colour = to.white_inside && t.inside_colour === 'white' ? 'white' : 'brown';
+    if (type === 'corrugated') {
+      t.inside_colour = to.white_inside && t.inside_colour === 'white' ? 'white' : 'brown';
+      t.outside_face = keep(t.outside_face, to.outside_faces || ['kraft'], 'kraft');          // 14 Dec: the paper on each face
+      t.inside_face = keep(t.inside_face, to.inside_faces || ['kraft'], 'kraft');
+      syncFaces(t);
+    }
     t.insert = keep(t.insert, to.inserts, 'none');
     if (type === 'carton') {
       const cbs = to.carton_boards;
@@ -4110,6 +4141,7 @@ function testFields() {
   if (t.flute) f.flute = t.flute;
   if (type === 'corrugated') f.board_colour = t.board_colour;
   if (type === 'corrugated' && t.inside_colour === 'white') f.inside_colour = 'white';
+  if (type === 'corrugated' && t.outside_face) { f.outside_face = t.outside_face; f.inside_face = t.inside_face; }
   if (type === 'corrugated' && t.board_colour !== 'white' && t.kraft_shade && t.kraft_shade !== 'natural') f.kraft_shade = t.kraft_shade;
   return f;
 }
@@ -4117,7 +4149,7 @@ const sizeOk = t => [t.l, t.w, t.h].every(v => Number(v) > 0) && Number(t.quanti
 
 // ---- fields (a lead read or a saved job) into the form. Returns the form keys it set (the amber ones) and notes.
 // Keys follow POST …/test (BUILD.md contract); inner_dims → size, quantity_breaks → breaks, material → type.
-const FORM_KEYS = ['design', 'style', 'quantity', 'ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'print_method', 'print_colours', 'print_sides',
+const FORM_KEYS = ['design', 'style', 'quantity', 'ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'outside_face', 'inside_face', 'print_method', 'print_colours', 'print_sides',
   'coverage', 'finish', 'extras', 'insert', 'items_per_box', 'features', 'design_status', 'backing', 'carton_board', 'carton_gsm',
   'greyboard_mm', 'wrap', 'closure', 'pantone', 'foil_sq_in', 'inside_colour', 'board_kind', 'inside_wrap', 'pincode', 'city', 'needed_in_days', 'sample', 'artwork'];
 const NOT_FORM = new Set(['board', 'material', 'type', 'inner_dims', 'quantity_breaks', 'dims_unit', 'units', 'dims_side', 'board_gsm', 'gsm', 'bf', 'board_bf', 'gsm_layers', 'bf_layers']);
@@ -4405,7 +4437,7 @@ function testForm(t) {
   const type = S.testType, o = S.testOpts, to = o[type], card = type === 'carton' && t.backing === 'card';
   const E = S.cat.enums, C = S.cat.choices || {};
   const sel = (k, opts, { num: numeric, bool, redraw, aria } = {}) => el('select', { 'aria-label': aria,
-    onchange: e => { t[k] = bool ? e.target.value === '1' : numeric ? Number(e.target.value) : e.target.value; changed(k, redraw); } },
+    onchange: e => { t[k] = bool ? e.target.value === '1' : numeric ? Number(e.target.value) : e.target.value; if (k === 'outside_face' || k === 'inside_face') syncFaces(t); changed(k, redraw); } },
   (Array.isArray(opts) ? opts : Object.entries(opts)).map(([v, l]) => el('option', { value: v, selected: bool ? (t[k] ? '1' : '0') === String(v) : String(t[k]) === String(v) }, l)));
   const inp = (k, attrs = {}) => el('input', { type: 'number', inputmode: 'numeric', value: t[k], ...attrs,
     oninput: e => { t[k] = e.target.value === '' ? '' : Number(e.target.value); changed(k); } });
@@ -4469,14 +4501,8 @@ function testForm(t) {
         fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 2 ? `${x} (triple wall)` : x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
       fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.label])), 'strength'),
-      type === 'corrugated' && (to.colours.length > 1 || (to.shades || []).length > 1) ? fld('Board colour', 'test.board_colour', (() => {     // P6: colour and kraft shade are one choice
-        const shades = to.shades || [], SL = C.kraft_shade || E.kraft_shade || {};
-        const opts = to.colours.flatMap(c => (c === 'kraft' && shades.length > 1 ? shades.map(s => [`kraft|${s}`, SL[s] || s]) : [[c, E.board_colour[c] || c]]));
-        const cur = t.board_colour === 'kraft' && shades.length > 1 ? `kraft|${t.kraft_shade || shades[0]}` : t.board_colour;
-        return el('select', { 'aria-label': 'Board colour', onchange: e => { const [c, s] = e.target.value.split('|'); t.board_colour = c; if (s) t.kraft_shade = s; changed('board_colour', true); } },
-          opts.map(([v, tx]) => el('option', { value: v, selected: v === cur }, tx)));
-      })(), 'board_colour') : null,
-      type === 'corrugated' && to.white_inside ? fld('Inside colour', 'test.inside_colour', sel('inside_colour', labels(['brown', 'white'], { brown: 'Brown', white: 'White inside' })), 'inside_colour') : null,
+      type === 'corrugated' && (to.outside_faces || []).length > 1 ? fld('Outside paper', 'test.outside_face', sel('outside_face', (to.outside_faces || []).map(k => [k, (C.outside_faces || {})[k] || k]), { redraw: true }), 'outside_face') : null,
+      type === 'corrugated' && (to.inside_faces || []).length > 1 ? fld('Inside paper', 'test.inside_face', sel('inside_face', (to.inside_faces || []).map(k => [k, (C.inside_faces || {})[k] || k]), { redraw: true }), 'inside_face') : null,
     ];
   }
   const pr = t.print_method !== 'none', can = orderCan(t);

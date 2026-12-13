@@ -57,7 +57,17 @@ RATE_SECTIONS = [
          ("capability.diecut_max_mm", "Largest die-cut sheet", "mm×mm",
           "Only if your die-cutter takes a smaller sheet than your corrugator. Optional; not used in prices yet"),
          ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
+         ("capability.outside_faces", "Outside paper you offer", "multi:outside_faces",
+          "What a brand can have on the outside of the box. Each paper you tick gets its price under Quotation → Board. Brown kraft is always offered"),
+         ("capability.inside_faces", "Inside paper you offer", "multi:inside_faces",
+          "What can be on the inside: brown kraft always, plus white-top or duplex for a white inside. Any outside goes with any inside, so white on both sides is both ticked"),
          ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "The smallest sheet your machines can feed, width × length. A blank smaller than this is laid out at more ups or on a bigger sheet"),
+         ("materials.takeup.E", "Take-up, E-flute", "×", "Set by your corrugator's flute rolls: how much longer the fluted paper is than the board (E about 1.25, B 1.35, C 1.45). Set once", "capability.flutes~E&" + REELS),
+         ("materials.takeup.B", "Take-up, B-flute", "×", "", "capability.flutes~B&" + REELS),
+         ("materials.takeup.C", "Take-up, C-flute", "×", "", "capability.flutes~C&" + REELS),
+         ("materials.takeup.A", "Take-up, A-flute", "×", "", "capability.flutes~A&" + REELS),
+         ("materials.takeup.F", "Take-up, F-flute", "×", "", "capability.flutes~F&" + REELS),
+         ("materials.starch_gsm", "Starch per glue line", "GSM", "Starch laid on each glue line. A 3-ply board has two glue lines. Set once", REELS),
      ]},
     # "Slotting and joints you run" and "Cutting and extras you run" were removed (TAB3 item 5): the operations a factory
     # runs are implied by the designs it ticks (pricing.design_ops); their switches live in Quotation's "More operations".
@@ -269,12 +279,6 @@ RATE_SECTIONS = [
          ("geometry.sheet_trim_mm", "Sheet trim, each edge", "mm", "Trimmed off every edge of the corrugated sheet"),
          ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
          ("geometry.max_ups", "Most blanks on one sheet (ups)", "ups", "The most boxes you cut from one corrugated sheet; we pick the cheapest ups up to this for each quantity"),
-         ("materials.takeup.E", "Take-up, E-flute", "×", "How much more paper a wave uses than its flat area", "capability.flutes~E&" + REELS),
-         ("materials.takeup.B", "Take-up, B-flute", "×", "", "capability.flutes~B&" + REELS),
-         ("materials.takeup.C", "Take-up, C-flute", "×", "", "capability.flutes~C&" + REELS),
-         ("materials.takeup.A", "Take-up, A-flute", "×", "", "capability.flutes~A&" + REELS),
-         ("materials.takeup.F", "Take-up, F-flute", "×", "", "capability.flutes~F&" + REELS),
-         ("materials.starch_gsm", "Starch per glue line", "GSM", "A 3-ply board has two glue lines", REELS),
      ]},
 
     # ---- Quotation, Mono carton tab
@@ -883,6 +887,7 @@ CHOICES = {
     "cut_basis": {"sheets": "Per 1,000 sheets", "kg": "Per kg of board"},
     "gsm_extra": {"lt120": "Below 120 GSM", "lt140": "120–139 GSM"},
     "kraft_shade": {"natural": "Natural (NS)", "golden": "Golden (GY)"},
+    "outside_faces": pricing.OUTSIDE_FACES, "inside_faces": pricing.INSIDE_FACES,      # 14 Dec: the papers on the outside / inside of a box
     "rigid_make": {"hand": "By hand", "machine": "Machine line", "both": "Both (use the cheaper)"},
     "rigid_greyboard": {"1.5": "1.5 mm", "2.0": "2 mm", "2.5": "2.5 mm", "3.0": "3 mm"},
     "rigid_wrap": {"art": "Art paper (printed)", "kraft": "Kraft paper (printed)", "texture": "Speciality paper (coloured or textured, foil only)",
