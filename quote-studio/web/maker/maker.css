@@ -1421,3 +1421,8 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qjsheetform { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .qjsheetform input { width: 84px; height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; text-align: right; }
 .qjsheetform select { height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; }
+@media (max-width: 600px) {
+  .tree, .tnode, .tside, .tnode .opcard, .tnode .formgrid.rows { min-width: 0; max-width: 100%; }
+  .tnode > .formgrid, .tnode > .qsheet, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 6px 4px; }
+  .qbreaks .qadd input { width: 70px; }
+}
