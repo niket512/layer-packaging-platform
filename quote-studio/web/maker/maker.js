@@ -2462,7 +2462,8 @@ function secPaths(sec) {
 function dirtyIn(where, view = S.view) {
   const norm = (p, v) => { if (p.startsWith('operations.') && v && typeof v === 'object') { v = { ...v }; delete v.offered; } return JSON.stringify(v ?? null); };
   return viewSecs(view).filter(s => homeOf(s) === where).flatMap(secPaths)
-    .some(p => norm(p, get(S.draft, p)) !== norm(p, get(S.server.data, p)));
+    .some(p => norm(p, get(S.draft, p)) !== norm(p, get(S.server.data, p)))
+    || (view === 'quote' && TREE_LIVE.includes(where) && !!S.cat.quote_tree && treeDirty(where));
 }
 
 // ---------------------------------------------------------------- the two rate views
@@ -2481,10 +2482,248 @@ const TAB_INTRO = {
 const COMMON_INTRO = { quote: 'One press, one die-cutter: these rates price every box you make.',
   factory: 'What you print and finish, your order size, and the dies you hold.' };
 
+// ---------------------------------------------------------------- Quotation as a tree (13 Dec, P2)
+// research/factory-feedback/QUOTATION_TREE_2026-12-13.md. A tick node shows its summary rows, then "In detail" with the detail below,
+// open but greyed while the summary is in use (and the other way round). A group is a heading whose rows are always in use. The
+// tick never deletes a value: the side not in use keeps what the factory typed. Corrugated and the "For every box type" band are
+// drawn from the tree; Mono carton and Rigid keep their sections until P5.
+const TREE_LIVE = ['corrugated', 'common'];
+const nodeModeOf = (n, data) => (n.mode ? (get(data, n.mode.path) === n.mode.simple ? 'simple' : 'detail') : (get(data, `modes.${n.id}`) === 'simple' ? 'simple' : 'detail'));
+const nodeMode = n => nodeModeOf(n, S.draft);
+function setNodeMode(n, m) {
+  if (n.mode) setp(S.draft, n.mode.path, m === 'simple' ? n.mode.simple : n.mode.detail);
+  else setp(S.draft, `modes.${n.id}`, m);
+  saveDraft(); livePreview(); render();
+}
+// every leaf of a node as [leaf, idle]: idle = the side of its tick that is not pricing (a leaf marked always is priced on both)
+function* treeWalk(node, anc = false) {
+  if (!node.kind) { yield [node, anc]; return; }
+  if (node.when && !shown(node.when)) return;
+  if (node.kind === 'group') { for (const c of node.children) yield* treeWalk(c, anc); return; }
+  const det = nodeMode(node) === 'detail';
+  for (const c of node.summary) { if (c.kind) yield* treeWalk(c, anc || det); else yield [c, anc || (det && !c.always)]; }
+  for (const c of node.detail) { if (c.kind) yield* treeWalk(c, anc || !det); else yield [c, anc || !det]; }
+}
+let TREE_CACHE = null;
+function treeMeta() {
+  if (TREE_CACHE?.src === S.cat.quote_tree) return TREE_CACHE;
+  const bases = new Set(), qty = [];
+  const walk = n => {
+    if (!n.kind) { if (n.qty) { qty.push(n); if (n.base) bases.add(n.base); } return; }
+    for (const c of n.kind === 'tick' ? [...n.summary, ...n.detail] : n.children) walk(c);
+  };
+  (S.cat.quote_tree || []).forEach(walk);
+  return (TREE_CACHE = { src: S.cat.quote_tree, bases, qty });
+}
+// the quantity columns: the factory's own, plus any quantity a saved row already holds
+function qtyCols() {
+  const own = Array.isArray(S.draft.qty_columns) && S.draft.qty_columns.length ? S.draft.qty_columns : S.cat.qty_columns_default || [1, 1000, 5000, 10000];
+  const set = new Set(own.map(Number).filter(n => n >= 1));
+  for (const l of treeMeta().qty) for (const sl of Array.isArray(get(S.draft, l.path)) ? get(S.draft, l.path) : []) if (sl && Number(sl.min_qty) >= 1) set.add(Number(sl.min_qty));
+  if (!set.size) set.add(1);
+  return [...set].sort((a, b) => a - b);
+}
+function treeSecsFor(g) {
+  return (S.cat.quote_tree || []).filter(n => n.tab === g && !n.hidden).map(n => ({
+    id: n.id, view: 'quote', tab: n.tab, title: n.title, tree: n, when: n.when || null,
+    fields: [...treeWalk(n)].filter(([l, idle]) => !l.op && !idle && !treeMeta().bases.has(l.path)).map(([l]) => [l.path, l.label, l.unit, '', l.when || '']) }));
+}
+function treePaths(sec) {
+  const paths = [], vals = [];
+  for (const [l, idle] of treeWalk(sec.tree)) {
+    if (l.op ? !(impliedOps().has(l.op) && S.draft.operations?.[l.op]?.offered) : !shown(l.when)) continue;
+    if (!paths.includes(l.path)) paths.push(l.path);
+    const v = l.base || l.path;
+    if (!idle && !NO_TYPICAL.has(l.unit) && !vals.includes(v)) vals.push(v);
+  }
+  return { paths, vals };
+}
+function treeDirty(where) {
+  const mine = (S.cat.quote_tree || []).filter(n => n.tab === where);
+  const paths = new Set(['qty_columns']);
+  for (const n of mine) { for (const [l] of treeWalk(n)) paths.add(l.path); const w = m => { if (m.mode) paths.add(m.mode.path); else if (m.kind === 'tick') paths.add(`modes.${m.id}`); (m.kind === 'tick' ? [...m.summary, ...m.detail] : m.children || []).forEach(c => c.kind && w(c)); }; w(n); }
+  return [...paths].some(p => JSON.stringify(get(S.draft, p) ?? null) !== JSON.stringify(get(S.server?.data, p) ?? null));
+}
+function greyOut(e) {                       // the side not in use: values stay, nothing is typed here, nothing is needed
+  e.classList.add('idle'); e.classList.remove('start-needed');
+  e.querySelectorAll('.req').forEach(x => x.remove());
+  e.querySelectorAll('input, select, textarea, button').forEach(i => { if (!i.classList.contains('info-btn')) i.disabled = true; });
+  return e;
+}
+const slabList = l => (Array.isArray(get(S.draft, l.path)) ? get(S.draft, l.path) : []).filter(s => s && typeof s === 'object');
+// one quantity row: label | one cell per column | unit. The first column writes the leaf's single value (base) when it has one; the
+// others write slabs [{min_qty, <key>}]. A blank cell takes the value to its left, shown grey.
+function qtyRow(l, cols, idle) {
+  const at = c => { const s = slabList(l).find(x => Number(x.min_qty) === c); return s && s[l.key] != null ? Number(s[l.key]) : null; };
+  const valAt = i => (i === 0 && l.base && at(cols[0]) == null ? get(S.draft, l.base) : at(cols[i]));
+  const anchor = l.base || l.path, st = startOf(anchor), cur = get(S.draft, anchor), d = get(S.cat.rate_card_defaults, anchor);
+  const unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(anchor, cur);
+  const needTag = unconf && st === 'needed' ? el('span', { class: 'req', 'aria-label': 'needed', title: "Your own answer: we don't guess this one" }, '*') : null;
+  const head = lab(l.label, l.path);
+  if (needTag) (head.querySelector('label') || head).append(needTag);
+  const inputs = [];
+  const carry = i => { for (let j = i - 1; j >= 0; j--) { const v = valAt(j); if (v != null && v !== '') return String(v); } return ''; };
+  const repaint = () => inputs.forEach((inp, i) => { if (!inp.value) inp.placeholder = (i === 0 && unconf && !isConfirmed(anchor)) ? (st === 'check' && typeof d === 'number' ? `Typical ${d}` : 'your rate') : carry(i); });
+  const row = el('div', { 'data-path': l.path, class: 'qtyrow' });
+  const edited = () => row.classList.toggle('edited', (!unconf || isConfirmed(anchor))
+    && !(same(get(S.draft, l.path), get(S.server?.data, l.path)) && (!l.base || same(get(S.draft, l.base), get(S.server?.data, l.base)))));
+  const write = (i, v) => {
+    if (i === 0 && l.base) {
+      setp(S.draft, l.base, v);
+      const keep = slabList(l).filter(s => Number(s.min_qty) !== cols[0]);       // a slab at the first column would shadow the single value
+      if (keep.length !== slabList(l).length) setp(S.draft, l.path, keep.length ? keep : (Array.isArray(dflt(l.path)) ? [] : null));
+    } else {
+      const arr = slabList(l).filter(s => Number(s.min_qty) !== cols[i]);
+      if (v != null) arr.push({ min_qty: cols[i], [l.key]: v });
+      arr.sort((a, b) => a.min_qty - b.min_qty);
+      setp(S.draft, l.path, arr.length ? arr : (Array.isArray(dflt(l.path)) ? [] : null));
+    }
+    saveDraft(); livePreview(); edited(); repaint();
+  };
+  cols.forEach((c, i) => {
+    let v = valAt(i);
+    if (i === 0 && unconf && v != null && same(v, d)) v = null;               // still our typical value: shown empty until typed or confirmed
+    const inp = el('input', { type: 'number', step: 'any', min: 0, value: v ?? '', 'aria-label': `${l.label}, from ${num(c)} boxes`,
+      oninput: e => { write(i, numOrNull(e.target.value)); if (i === 0 && unconf) { confirmPath(anchor); row.classList.remove('start-needed'); needTag?.remove(); } } });
+    inputs.push(inp);
+  });
+  row.append(head, ...inputs.map(inp => el('div', { class: 'qcell' }, inp)), el('div', { class: 'qunit' }, l.unit));
+  if (unconf && st === 'needed') row.classList.add('start-needed');
+  repaint(); edited();
+  return idle ? greyOut(row) : row;
+}
+function qtySheet(run) {
+  const cols = qtyCols();
+  return el('div', { class: 'qsheet', style: { '--qn': cols.length } },
+    el('div', { class: 'sheethead qhead', role: 'row' }, el('span', { role: 'columnheader' }, 'Item'),
+      ...cols.map(c => el('span', { class: 'qcol', role: 'columnheader' }, `from ${num(c)}`)), el('span', { role: 'columnheader' }, 'Unit')),
+    ...run.map(([l, idle]) => qtyRow(l, cols, idle)));
+}
+// operation leaves: only the machines the ticked designs need and the factory runs, one block each (the minimum and the per-sheet / per-kg run field as before)
+function opBlocks(run) {
+  const by = [];
+  for (const [l, idle] of run) { const g = by.find(x => x.op === l.op); if (g) g.items.push([l, idle]); else by.push({ op: l.op, items: [[l, idle]] }); }
+  const ops = S.draft.operations || {}, need = impliedOps(), out = [];
+  let missing = false;
+  for (const g of by) {
+    if (!need.has(g.op)) continue;
+    if (!ops[g.op]?.offered) { missing = true; continue; }
+    const o = S.cat.operations.find(x => x.key === g.op);
+    const items = g.items.filter(([l]) => !(CUT_OPS.includes(g.op) && l.field === 'per_kg'));
+    const kids = items.map(([l, idle]) => { const f = fieldInput(l.path, l.label.replace(`${o.label}: `, ''), l.unit, ''); return idle ? greyOut(f) : f; });
+    if (items.some(([l]) => ['setup', 'per_1000', 'per_sheet'].includes(l.field))) { const m = stepMin(g.op); if (m) kids.push(items.every(([, i]) => i) ? greyOut(m) : m); }
+    if (kids.length) out.push(el('div', { class: 'opcard on' }, el('div', { class: 'ophead' }, el('b', {}, o.label)), rowsGrid(kids, 'opgrid')));
+  }
+  if (!out.length && missing) out.push(el('p', { class: 'muted small' }, 'Tick the machines you run under ',
+    el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', 'machines_corrugated') }, 'Factory & capability'), '.'));
+  return out;
+}
+// the per-job wastage cells (set-up sheets per machine, running % per process): corrugated and untyped rows; Mono carton and Rigid keep theirs in their tab
+function wastageCells(idle) {
+  if (get(S.draft, 'materials.wastage.mode') === 'flat') { const f = fieldInput('materials.wastage_pct', 'Wastage', '%', ''); return rowsGrid([idle ? greyOut(f) : f]); }
+  const tag = type => type && quoteTabs().length > 1 ? el('span', { class: 'ttag ' + type }, TAB_LABEL[type]) : null;
+  const cell = (group, [k, label, when, type], unit) => shown(when) ? el('div', { class: 'field row' },
+    el('div', { class: 'lrow' }, el('label', {}, label), tag(type), infoBtn(`materials.wastage.${group}.${k}`, label)),
+    el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: wastageVal(group, k), 'aria-label': `${label}, ${unit}`,
+      oninput: e => { setp(S.draft, `materials.wastage.${group}.${k}`, numOrNull(e.target.value)); if (get(S.draft, 'materials.wastage.mode') === 'flat') setp(S.draft, 'materials.wastage.mode', 'dynamic'); saveDraft(); livePreview(); } }),
+    el('em', {}, unit))) : null;
+  const mine = f => !f[3] || f[3] === 'corrugated';
+  const a = S.cat.wastage.setup_sheets.filter(mine).map(f => cell('setup_sheets', f, 'sheets')).filter(Boolean);
+  const b = S.cat.wastage.run_pct.filter(mine).map(f => cell('run_pct', f, '%')).filter(Boolean);
+  const box = el('div', { class: 'wastcells' }, a.length ? [el('h4', { class: 'tsub' }, 'Set-up sheets, per machine'), rowsGrid(a)] : null,
+    b.length ? [el('h4', { class: 'tsub' }, 'Running wastage, by process'), rowsGrid(b)] : null);
+  return idle ? greyOut(box) : box;
+}
+// a node's rows: runs of plain rows share one sheet (with its header row), quantity rows another, operations are blocks; nested nodes break a run
+function treeKids(list, depth, ctx) {
+  const out = [], meta = treeMeta();
+  let run = [], kind = null;
+  const flush = () => {
+    if (!run.length) return;
+    if (kind === 'plain') { const kids = run.map(([l, idle]) => { const f = fieldInput(l.path, l.label, l.unit, ''); return idle ? greyOut(f) : f; }); if (kids.length) out.push(rowsGrid(kids)); }
+    else if (kind === 'op') out.push(...opBlocks(run));
+    else if (kind === 'qty') out.push(qtySheet(run));
+    run = []; kind = null;
+  };
+  for (const c of list) {
+    if (c.kind) { flush(); const e = treeNode(c, depth, ctx.anc || ctx.side); if (e) out.push(e); continue; }
+    if (c.when && !shown(c.when)) continue;
+    if (meta.bases.has(c.path) || c.path === 'materials.wastage.run_pct') continue;
+    const idle = ctx.anc || (ctx.side && !c.always);
+    if (c.path === 'materials.wastage.setup_sheets') { flush(); out.push(wastageCells(idle)); continue; }
+    const k = c.op ? 'op' : c.qty ? 'qty' : 'plain';
+    if (k !== kind) { flush(); kind = k; }
+    run.push([c, idle]);
+  }
+  flush();
+  return out;
+}
+function tickRow(n, det, anc) {
+  const row = el('label', { class: 'tickrow' + (anc ? ' idle' : '') }, el('input', { type: 'checkbox', checked: det, disabled: !!anc, 'aria-label': `${n.title}: in detail`,
+    onchange: e => setNodeMode(n, e.target.checked ? 'detail' : 'simple') }), el('span', {}, 'In detail'), infoBtn(`node.${n.id}`, n.title));
+  if (nodeModeOf(n, S.server?.data) !== nodeModeOf(n, S.draft)) row.classList.add('edited');
+  return row;
+}
+function tickContent(n, depth, anc) {
+  const det = nodeMode(n) === 'detail';
+  const sum = treeKids(n.summary, depth + 1, { anc, side: det }), dtl = treeKids(n.detail, depth + 1, { anc, side: !det });
+  const note = n.note && !n.summary.length ? el('p', { class: 'tnote' + (det ? ' idle' : '') }, n.note) : null;
+  if (!sum.length && !dtl.length && !note) return null;
+  return [sum.length || note ? el('div', { class: 'tside tsum' + (det ? ' off' : '') }, note, ...sum) : null,
+    dtl.length ? tickRow(n, det, anc) : null,
+    dtl.length ? el('div', { class: 'tside tdet' + (det ? '' : ' off') }, ...dtl) : null];
+}
+function treeNode(n, depth, anc) {
+  if (n.hidden || (n.when && !shown(n.when))) return null;
+  const body = [].concat((n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean);
+  if (!body.length) return null;
+  return el('div', { class: `tnode t${n.kind} d${Math.min(depth + 1, 3)}`, 'data-node': n.id }, el('div', { class: 'ttitle' }, n.title), ...body);
+}
+function treeSecBody(sec) {
+  const n = sec.tree;
+  const kids = [].concat((n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
+  if (!kids.length) return null;
+  const box = el('div', { class: 'tree wide', 'data-node': n.id }, ...kids);
+  const lr = looksRight({ fields: sec.fields });
+  if (lr) box.append(lr);
+  return [null, box];
+}
+function leafText(l) {
+  const v = l.qty ? (() => { const c = qtyCols().find(x => { const s = slabList(l).find(y => Number(y.min_qty) === x); return (s && s[l.key] != null) || (l.base && x === qtyCols()[0] && get(S.draft, l.base) != null); }); return c == null ? null : [c, l.base && c === qtyCols()[0] && !slabList(l).some(s => Number(s.min_qty) === c) ? get(S.draft, l.base) : slabList(l).find(s => Number(s.min_qty) === c)[l.key]]; })()
+    : (get(S.draft, l.path) != null && get(S.draft, l.path) !== '' ? [null, get(S.draft, l.path)] : null);
+  if (!v || typeof v[1] === 'boolean' || typeof v[1] === 'object') return null;
+  return `${num(v[1])}${l.unit && l.unit !== 'bool' ? (l.unit === '%' ? '%' : ' ' + l.unit) : ''}`;
+}
+function treeSummary(st) {
+  const n = st.sec.tree;
+  if (n.kind === 'tick') {
+    if (nodeMode(n) === 'detail') return 'In detail';
+    const t = n.summary.filter(l => !l.kind && !(l.when && !shown(l.when))).map(leafText).filter(Boolean).slice(0, 2);
+    return t.join(' · ') || n.note || 'Summary';
+  }
+  return genericSummary(st);
+}
+// Quotation's quantity breaks: set once, above the box-type tabs; every "× Q" row below uses them
+function qtyBreaksRow() {
+  const own = () => (Array.isArray(S.draft.qty_columns) && S.draft.qty_columns.length ? S.draft.qty_columns : S.cat.qty_columns_default || [1, 1000, 5000, 10000]).map(Number);
+  const save = arr => { setp(S.draft, 'qty_columns', [...new Set(arr.filter(n => n >= 1))].sort((a, b) => a - b)); saveDraft(); livePreview(); render(); };
+  const has = c => treeMeta().qty.some(l => slabList(l).some(s => Number(s.min_qty) === c));
+  const add = el('input', { type: 'number', min: 2, step: 1, placeholder: 'boxes', 'aria-label': 'Add a quantity break' });
+  const go_ = () => { const v = Math.round(Number(add.value)); if (v >= 2) save([...own(), v]); };
+  add.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go_(); } });
+  const row = el('div', { class: 'qbreaks', role: 'group', 'aria-label': 'Quantity breaks' }, el('span', { class: 'qbl' }, 'Your quantity breaks', infoBtn('qty_columns', 'quantity breaks')),
+    ...qtyCols().map((c, i) => el('span', { class: 'qchip' }, `from ${num(c)}`, i === 0 || has(c) || !own().includes(c) ? null
+      : el('button', { type: 'button', class: 'qx', 'aria-label': `Remove ${num(c)}`, onclick: () => save(own().filter(x => x !== c)) }, '✕'))),
+    el('span', { class: 'qadd' }, add, el('button', { type: 'button', class: 'btn line sm', onclick: go_ }, '+ Add')));
+  if (JSON.stringify(own()) !== JSON.stringify(S.server?.data?.qty_columns ?? S.cat.qty_columns_default)) row.classList.add('edited');
+  return row;
+}
+
 // A section's inputs: [intro, body], or null when none of them applies to this factory (e.g. no finishes offered).
 // Essentials holds no inputs (T2): it links to the rates, which stay in their own sections.
 function secBody(sec) {
   if (sec.when && !shown(sec.when)) return null;
+  if (sec.tree) return treeSecBody(sec);
   const inCarton = homeOf(sec) === 'carton' && sec.tab !== 'carton';    // flute board, litho-lam only
   const skip = new Set(inCarton ? sec.corrugated_only || [] : []);
   const handOff = sec.id === 'rigid_hand' ? (handMode() === 'labour' ? HAND_PIECE : HAND_LABOUR) : [];
@@ -2759,11 +2998,12 @@ function buildSteps(view) {
     // the basis (by material or by box weight) comes before the rates it decides, Essentials included
     const pi = ordered.findIndex(s => s.id === 'price');
     if (pi > 0) ordered.unshift(ordered.splice(pi, 1)[0]);
+    if (view === 'quote' && TREE_LIVE.includes(g) && S.cat.quote_tree) ordered = treeSecsFor(g);      // 13 Dec: Corrugated and the band come from the tree
     lists[g] = [];
     for (const sec of ordered) {
       const body = secBody(sec);
       if (!body) continue;
-      const { paths, vals } = finePaths(sec, sec.ess ? new Set() : S.essSkip);
+      const { paths, vals } = sec.tree ? treePaths(sec) : finePaths(sec, sec.ess ? new Set() : S.essSkip);
       const st = { id: sec.id, sec, group: g, title: sec.title, ess: !!sec.ess, printing: !!sec.printing, body, paths, vals,
         // founder, 6 Dec: no closed "More rates" row; every section shows open after Essentials
         moved: TABBED(g) && !sec.ess && sec.tab !== g, more: false };
@@ -2950,6 +3190,7 @@ function secSummary(st) {
   const many = (list, n = 3) => list.length > n ? `${list.slice(0, n).join(', ')} +${list.length - n}` : list.join(', ');
   const has = p => st.paths.includes(p);
   if (st.ess) return shortList(st.paths) || genericSummary(st);
+  if (sec.tree && !['board', 'wastage', 'finishing'].includes(sec.id)) return treeSummary(st);
   switch (sec.id) {
     case 'profile': return [d.profile?.name, d.profile?.city, d.profile?.phone].filter(Boolean).join(' · ') || 'Not filled in yet';
     case 'corrugated': return [(cap.flute_combos || []).length ? many(cap.flute_combos, 6) : (cap.plies || []).length ? `${(cap.plies || []).join(', ')}-ply` : null,
@@ -3418,6 +3659,7 @@ function rateView(view) {
     tab && !sheet ? el('p', { class: 'muted small tabintro' }, TAB_INTRO[view][tab]) : null,
     tab ? groupNodes(tab) : null,
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
+  if (view === 'quote' && S.cat.quote_tree) left.append(qtyBreaksRow());          // set once, above the box-type tabs
   left.append(el('section', { class: `band type ${tab || ''}`, 'aria-labelledby': 'bh-type' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-type' }, 'By box type'),
       view === 'quote' ? madeLine() : sheet ? null : el('p', { class: 'muted small' }, 'Asked for each box type you make. Switch type with the tabs.')),

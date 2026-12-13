@@ -1374,3 +1374,46 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .eqvars .vsrc { color: var(--ink-500); font-size: 12px; }
 .eqvars tr.vown .vsrc { color: var(--accent); font-weight: 600; }
 @media (max-width: 600px) { .eqvars col.v1 { width: 26%; } .eqvars col.v2 { width: 0; } .eqvars col.v3 { width: 30%; } .eqvars col.v4 { width: 44%; } .eqvars th:nth-child(2), .eqvars td:nth-child(2) { display: none; } }
+
+/* ---------------------------------------------------------------- Quotation as a tree (13 Dec, P2) */
+.tree { display: grid; gap: 10px; }
+.tnode { border: 1px solid var(--ink-200); border-radius: 8px; background: var(--sheet); overflow: hidden; }
+.tnode .ttitle { background: var(--sheet-title, #ECEEF2); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-500); padding: 6px 10px; }
+.tnode > .formgrid, .tnode > .qsheet, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 8px; }
+.tnode .tnode { border-style: dashed; }
+.tnode.d2 .ttitle, .tnode.d3 .ttitle { background: var(--sheet-head, #F6F7F4); }
+.tickrow { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-weight: 600; font-size: 13px; cursor: pointer; padding: 6px 10px; background: var(--sheet-head, #F6F7F4); border: 1px solid var(--ink-200); border-radius: 6px; }
+.tickrow input { accent-color: var(--accent); width: 16px; height: 16px; }
+.tickrow.edited::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); }
+.tnote { margin: 4px 2px 8px; color: var(--ink-500); font-size: 13px; }
+.tside.off, .tnote.idle { opacity: .6; }
+.field.idle, .qtyrow.idle, .tickrow.idle, .wastcells.idle { opacity: .6; }
+.tside.off .idle, .tside.off .tside.off, .tside.off .tickrow.idle { opacity: 1; }
+.field.idle input, .field.idle select { background: var(--sheet-head, #F6F7F4); color: var(--ink-500); cursor: not-allowed; }
+.tsub { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-500); margin: 10px 2px 4px; }
+.tree .looksright { margin: 4px 8px 8px; }
+/* quantity rows: label | one cell per quantity break | unit */
+.qsheet { display: grid; border: 1px solid var(--ink-200); border-radius: 8px; overflow-x: auto; background: var(--sheet); }
+.qsheet .qhead, .qsheet .qtyrow { display: grid; grid-template-columns: minmax(150px, 1fr) repeat(var(--qn, 4), minmax(76px, 92px)) 90px; align-items: stretch; min-width: max-content; width: 100%; }
+.qsheet .qhead { background: var(--sheet-head, #F6F7F4); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-500); }
+.qsheet .qhead span { padding: 6px 8px; }
+.qsheet .qhead .qcol { text-align: right; }
+.qsheet .qtyrow { border-top: 1px solid var(--ink-200); }
+.qsheet .qtyrow > .lrow { padding: 0 10px; display: flex; align-items: center; gap: 6px; min-height: 40px; }
+.qsheet .qcell { border-left: 1px solid var(--ink-200); }
+.qsheet .qcell input { width: 100%; height: 40px; border: 0; background: transparent; text-align: right; padding: 0 8px; font: 500 13.5px var(--mono, ui-monospace, monospace); }
+.qsheet .qcell input::placeholder { color: var(--ink-400); }
+.qsheet .qunit { display: flex; align-items: center; padding: 0 8px; border-left: 1px solid var(--ink-200); color: var(--ink-500); font-size: 12px; }
+.qsheet .qtyrow.edited > .lrow::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ask); margin-right: 2px; }
+/* the quantity breaks row, above the box-type tabs */
+.qbreaks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; padding: 8px 12px; border: 1px solid var(--ink-200); border-radius: 8px; background: var(--sheet); font-size: 13px; }
+.qbreaks .qbl { font-weight: 600; margin-right: 4px; display: inline-flex; align-items: center; gap: 6px; }
+.qchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--ink-200); border-radius: 999px; background: var(--sheet-head, #F6F7F4); font-weight: 600; }
+.qchip .qx { border: 0; background: transparent; cursor: pointer; color: var(--ink-500); padding: 0 2px; }
+.qadd { display: inline-flex; gap: 6px; align-items: center; }
+.qadd input { width: 84px; height: 30px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; text-align: right; }
+.qbreaks.edited::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); }
+@media (max-width: 600px) { .qbreaks { padding: 8px; } }
+.qsheet .qhead span:first-child { text-align: left; }
+.qsheet .qhead .qcol, .qsheet .qhead span:last-child { justify-self: stretch; }
+.qsheet .qtyrow > * { min-width: 0; }

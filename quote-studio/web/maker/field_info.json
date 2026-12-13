@@ -2148,5 +2148,150 @@
   "key": "materials.wastage.cost_pct",
   "label": "Wastage",
   "text": "The share of the box cost lost to spoilage, trim and set-up. We add it to the cost of the box after every cost is counted and before your margin. For example, 5% on a ₹10 cost adds ₹0.50."
+ },
+ {
+  "key": "qty_columns",
+  "label": "Your quantity breaks",
+  "text": "The order sizes your rates change at. Each rate row below has one cell for every break: a cell applies from that many boxes up, and a blank cell takes the value to its left."
+ },
+ {
+  "key": "node.conversion",
+  "label": "Conversion",
+  "text": "Conversion is making the board into a box. On the summary you give one ₹/kg for everything (corrugation, pasting, slotting, creasing, joining). In detail you price each machine yourself."
+ },
+ {
+  "key": "node.paper_extras",
+  "label": "Paper extras",
+  "text": "On the summary we price kraft paper only, with our take-up for each flute, and starch is inside your conversion. In detail you add shades, white top, duplex, your own take-up and starch."
+ },
+ {
+  "key": "node.stock_check",
+  "label": "Check grades against my stock",
+  "text": "In detail you tell us which GSMs you stock, and we warn you about a grade that needs paper you don't hold. It never changes a price."
+ },
+ {
+  "key": "node.slotting",
+  "label": "Slotting and creasing",
+  "text": "One combined slotting and creasing pass is above. In detail you can price the cutter-creaser, slotter, creaser and printer-slotter machine by machine."
+ },
+ {
+  "key": "node.joining",
+  "label": "Joining",
+  "text": "On the summary you give one ₹ a box for any joint. In detail each joint (side glue, taping, lock-bottom, stitching) has its own rate."
+ },
+ {
+  "key": "node.stitching",
+  "label": "Stitching",
+  "text": "The rate a joint is above. In detail you can price the wire by the kilo, with the pin spacing and the weight of a pin."
+ },
+ {
+  "key": "node.printing",
+  "label": "Printing",
+  "text": "On the summary you give ₹ a sheet for each colour, and a minimum for the job. Plates and make-ready are inside the minimum. In detail you price plates, make-ready and run for each method."
+ },
+ {
+  "key": "node.sheet_size",
+  "label": "Sheet and size",
+  "text": "On the summary we use our standard trim, gap, glue flap and blank allowance. In detail you set your own, plus the gripper edge of your machine."
+ },
+ {
+  "key": "node.punching",
+  "label": "Punching and cutting",
+  "text": "On the summary you give ₹ a sheet for punching, and the die as a one-time cost (blank means it is inside the sheet rate). In detail you price the die, make-ready, run and segregation."
+ },
+ {
+  "key": "node.die_cost",
+  "label": "Die cost",
+  "text": "One ₹ for the die, or in detail by the inch of cutting and creasing rule."
+ },
+ {
+  "key": "node.packing",
+  "label": "Packing",
+  "text": "On the summary packing is inside your conversion. In detail you add ₹ a box for packing."
+ },
+ {
+  "key": "node.finish_minimums",
+  "label": "Finishing minimums",
+  "text": "Lowest charge for a finishing job. In detail you set one for each finish."
+ },
+ {
+  "key": "node.hot_foil",
+  "label": "Hot foil",
+  "text": "On the summary foil is priced by the run and the block. In detail you can price it by the square inch."
+ },
+ {
+  "key": "node.wastage",
+  "label": "Wastage",
+  "text": "On the summary you give one % of the box cost, by quantity, added before your profit. In detail wastage comes from set-up sheets for each machine plus a running % for each process."
+ },
+ {
+  "key": "node.print_waste",
+  "label": "Print and finishing waste",
+  "text": "On the summary print and finishing run on the same sheets as the board. In detail you can give them their own running %."
+ },
+ {
+  "key": "node.tooling",
+  "label": "Die and plates",
+  "text": "On the summary die and plate costs are separate one-time lines on the quote. In detail you spread them over the boxes."
+ },
+ {
+  "key": "node.other_charges",
+  "label": "Other charges",
+  "text": "Misc costs your sheet adds."
+ },
+ {
+  "key": "node.delivery",
+  "label": "Delivery and samples",
+  "text": "Freight and sample prices."
+ },
+ {
+  "key": "making.conversion_by_qty",
+  "label": "Conversion, all in",
+  "text": "One ₹ per kg of board for everything: corrugation, pasting, slotting, creasing and joining. The first break is your rate for any order; later breaks apply from that many boxes up."
+ },
+ {
+  "key": "making.conversion_includes_cutting",
+  "label": "Punching is inside conversion",
+  "text": "Tick if your conversion rate already covers die punching. Untick if you price punching on its own (see Punching and cutting)."
+ },
+ {
+  "key": "making.joint_per_box",
+  "label": "Any joint, per box",
+  "text": "One ₹ a box for whichever joint the design needs. Blank uses the rate of each joint in detail."
+ },
+ {
+  "key": "printing.simple.per_sheet_by_qty",
+  "label": "Print, per sheet per colour",
+  "text": "What you charge for each colour on each sheet, for flexo, screen or offset on board. A job with 2 colours on both sides is 4 colours a sheet."
+ },
+ {
+  "key": "printing.simple.min_job",
+  "label": "Printing minimum",
+  "text": "The lowest you charge to print a job. Put your plates and make-ready in it: a short run costs this, a long run costs the rate a sheet."
+ },
+ {
+  "key": "operations.die_cut.simple_per_sheet_by_qty",
+  "label": "Punching, per sheet",
+  "text": "What you charge to punch one sheet. Make-ready, segregation and stripping are inside it."
+ },
+ {
+  "key": "operations.die_cut.simple_die",
+  "label": "Die, one-time",
+  "text": "The die as a one-time cost on the quote. Leave blank if the die is inside your sheet rate."
+ },
+ {
+  "key": "operations.die_cut.die_flat",
+  "label": "Die, one-time",
+  "text": "One ₹ for the flat die, instead of pricing it by the inch of rule."
+ },
+ {
+  "key": "geometry.sheet_gripper_mm",
+  "label": "Gripper edge, on the sheet length",
+  "text": "The strip of board your machine's grippers hold. It is added once to the length of every sheet. Blank or 0 means none."
+ },
+ {
+  "key": "materials.wastage.cost_by_qty",
+  "label": "Wastage, % of cost",
+  "text": "Spoilage and trim as a share of the box cost, by quantity. It is added to the cost before your profit."
  }
 ]
