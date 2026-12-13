@@ -138,6 +138,9 @@ DEFAULT_RATE_CARD = {
     "making": {
         "corrugation_per_kg": 9,          # old single rate, ₹ per kg: read only to seed the first row of corrugation_by_qty
         "corrugation_by_qty": [],         # the one corrugation input: [{min_qty (boxes), per_kg}], first row from 1 box
+        "conversion_mode": "pieces",      # 13 Dec: "pieces" = corrugation + each machine from the dieline (as before) | "constant"
+        "conversion_per_kg": None,        # constant mode: one conversion rate, ₹ per kg of board run (corrugation, slotting,
+                                          # creasing, cutting, joining); printing, finishing, packing and tooling stay as they are
         "pasting_per_m2": 7,              # litho-lam: printed sheet onto single-face flute (₹/m², or ₹/sheet: pasting_unit)
         "pasting_unit": "m2",             # litho-lam pasting rate per m² of board (today) | per press sheet ("sheet")
         "litholam_setup": None,           # litho-lam set-up per job (glue, rollers, first sheets); None = none
@@ -545,8 +548,8 @@ def validate_rate_card(rc):
                 isinstance(x, bool) or not isinstance(x, (int, float)) or x <= 0 for x in v)):
             bad.append(p)
     bi = full.get("bought_inserts")
-    if not isinstance(bi, dict) or bi.get("unit") not in INSERT_UNITS or any(
-            k != "unit" and (k not in INSERT_BOUGHT or (v is not None and not (_isnum(v) and 0 <= v <= 100000))) for k, v in bi.items()):
+    # 13 Dec: bought inserts never block a publish; a blank, cleared or unknown entry simply isn't priced (bought_insert_rate)
+    if isinstance(bi, dict) and any(k in INSERT_BOUGHT and _isnum(v) and v < 0 for k, v in bi.items()):
         bad.append("bought_inserts")
     cdc = full["carton"].get("die_cut")                           # T7: the carton line's die-cutter, each rate blank or 0 and up
     if not isinstance(cdc, dict) or any(k not in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000") or (
@@ -4037,6 +4040,16 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             other += amt
             other_rows.append({"key": "other", "label": str(c.get("name") or "Other").strip()[:40] or "Other", "inr": amt})
 
+    # 13 Dec: constant conversion. The factory gives one ₹/kg for corrugation and every machine (slotting, creasing, cutting,
+    # joining); it replaces those pieces. Board made from reels only; dies and plates stay one-time.
+    if not carton and not by_weight and src != "sheets" and mk.get("conversion_mode") == "constant" \
+            and _isnum(mk.get("conversion_per_kg")):                  # board made here from reels
+        pieces = sum(cost.pop(k, 0.0) for k in CONV_PIECES)
+        conv = board_kg * mk["conversion_per_kg"]
+        box += conv - pieces
+        add("conversion", conv)
+        op("Conversion (your one rate)", "corrugator", sheets, 0, conv, f"₹{mk['conversion_per_kg']:g}/kg × {board_kg:,.0f} kg of board; replaces corrugation and machine pieces")
+
     # economics
     lines, per_box, split, one_time_total = _economics(q, s, rc, [
         ("box", "Box (board, cutting, joining)", box), ("printing", "Printing", printing),
@@ -4208,7 +4221,8 @@ def _finish_jobs(s, fn, psheets, parea, impressions, lsheets, larea):
             job(label, machine, psheets, run_, tool=(block_key, tool_label, _num(fn.get(block_key))))
     return out
 
-SPLIT_LABEL = {"greyboard": "Greyboard", "wrap_paper": "Wrap paper", "hand_work": "Hand work",
+CONV_PIECES = ("corrugation", "sheet_pasting", "cutting", "joining")     # what a constant conversion rate replaces
+SPLIT_LABEL = {"conversion": "Conversion", "greyboard": "Greyboard", "wrap_paper": "Wrap paper", "hand_work": "Hand work",
                "closures": "Closures and inserts", "glue": "Glue", "rejection": "Rejection", "carton_board": "Carton board", "paper": "Paper", "bought": "Board (bought sheets)", "weight": "Board, making and margin (by weight)",
                "starch": "Starch", "corrugation": "Corrugation", "sheet_pasting": "Sheet pasting", "pasting": "Litho-lam pasting", "cutting": "Cutting",
                "joining": "Joining", "packing": "Packing", "print": "Print", "finishing": "Finishing",

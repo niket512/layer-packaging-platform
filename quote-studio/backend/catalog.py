@@ -162,7 +162,7 @@ RATE_SECTIONS = [
      "intro": "Running the corrugator, and pasting the liners onto single-face board on a single-facer line.",
      "fields": [
          ("making.corrugation_by_qty", "Corrugation rate by quantity", "table:corr_slabs",
-          "Running the corrugator, ₹ per kg of board, from each quantity up. The first row is from 1 box and covers every order; add rows for bigger orders, e.g. ₹8 from 5,000", REELS),
+          "Running the corrugator, ₹ per kg of board, from each quantity up. The first row is from 1 box and covers every order; add rows for bigger orders, e.g. ₹8 from 5,000", REELS + "&making.conversion_mode!=constant"),
          ("making.sheet_pasting_per_m2", "Sheet pasting", "₹/m²/layer",
           "Per pasted layer: 3-ply once, 5-ply twice, 7-ply three times. Blank: in your corrugation ₹/kg", "capability.board_make=single_facer&" + REELS),
          ("making.paster_sheets_hr", "Pasting machine speed", "sheets/hr", "Per pass. Sets lead time only, never the price",
@@ -186,6 +186,12 @@ RATE_SECTIONS = [
          ("bought_inserts.eva", "EVA foam insert", "₹", "", "capability.inserts"),
          ("bought_inserts.pulp", "Moulded pulp insert", "₹", "", "capability.inserts"),
          ("bought_inserts.honeycomb", "Honeycomb insert", "₹", "", "capability.inserts"),
+     ]},
+    {"id": "conversion", "view": "quote", "tab": "corrugated", "title": "Conversion charge",
+     "fields": [
+         ("making.conversion_mode", "How you charge conversion", "conversion_mode",
+          "One rate: a single ₹/kg for corrugation and every machine. In pieces: corrugation and each machine priced from the dieline"),
+         ("making.conversion_per_kg", "Conversion, all in", "₹/kg", "Corrugation, slotting, creasing, cutting and joining, per kg of board", "making.conversion_mode=constant"),
      ]},
     {"id": "board_offset", "view": "quote", "tab": "corrugated", "title": "Offset printing on board", "when": "capability.offset_on_board",
      "fields": [
@@ -245,8 +251,6 @@ RATE_SECTIONS = [
      "intro": "How the blank is sized from the inside measurements, and how blanks are laid on a sheet. Set them to match your own costing.",
      "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm"],
      "fields": [
-         ("geometry.allowance_by_family", "Allowance per side, other designs", "table:allowance_family",
-          "Mailers, trays, tuck-end and sleeve boxes: what each panel grows past the inside size. Each design turns it into the outside size. Leave blank for the board thickness"),
          ("geometry.blank_allowance_by_ply", "Blank allowance, slotted boxes", "table:allowance_ply",
           "Regular slotted boxes (RSC, full-overlap, telescope): what the blank grows by on length and on width. Leave blank for 4 × board thickness"),
          ("capability.split_big_boxes", "Make long boxes in pieces", "bool",
@@ -830,6 +834,7 @@ CHOICES = {
     "tooling": {"separate": "Separate one-time lines", "spread": "Spread into box price"},
     "tooling_spread": {"order": "The ordered quantity", "boxes": "A fixed number of boxes"},
     "other_basis": pricing.OTHER_BASIS,
+    "conversion_mode": {"pieces": "In pieces (from the dieline)", "constant": "One rate for everything"},
     "board_make": pricing.BOARD_MAKE, "litholam_make": pricing.LITHOLAM_MAKE, "pasting_unit": pricing.PASTING_UNITS,
     "insert_unit": pricing.INSERT_UNITS, "wrap_printed": {"here": "Printed here", "bought": "Bought printed"},
     "board_source": {"reels": "We make it from paper reels", "sheets": "We buy ready-made sheets", "both": "Both (use the cheaper)"},
@@ -1102,7 +1107,7 @@ START_NEEDED = {
     # mill prices (founder, 13 Dec: needed)
     "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
-    "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps",
+    "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.greyboard", "rigid.wraps",
     # margin (founder, 13 Dec: needed)
     "commercial.margin_pct",
 }

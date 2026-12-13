@@ -124,8 +124,8 @@ class BoughtInserts(unittest.TestCase):
     def test_validation(self):
         rc = card("MK-NANDI"); rc["bought_inserts"]["foam"] = -2
         self.assertIn("bought_inserts", pricing.validate_rate_card(rc))
-        rc = card("MK-NANDI"); rc["bought_inserts"]["unit"] = "kg"
-        self.assertIn("bought_inserts", pricing.validate_rate_card(rc))
+        rc = card("MK-NANDI"); rc["bought_inserts"]["unit"] = "kg"         # 13 Dec: bought inserts never block a publish
+        self.assertNotIn("bought_inserts", pricing.validate_rate_card(rc))
         self.assertEqual(pricing.validate_rate_card(card("MK-NANDI")), [])
 
 

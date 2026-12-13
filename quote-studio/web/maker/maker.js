@@ -592,7 +592,7 @@ function shown(when) {
   }));
 }
 
-const SELECTS = ['duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
+const SELECTS = ['conversion_mode', 'duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
   'board_make', 'litholam_make', 'pasting_unit', 'insert_unit', 'wrap_printed'];
 // a cleared box is null (the server keeps the default); anything typed, 0 included, is kept as typed
 const numOrNull = v => (v === '' ? null : Number(v));
@@ -1801,7 +1801,9 @@ function opsRates(keys) {
     if (!list.length) return el('p', { class: 'muted small' }, 'Tick the machines you run under ',
       el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', (keys || []).includes('slot_crease') ? 'machines_corrugated' : 'machines_common') }, 'Factory & capability'), '.');
   }
-  return el('div', { class: 'ops wide' }, list.map(o => {
+  const constConv = asRows && get(S.draft, 'making.conversion_mode') === 'constant' && (S.tab === 'corrugated' || (keys || []).includes('slot_crease'));
+  const constNote = constConv ? el('p', { class: 'muted small' }, 'Your one conversion rate covers these set-up and run rates on corrugated boxes; die and plate costs still apply.') : null;
+  return el('div', { class: 'ops wide' }, constNote, ...list.map(o => {
     const on = !!ops[o.key]?.offered;
     const fields = on || asRows ? opFields(o) : [];       // Quotation: the rates stay in view, greyed, while "I run this" is off
     return el('div', { class: 'opcard' + (on ? ' on' : ' offop') },
@@ -4359,7 +4361,7 @@ function formulaBox(q) {
       w.setup_sheets != null ? `Set-up sheets = ${w.detail ? w.detail.split(';')[0] : ''} = ${num(w.setup_sheets)}` : null,
       w.run_pct != null ? `Running wastage = ${num(net)} × ${w.run_pct}% = ${num(Math.round(net * w.run_pct / 100))}` : null,
       `Sheets run = ${num(sel.sheets)}`]),
-    sec('3 · Each step (set-up + run = total, ÷ boxes)', routing.map(r => `${r.op}: ${rs(r.setup_inr || 0, 0)} + ${rs(r.run_inr || 0, 0)} = ${rs((r.setup_inr || 0) + (r.run_inr || 0), 0)} ÷ ${num(qty)} = ${rs(((r.setup_inr || 0) + (r.run_inr || 0)) / qty)} a box` + (r.note ? ` (${r.units ? num(r.units) + ' units · ' : ''}${r.note})` : ''))),
+    sec('3 · Each step (set-up + run = total, ÷ boxes)' + ((sel.cost_split || []).some(r => r.key === 'conversion') ? ' · conversion is your one rate: the corrugation and machine pieces here are replaced by it' : ''), routing.map(r => `${r.op}: ${rs(r.setup_inr || 0, 0)} + ${rs(r.run_inr || 0, 0)} = ${rs((r.setup_inr || 0) + (r.run_inr || 0), 0)} ÷ ${num(qty)} = ${rs(((r.setup_inr || 0) + (r.run_inr || 0)) / qty)} a box` + (r.note ? ` (${r.units ? num(r.units) + ' units · ' : ''}${r.note})` : ''))),
     sec('4 · Per box', [
       // the manufacturer's costing sheet: material, then conversion (corrugation and the machines: slotting, creasing, cutting, joining), print, finish
       ...splitGroups(parts.filter(r => r.key !== 'margin'), S.testType).map(g => `${g.label} = ${g.parts.length > 1 ? g.parts.map(p => `${p.label} ${rs(p.per_box)}`).join(' + ') + ' = ' : ''}${rs(g.per_box)}`),
@@ -4515,7 +4517,7 @@ function yoursInput(val, label, onval, step = 'any') {
 
 // the engine's cost split in the groups an estimator's sheet uses; rows keep their own parts as the detail line
 const SPLIT_GROUP = { paper: 'board', starch: 'board', bought: 'board', weight: 'board', carton_board: 'board', greyboard: 'board', wrap_paper: 'board',
-  corrugation: 'conv', sheet_pasting: 'conv', pasting: 'conv', cutting: 'conv', joining: 'conv', packing: 'conv', features: 'conv', insert: 'conv',
+  conversion: 'conv', corrugation: 'conv', sheet_pasting: 'conv', pasting: 'conv', cutting: 'conv', joining: 'conv', packing: 'conv', features: 'conv', insert: 'conv',
   print: 'print', finishing: 'finish', hand_work: 'hand', closures: 'hand', other: 'other', margin: 'margin', min_job: 'min_job', tooling: 'tooling' };
 const GROUP_LABEL = { board: { corrugated: 'Paper and board', carton: 'Board', rigid: 'Greyboard and wrap paper' }, conv: 'Conversion',
   print: 'Print', finish: 'Finish', hand: 'Hand work and fittings', other: 'Other charges' };
