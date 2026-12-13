@@ -35,7 +35,7 @@ class Monthly(unittest.TestCase):
 
     def test_rows_and_same_fields(self):
         mc = fn("monthlyCard")
-        self.assertIn("el('div', { class: 'formgrid rows' }, list.map(m => {", mc)
+        self.assertIn("rowsGrid(list.map(m => {", mc)
         self.assertIn("fieldInput(...m.f)", mc)                         # the same fields, from the same list (S.cat.monthly)
         self.assertIn("monthlyEffectSoon", mc)
 

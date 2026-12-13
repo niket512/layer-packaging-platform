@@ -947,7 +947,12 @@ function fieldInput(path, label, unit, help) {
     if (sel) { const o = document.createElement('option'); o.value = ''; o.textContent = 'Choose…'; o.disabled = true; sel.prepend(o); sel.value = ''; }   // no answer yet: no option looks picked
   }
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
-  const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (asRow ? ' row' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
+  const sheetTable = gridView() && unit.startsWith('table:');
+  if (sheetTable) {                                     // V2: a header row inside the small label | cell | unit tables
+    const g = input.matches?.('.bfgrid') ? input : input.querySelector?.('.bfgrid');
+    if (g && !g.querySelector(':scope > .sheethead')) g.prepend(sheetHeadRow(TABLE_HEADS[unit] || ['Item', 'Rate', 'Unit']));
+  }
+  const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (sheetTable ? ' sheettable' : '') + (asRow ? ' row' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
     head, input, help && !foldHelp ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
@@ -1596,7 +1601,8 @@ function paperBfEditor(path, val) {
   const bulk = d => { const t = { ...(get(S.draft, path) || {}) }; for (const k of Object.keys(t)) if (t[k] != null) t[k] = Math.max(0, Math.round((Number(t[k]) + d) * 100) / 100); save(t); render(); };
   const bulkBar = gridView() && bfs.length ? el('span', { class: 'bulk', role: 'group', 'aria-label': 'Change every BF price' },
     el('span', { class: 'muted small' }, 'All BF'), [[-1, '−₹1'], [1, '+₹1']].map(([d, t]) => el('button', { type: 'button', class: 'chip', onclick: () => bulk(d) }, t))) : null;
-  return el('div', {}, el('div', { class: 'bfrows' }, rows),
+  const bfHead = gridView() ? sheetHeadRow(['Grade', 'Price', 'Unit', ''], 'bfhead') : null;
+  return el('div', {}, el('div', { class: 'bfrows' }, bfHead, rows),
     el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, add, addBtn, bulkBar, upd && S.view !== 'monthly' ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
     missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF in your grades is priced at your ${next(b)} BF rate`).join('; ') + '. Add it, or change the grade.') : null);
 }
@@ -1765,7 +1771,8 @@ function opsRates(keys) {
         infoBtn(`operations.${o.key}.offered`, `I run ${o.label.toLowerCase()}`)),
       !on && !asRows ? el('div', { class: 'muted small' }, `Your designs use it. Tick "I run this" to give its rate; until then quotes needing it don't reach you.`)
         : fields.length ? (() => {
-          const g = el('div', { class: 'formgrid' + (asRows ? ' rows opgrid' : '') }, [...fields.map(([k, lab, unit]) => fieldInput(`operations.${o.key}.${k}`, lab, unit, '')), stepMin(o.key)].filter(Boolean));
+          const kids = [...fields.map(([k, lab, unit]) => fieldInput(`operations.${o.key}.${k}`, lab, unit, '')), stepMin(o.key)].filter(Boolean);
+          const g = asRows ? rowsGrid(kids, 'opgrid') : el('div', { class: 'formgrid' }, kids);
           if (!on) g.querySelectorAll('input, select, button').forEach(i => { i.disabled = true; });
           return g;
         })()
@@ -1928,8 +1935,8 @@ function wastageRows(type) {
   const runRows = S.cat.wastage.run_pct.filter(f => f[3] === type).map(f => cell('run_pct', f, '%')).filter(Boolean);
   if (!setRows.length && !runRows.length) return null;
   return el('div', { class: 'wide wastage' },
-    setRows.length ? [el('h3', { class: 'subh' }, 'Set-up sheets'), el('div', { class: asRows ? 'formgrid rows' : 'formgrid three' }, setRows)] : null,
-    runRows.length ? [el('h3', { class: 'subh' }, 'Running wastage'), el('div', { class: asRows ? 'formgrid rows' : 'formgrid three' }, runRows)] : null);
+    setRows.length ? [el('h3', { class: 'subh' }, 'Set-up sheets'), (asRows ? rowsGrid(setRows) : el('div', { class: 'formgrid three' }, setRows))] : null,
+    runRows.length ? [el('h3', { class: 'subh' }, 'Running wastage'), (asRows ? rowsGrid(runRows) : el('div', { class: 'formgrid three' }, runRows))] : null);
 }
 
 // Per job: the print rows of the running % above are the one print setting (FIXES item 7). A card saved with its own
@@ -2360,6 +2367,16 @@ function homeOf(sec, d = S.draft) {
 function monthlyOn() { return everPublished() && keyFields(S.cat.monthly || []).length > 0; }
 function monthlyPaths() { return keyFields(S.cat.monthly || []).map(m => m.f[0]); }
 const gridView = () => S.view === 'quote' || S.view === 'monthly' || S.view === 'factory';       // T1/T4/T5: these tabs take their answers as grid rows
+// V2: a sheet reads as a sheet: a light-grey column header row on top of its rows, and a grey title band over each table
+const sheetHeadRow = (cols, cls = '') => el('div', { class: 'sheethead' + (cls ? ' ' + cls : ''), role: 'row' }, cols.map(c => el('span', { role: 'columnheader' }, c)));
+const rowsHeadCols = () => ['Item', S.view === 'factory' ? 'Answer' : 'Rate', 'Unit'];
+function rowsGrid(kids, cls = '') {                       // a run of plain rows, under one header row
+  const g = el('div', { class: 'formgrid rows' + (cls ? ' ' + cls : '') }, kids);
+  g.querySelector(':scope > .field.row')?.before(sheetHeadRow(rowsHeadCols()));        // right above its first row (a table or a switch may come before it)
+  return g;
+}
+const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade', 'Extra', 'Unit'],
+  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();
@@ -2412,7 +2429,7 @@ function secBody(sec) {
   const skip = new Set(inCarton ? sec.corrugated_only || [] : []);
   const handOff = sec.id === 'rigid_hand' ? (handMode() === 'labour' ? HAND_PIECE : HAND_LABOUR) : [];
   const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0])).map(f => { tiersOff = !!sec.ess; try { return fieldInput(...f); } finally { tiersOff = false; } });
-  const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : el('div', { class: 'formgrid' + (gridView() ? ' rows' : '') }, fields(sec.fields));
+  const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : (gridView() ? rowsGrid(fields(sec.fields)) : el('div', { class: 'formgrid' }, fields(sec.fields)));
   if (sec.id === 'board') { const d = duplexRate(); if (d) body.append(d); }
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
   if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
@@ -3104,7 +3121,7 @@ function monthlyCard(R) {
   card.append(...R.groups.map(g => {
       const list = R.mon.filter(m => m.home === g);
       return list.length ? el('div', { class: 'mgroup' }, el('span', { class: 'scopetag ' + g }, SCOPE_TAG[g]),
-        el('div', { class: 'formgrid rows' }, list.map(m => { tiersOff = true; try { return fieldInput(...m.f); } finally { tiersOff = false; } }))) : null;
+        rowsGrid(list.map(m => { tiersOff = true; try { return fieldInput(...m.f); } finally { tiersOff = false; } }))) : null;
     }).filter(Boolean),
     el('div', { class: 'effect' }, el('h3', {}, 'Effect on your quotes'), el('div', { id: 'meffect' }, el('span', { class: 'muted small' }, 'Working out…'))));
   card.addEventListener('focusin', e => { if (e.target.matches('input')) livePreview(); });

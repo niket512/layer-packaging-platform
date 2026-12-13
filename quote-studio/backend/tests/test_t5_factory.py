@@ -18,7 +18,7 @@ def fn(name):
 class Factory(unittest.TestCase):
     def test_factory_is_a_grid_view(self):
         self.assertIn("const gridView = () => S.view === 'quote' || S.view === 'monthly' || S.view === 'factory';", JS)
-        self.assertIn("class: 'formgrid' + (gridView() ? ' rows' : '')", JS)
+        self.assertIn("(gridView() ? rowsGrid(fields(sec.fields))", JS)
 
     def test_no_strips_or_intros_on_factory(self):
         rv = fn("rateView")

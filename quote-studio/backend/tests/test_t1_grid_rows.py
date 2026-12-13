@@ -31,7 +31,7 @@ class Rows(unittest.TestCase):
         fi = field_input()
         self.assertIn("const asRow = rowOK && gridView();", fi)
         self.assertIn("const gridView = () => S.view === 'quote' || S.view === 'monthly' || S.view === 'factory';", JS)
-        self.assertIn("class: 'formgrid' + (gridView() ? ' rows' : '')", JS)
+        self.assertIn("(gridView() ? rowsGrid(fields(sec.fields))", JS)          # (V2: rowsGrid builds 'formgrid rows' with its header)
 
     def test_help_moves_behind_the_info_button(self):
         fi = field_input()

@@ -34,7 +34,7 @@ class Editors(unittest.TestCase):
     def test_operations_are_blocks_of_rows(self):
         ops = fn("opsRates")
         self.assertIn("const asRows = gridView();", ops)
-        self.assertIn("'formgrid' + (asRows ? ' rows opgrid' : '')", ops)
+        self.assertIn("asRows ? rowsGrid(kids, 'opgrid')", ops)
         self.assertIn("querySelectorAll('input, select, button').forEach(i => { i.disabled = true; })", ops)   # greyed while "I run this" is off
         self.assertIn(".filter(Boolean)", ops)                          # no stray null in the list
         self.assertIn("onchange: e => toggle(o, e.target.checked)", ops)
@@ -51,7 +51,7 @@ class Editors(unittest.TestCase):
         w = fn("wastageRows")
         self.assertIn("const asRows = gridView();", w)
         self.assertIn("'field' + (asRows ? ' row' : '')", w)
-        self.assertIn("'formgrid rows' : 'formgrid three'", w)
+        self.assertIn("asRows ? rowsGrid(setRows) : el('div', { class: 'formgrid three' }, setRows)", w)
 
     def test_cutting_run_is_a_row(self):
         self.assertIn("class: 'field cutrun' + (gridView() ? ' row' : '')", JS)
