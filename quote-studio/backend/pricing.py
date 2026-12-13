@@ -4440,6 +4440,7 @@ def _debug_trace(out, s, rc):
 
     def sec(title, rows):
         secs.append({"title": title, "rows": [r for r in rows if r]})
+    secs.append({"title": "Variables used", "vars": _debug_vars(out, s, rc)})      # 13 Dec: each input, its meaning and source
     ins, outs, t = geo["inner_mm"], geo["outer_mm"], geo["caliper_mm"]
     card = _card(s)
     own_t = None if card else (((rc.get("geometry") or {}).get("caliper_mm") or {}).get(s["flute"]))
@@ -4550,3 +4551,91 @@ def _panel_rows(geo, f):
     bot = bw - top - h
     return [["Blank length", " + ".join(parts), f"{f(bl, 0)} mm"],
             ["Blank width", " + ".join(([f"{f(top, 0)} flap"] if top > 0.5 else []) + [f"{f(h, 0)} panel"] + ([f"{f(bot, 0)} flap"] if bot > 0.5 else [])), f"{f(bw, 0)} mm"]]
+
+
+def _debug_vars(out, s, rc):
+    """The inputs behind the working: [symbol, meaning, value, path]. path None = from the job (Quote a job);
+    "=" = worked out here; else the rate-card path, which the server marks as the factory's input or our default."""
+    geo, lay, board, sel = out["geometry"], out["layout"], out["board"], out["selected"]
+    q, card, mk, m, cm = sel["qty"], _card(s), rc["making"], rc["materials"], rc["commercial"]
+    g = lambda path: _get_path(rc, path)
+    v = []
+    add = lambda *r: v.append(list(r))
+    ins = geo["inner_mm"]
+    add("L × W × H", "Inside size of the box", " × ".join(f"{x:g}" for x in ins) + " mm", None)
+    add("Qty", "Quantity", f"{q:,} boxes", None)
+    add("Design", "Box style (sets the panels and flaps)", str(s.get("design") or s["style"]), None)
+    if card:
+        add("t", "Board thickness, from the carton board GSM", f"{geo['caliper_mm']:g} mm", "=")
+    else:
+        ply, fl = int(s.get("ply") or 3), s.get("flute")
+        key = f"ply_{ply}" if ply in (7, 9) and not (ply == 7 and fl and len(fl) == 3) else fl
+        add("t", f"Board thickness, {ply}-ply {fl}, liners included", f"{geo['caliper_mm']:g} mm", f"geometry.caliper_mm.{key}")
+        if s["style"] in SLOTTED:
+            add("Glue flap", "Joint flap on a slotted box", f"{_geo(rc, 'glue_flap_mm'):g} mm", "geometry.glue_flap_mm")
+            al = allowance_for(rc, ply)
+            if al.get("allowance_len") is None and al.get("allowance_deckle") is None:
+                add("Allowance", "Blank grows by this on length and width (4 × t)", f"{4 * geo['caliper_mm']:g} mm", "=")
+            else:
+                add("Allowance", "Blank grows by this (length × width)", f"{al['allowance_len']} × {al['allowance_deckle']} mm", f"geometry.blank_allowance_by_ply.{min(ply, 7)}")
+    if lay:
+        press = (s["print_method"] == "offset" and not geo.get("litho_seam")) or card
+        pre = "press" if press else "sheet"
+        add("Gap", "Space between blanks on a sheet", f"{_geo(rc, pre + '_gap_mm'):g} mm", f"geometry.{pre}_gap_mm")
+        add("Trim", "Edge cut off each side of the sheet", f"{_geo(rc, pre + '_trim_mm'):g} mm", f"geometry.{pre}_trim_mm")
+        mx = rc["capability"]["press_max_mm" if press else "max_sheet_mm"]
+        add("Max sheet", "Largest sheet your machines take", f"{mx[0]} × {mx[1]} mm", "capability.press_max_mm" if press else "capability.max_sheet_mm")
+        if not press:
+            add("Max ups", "Most blanks on one sheet", f"{_geo(rc, 'max_ups')}", "geometry.max_ups")
+    if not card and board.get("layers"):
+        gk = s.get("strength") or "standard"
+        add("Grade", "Papers in the board (GSM / BF per layer)", board.get("grade_label") or gk, f"materials.grades.{gk}")
+        seen = set()
+        for l_ in board["layers"]:
+            if l_.get("role") == "Starch" or l_.get("bf") is None or l_["bf"] in seen:
+                continue
+            seen.add(l_["bf"])
+            add(f"₹/kg BF {l_['bf']}", f"Kraft paper price at BF {l_['bf']}, delivered", f"₹{l_['per_kg']:g}/kg", f"materials.paper_bf.{l_['bf']}")
+        for l_ in board["layers"]:
+            if l_.get("takeup"):
+                add("Take-up", f"{l_['role'].split(' ')[0]} paper used per m² of board, the waves included", f"× {l_['takeup']:g}", f"materials.takeup.{l_['role'].split('-')[0]}")
+                break
+        add("Starch", "Starch per glue line and its price", f"{m['starch_gsm']:g} g/m² · ₹{m.get('starch_per_kg', STARCH_PER_KG):g}/kg", "materials.starch_per_kg")
+    if not card and (sel.get("calc") or {}).get("board", {}).get("kind") == "reels":
+        add("Trim %", "Corrugator reel and side trim", f"{m.get('trim_pct', 0):g}%", "materials.trim_pct")
+        if _num(m.get("startup_m")):
+            add("Start-up", "Board lost starting the corrugator, per order", f"{m['startup_m']:g} m", "materials.startup_m")
+        if mk.get("conversion_mode") == "constant" and _isnum(mk.get("conversion_per_kg")):
+            add("Conversion", "One rate for corrugation and every machine", f"₹{mk['conversion_per_kg']:g}/kg", "making.conversion_per_kg")
+        else:
+            add("Corrugation", f"Running the corrugator at {q:,} boxes", f"₹{corrugation_rate(mk, q):g}/kg", "making.corrugation_by_qty")
+    w = sel.get("wastage") or {}
+    add("Run waste", "Running wastage for this print and cutting", f"{w.get('run_pct', 0):g}%", "materials.wastage.run_pct")
+    for p_ in w.get("parts") or []:
+        add(f"Set-up {p_['key'].replace('_', ' ')}", "Sheets lost setting up this step", f"{p_['sheets']} sheets", "materials.wastage.setup_sheets")
+    ops = rc.get("operations") or {}
+    used = [out["route"]] + [k for k, lab in OP_LABEL.items() if k != out["route"] and any((r.get("op") or "").startswith(lab) for r in sel.get("routing") or [])]
+    for k in used:
+        o = ops.get(k) or {}
+        vals = " · ".join(f"{fk.replace('_', ' ')} {o[fk]:g}" for fk in ("setup", "per_1000", "per_kg", "per_box", "segregation_per_1000")
+                          if _isnum(o.get(fk)) and o.get(fk))
+        add(OP_LABEL.get(k, k), "Your machine rates for this step", vals or "–", f"operations.{k}")
+    pm = s["print_method"]
+    if pm != "none":
+        pv = rc.get("printing") or {}
+        keys = [k for k in pv if k.startswith(pm + "_") and _isnum(pv.get(k)) and pv.get(k)]
+        add(f"Print ({pm})", "Plates, make-ready and run rates", " · ".join(f"{k[len(pm) + 1:].replace('_', ' ')} {pv[k]:g}" for k in keys[:4]) or "–", f"printing.{pm}")
+    add("Packing", "Packing a box", f"₹{_num(mk.get('packing_per_box')):g}/box", "making.packing_per_box")
+    add("Margin", f"Your margin at {q:,} boxes", f"{margin_for(cm, q):g}%", "commercial.margin_by_qty" if cm.get("margin_by_qty") else "commercial.margin_pct")
+    if mk.get("min_job_value"):
+        add("Min job", "Smallest order value you run", f"₹{mk['min_job_value']:,}", "making.min_job_value")
+    add("GST", "GST on the order", f"{cm['gst_pct']:g}%", "commercial.gst_pct")
+    return v
+
+
+def _get_path(d, path):
+    for k in path.split("."):
+        if not isinstance(d, dict):
+            return None
+        d = d.get(k)
+    return d

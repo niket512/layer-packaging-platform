@@ -4634,7 +4634,11 @@ function buildDetails(q) {
       const work = el('div', {});
       const draw = n => {                              // one quantity's working; the toggles pick which
         const secs = by[String(n)] || q.debug;
-        work.replaceChildren(...secs.map(x => el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),
+        const varsOf = x => el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),     // 13 Dec: symbol, meaning, value, where it comes from
+          el('table', { class: 'eqvars' }, el('colgroup', {}, ['v1', 'v2', 'v3', 'v4'].map(c => el('col', { class: c }))), el('thead', {}, el('tr', {}, ['Variable', 'Meaning', 'Value', 'Source'].map(h => el('th', {}, h)))),
+            el('tbody', {}, x.vars.map(r => el('tr', { class: /^Your input/.test(r[3]) ? 'vown' : '' },
+              el('td', { class: 'vsym' }, r[0]), el('td', {}, r[1]), el('td', { class: 'vval' }, r[2]), el('td', { class: 'vsrc' }, r[3]))))));
+        work.replaceChildren(...secs.map(x => x.vars ? varsOf(x) : el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),
           el('table', { class: 'eqtab' }, el('tbody', {}, (x.rows || []).map(r => Array.isArray(r)
             ? el('tr', {}, el('th', {}, r[0]), el('td', { class: 'eqx' }, r[1] ? `= ${r[1]}` : ''), el('td', { class: 'eqr' }, `= ${r[2]}`))
             : el('tr', {}, el('td', { colspan: 3 }, r))))))));

@@ -1363,3 +1363,14 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .gtable .bssuggest:empty, .gtable .bswarn:empty { display: none; }
 .gtable .bswarn { color: var(--below, #a4442c); margin-top: 4px; }
 .gtable td.gc input::-webkit-calendar-picker-indicator { display: none !important; }
+/* 13 Dec: Variables used: what each input is and where it comes from */
+.eqvars { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.eqvars col.v1 { width: 17%; } .eqvars col.v2 { width: 33%; } .eqvars col.v3 { width: 20%; } .eqvars col.v4 { width: 30%; }
+.eqvars th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-500);
+  background: var(--sheet-head, #F6F7F4); padding: 6px 8px; }
+.eqvars td { padding: 5px 8px; border-top: 1px solid var(--line, #ecece6); vertical-align: top; }
+.eqvars .vsym { font-weight: 600; overflow-wrap: anywhere; }
+.eqvars .vval { font-family: var(--mono, ui-monospace, monospace); overflow-wrap: anywhere; }
+.eqvars .vsrc { color: var(--ink-500); font-size: 12px; }
+.eqvars tr.vown .vsrc { color: var(--accent); font-weight: 600; }
+@media (max-width: 600px) { .eqvars col.v1 { width: 26%; } .eqvars col.v2 { width: 0; } .eqvars col.v3 { width: 30%; } .eqvars col.v4 { width: 44%; } .eqvars th:nth-child(2), .eqvars td:nth-child(2) { display: none; } }

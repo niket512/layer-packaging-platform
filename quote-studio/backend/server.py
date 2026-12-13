@@ -1658,6 +1658,60 @@ def h_maker_grades_check(m, body):
         raise ApiError(400, f"Cannot check these grades: {e}")
 
 
+VIEW_NAME = {"quote": "Quotation", "factory": "Factory & capability", "monthly": "Monthly prices"}
+
+
+def _debug_where():
+    """Rate-card path -> where the factory sets it ("Quotation › Board grades"), from the catalog."""
+    out = {}
+    for sec in catalog.RATE_SECTIONS:
+        where = f"{VIEW_NAME.get(sec.get('view'), 'Quotation')} › {sec.get('title') or sec['id']}"
+        for f in sec.get("fields") or []:
+            out.setdefault(f[0], where)
+        for k in sec.get("op_keys") or []:
+            out.setdefault(f"operations.{k}", where)
+        if sec.get("special") == "wastage" or sec["id"].startswith("wastage"):
+            out.setdefault("materials.wastage", where)
+    return out
+
+
+def _debug_sources(secs, raw):
+    """13 Dec: the Variables used table: each card path becomes 'Your input · where' or 'Our default · where' (the
+    value is still ours); a job value says Quote a job; a worked-out one says so."""
+    where = _debug_where()
+
+    def find(path):
+        if path in where:
+            return where[path]
+        best = max((p for p in where if path.startswith(p + ".") or p.startswith(path)), key=len, default=None)
+        return where.get(best) if best else "Quotation"
+
+    def vals(card, path):                             # the numbers at a path (a prefix such as printing.flexo takes its keys)
+        v = pricing._get_path(card or {}, path)
+        if v is None and "." in path:
+            head, tail = path.rsplit(".", 1)
+            parent = pricing._get_path(card or {}, head)
+            if isinstance(parent, dict):
+                v = {k: x for k, x in parent.items() if str(k).startswith(tail)} or None
+        if isinstance(v, dict):                       # an on/off tick isn't a rate
+            v = {k: x for k, x in v.items() if not isinstance(x, bool)}
+        return v
+
+    def own(path):                                    # the factory's own value: set, and not our default
+        mine = vals(raw, path)
+        if mine in (None, "", [], {}):
+            return False
+        dflt = vals(pricing.DEFAULT_RATE_CARD, path)
+        if isinstance(mine, dict) and isinstance(dflt, dict):
+            return any(x is not None and x != dflt.get(k) for k, x in mine.items())
+        return mine != dflt
+    for sec in secs:
+        for r in sec.get("vars") or []:
+            p = r[3]
+            r[3] = ("The job (Quote a job)" if p is None else "Worked out from the above" if p == "="
+                    else f"{'Your input' if own(p) else 'Our typical value (unchanged)'} · {find(p)}")
+
+
 def h_maker_test(m, body):
     """Price a test brief with the factory's draft rate card: the quote (same shape as POST /api/price) plus `test`:
     the spec priced, what was assumed, the calibration factor in use and the price without it."""
@@ -1673,6 +1727,8 @@ def h_maker_test(m, body):
         drc = pricing.with_carton_die(pricing.full_rate_card(rc), q["spec"])
         q["debug"] = pricing.debug_trace(q, q["spec"], drc)
         q["debug_by_qty"] = {str(b["qty"]): pricing.debug_trace(q, q["spec"], drc, b) for b in q.get("breaks") or []}   # one working per quantity
+        for secs in [q["debug"], *q["debug_by_qty"].values()]:
+            _debug_sources(secs, rc)
     q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None}
     flds = body.get("fields") if isinstance(body.get("fields"), dict) else {}
     q["test"]["order"] = {k: flds[k] for k in ("needed_in_days", "sample", "artwork") if flds.get(k) not in (None, "")}   # words only, never priced
