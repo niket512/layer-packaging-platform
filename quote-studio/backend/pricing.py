@@ -4470,6 +4470,7 @@ def _debug_trace(out, s, rc):
             ["Sheet length", f"{lay['rows']} × {mm(bh)} + ({lay['rows']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sh)} mm"
              + (f" → {mm(lay['sheet_mm'][1])}" if abs(sh - lay["sheet_mm"][1]) > 1 else "")],
             ["Sheet area", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} ÷ 1,000,000", f"{f(lay['sheet_m2'], 4)} m²"],
+            _ups_tried(out, s, rc, sel),
             ["Cutting route (cheapest)", " vs ".join(f"{o['label']} {rs(o['landed_per_box'])}" for o in out.get("route_options") or []),
              ROUTE_LABEL.get(out['route'], out['route'])]])
     if not card and board.get("layers"):
@@ -4641,3 +4642,18 @@ def _get_path(d, path):
             return None
         d = d.get(k)
     return d
+
+
+def _ups_tried(out, s, rc, sel):
+    """13 Dec: every ups that fits the sheet on the chosen route, with its landed ₹ a box (die or plates spread over the
+    order) at this quantity: the cheapest is the one used. A row [label, expression, result] or None."""
+    try:
+        route, src, q = out["route"], out.get("board_source") or "reels", sel["qty"]
+        lays = sorted(layout_options(s, rc, out["geometry"], route), key=lambda l: l["ups"])
+        if len(lays) < 2:
+            return None
+        got = [(l["ups"], _at_quantity(q, s, rc, out["geometry"], l, out["board"], route, src)["landed_per_box"]) for l in lays]
+        best = min(got, key=lambda x: (x[1], -x[0]))
+        return ["Ups tried (landed ₹ a box, tooling spread)", " · ".join(f"{u} up ₹{v:,.2f}" for u, v in got), f"{best[0]} up (cheapest)"]
+    except Exception:                                 # the working never breaks over this line
+        return None
