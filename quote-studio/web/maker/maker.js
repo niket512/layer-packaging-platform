@@ -2610,7 +2610,7 @@ function opBlocks(run) {
     if (!ops[g.op]?.offered) { missing = true; continue; }
     const o = S.cat.operations.find(x => x.key === g.op);
     const items = g.items.filter(([l]) => !(CUT_OPS.includes(g.op) && l.field === 'per_kg'));
-    const kids = items.map(([l, idle]) => { const f = fieldInput(l.path, l.label.replace(`${o.label}: `, ''), l.unit, ''); return idle ? greyOut(f) : f; });
+    const kids = items.map(([l, idle]) => { const f = fieldInput(l.path, l.label.replace(`${o.label}: `, ''), l.unit, ''); return f && idle ? greyOut(f) : f; }).filter(Boolean);
     if (items.some(([l]) => ['setup', 'per_1000', 'per_sheet'].includes(l.field))) { const m = stepMin(g.op); if (m) kids.push(items.every(([, i]) => i) ? greyOut(m) : m); }
     if (kids.length) out.push(el('div', { class: 'opcard on' }, el('div', { class: 'ophead' }, el('b', {}, o.label)), rowsGrid(kids, 'opgrid')));
   }
@@ -2620,7 +2620,7 @@ function opBlocks(run) {
 }
 // the per-job wastage cells (set-up sheets per machine, running % per process): corrugated and untyped rows; Mono carton and Rigid keep theirs in their tab
 function wastageCells(idle) {
-  if (get(S.draft, 'materials.wastage.mode') === 'flat') { const f = fieldInput('materials.wastage_pct', 'Wastage', '%', ''); return rowsGrid([idle ? greyOut(f) : f]); }
+  if (get(S.draft, 'materials.wastage.mode') === 'flat') { const f = fieldInput('materials.wastage_pct', 'Wastage', '%', ''); return rowsGrid([f && idle ? greyOut(f) : f].filter(Boolean)); }
   const tag = type => type && quoteTabs().length > 1 ? el('span', { class: 'ttag ' + type }, TAB_LABEL[type]) : null;
   const cell = (group, [k, label, when, type], unit) => shown(when) ? el('div', { class: 'field row' },
     el('div', { class: 'lrow' }, el('label', {}, label), tag(type), infoBtn(`materials.wastage.${group}.${k}`, label)),
@@ -2640,7 +2640,7 @@ function treeKids(list, depth, ctx) {
   let run = [], kind = null;
   const flush = () => {
     if (!run.length) return;
-    if (kind === 'plain') { const kids = run.map(([l, idle]) => { const f = fieldInput(l.path, l.label, l.unit, ''); return idle ? greyOut(f) : f; }); if (kids.length) out.push(rowsGrid(kids)); }
+    if (kind === 'plain') { const kids = run.map(([l, idle]) => { const f = fieldInput(l.path, l.label, l.unit, ''); return f && idle ? greyOut(f) : f; }).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
     else if (kind === 'op') out.push(...opBlocks(run));
     else if (kind === 'qty') out.push(qtySheet(run));
     run = []; kind = null;
