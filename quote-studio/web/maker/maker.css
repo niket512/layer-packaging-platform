@@ -1135,3 +1135,68 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 @media (max-width: 560px) {
   .field.row > select, .field.row > input[type=text] { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--ink-200); }
 }
+
+/* T2: Quotation's tables read like the rows above them (label | cell | unit), borders instead of boxes */
+.formgrid.rows .bfrows { display: block; border: 1px solid var(--ink-200); border-radius: 8px; overflow: hidden; background: var(--sheet); }
+.formgrid.rows .bfrow { display: grid; grid-template-columns: minmax(0, 1fr) 150px 160px 40px; gap: 0; align-items: center; border-top: 1px solid var(--ink-200); }
+.formgrid.rows .bfrow:first-child { border-top: 0; }
+.formgrid.rows .bfrow .bfname { padding: 0 12px; font-weight: 500; font-size: 14px; }
+.formgrid.rows .bfrow .unit { display: contents; }
+.formgrid.rows .bfrow .unit input { grid-column: 2; height: 40px; border: 0; border-left: 1px solid var(--ink-200); border-right: 1px solid var(--ink-200); border-radius: 0; background: transparent; text-align: right; padding: 0 12px; font: 500 14px var(--mono, ui-monospace, monospace); }
+.formgrid.rows .bfrow .unit em { position: static; transform: none; grid-column: 3; padding: 0 12px; font-size: 12.5px; color: var(--ink-500); white-space: nowrap; }
+.formgrid.rows .bfrow .iconbtn { grid-column: 4; width: 40px; height: 40px; border: 0; border-radius: 0; background: transparent; }
+.formgrid.rows .bfrow .bfwarn { grid-column: 1 / -1; padding: 0 12px 6px; }
+.formgrid.rows .bfrow.bad .unit input { background: var(--below-bg); }
+.bfbar .bulk { display: inline-flex; align-items: center; gap: 6px; margin-left: 6px; }
+.bfbar .bulk .chip { height: 28px; font-family: var(--mono, ui-monospace, monospace); color: var(--g2); }
+/* small tables: a label with a cell beside it (extra for light paper, shade premium, white-top by BF, board thickness, wrapping per piece, minutes) */
+.formgrid.rows .bfgrid, .formgrid.rows .bfgrid.bands { display: block; border: 1px solid var(--ink-200); border-radius: 8px; overflow: hidden; background: var(--sheet); }
+.formgrid.rows .bfcell { display: grid; grid-template-columns: minmax(0, 1fr) 150px 160px; align-items: center; border-top: 1px solid var(--ink-200); gap: 0; font-size: 14px; font-weight: 500; color: var(--ink); }
+.formgrid.rows .bfcell:first-child { border-top: 0; }
+.formgrid.rows .bfcell > span { padding: 0 12px; }
+.formgrid.rows .bfcell .unit { display: contents; }
+.formgrid.rows .bfcell .unit input { grid-column: 2; height: 40px; border: 0; border-left: 1px solid var(--ink-200); border-right: 1px solid var(--ink-200); border-radius: 0; background: transparent; text-align: right; padding: 0 12px; font: 500 14px var(--mono, ui-monospace, monospace); }
+.formgrid.rows .bfcell .unit em { position: static; transform: none; grid-column: 3; padding: 0 12px; font-size: 12.5px; color: var(--ink-500); white-space: nowrap; }
+/* operations: one block each, its rates as rows, greyed while it isn't run */
+.opcard .opgrid { margin-top: 8px; }
+.opcard.offop .opgrid { opacity: .5; }
+.opcard.offop { background: var(--sheet); }
+.opcard .ophead { margin-bottom: 0; }
+/* a cutting run: label and its per-sheet / per-kg switch on the left, the cell on the right */
+.field.row.cutrun > .cutbasis { grid-column: 1; margin: 0; padding: 0 12px 8px; justify-self: start; }
+.field.row.cutrun > .cutinputs, .field.row.cutrun .cutinputs .unit { display: contents; }
+.field.row.cutrun .cutinputs input { grid-column: 2; grid-row: 1 / span 2; height: 100%; min-height: 40px; width: 100%; border: 0; border-left: 1px solid var(--ink-200); border-right: 1px solid var(--ink-200); border-radius: 0; background: transparent; text-align: right; padding: 0 12px; font: 500 14px var(--mono, ui-monospace, monospace); }
+.field.row.cutrun .cutinputs em { position: static; transform: none; grid-column: 3; grid-row: 1 / span 2; padding: 0 12px; font-size: 12.5px; color: var(--ink-500); }
+.field.row.cutrun > .cutnote, .field.row.cutrun > .help { grid-column: 1 / -1; }
+/* the other tables */
+.formgrid.rows :is(.rtable, .others, .slabs, .grades) input[type=number] { font-family: var(--mono, ui-monospace, monospace); text-align: right; }
+.formgrid.rows .grade { border: 0; border-top: 1px solid var(--ink-200); border-radius: 0; padding: 10px 0; background: transparent; }
+.formgrid.rows .grades > .grade:first-of-type { border-top: 0; }
+.formgrid.rows .grade.off { background: var(--ink-100); }
+.formgrid.rows .rrow { border-top: 1px solid var(--ink-200); padding: 4px 0; }
+.formgrid.rows .rrow.head { border-top: 0; }
+.formgrid.rows .wastage .subh { margin: 10px 0 6px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-500); }
+@media (max-width: 560px) {
+  .formgrid.rows .bfrow { grid-template-columns: minmax(0, 1fr) 100px 68px 36px; }
+  .formgrid.rows .bfcell { grid-template-columns: minmax(0, 1fr) 100px 68px; }
+}
+
+/* T2, the rest: rigid and carton tables, quantity breaks, other charges */
+.formgrid.rows .rtable { display: block; border: 1px solid var(--ink-200); border-radius: 8px; overflow: hidden; background: var(--sheet); }
+.formgrid.rows .rtable .rrow { gap: 0; padding: 0; border-top: 1px solid var(--ink-200); align-items: stretch; min-height: 40px; }
+.formgrid.rows .rtable .rrow.head { border-top: 0; background: var(--low, #F2F4EF); }
+.formgrid.rows .rtable .rrow > b, .formgrid.rows .rtable .rrow > span:first-child { padding: 0 12px; align-self: center; }
+.formgrid.rows .rtable .rrow.head > span { padding: 7px 12px; }
+.formgrid.rows .rtable .rrow .unit input { height: 100%; min-height: 40px; border: 0; border-left: 1px solid var(--ink-200); border-radius: 0; background: transparent; padding: 0 56px 0 12px; }
+.formgrid.rows .tiers { margin: 0; padding: 0; border: 0; border-top: 1px dashed var(--ink-200); border-radius: 0; background: #FAFBF8; }
+.formgrid.rows .tiers .slabs { gap: 0; }
+.formgrid.rows .tiers .slrow { gap: 8px; padding: 4px 12px; border-top: 1px solid var(--ink-100); align-items: center; }
+.formgrid.rows .tiers .slrow.head { border-top: 0; }
+.formgrid.rows .tiers .unit input { text-align: right; }
+.formgrid.rows .others .orow { gap: 0; border-top: 1px solid var(--ink-200); align-items: center; }
+.formgrid.rows .others { border: 1px solid var(--ink-200); border-radius: 8px; background: var(--sheet); gap: 0; overflow: hidden; }
+.formgrid.rows .others .orow.head { border-top: 0; background: var(--low, #F2F4EF); padding: 7px 12px; }
+.formgrid.rows .others .orow > * { min-width: 0; }
+.formgrid.rows .others input, .formgrid.rows .others select { border: 0; border-left: 1px solid var(--ink-200); border-radius: 0; height: 40px; background: transparent; }
+.formgrid.rows .others .btn.line { margin: 8px 12px; }
+@media (min-width: 561px) { .formgrid.rows .rtable.rgb .rrow { grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr); max-width: none; } }

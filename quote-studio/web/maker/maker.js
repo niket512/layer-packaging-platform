@@ -646,7 +646,7 @@ function cutRunField(op, sheetKey, label, help) {
       try { localStorage.setItem(cutNoteKey(op), '1'); } catch { /* shows again next time */ }
       e.target.closest('.cutnote').remove();
     } }, 'Got it')) : null;
-  const node = el('div', { class: 'field cutrun' }, lab(label, [`${base}.basis`, `${base}.${cur === 'kg' && !both ? 'per_kg' : sheetKey}`]),
+  const node = el('div', { class: 'field cutrun' + (S.view === 'quote' ? ' row' : '') }, lab(label, [`${base}.basis`, `${base}.${cur === 'kg' && !both ? 'per_kg' : sheetKey}`]),
     seg, el('div', { class: 'cutinputs' }, inputs), note, help ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => [`${base}.${sheetKey}`, `${base}.per_kg`].forEach(clearErr));
   return cur === 'sheets' && !both ? withTiers(node, `${base}.${sheetKey}`, sheetUnit) : node;
@@ -1575,8 +1575,11 @@ function paperBfEditor(path, val) {
   const missing = [...used].filter(b => !(b in tab)).sort((x, y) => x - y);
   const next = b => { const up = bfs.filter(x => Number(x) >= Number(b)); return up.length ? up[0] : bfs[bfs.length - 1]; };
   const upd = fmtDateLong(get(S.draft, 'materials.rates_updated'));
+  const bulk = d => { const t = { ...(get(S.draft, path) || {}) }; for (const k of Object.keys(t)) if (t[k] != null) t[k] = Math.max(0, Math.round((Number(t[k]) + d) * 100) / 100); save(t); render(); };
+  const bulkBar = S.view === 'quote' && bfs.length ? el('span', { class: 'bulk', role: 'group', 'aria-label': 'Change every BF price' },
+    el('span', { class: 'muted small' }, 'All BF'), [[-1, '−₹1'], [1, '+₹1']].map(([d, t]) => el('button', { type: 'button', class: 'chip', onclick: () => bulk(d) }, t))) : null;
   return el('div', {}, el('div', { class: 'bfrows' }, rows),
-    el('div', { class: 'chips', style: { marginTop: '6px' } }, add, addBtn, upd ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
+    el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, add, addBtn, bulkBar, upd ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
     missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF in your grades is priced at your ${next(b)} BF rate`).join('; ') + '. Add it, or change the grade.') : null);
 }
 
@@ -1732,18 +1735,23 @@ function opsRates(keys) {
   const toggle = (o, v) => { setp(S.draft, `operations.${o.key}.offered`, v); saveDraft(); livePreview(); render(); };
   const list = S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && need.has(o.key));
   if (!list.length) return null;
+  const asRows = S.view === 'quote';
   return el('div', { class: 'ops wide' }, list.map(o => {
     const on = !!ops[o.key]?.offered;
-    const fields = on ? opFields(o) : [];
+    const fields = on || asRows ? opFields(o) : [];       // Quotation: the rates stay in view, greyed, while "I run this" is off
     return el('div', { class: 'opcard' + (on ? ' on' : ' offop') },
       el('div', { class: 'ophead' }, el('b', {}, o.label),
         on && o.placeholder ? el('span', { class: 'badge warn', title: 'No public Indian rate was found. The default is our estimate.' }, 'Estimate, please confirm') : null,
         el('label', { class: 'toggle small opswitch', title: on ? 'Untick if you stop running this' : 'Tick if you run this' },
           el('input', { type: 'checkbox', checked: on, onchange: e => toggle(o, e.target.checked) }), 'I run this'),
         infoBtn(`operations.${o.key}.offered`, `I run ${o.label.toLowerCase()}`)),
-      !on ? el('div', { class: 'muted small' }, `Your designs use it. Tick "I run this" to give its rate; until then quotes needing it don't reach you.`)
-        : fields.length ? el('div', { class: 'formgrid' }, [...fields.map(([k, lab, unit]) => fieldInput(`operations.${o.key}.${k}`, lab, unit, '')), stepMin(o.key)])
-          : el('div', { class: 'muted small' }, 'Its rate is under Essentials.'));
+      !on && !asRows ? el('div', { class: 'muted small' }, `Your designs use it. Tick "I run this" to give its rate; until then quotes needing it don't reach you.`)
+        : fields.length ? (() => {
+          const g = el('div', { class: 'formgrid' + (asRows ? ' rows opgrid' : '') }, [...fields.map(([k, lab, unit]) => fieldInput(`operations.${o.key}.${k}`, lab, unit, '')), stepMin(o.key)].filter(Boolean));
+          if (!on) g.querySelectorAll('input, select, button').forEach(i => { i.disabled = true; });
+          return g;
+        })()
+          : on ? el('div', { class: 'muted small' }, 'Its rate is under Essentials.') : null);
   }));
 }
 
@@ -1892,7 +1900,8 @@ function wastageBlock() {
 // own Wastage, with the same keys; the Simple % / Per job switch stays in For every box type, and these rows follow it.
 function wastageRows(type) {
   if (get(S.draft, 'materials.wastage.mode') === 'flat') return null;
-  const cell = (group, [k, label, when], unit) => shown(when) ? el('div', { class: 'field' },
+  const asRows = S.view === 'quote';
+  const cell = (group, [k, label, when], unit) => shown(when) ? el('div', { class: 'field' + (asRows ? ' row' : '') },
     el('div', { class: 'lrow' }, el('label', {}, label), infoBtn(`materials.wastage.${group}.${k}`, label)),
     el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: wastageVal(group, k), 'aria-label': `${label}, ${unit}`,
       oninput: e => { setp(S.draft, `materials.wastage.${group}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
@@ -1901,8 +1910,8 @@ function wastageRows(type) {
   const runRows = S.cat.wastage.run_pct.filter(f => f[3] === type).map(f => cell('run_pct', f, '%')).filter(Boolean);
   if (!setRows.length && !runRows.length) return null;
   return el('div', { class: 'wide wastage' },
-    setRows.length ? [el('h3', { class: 'subh' }, 'Set-up sheets'), el('div', { class: 'formgrid three' }, setRows)] : null,
-    runRows.length ? [el('h3', { class: 'subh' }, 'Running wastage'), el('div', { class: 'formgrid three' }, runRows)] : null);
+    setRows.length ? [el('h3', { class: 'subh' }, 'Set-up sheets'), el('div', { class: asRows ? 'formgrid rows' : 'formgrid three' }, setRows)] : null,
+    runRows.length ? [el('h3', { class: 'subh' }, 'Running wastage'), el('div', { class: asRows ? 'formgrid rows' : 'formgrid three' }, runRows)] : null);
 }
 
 // Per job: the print rows of the running % above are the one print setting (FIXES item 7). A card saved with its own
@@ -2400,7 +2409,7 @@ function secBody(sec) {
   if (sec.ops === 'toggle') body.append(opsToggles(sec.op_keys));
   if (sec.ops === 'rates') {
     const slotted = (sec.op_keys || []).includes('slotter');
-    if (slotted && impliedOps().has('slot_crease')) body.append(slotSwitch());             // D4: one combined rate | machine by machine
+    if (slotted && impliedOps().has('slot_crease')) { const sw = slotSwitch(); if (sw) body.append(sw); }             // D4: one combined rate | machine by machine (null: combined only; append(null) printed "null")
     const r = opsRates(slotted ? sec.op_keys.filter(k => (slotMode() === 'machines' ? k !== 'slot_crease' : !SLOT_MACH.includes(k))) : sec.op_keys);
     if (r) body.append(r);
   }
