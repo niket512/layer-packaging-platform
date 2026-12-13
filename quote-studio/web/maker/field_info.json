@@ -2298,5 +2298,55 @@
   "key": "materials.wastage.cost_by_qty",
   "label": "Wastage, % of cost",
   "text": "Spoilage and trim as a share of the box cost, by quantity. It is added to the cost before your profit."
+ },
+ {
+  "key": "board_rates.white_top_pct",
+  "label": "White board bought as sheets, extra",
+  "text": "The extra on your sheet price when the brand picks a white board and you buy the sheets in, in %."
+ },
+ {
+  "key": "rates_by_qty",
+  "label": "A rate by order size",
+  "text": "Any per-sheet, per-box or per-kg rate can change with the order size. The first break is your one rate; each later break applies from that many boxes up. Set the breaks once, above the tabs."
+ },
+ {
+  "key": "materials.wastage.stage_board_by_qty",
+  "label": "Making the board",
+  "text": "Board lost making the sheet: trim, start-up and pasting, as a % of the box cost. A small run loses more than a big one, so give it by quantity."
+ },
+ {
+  "key": "materials.wastage.stage_flexo_by_qty",
+  "label": "Flexo printing",
+  "text": "Sheets lost on flexo (make-ready and spoilage), as a % of the box cost, by quantity."
+ },
+ {
+  "key": "materials.wastage.stage_offset_by_qty",
+  "label": "Offset printing",
+  "text": "Sheets lost on offset (make-ready and spoilage), as a % of the box cost, by quantity."
+ },
+ {
+  "key": "materials.wastage.stage_digital_by_qty",
+  "label": "Digital printing",
+  "text": "Sheets lost on digital, as a % of the box cost, by quantity."
+ },
+ {
+  "key": "materials.wastage.stage_screen_by_qty",
+  "label": "Screen printing",
+  "text": "Sheets lost on screen printing, as a % of the box cost, by quantity."
+ },
+ {
+  "key": "materials.wastage.stage_punching_by_qty",
+  "label": "Punching and die-cutting",
+  "text": "Sheets lost making ready and punching, as a % of the box cost, by quantity. Added only for a die-cut box."
+ },
+ {
+  "key": "materials.wastage.stage_finishing_by_qty",
+  "label": "Lamination and finishing",
+  "text": "Sheets lost laminating or coating, as a % of the box cost, by quantity. Added only when a finish is chosen."
+ },
+ {
+  "key": "materials.wastage.stage_gluing_by_qty",
+  "label": "Gluing and stitching",
+  "text": "Boxes lost gluing or stitching, as a % of the box cost, by quantity. Added only for a glued or stitched box."
  }
 ]
