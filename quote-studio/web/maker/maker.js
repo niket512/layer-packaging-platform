@@ -542,6 +542,7 @@ function render() {
   else if (S.view === 'test') v.append(testView());
   else v.append(S.open ? reviewView() : inboxView());
   if (S.view === 'quote' || S.view === 'factory') { layoutVars(); if (S.onb) paintOnboarding(); }
+  paintRowEdits(v);
   if (S.jump) {
     const target = document.getElementById('sec-' + S.jump) || document.getElementById('fam-' + S.jump);
     S.jump = null;
@@ -789,7 +790,7 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:white_top_bf') {      // C3: white-top ₹/kg by BF; blank = the flat white-top rate
     const flat = get(S.draft, 'materials.white_top_per_kg');
     const bfs = Object.keys(get(S.draft, 'materials.paper_bf') || {}).sort((x, y) => x - y);
-    input = el('div', {}, el('div', { class: 'bfgrid' }, bfs.map(bf => el('label', { class: 'bfcell' },
+    input = el('div', {}, el('div', { class: 'bfgrid' }, bfs.map(bf => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), bf].join('|') },
       el('span', {}, `${bf} BF`),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[bf] ?? '', placeholder: flat ?? '', class: cellBad(`${path}.${bf}`),
         'aria-label': `${bf} BF white-top, rupees per kg of paper`,
@@ -807,7 +808,7 @@ function fieldInput(path, label, unit, help) {
       el('div', { class: 'help' }, 'Blank shows "auto": 4 × your board thickness. 9-ply uses the 7-ply row.'));
   } else if (unit === 'table:gsm_extra') {          // extra ₹/kg for light kraft: two cells, 0 = none
     const ch = S.cat.choices.gsm_extra || { lt120: 'Below 120 GSM', lt140: '120–139 GSM' };
-    input = el('div', { class: 'bfgrid' }, Object.entries(ch).map(([k, t]) => el('label', { class: 'bfcell' },
+    input = el('div', { class: 'bfgrid' }, Object.entries(ch).map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
       el('span', {}, t),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[k] ?? '', placeholder: '0', class: cellBad(`${path}.${k}`),
         'aria-label': `Extra for paper ${t}, rupees per kg`,
@@ -824,7 +825,7 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:shade_extra') {        // let the factory enter the premium before enabling the shade
     const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)' };
     const stocked = get(S.draft, 'materials.kraft_shades') || [];
-    input = el('div', { class: 'bfgrid' }, Object.entries(ch).filter(([k]) => k !== 'natural').map(([k, t]) => el('label', { class: 'bfcell' },
+    input = el('div', { class: 'bfgrid' }, Object.entries(ch).filter(([k]) => k !== 'natural').map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
       el('span', {}, stocked.includes(k) ? t : `${t} · not stocked`),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[k] ?? '', placeholder: '0', class: cellBad(`${path}.${k}`),
         'aria-label': `Extra for ${t} kraft, rupees per kg`,
@@ -832,7 +833,7 @@ function fieldInput(path, label, unit, help) {
       el('em', {}, '+₹/kg')))));
   } else if (unit === 'table:caliper') {
     const rows = caliperKeys();                         // one row per ticked combination (and 7/9-ply as made)
-    input = el('div', { class: 'bfgrid' }, Object.keys(val || {}).filter(k => rows.has(k)).map(k => el('label', { class: 'bfcell' },
+    input = el('div', { class: 'bfgrid' }, Object.keys(val || {}).filter(k => rows.has(k)).map(k => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
       el('span', {}, k.startsWith('ply_') ? `${k.slice(4)}-ply` : `${k}-flute`),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[k] ?? '', 'aria-label': `${k} board thickness, mm`, class: cellBad(`${path}.${k}`),
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
@@ -854,7 +855,7 @@ function fieldInput(path, label, unit, help) {
     input = rigidMinutes(path);
   } else if (unit === 'table:rigid_bands') {           // wrapping per piece by size band: three cells, ₹/piece
     const ch = S.cat.choices.rigid_band || { s: 'Small piece', m: 'Medium piece', l: 'Large piece' };
-    input = el('div', { class: 'bfgrid bands' }, Object.entries(ch).map(([k, t]) => el('label', { class: 'bfcell' },
+    input = el('div', { class: 'bfgrid bands' }, Object.entries(ch).map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
       el('span', {}, t),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[k] ?? '', class: cellBad(`${path}.${k}`),
         'aria-label': `${label}, ${t.toLowerCase()}, rupees per piece`,
@@ -928,17 +929,13 @@ function fieldInput(path, label, unit, help) {
   // first setup only: a rate still at our default says so (no per-field note once the factory has published)
   const d = get(S.cat.rate_card_defaults, path);
   const st = startOf(path), unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(path, val);
-  const typical = (st === 'check' && unconf && typeof d === 'number') || ((S.view === 'quote' || st === 'check') && typeof d === 'number' && typeof val === 'number' && val === d && !everPublished() && !isConfirmed(path))
-    ? el('span', { class: 'typtag', title: 'Our typical rate: change it if yours differs' }, 'Typical') : null;
-  if (typical) input.addEventListener('input', () => typical.remove(), { once: true });
   const reqEmpty = !unconf && gridView() && path.startsWith('profile.') && missing().some(([p]) => p === path);      // a published factory with a required answer still empty
-  const needTag = (unconf && st === 'needed') || reqEmpty ? el('span', { class: 'needtag', title: "Your own answer: we don't guess this one" }, 'Needed') : null;
+  const needTag = (unconf && st === 'needed') || reqEmpty ? el('span', { class: 'req', 'aria-label': 'needed', title: "Your own answer: we don't guess this one" }, '*') : null;      // V1: a * after the label, no coloured cell
   const asRow = rowOK && gridView();
   const foldHelp = gridView() && !!help && !warnHelp;       // Quotation and Monthly prices: a help line moves behind the label's ⓘ (tables too)
   if (foldHelp && !INFO[infoKey(path)]) INFO[path] = { key: path, label, text: help };
   const head = lab(label, path, (S.cat.trade_names || {})[path]);
-  if (typical) head.append(typical);                    // one look for "Typical": a small tag beside the label
-  if (needTag) head.append(needTag);
+  if (needTag) (head.querySelector('label') || head).append(needTag);
   if (unconf) {                                         // a plain number or text box still at our typical value shows empty: needed = bare, check = grey "Typical x"
     const box = input.matches?.('input') ? input : input.querySelector?.('input[type=number], input[type=text]');
     if (box && !wide && !Array.isArray(val) && (val == null || typeof val !== 'object')) {
@@ -960,7 +957,7 @@ function fieldInput(path, label, unit, help) {
   }
   if (unconf) {                                         // any answer, even the same number, confirms it
     if (st === 'needed') node.classList.add('start-needed');
-    const done = () => { confirmPath(path); node.classList.remove('start-needed'); needTag?.remove(); typical?.remove(); };
+    const done = () => { confirmPath(path); node.classList.remove('start-needed'); needTag?.remove(); };
     node.addEventListener('input', done, { once: true });
     node.addEventListener('change', done, { once: true });
     if (wide && !(val && typeof val === 'object' && hasBlankLeaf(val))) node.addEventListener('click', done, { once: true });      // chips confirm on a tap; a table waits for its prices
@@ -1016,6 +1013,16 @@ document.addEventListener('paste', e => {
   const all = rowInputs(t).filter(x => x.type === 'number'), i = all.indexOf(t);
   vals.forEach((v, k) => { const c = all[i + k]; if (c) { c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); } });
 });
+
+// V1: a changed, unpublished table row has a dot before its label. A row carries data-rk (its keys in the card, joined by |); the dot is on while
+// the draft's value there differs from the published card. Painted after a draw, repainted on every typed or chosen change.
+const rowChanged = r => {
+  const k = r.dataset.rk.split('|'), now = getArr(S.draft, k);
+  if (!everPublished() && blankVal(now)) return false;        // a new factory's still-empty cell is not an edit (the bar counts what is needed)
+  return !same(now, getArr(S.server?.data, k));
+};
+function paintRowEdits(root = document) { root.querySelectorAll?.('[data-rk]').forEach(r => r.classList.toggle('edited', rowChanged(r))); }
+for (const ev of ['input', 'change']) document.addEventListener(ev, e => { const r = e.target.closest?.('[data-rk]'); if (r) r.classList.toggle('edited', rowChanged(r)); });
 
 // a refused table cell: only that input turns red (FIXES 10b); typing in it clears the mark
 const cellBad = p => (S.errPaths.includes(p) ? 'bad' : null);
@@ -1179,7 +1186,7 @@ function rigidGreyboard(path) {
   if (!rows.length) return el('p', { class: 'muted small' }, 'Tick the greyboard you stock under Factory & capability first.');
   return el('div', { class: 'rtable rgb' },
     el('div', { class: 'rrow head muted small' }, el('span', {}, 'Thickness'), head('GSM', 'gsm', 'greyboard GSM'), head('₹/kg', 'per_kg', 'greyboard rate, ₹/kg')),
-    rows.map(r => el('div', { class: 'rrow' }, el('b', {}, r.lab), cell(r, 'gsm', 'GSM', 'GSM'), cell(r, 'per_kg', '₹/kg', 'rupees per kg'))));
+    rows.map(r => el('div', { class: 'rrow', 'data-rk': [...path.split('.'), r.k].join('|') }, el('b', {}, r.lab), cell(r, 'gsm', 'GSM', 'GSM'), cell(r, 'per_kg', '₹/kg', 'rupees per kg'))));
 }
 // kappa board (R1, 12 Dec): optional, one row per thickness; a blank row means kappa isn't offered at that thickness
 function rigidKappa(path) {
@@ -1200,7 +1207,7 @@ function rigidKappa(path) {
   const lab = k => (S.cat.choices.rigid_greyboard || {})[k] || `${k} mm`;
   return el('div', { class: 'rtable rgb' },
     el('div', { class: 'rrow head muted small' }, el('span', {}, 'Thickness'), head('GSM', 'gsm', 'kappa GSM'), head('₹/kg', 'per_kg', 'kappa rate, ₹/kg')),
-    ths.map(k => el('div', { class: 'rrow' }, el('b', {}, lab(k)), cell(k, lab(k), 'gsm', 'GSM', 'GSM'), cell(k, lab(k), 'per_kg', '₹/kg', 'rupees per kg'))));
+    ths.map(k => el('div', { class: 'rrow', 'data-rk': [...path.split('.'), Object.keys(table).find(x => sameKey(x, k)) ?? k].join('|') }, el('b', {}, lab(k)), cell(k, lab(k), 'gsm', 'GSM', 'GSM'), cell(k, lab(k), 'per_kg', '₹/kg', 'rupees per kg'))));
 }
 // labour minutes a box by rigid design (R7.2): one cell per rigid design the factory makes; blank = per-piece rates
 function rigidMinutes(path) {
@@ -1208,7 +1215,7 @@ function rigidMinutes(path) {
   const ds = S.cat.designs.filter(d => isRigid(d) && made.includes(d.code));
   if (!ds.length) return el('p', { class: 'muted small' }, 'Pick your rigid designs under Factory & capability first.');
   const val = get(S.draft, path) || {};
-  return el('div', { class: 'bfgrid bands' }, ds.map(d => el('label', { class: 'bfcell' },
+  return el('div', { class: 'bfgrid bands' }, ds.map(d => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), d.code].join('|') },
     el('span', {}, d.name.replace(/^Rigid /, '')),
     el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[d.code] ?? '', class: cellBad(`${path}.${d.code}`),
       'aria-label': `${d.name}, minutes a box`,
@@ -1241,9 +1248,10 @@ function rigidWraps(path) {
           if (p_.length === 2 && p_.every(n => n > 0)) rigidPut(path, r.k, 'sheet_in', p_); else toast('Write the sheet as width x length in inches, e.g. 20x30'); } }),
         el('em', {}, 'in'), infoBtn(`${path}.*.sheet_in`, 'sheet size')) : null;
       const rateUnit = { m2: ['₹/m²', 'rupees per square metre'], sheet: ['₹/sheet', 'rupees per sheet'], kg: ['₹/kg', 'rupees per kg'] }[u];
-      return el('div', { class: 'rrow' }, el('b', {}, r.lab), num_('gsm', 'GSM', 'GSM'), seg,
+      return el('div', { class: 'rrow', 'data-rk': [...path.split('.'), r.k].join('|') }, el('b', {}, r.lab), num_('gsm', 'GSM', 'GSM'), seg,
         el('div', {}, num_('rate', rateUnit[0], rateUnit[1]), sz), num_('hand_factor', '×', 'wrapping time factor, blank is 1'));
     }));
+    paintRowEdits(host);
   }
   draw();
   return host;
@@ -1446,7 +1454,7 @@ function otherCharges(path) {
     host.replaceChildren(...[             // replaceChildren would print a null as "null"
       list.length ? el('div', { class: 'orow head' }, ...[['Name', 'name', 'charge name'], ['Charged', 'basis', 'how it is charged'], ['Amount', 'inr', 'charge amount']]
         .map(([t, k, a]) => el('span', { class: 'lrow' }, t, infoBtn(`other_charges[].${k}`, a))), el('span')) : null,
-      ...list.map((c, i) => el('div', { class: 'orow' },
+      ...list.map((c, i) => el('div', { class: 'orow', 'data-rk': [...path.split('.'), String(i)].join('|') },
         el('input', { type: 'text', value: c.name ?? '', placeholder: 'e.g. Misc', 'aria-label': `Charge ${i + 1} name`,
           oninput: e => { c.name = e.target.value; save(); } }),
         el('select', { 'aria-label': `Charge ${i + 1} basis`, onchange: e => { c.basis = e.target.value; save(true); } },
@@ -1459,6 +1467,7 @@ function otherCharges(path) {
       el('button', { type: 'button', class: 'btn line sm', onclick: () => {
         setp(S.draft, path, [...rows(), { name: '', basis: 'box', inr: 0 }]); save(true);
       } }, '+ Add a charge')].filter(Boolean));
+    paintRowEdits(host);
   }
   draw();
   return host;
@@ -1563,14 +1572,15 @@ function paperBfEditor(path, val) {
     const warn = el('span', { class: 'bfwarn small' });
     const inp = el('input', { type: 'number', step: 'any', min: 0, value: tab[bf] ?? '', placeholder: '–', 'aria-label': `${bf} BF kraft, rupees per kg of paper`, class: cellBad(`${path}.${bf}`),
       oninput: e => { const t = { ...(get(S.draft, path) || {}) }; t[bf] = numOrNull(e.target.value); save(t); mark(e.target.closest('.bfrow'), t[bf]); } });
-    const mark = (row, v) => { row.classList.toggle('bad', v == null); warn.textContent = v == null ? 'Add a price or remove this BF' : ''; };
-    const row = el('div', { class: 'bfrow' + (tab[bf] == null ? ' bad' : '') },
+    const flag = everPublished();                       // before the first publish an empty BF price is a needed answer (the * and the bar say so), not an error
+    const mark = (row, v) => { row.classList.toggle('bad', v == null && flag); warn.textContent = v == null && flag ? 'Add a price or remove this BF' : ''; };
+    const row = el('div', { class: 'bfrow' + (tab[bf] == null && flag ? ' bad' : ''), 'data-rk': [...path.split('.'), bf].join('|') },
       el('span', { class: 'bfname' }, `${bf} BF`),
       el('div', { class: 'unit' }, inp, el('em', {}, '₹/kg paper')),
       bfs.length > 1 ? el('button', { type: 'button', class: 'iconbtn', title: 'Remove this BF', 'aria-label': `Remove ${bf} BF`,
         onclick: () => { const t = { ...tab }; delete t[bf]; save(t); render(); } }, '✕') : el('span'),
       warn);
-    warn.textContent = tab[bf] == null ? 'Add a price or remove this BF' : '';
+    warn.textContent = tab[bf] == null && flag ? 'Add a price or remove this BF' : '';
     return row;
   });
   const add = el('input', { type: 'number', min: 10, max: 45, step: 1, placeholder: 'BF', 'aria-label': 'BF to add', style: { width: '5em' } });
@@ -2936,7 +2946,7 @@ function changedOf(st) {
 function stepCard(R, st, state, n) {
   const f = flow(), err = errIn(st.paths), typ = typicalOf(st);
   const sum = state === 'open' ? null : state === 'locked' ? el('span', { class: 'sts' }, 'Pick what you make first')
-    : el('span', { class: 'sts' }, typ.all ? el('span', { class: 'typtag' }, 'Typical') : null, ' ', secSummary(st));
+    : el('span', { class: 'sts' }, secSummary(st));
   const meta = state === 'next' ? el('span', { class: 'stnext' }, 'Next')
     : state === 'done' && R.ret ? (changedOf(st) ? el('span', { class: 'stdate' }, changedOf(st)) : null) : null;
   const head = el('button', { type: 'button', class: 'sthead', id: 'hb-' + st.id, 'aria-expanded': String(state === 'open'),

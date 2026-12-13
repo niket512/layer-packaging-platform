@@ -599,10 +599,7 @@ body { height: auto; min-height: 100%; }      /* base.css height: 100% let the s
 .live .seg.samplesw { margin: 10px 0; display: flex; flex-wrap: wrap; }
 .live .seg.samplesw button { flex: 1 1 auto; }
 /* "Typical": one look, a small kraft tag */
-.typtag { display: inline-block; flex: none; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 16px;
-  color: var(--kraft-700); background: var(--kraft-100); border-radius: 5px; padding: 0 6px; vertical-align: 1px; }
-.lrow .typtag { margin-left: 2px; }
-/* the common name in brackets beside the official label: lighter, so the official name reads first */
+.lrow /* the common name in brackets beside the official label: lighter, so the official name reads first */
 .lrow .trade { font-weight: 400; color: var(--ink-500); }
 .typnudge { color: var(--kraft-700); }
 /* dashed only for "not decided yet": More rates and Also-in become solid / a left rule */
@@ -1082,9 +1079,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .gsuggest:hover { border-color: var(--accent); color: var(--accent); }
 
 /* N2: how a field starts for a factory that has not published */
-.needtag { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: #fdecc8; color: #8a5300; font-size: 11px; font-weight: 700; }
-.field.start-needed:not(.wide) input, .field.start-needed:not(.wide) select { border-color: #d98a00; box-shadow: 0 0 0 1px #f5d28a; }
-.field.start-needed.wide { outline: 1px dashed #d98a00; outline-offset: 4px; border-radius: 8px; }
 .looksright { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
 
 /* N4: the new-factory progress line, section badges, needed rows in Essentials */
@@ -1119,9 +1113,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .field.row > .toggle { grid-column: 2; justify-self: end; padding: 0 12px; }
 .field.row > .tierrow, .field.row > .tiers { grid-column: 1 / -1; padding: 0 12px 8px; border-top: 0; }
 .field.row.wide > .tiers { padding-bottom: 12px; }
-.field.row.edited .unit input, .field.row.edited > input, .field.row.edited > select { background: #FEF9C3; }
-.field.row.start-needed .unit input, .field.row.start-needed > input, .field.row.start-needed > select { background: #FFFBF2; box-shadow: inset 0 0 0 2px #E8A33D; border-color: transparent; }
-.field.row.start-needed .unit input::placeholder { color: #B45309; font-style: normal; font-weight: 700; }
 .field.row.bad .unit input, .field.row.bad > input, .field.row.bad > select { background: var(--below-bg); box-shadow: inset 0 0 0 2px var(--below); }
 .field.row .unit input:focus, .field.row > input:focus, .field.row > select:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (max-width: 560px) {
@@ -1232,3 +1223,10 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
   .formgrid.rows .others .orow.head { align-items: center; }
   .formgrid.rows .others .orow.head .lrow { flex-wrap: nowrap; white-space: nowrap; }
 }
+
+/* V1: no coloured cells. A needed answer has a * after its label; a changed, unpublished row has a dot before it. */
+.req { margin-left: 3px; color: var(--g, var(--accent)); font-weight: 700; }
+.field.row, .bfrow, .bfcell, .rrow, .orow { position: relative; }
+.field.row.edited::before, .bfrow.edited::before, .bfcell.edited::before, .rrow.edited::before, .orow.edited::before {
+  content: ''; position: absolute; left: 3px; top: 20px; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: var(--ask); pointer-events: none; }
+.orow.edited::before { z-index: 1; }

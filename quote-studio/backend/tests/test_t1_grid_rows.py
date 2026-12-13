@@ -46,7 +46,7 @@ class Rows(unittest.TestCase):
         self.assertIn("(!unconf || isConfirmed(path))", fi)         # a still-unanswered cell is not "edited"
         self.assertIn("box.placeholder = `your ", fi)               # needed: "your ₹/kg"
         self.assertIn("start-needed", fi)
-        self.assertIn("typtag", fi)
+        self.assertNotIn("typtag", fi)                              # V1: no TYPICAL tag; the grey placeholder says it
 
     def test_edited_listener_runs_after_the_confirm_listeners(self):
         fi = field_input()
@@ -63,7 +63,7 @@ class Rows(unittest.TestCase):
         self.assertIn("onchange: e => change(e.target.value, true)", fi)
 
     def test_css_and_font(self):
-        for sel in (".formgrid.rows", ".field.row", ".field.row.edited", ".field.row.start-needed"):
+        for sel in (".formgrid.rows", ".field.row"):
             self.assertIn(sel, CSS, sel)
         self.assertIn("Red+Hat+Mono", HTML)
 
