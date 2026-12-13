@@ -173,6 +173,11 @@ RATE_SECTIONS = [
      "op_keys": ["slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch", "side_glue", "stitch", "tape_joint", "lock_bottom"],
      "intro": "Slotted boxes and joints on flute board. We price every route you offer and use the cheapest at the ordered quantity.",
      "fields": []},
+    # V5: whether a factory runs a machine is set once, here; Quotation prices the ones ticked
+    {"id": "machines_corrugated", "view": "factory", "tab": "corrugated", "title": "Machines you run", "ops": "toggle",
+     "op_keys": ["slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch", "side_glue", "stitch", "tape_joint", "lock_bottom"], "fields": []},
+    {"id": "machines_common", "view": "factory", "tab": "common", "title": "Machines you run", "ops": "toggle",
+     "op_keys": ["die_cut", "rotary_die", "digital_cut", "strip", "window_patch", "hand_assembly"], "fields": []},
     {"id": "bought_inserts", "view": "quote", "tab": "corrugated", "also": "carton", "title": "Bought inserts",
      "intro": "Foam, EPE, EVA, moulded pulp or honeycomb you buy in for a box. Blank: we price it as a die-cut board insert.",
      "fields": [

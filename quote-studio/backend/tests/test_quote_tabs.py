@@ -167,9 +167,10 @@ class Allocation(unittest.TestCase):
         self.assertEqual({s["id"]: s["tab"] for s in fac[2:]},
                          {"corrugated": "corrugated", "designs": "corrugated", "carton_line": "carton",
                           "designs_carton": "carton", "rigid_make": "rigid", "designs_rigid": "rigid",
-                          "minimum_order": "common", "capability": "common"})   # dies section removed (founder, 6 Dec)
-        # TAB3 item 5: no "operations you run" toggles here; every operation's rates (and switch) sit in Quotation
-        self.assertFalse([k for s in fac for k in s.get("op_keys", [])])
+                          "minimum_order": "common", "capability": "common",
+                          "machines_corrugated": "corrugated", "machines_common": "common"})   # dies section removed (founder, 6 Dec); V5: the machines you run (13 Dec)
+        # V5 (13 Dec) reverses TAB3 item 5: whether a factory runs a machine is set once here; Quotation prices the ones ticked
+        self.assertEqual({s["id"] for s in fac if s.get("op_keys")}, {"machines_corrugated", "machines_common"})
         rates = [k for s in QUOTE for k in s.get("op_keys", [])]
         self.assertEqual(sorted(rates), sorted(o["key"] for o in catalog.OPERATIONS))
         self.assertEqual(set(next(s for s in QUOTE if s["id"] == "joints")["op_keys"]), FLUTE_OPS)

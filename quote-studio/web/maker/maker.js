@@ -1734,7 +1734,8 @@ const opName = k => (S.cat.operations.find(o => o.key === k) || {}).label || k;
 // cutting and extras for every box type). Switches in a hidden tab keep their value.
 function opsToggles(keys) {
   const ops = S.draft.operations || {};
-  return el('div', { class: 'ops optoggles wide' }, S.cat.operations.filter(o => !keys || keys.includes(o.key)).map(o => {
+  const need = impliedOps();           // V5: the machines the ticked designs need, and any already ticked
+  return el('div', { class: 'ops optoggles wide' }, S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && (need.has(o.key) || ops[o.key]?.offered)).map(o => {
     const on = !!ops[o.key]?.offered;
     return el('label', { class: 'opcard optoggle' + (on ? ' on' : '') },
       el('input', { type: 'checkbox', checked: on, 'aria-label': `We do ${o.label}`,
@@ -1775,18 +1776,23 @@ function opsRates(keys) {
   // switch; its rates show while it is on. Operations no design needs are not asked (their values are kept).
   const ops = S.draft.operations || {}, need = impliedOps();
   const toggle = (o, v) => { setp(S.draft, `operations.${o.key}.offered`, v); saveDraft(); livePreview(); render(); };
-  const list = S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && need.has(o.key));
+  let list = S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && need.has(o.key));
   if (!list.length) return null;
   const asRows = gridView();
+  if (asRows) {                                         // V5: the "I run this" ticks live in Factory & capability; here only the machines you run, with their rates
+    list = list.filter(o => ops[o.key]?.offered);
+    if (!list.length) return el('p', { class: 'muted small' }, 'Tick the machines you run under ',
+      el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', (keys || []).includes('slot_crease') ? 'machines_corrugated' : 'machines_common') }, 'Factory & capability'), '.');
+  }
   return el('div', { class: 'ops wide' }, list.map(o => {
     const on = !!ops[o.key]?.offered;
     const fields = on || asRows ? opFields(o) : [];       // Quotation: the rates stay in view, greyed, while "I run this" is off
     return el('div', { class: 'opcard' + (on ? ' on' : ' offop') },
       el('div', { class: 'ophead' }, el('b', {}, o.label),
         on && o.placeholder ? el('span', { class: 'badge warn', title: 'No public Indian rate was found. The default is our estimate.' }, 'Estimate, please confirm') : null,
-        el('label', { class: 'toggle small opswitch', title: on ? 'Untick if you stop running this' : 'Tick if you run this' },
+        asRows ? null : el('label', { class: 'toggle small opswitch', title: on ? 'Untick if you stop running this' : 'Tick if you run this' },
           el('input', { type: 'checkbox', checked: on, onchange: e => toggle(o, e.target.checked) }), 'I run this'),
-        infoBtn(`operations.${o.key}.offered`, `I run ${o.label.toLowerCase()}`)),
+        asRows ? null : infoBtn(`operations.${o.key}.offered`, `I run ${o.label.toLowerCase()}`)),
       !on && !asRows ? el('div', { class: 'muted small' }, `Your designs use it. Tick "I run this" to give its rate; until then quotes needing it don't reach you.`)
         : fields.length ? (() => {
           const kids = [...fields.map(([k, lab, unit]) => fieldInput(`operations.${o.key}.${k}`, lab, unit, '')), stepMin(o.key)].filter(Boolean);
@@ -1794,7 +1800,7 @@ function opsRates(keys) {
           if (!on) g.querySelectorAll('input, select, button').forEach(i => { i.disabled = true; });
           return g;
         })()
-          : on ? el('div', { class: 'muted small' }, 'Its rate is under Essentials.') : null);
+          : on && !asRows ? el('div', { class: 'muted small' }, 'Its rate is under Essentials.') : null);
   }));
 }
 
@@ -2666,6 +2672,8 @@ function typicalOf(st) {
 // group, the rest flagged "more"; a returning factory's mill prices are also kept in the Monthly prices view (a mirror).
 // T3: Essentials was a second copy of rates that every section already edits; Quotation no longer shows it (set true to bring it back)
 const QUOTE_ESSENTIALS = false;
+// V4: the "Price by quantity" step repeated the live sample card's prices; its two-point check moved to the foot of that card (set true to bring the step back)
+const QUOTE_CURVE = false;
 function buildSteps(view) {
   const ret = everPublished();
   const groups = ['top', ...quoteTabs(), 'common'];
@@ -2685,7 +2693,7 @@ function buildSteps(view) {
   S.essSkip = new Set();      // T2: Essentials links to rates, never moves them; every rate stays in its own section
   const byId = new Map(), lists = {};
   for (const g of groups) {
-    const secs = viewSecs(view).filter(s => homeOf(s) === g && !(view === 'factory' && s.id === 'make'));
+    const secs = viewSecs(view).filter(s => homeOf(s) === g && !(view === 'factory' && s.id === 'make') && (QUOTE_CURVE || s.special !== 'curve'));
     const native = secs.filter(s => !TABBED(g) || s.tab === g);
     // offset press and printing shown in the Rigid tab (no mono cartons): titled and introduced for the wrap
     const moved = secs.filter(s => !native.includes(s)).map(s => (g === 'rigid' && ALSO_RIGID[s.id] ? { ...s, ...ALSO_RIGID[s.id] } : s));
@@ -3008,7 +3016,8 @@ function stepCard(R, st, state, n) {
     nudge.textContent = t.n ? `✓ Typical values · ${t.n} unchecked` : '';
   };
   paint();
-  const body = el('div', { class: 'stbody', id: 'sb-' + st.id }, ...st.body, el('div', { class: 'stfoot' }, nudge, btn));
+  const showFoot = (!everPublished() && typicalOf(st).n > 0) || need().length > 0;       // V4: a published factory has no walk-through footer
+  const body = el('div', { class: 'stbody', id: 'sb-' + st.id }, ...st.body, showFoot ? el('div', { class: 'stfoot' }, nudge, btn) : null);
   body.addEventListener('input', paint);
   // editing a field and leaving it valid also counts as done
   body.addEventListener('change', () => { paint(); if (!need().length) { f.done[st.id] = true; saveFlow(); } });
@@ -3366,7 +3375,6 @@ function rateView(view) {
   const panel = el('div', { class: `tabpanel ${tab || ''}`, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': tab ? 'tab-' + tab : null },
     tab && !sheet ? el('p', { class: 'muted small tabintro' }, TAB_INTRO[view][tab]) : null,
     tab ? groupNodes(tab) : null,
-    tab && view === 'quote' ? alsoCard(tab) : null,
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
   left.append(el('section', { class: `band type ${tab || ''}`, 'aria-labelledby': 'bh-type' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-type' }, 'By box type'),
@@ -3468,7 +3476,8 @@ const livePreview = debounce(async () => {
     body = [el('div', { class: 'error-box' }, e.message)];
   }
   if (S.commonFocus && quoteTabs().length > 1) return;     // focus moved to a shared rate meanwhile
-  host.replaceChildren(...head, ...body.filter(Boolean));
+  host.replaceChildren(...head, ...body.filter(Boolean),
+    el('button', { type: 'button', class: 'linkish small livecheck', onclick: () => { S.testType = tab; go('test'); } }, 'Check against two of your prices →'));      // V4: moved here from the Price by quantity step
 }, 350);
 
 // ---------------------------------------------------------------- inbox
