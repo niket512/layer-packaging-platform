@@ -1379,7 +1379,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .tree { display: grid; gap: 10px; }
 .tnode { border: 1px solid var(--ink-200); border-radius: 8px; background: var(--sheet); overflow: hidden; }
 .tnode .ttitle { background: var(--sheet-title, #ECEEF2); font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-500); padding: 6px 10px; }
-.tnode > .formgrid, .tnode > .qsheet, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 8px; }
+.tnode > .formgrid, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 8px; }
 .tnode .tnode { border-style: dashed; }
 .tnode.d2 .ttitle, .tnode.d3 .ttitle { background: var(--sheet-head, #F6F7F4); }
 .tickrow { display: flex; align-items: center; gap: 8px; margin: 10px 0 6px; font-weight: 600; font-size: 13px; cursor: pointer; padding: 6px 10px; background: var(--sheet-head, #F6F7F4); border: 1px solid var(--ink-200); border-radius: 6px; }
@@ -1387,66 +1387,43 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .tickrow.edited::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); }
 .tnote { margin: 4px 2px 8px; color: var(--ink-500); font-size: 13px; }
 .tside.off, .tnote.idle { opacity: .6; }
-.field.idle, .qtyrow.idle, .tickrow.idle, .wastcells.idle { opacity: .6; }
+.field.idle, .tickrow.idle, .wastcells.idle { opacity: .6; }
 .tside.off .idle, .tside.off .tside.off, .tside.off .tickrow.idle { opacity: 1; }
 .field.idle input, .field.idle select { background: var(--sheet-head, #F6F7F4); color: var(--ink-500); cursor: not-allowed; }
 .tsub { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-500); margin: 10px 2px 4px; }
 .tree .looksright { margin: 4px 8px 8px; }
 /* quantity rows: label | one cell per quantity break | unit */
-.qsheet { display: grid; border: 1px solid var(--ink-200); border-radius: 8px; overflow-x: auto; background: var(--sheet); }
-.qsheet .qhead, .qsheet .qtyrow { display: grid; grid-template-columns: minmax(150px, 1fr) repeat(var(--qn, 4), minmax(76px, 92px)) 90px; align-items: stretch; min-width: max-content; width: 100%; }
-.qsheet .qhead { background: var(--sheet-head, #F6F7F4); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-500); }
-.qsheet .qhead span { padding: 6px 8px; }
-.qsheet .qhead .qcol { text-align: right; }
-.qsheet .qtyrow { border-top: 1px solid var(--ink-200); }
-.qsheet .qtyrow > .lrow { padding: 0 10px; display: flex; align-items: center; gap: 6px; min-height: 40px; }
-.qsheet .qcell { border-left: 1px solid var(--ink-200); }
-.qsheet .qcell input { width: 100%; height: 40px; border: 0; background: transparent; text-align: right; padding: 0 8px; font: 500 13.5px var(--mono, ui-monospace, monospace); }
-.qsheet .qcell input::placeholder { color: var(--ink-400); }
-.qsheet .qunit { display: flex; align-items: center; padding: 0 8px; border-left: 1px solid var(--ink-200); color: var(--ink-500); font-size: 12px; }
-.qsheet .qtyrow.edited > .lrow::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ask); margin-right: 2px; }
 /* the quantity breaks row, above the box-type tabs */
-.qbreaks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; padding: 8px 12px; border: 1px solid var(--ink-200); border-radius: 8px; background: var(--sheet); font-size: 13px; }
-.qbreaks .qbl { font-weight: 600; margin-right: 4px; display: inline-flex; align-items: center; gap: 6px; }
-.qchip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border: 1px solid var(--ink-200); border-radius: 999px; background: var(--sheet-head, #F6F7F4); font-weight: 600; }
-.qchip .qx { border: 0; background: transparent; cursor: pointer; color: var(--ink-500); padding: 0 2px; }
 .qadd { display: inline-flex; gap: 6px; align-items: center; }
 .qadd input { width: 84px; height: 30px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; text-align: right; }
-.qbreaks.edited::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ask); }
-@media (max-width: 600px) { .qbreaks { padding: 8px; } }
-.qsheet .qhead span:first-child { text-align: left; }
-.qsheet .qhead .qcol, .qsheet .qhead span:last-child { justify-self: stretch; }
-.qsheet .qtyrow > * { min-width: 0; }
 .qjsheetedit { margin-top: 6px; }
 .qjsheetform { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .qjsheetform input { width: 84px; height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; text-align: right; }
 .qjsheetform select { height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; }
 @media (max-width: 600px) {
   .tree, .tnode, .tside, .tnode .opcard, .tnode .formgrid.rows { min-width: 0; max-width: 100%; }
-  .tnode > .formgrid, .tnode > .qsheet, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 6px 4px; }
-  .qbreaks .qadd input { width: 70px; }
+  .tnode > .formgrid, .tnode > .opcard, .tnode > .tickrow, .tnode > .tside, .tnode > .tnode { margin: 6px 4px; }
 }
 
-/* 14 Dec: quantity breaks as editable ranges */
-.qchip .qbi { width: 5.2em; border: 0; background: transparent; font: inherit; font-weight: 700; padding: 0; text-align: right; -moz-appearance: textfield; }
-.qchip .qbi:focus { outline: 2px solid var(--focus, #2F6B4F); border-radius: 4px; }
-.qchip .qrange { color: var(--ink-500); font-weight: 500; }
+/* 14 Dec: ranges under a rate (qtySlabs inside Quotation's rows) */
 .tierrow { margin-top: 2px; }
-
-/* 14 Dec: each quantity row has its own ranges */
-.qsheet.own .qtyrow.own { display: block; padding: 8px 10px 10px; min-width: 0; border-top: 1px solid var(--ink-200); }
-.qsheet.own .qtyrow.own:first-child { border-top: 0; }
-.qsheet.own .qtyrow.own > .lrow { padding: 0 0 6px; min-height: 0; }
-.qranges { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
-.qrng { display: flex; flex-direction: column; gap: 3px; min-width: 96px; }
-.qrh { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--ink-500); }
-.qrh .qfromi { width: 5.4em; height: 26px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; font: 600 12.5px var(--mono, ui-monospace, monospace); text-align: right; background: var(--sheet); }
-.qrh .qfrom.fixed { font-weight: 600; color: var(--ink-700, #3b4440); }
-.qrh .qrange { color: var(--ink-500); }
-.qrh .qx { border: 0; background: transparent; cursor: pointer; color: var(--ink-500); padding: 0 2px; }
-.qsheet.own .qcell { border: 1px solid var(--ink-200); border-radius: 6px; display: flex; align-items: center; background: var(--sheet); }
-.qsheet.own .qcell input { width: 100%; min-width: 0; height: 34px; border: 0; background: transparent; text-align: right; padding: 0 6px; font: 500 13.5px var(--mono, ui-monospace, monospace); }
-.qsheet.own .qcell em { font-style: normal; font-size: 11.5px; color: var(--ink-500); padding-right: 8px; white-space: nowrap; }
-.qplus { align-self: flex-end; }
-.qtyrow.needval .qcell input { outline: 2px solid var(--ask, #b7791f); }
-.qsheet.own .qtyrow.edited > .lrow::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ask); margin-right: 2px; }
+.field.qfield { display: block; padding: 8px 10px 10px; }
+.field.qfield > .lrow { padding-bottom: 4px; }
+.field.row .slabs .slrow.head { margin-top: 4px; }
+.slabs.rq { gap: 4px; padding: 4px 0 8px; }
+.slabs.rq .slrow { grid-template-columns: 170px 110px 120px 36px; gap: 8px; align-items: center; }
+.slabs.rq .slrow.head { grid-template-columns: 170px 110px 120px 36px; }
+.slabs.rq .slrow.head > span:first-child { grid-column: 1 / 3; }
+.slabs.rq .slqty { display: contents; }
+.slabs.rq .slqty .unit em, .slabs.rq .slrow > .unit em:empty { display: none; }
+.slabs.rq .slqty .slrange { font-weight: 600; font-size: 13px; }
+.slabs.rq .slrow input { height: 34px; text-align: right; }
+.slabs.rq .slrow input::placeholder { color: var(--ink-400); }
+@media (max-width: 560px) {
+  .slabs.rq .slrow, .slabs.rq .slrow.head { grid-template-columns: 1fr 1fr 36px; }
+  .slabs.rq .slqty { display: block; grid-column: 1 / -1; }
+  .slabs.rq .slqty .unit { margin-top: 2px; }
+}
+.slabs.rq .slrow.head > span:nth-child(2) { grid-column: 3 / 5; }
+.slabs.rq > .btn { justify-self: start; }
+.slabs.rq .slrow input:disabled { background: transparent; border-color: transparent; color: var(--ink-500); }
