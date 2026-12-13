@@ -683,7 +683,7 @@ function fieldInput(path, label, unit, help) {
     if (path.startsWith('commercial.freight.')) delete S.draft.commercial.freight.mode;   // an early shape, never priced
     saveDraft(); livePreview(); if (redraw) render();
   };
-  let input;
+  let input, rowOK = false;        // T1: a plain number, text, choice or tick is one grid row (label | cell | unit) in Quotation
   if (unit.startsWith('multi:')) {
     const choices = S.cat.choices[unit.slice(6)];
     const cur = new Set((val || []).map(String));
@@ -729,6 +729,7 @@ function fieldInput(path, label, unit, help) {
             change([...order.filter(x => cur.has(x)), ...[...cur].filter(x => !order.includes(x))], true);   // 'none' and anything unlisted stay
           } }, choices[k]))))));
   } else if (unit.startsWith('backing_tick:')) {
+    rowOK = true;
     // T5: litho-lam is a tick under Corrugated board. It adds flute to the mono carton backings, and Mono carton to the box types
     // (the engine reads litho-lam as mono carton on flute); unticking drops Mono carton again when no backing is left.
     const k = unit.slice(13), have = backings().includes(k);
@@ -742,6 +743,7 @@ function fieldInput(path, label, unit, help) {
       saveDraft(); livePreview(); render();
     } }), 'Yes');
   } else if (unit.startsWith('extra_tick:')) {
+    rowOK = true;
     // metallic paper is a material, not an effect: a tick that adds or removes it in the same capability.extras list
     const k = unit.slice(11), list = get(S.draft, 'capability.extras') || [];
     input = el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: list.includes(k), onchange: e => {
@@ -750,6 +752,7 @@ function fieldInput(path, label, unit, help) {
       setp(S.draft, 'capability.extras', [...cur]); saveDraft(); livePreview(); render();
     } }), 'Yes');
   } else if (unit === 'bool') {
+    rowOK = true;
     input = el('label', { class: 'toggle' }, el('input', { type: 'checkbox', checked: !!(val ?? get(S.cat.rate_card_defaults, path)), onchange: e => change(e.target.checked, true) }), 'Yes');   // a card saved before the setting shows today's default
   } else if (unit === 'mm×mm') {
     // width × length: a cleared (or 0) half never saves 0; it keeps its last value until a size is typed
@@ -768,12 +771,15 @@ function fieldInput(path, label, unit, help) {
     a.onblur = b.onblur = () => { const v = keep(); if (a.value === '' || !(Number(a.value) > 0)) a.value = v[0] ?? ''; if (b.value === '' || !(Number(b.value) > 0)) b.value = v[1] ?? ''; a.classList.remove('bad'); b.classList.remove('bad'); msg.textContent = ''; };
     input = el('div', { class: 'pairwrap' }, el('div', { class: 'pair' }, a, el('span', { class: 'muted' }, '×'), b), msg);
   } else if (SELECTS.includes(unit)) {
+    rowOK = true;
     input = el('select', { onchange: e => change(e.target.value, true) },
       Object.entries(S.cat.choices[unit]).map(([k, t]) => el('option', { value: k, selected: val === k }, t)));
   } else if (unit === 'press_units') {             // colour units on the offset press; blank = not said (no extra pass priced)
+    rowOK = true;
     input = el('select', { onchange: e => change(e.target.value === '' ? null : Number(e.target.value)) },
       [['', 'Not set'], ...[1, 2, 3, 4, 5, 6, 8, 10].map(n => [n, n])].map(([k, t]) => el('option', { value: k, selected: (val ?? '') === k }, t)));
   } else if (unit === 'colours') {
+    rowOK = true;
     input = el('select', { onchange: e => change(Number(e.target.value)) },
       [0, 1, 2, 3, 4, 5, 6].map(n => el('option', { value: n, selected: val === n }, n)));
   } else if (unit === 'table:paper_bf') {          // C4: the factory's own BF list, saved whole (+ Add BF, × remove)
@@ -857,6 +863,7 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:grades') {
     input = gradesEditor(path);
   } else if (unit === 'sizes_in') {                  // mono carton board sheets bought: "20x30, 23x36" (inches)
+    rowOK = true;
     const txt = Array.isArray(val) ? val.map(p => p.join('x')).join(', ') : '';
     input = el('div', { class: 'unit' }, el('input', { type: 'text', value: txt, placeholder: 'e.g. 20x30, 23x36', 'aria-label': `${label}, inches`,
       onchange: e => {
@@ -907,8 +914,10 @@ function fieldInput(path, label, unit, help) {
     input = path === 'materials.rates_updated' ? el('p', { class: 'muted' }, val ? `Updated ${fmtDateLong(val)}. Set automatically when you change a mill price.` : 'Set automatically when you change a mill price.')
       : el('input', { type: 'date', value: val || '', oninput: e => change(e.target.value) });
   } else if (unit === '' || typeof val === 'string' && isNaN(Number(val))) {
+    rowOK = true;
     input = el('input', { type: 'text', value: val ?? '', oninput: e => change(e.target.value) });
   } else {
+    rowOK = true;
     input = el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val ?? '',
       placeholder: BLANK_MEANS[path] || null, 'aria-label': `${label}${unit ? ', ' + unit : ''}`,
       oninput: e => change(numOrNull(e.target.value)) }), el('em', {}, unit));
@@ -921,6 +930,8 @@ function fieldInput(path, label, unit, help) {
     ? el('span', { class: 'typtag', title: 'Our typical rate: change it if yours differs' }, 'Typical') : null;
   if (typical) input.addEventListener('input', () => typical.remove(), { once: true });
   const needTag = unconf && st === 'needed' ? el('span', { class: 'needtag', title: "Your own answer: we don't guess this one" }, 'Needed') : null;
+  const asRow = rowOK && S.view === 'quote';
+  if (asRow && help && !INFO[infoKey(path)]) INFO[path] = { key: path, label, text: help };      // the help line moves behind the label's ⓘ
   const head = lab(label, path, (S.cat.trade_names || {})[path]);
   if (typical) head.append(typical);                    // one look for "Typical": a small tag beside the label
   if (needTag) head.append(needTag);
@@ -929,13 +940,14 @@ function fieldInput(path, label, unit, help) {
     if (box && !wide && !Array.isArray(val) && (val == null || typeof val !== 'object')) {
       if (!blankVal(val)) box.value = '';
       if (st === 'check' && typeof d === 'number') box.placeholder = `Typical ${d}`;
+      if (asRow && st === 'needed' && box.type === 'number') box.placeholder = `your ${unit.replace(/^₹\/?/, '₹/')}`.trim();
     }
     const sel = st === 'needed' ? (input.matches?.('select') ? input : input.querySelector?.('select')) : null;
     if (sel) { const o = document.createElement('option'); o.value = ''; o.textContent = 'Choose…'; o.disabled = true; sel.prepend(o); sel.value = ''; }   // no answer yet: no option looks picked
   }
   // a table marks only its refused cell (the inputs below); a plain field turns red as a whole
-  const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
-    head, input, help ? el('div', { class: 'help' }, help) : null);
+  const node = el('div', { 'data-path': path, class: 'field' + (wide ? ' wide' : '') + (asRow ? ' row' : '') + (!unit.startsWith('table:') && S.errPaths.some(b => hit(path, b)) ? ' bad' : '') },
+    head, input, help && !asRow ? el('div', { class: 'help' }, help) : null);
   node.addEventListener('input', () => { clearErr(path); node.classList.remove('bad'); });
   node.addEventListener('change', () => clearErr(path));
   if (unconf) {                                         // any answer, even the same number, confirms it
@@ -945,6 +957,11 @@ function fieldInput(path, label, unit, help) {
     node.addEventListener('change', done, { once: true });
     if (wide && !(val && typeof val === 'object' && hasBlankLeaf(val))) node.addEventListener('click', done, { once: true });      // chips confirm on a tap; a table waits for its prices
     else if (!wide && typeof unit === 'string' && unit.startsWith('groups:')) node.addEventListener('click', done, { once: true });
+  }
+  if (asRow) {                                          // (after the confirm listeners above, so a first answer counts) yellow while the draft differs from what is published (a still-unanswered cell isn't edited yet)
+    const edited = () => node.classList.toggle('edited', (!unconf || isConfirmed(path)) && !same(get(S.draft, path), get(S.server?.data, path)));
+    node.addEventListener('input', edited); node.addEventListener('change', edited);
+    edited();
   }
   return !wide && typeof unit === 'string' && unit && !unit.startsWith('table:') ? withTiers(node, path, unit) : node;
 }
@@ -973,6 +990,24 @@ function withTiers(node, path, unit) {
   paint();
   return node;
 }
+
+// T1: like a sheet. Enter goes to the next cell (Shift+Enter back); a column of numbers pasted into a cell fills the cells below it.
+const rowInputs = from => [...from.closest('.stbody, .stp, #view')?.querySelectorAll('.field.row input:not([type=checkbox]):not(:disabled), .field.row select') || []];
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (e.key !== 'Enter' || !t.matches?.('.field.row input')) return;
+  const all = rowInputs(t), i = all.indexOf(t), nx = all[i + (e.shiftKey ? -1 : 1)];
+  if (nx) { e.preventDefault(); nx.focus(); nx.select?.(); }
+});
+document.addEventListener('paste', e => {
+  const t = e.target, text = e.clipboardData?.getData('text') || '';
+  if (!t.matches?.('.field.row input[type=number]') || !/[\r\n\t]/.test(text.trim())) return;
+  const vals = text.trim().split(/[\r\n\t]+/).map(v => v.replace(/[,₹\s]/g, '')).filter(v => v !== '');
+  if (vals.length < 2 || vals.some(v => isNaN(Number(v)))) return;
+  e.preventDefault();
+  const all = rowInputs(t).filter(x => x.type === 'number'), i = all.indexOf(t);
+  vals.forEach((v, k) => { const c = all[i + k]; if (c) { c.value = v; c.dispatchEvent(new Event('input', { bubbles: true })); } });
+});
 
 // a refused table cell: only that input turns red (FIXES 10b); typing in it clears the mark
 const cellBad = p => (S.errPaths.includes(p) ? 'bad' : null);
@@ -2349,7 +2384,7 @@ function secBody(sec) {
   const skip = new Set(inCarton ? sec.corrugated_only || [] : []);
   const handOff = sec.id === 'rigid_hand' ? (handMode() === 'labour' ? HAND_PIECE : HAND_LABOUR) : [];
   const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0])).map(f => { tiersOff = !!sec.ess; try { return fieldInput(...f); } finally { tiersOff = false; } });
-  const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : el('div', { class: 'formgrid' }, fields(sec.fields));
+  const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : el('div', { class: 'formgrid' + (S.view === 'quote' ? ' rows' : '') }, fields(sec.fields));
   if (sec.id === 'board') { const d = duplexRate(); if (d) body.append(d); }
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
   if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
