@@ -45,7 +45,8 @@ ENUMS = {
                "varnish": "Varnish",
                # Q6 (13 Dec): more films and coatings. A factory lists them and prices them; the brand's chat keeps its four chips
                "soft_touch": "Soft-touch lamination", "thermal": "Thermal lamination", "uv_varnish": "UV varnish",
-               "drip_off": "Drip-off UV"},
+               "drip_off": "Drip-off UV", "food_grade": "Food-grade coating", "uv_matte": "UV matte coating",
+               "pet_lam": "PET lamination"},
     "insert": {"none": "Nothing", "partition": "Partition grid", "divider": "Single divider", "insert": "Die-cut holder",
                "diecut_tray": "Die-cut tray", "paperboard": "Paperboard insert", "foam": "Foam insert", "epe": "EPE foam",
                "eva": "EVA foam", "pulp": "Moulded pulp", "honeycomb": "Honeycomb pad",

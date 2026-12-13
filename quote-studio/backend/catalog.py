@@ -435,11 +435,14 @@ RATE_SECTIONS = [
          ("finishing.matte_lam_per_m2", "Matte lamination (BOPP)", "₹/m²", "", "capability.finishes~matte_lam"),
          ("finishing.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", "A velvet-feel film. Blank: you don't offer it", "capability.finishes~soft_touch"),
          ("finishing.thermal_per_m2", "Thermal lamination", "₹/m²", "A heat-bonded film with no glue. Blank: you don't offer it", "capability.finishes~thermal"),
-         ("finishing.varnish_per_m2", "Varnish (aqueous)", "₹/m²", "Water-based; costs less than lamination", "capability.finishes~varnish"),
+         ("finishing.pet_lam_per_m2", "PET lamination", "₹/m²", "A stiff, clear polyester film, tougher than BOPP. Blank: you don't offer it", "capability.finishes~pet_lam"),
+         ("finishing.varnish_per_m2", "Water-based coating (aqueous varnish)", "₹/m²", "Water-based; costs less than lamination", "capability.finishes~varnish"),
          ("finishing.uv_varnish_per_m2", "UV varnish", "₹/m²", "A hard, glossy cured coating. Blank: you don't offer it", "capability.finishes~uv_varnish"),
          ("finishing.drip_off_per_m2", "Drip-off UV", "₹/m²", "UV coating that leaves a raised texture where a pattern is printed. Blank: you don't offer it", "capability.finishes~drip_off"),
-         ("step_minimums.laminate", "Lamination minimum", "₹/job", "Lowest charge for a lamination job, gloss or matte. Blank: no minimum", "capability.finishes~gloss_lam|capability.finishes~matte_lam|capability.finishes~soft_touch|capability.finishes~thermal"),
-         ("step_minimums.varnish", "Varnish minimum", "₹/job", "Lowest charge for a varnish or UV coating job. Blank: no minimum", "capability.finishes~varnish|capability.finishes~uv_varnish|capability.finishes~drip_off"),
+         ("finishing.uv_matte_per_m2", "UV matte coating", "₹/m²", "A UV-cured coat with a matte look. Blank: you don't offer it", "capability.finishes~uv_matte"),
+         ("finishing.food_grade_per_m2", "Food-grade coating", "₹/m²", "A coating safe for direct food contact. Blank: you don't offer it", "capability.finishes~food_grade"),
+         ("step_minimums.laminate", "Lamination minimum", "₹/job", "Lowest charge for a lamination job, gloss or matte. Blank: no minimum", "capability.finishes~gloss_lam|capability.finishes~matte_lam|capability.finishes~soft_touch|capability.finishes~thermal|capability.finishes~pet_lam"),
+         ("step_minimums.varnish", "Varnish minimum", "₹/job", "Lowest charge for a varnish or UV coating job. Blank: no minimum", "capability.finishes~varnish|capability.finishes~uv_varnish|capability.finishes~drip_off|capability.finishes~uv_matte|capability.finishes~food_grade"),
          ("step_minimums.spot_uv", "Spot UV minimum", "₹/job", "Lowest charge for a spot or raised UV job. Blank: no minimum", "capability.extras~spot_uv|capability.extras~raised_uv"),
          ("step_minimums.foil", "Foil minimum", "₹/job", "Lowest charge for a hot or cold foil job. Blank: no minimum", "capability.extras~foil|capability.extras~cold_foil"),
          ("step_minimums.emboss", "Emboss minimum", "₹/job", "Lowest charge for an emboss, deboss or texture job. Blank: no minimum", "capability.extras~emboss|capability.extras~deboss|capability.extras~textured"),
@@ -735,7 +738,7 @@ WASTAGE = {
         ("flexo_per_colour", "Flexo, per colour", "capability.print_methods~flexo", "corrugated"),
         ("offset_per_colour", "Offset, per colour", "capability.print_methods~offset", "carton"),
         ("digital", "Digital print", "capability.print_methods~digital"),
-        ("lamination", "Lamination", "capability.finishes~gloss_lam|capability.finishes~matte_lam|capability.finishes~soft_touch|capability.finishes~thermal"),
+        ("lamination", "Lamination", "capability.finishes~gloss_lam|capability.finishes~matte_lam|capability.finishes~soft_touch|capability.finishes~thermal|capability.finishes~pet_lam"),
         ("screen_per_colour", "Screen, per colour", "capability.print_methods~screen"),
     ],
     "run_pct": [
@@ -814,8 +817,8 @@ OPERATIONS = [
 
 # Q6: pickers that show one list as labelled groups ("groups:<name>" units): the saved list and its keys are unchanged
 CHOICE_GROUPS = {
-    "finish": [["Lamination (a film over the sheet)", ["gloss_lam", "matte_lam", "soft_touch", "thermal"]],
-               ["Coating (brushed or rolled on)", ["varnish", "uv_varnish", "drip_off"]]],
+    "finish": [["Lamination (a film over the sheet)", ["gloss_lam", "matte_lam", "soft_touch", "thermal", "pet_lam"]],
+               ["Coating (brushed or rolled on)", ["varnish", "uv_varnish", "uv_matte", "drip_off", "food_grade"]]],
     "rigid_closure": [["Closure", ["magnet", "ribbon"]], ["Add-ons", ["handles"]]],
     "rigid_insert": [["Insert", ["paperboard", "eva", "foam"]], ["Lining", ["satin", "velvet"]]],
 }
@@ -833,7 +836,8 @@ CHOICES = {
     "sample": {"plotter": "Plotter sample", "printed": "Printed sample", "none": "No samples"},
     "backing": {"card": "Card (duplex, FBB)"},          # litho-lam is no longer offered in the form (a card that holds it keeps it)
     "finish": {"none": "None", "gloss_lam": "Gloss lamination", "matte_lam": "Matte lamination", "soft_touch": "Soft-touch lamination",
-               "thermal": "Thermal lamination", "varnish": "Aqueous varnish", "uv_varnish": "UV varnish", "drip_off": "Drip-off UV"},
+               "thermal": "Thermal lamination", "varnish": "Water-based coating (aqueous varnish)", "uv_varnish": "UV varnish", "drip_off": "Drip-off UV",
+               "food_grade": "Food-grade coating", "uv_matte": "UV matte coating", "pet_lam": "PET lamination"},
     "extras": {"foil": "Hot foil", "cold_foil": "Cold foil", "emboss": "Emboss", "deboss": "Deboss",
                "metallic_ink": "Metallic ink", "metallic_paper": "Metallic paper", "spot_uv": "Spot UV",
                "raised_uv": "Raised UV", "textured": "Textured effects"},

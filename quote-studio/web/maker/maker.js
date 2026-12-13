@@ -4171,8 +4171,8 @@ function testForm(t) {
     ];
   }
   const pr = t.print_method !== 'none', can = orderCan(t);
-  const LAM = ['matte_lam', 'gloss_lam', 'soft_touch', 'thermal'].filter(x => o.finishes.includes(x)),
-    COAT = ['varnish', 'uv_varnish', 'drip_off'].filter(x => o.finishes.includes(x));
+  const LAM = ['matte_lam', 'gloss_lam', 'soft_touch', 'thermal', 'pet_lam'].filter(x => o.finishes.includes(x)),
+    COAT = ['varnish', 'uv_varnish', 'uv_matte', 'drip_off', 'food_grade'].filter(x => o.finishes.includes(x));
   const finishSel = (list, name, info) => el('select', { 'aria-label': name, onchange: e => {      // one finish a box: one choice clears the other
     const v = e.target.value;
     if (v !== 'none') t.finish = v; else if (list.includes(t.finish)) t.finish = 'none';

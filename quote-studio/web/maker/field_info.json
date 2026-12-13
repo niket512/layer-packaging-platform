@@ -2128,5 +2128,20 @@
   "key": "test.speak",
   "label": "Speak",
   "text": "Say the enquiry and it is typed into the box. Choose English or Hindi first."
+ },
+ {
+  "key": "finishing.pet_lam_per_m2",
+  "label": "PET lamination",
+  "text": "What you charge per m² of sheet for PET lamination, a stiff clear polyester film that is tougher than BOPP. Blank means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "finishing.uv_matte_per_m2",
+  "label": "UV matte coating",
+  "text": "What you charge per m² of sheet for a UV-cured coating with a matte look. Blank means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "finishing.food_grade_per_m2",
+  "label": "Food-grade coating",
+  "text": "What you charge per m² of sheet for a coating that is safe for direct food contact. Blank means you don't offer it, and briefs asking for it won't reach you."
  }
 ]

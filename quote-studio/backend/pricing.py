@@ -216,6 +216,7 @@ DEFAULT_RATE_CARD = {
         "foil_block": 2500,               # hot foil (extras key "foil")
         # Q6: more films and coatings; blank = the factory does not offer it (not quotable)
         "soft_touch_per_m2": None, "thermal_per_m2": None, "uv_varnish_per_m2": None, "drip_off_per_m2": None,
+        "food_grade_per_m2": None, "uv_matte_per_m2": None, "pet_lam_per_m2": None,     # 13 Dec: blank = not offered
         "foil_per_1000": 1500,
         "foil_per_sq_in": None,           # foil by area (R6/M7): ₹ per sq in of foil a box; blank = per impression
         "foil_block_per_sq_in": None, "foil_min_block": None,   # foil block by area, with a minimum; blank = foil_block
@@ -3646,11 +3647,12 @@ MIN_STEPS = ("slot_crease", "die_cut", "rotary_die", "digital_cut", "flexo", "of
              "laminate", "varnish", "spot_uv", "foil", "emboss", "metallic_ink", "carton_die_cut")
 
 
-LAMINATIONS = ("gloss_lam", "matte_lam", "soft_touch", "thermal")           # films: priced per m² of sheet, "laminate" step
-COATINGS = ("varnish", "uv_varnish", "drip_off")                             # coatings: varnish is the aqueous one
+LAMINATIONS = ("gloss_lam", "matte_lam", "soft_touch", "thermal", "pet_lam")           # films: priced per m² of sheet, "laminate" step
+COATINGS = ("varnish", "uv_varnish", "drip_off", "food_grade", "uv_matte")                             # coatings: varnish is the aqueous one
 FINISH_LABEL = {"gloss_lam": "Gloss lamination", "matte_lam": "Matte lamination", "soft_touch": "Soft-touch lamination",
-                "thermal": "Thermal lamination", "varnish": "Varnish", "uv_varnish": "UV varnish", "drip_off": "Drip-off UV"}
-NEW_FINISHES = ("soft_touch", "thermal", "uv_varnish", "drip_off")           # not quotable until the factory gives the ₹/m²
+                "thermal": "Thermal lamination", "varnish": "Varnish", "uv_varnish": "UV varnish", "drip_off": "Drip-off UV",
+                "food_grade": "Food-grade coating", "uv_matte": "UV matte coating", "pet_lam": "PET lamination"}
+NEW_FINISHES = ("soft_touch", "thermal", "uv_varnish", "drip_off", "food_grade", "uv_matte", "pet_lam")           # not quotable until the factory gives the ₹/m²
 
 
 def finish_missing_rate(s, rc):
