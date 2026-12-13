@@ -1200,3 +1200,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .formgrid.rows .others input, .formgrid.rows .others select { border: 0; border-left: 1px solid var(--ink-200); border-radius: 0; height: 40px; background: transparent; }
 .formgrid.rows .others .btn.line { margin: 8px 12px; }
 @media (min-width: 561px) { .formgrid.rows .rtable.rgb .rrow { grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr); max-width: none; } }
+
+/* T3: the save bar says what is still needed */
+.savebar .state .needcount { color: #B45309; }

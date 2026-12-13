@@ -432,10 +432,11 @@ function paintOnboarding() {
     if (!b) { b = el('span', { class: 'needbadge' }); n.querySelector('.sthead')?.insertBefore(b, n.querySelector('.sthead .chev')); }
     b.textContent = `${c} needed`;
   });
+  document.querySelector('.savebar[data-rate] .state')?.replaceChildren(...stateNodes());
   const pub = document.querySelector('[data-publish]');
-  if (pub) {
-    pub.disabled = everPublished() ? !isDirty() : false;
-    pub.replaceChildren(need.length && !everPublished() ? `Fill ${need.length} more to publish` : 'Publish', ...(need.length && !everPublished() ? [] : [el('span', { class: 'long' }, 'to Snaplogo')]));
+  if (pub && !everPublished()) {                          // a published factory's button is written by updateSavebar ("Publish N changes")
+    pub.disabled = false;
+    pub.replaceChildren(need.length ? `Fill ${need.length} more to publish` : 'Publish');
   }
 }
 
@@ -2421,7 +2422,7 @@ function secBody(sec) {
   if (!body.childElementCount) return null;
   // the basis note: a section the weight method skips says so before its inputs, and the price section names the basis
   const intro = get(S.draft, 'method') === 'weight' && sec.intro_weight ? sec.intro_weight : sec.intro;
-  return [intro ? el('p', { class: 'muted small intro' }, intro) : null, body];
+  return [intro && S.view !== 'quote' ? el('p', { class: 'muted small intro' }, intro) : null, body];
 }
 
 // T3: rigid hand work is priced per piece or by labour time. The mode is the engine's own rule: a day's wage set = labour time.
@@ -2610,6 +2611,8 @@ function typicalOf(st) {
 
 // Every step of a view, in every group (other tabs too, for the hand-offs). Quotation: Essentials first in each
 // group, the rest flagged "more"; a returning factory's mill prices are also kept in the Monthly prices view (a mirror).
+// T3: Essentials was a second copy of rates that every section already edits; Quotation no longer shows it (set true to bring it back)
+const QUOTE_ESSENTIALS = false;
 function buildSteps(view) {
   const ret = everPublished();
   const groups = ['top', ...quoteTabs(), 'common'];
@@ -2649,7 +2652,7 @@ function buildSteps(view) {
       if (pr.length) { ordered = ordered.filter(s => !pr.includes(s)); const wi = ordered.findIndex(s => s.id === 'wastage_' + g); ordered.splice(wi >= 0 ? wi : ordered.length, 0, ...pr.map(s => ({ ...s, printing: true }))); }
     }
     const weightEss = g === 'corrugated' && get(S.draft, 'method') === 'weight';
-    if (ess[g]?.length) ordered.unshift({ id: 'ess-' + g, ess: true, view, tab: g, title: 'Essentials', fields: ess[g],
+    if (QUOTE_ESSENTIALS && ess[g]?.length) ordered.unshift({ id: 'ess-' + g, ess: true, view, tab: g, title: 'Essentials', fields: ess[g],
       intro: weightEss ? 'Priced by box weight: the board and corrugation rates here are not used. Printing and finishing rates still apply.'
         : 'The rates that move your price most. The sections below hold the rest.' });
     // the basis (by material or by box weight) comes before the rates it decides, Essentials included
@@ -3123,15 +3126,39 @@ function refreshMonthly() {
   $('mfoot')?.replaceChildren(...monthlyFoot(R));
 }
 
+// what the bar says: the answers still needed (a factory that has not published), a fix to make, else how many cells are edited
+const LEAF_SKIP = new Set(['materials.rates_updated']);        // dated by the page itself when a mill price changes
+function editedCount() {
+  let n = 0;
+  const walk = (a, b, path) => {
+    if (LEAF_SKIP.has(path)) return;
+    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[k], b[k], path ? `${path}.${k}` : k);
+    } else if (!same(a, b)) n++;
+  };
+  walk(S.draft, S.server?.data, '');
+  return n;
+}
 function savebarState() {
-  return isDirty() ? 'Saved in this browser. Not published yet: live quotes still use your last published rates.'
-    : 'Published. Matches what Snaplogo uses for your quotes.';
+  if (!everPublished()) return null;
+  const c = editedCount();
+  return c ? `${c} cell${c === 1 ? '' : 's'} edited` : isDirty() ? '1 cell edited' : 'Published';
 }
 function stateNodes() {
   const n = S.errPaths.length;
   if (n) return [`${n} field${n === 1 ? ' needs' : 's need'} a fix · `,
     el('button', { type: 'button', class: 'linkish', onclick: () => { S.focusErr = true; render(); } }, 'Go to first →')];
+  if (!everPublished()) {
+    const need = S.onb?.needed?.length || 0;
+    return need ? [el('b', { class: 'needcount' }, `${need} needed`), ' · ', el('button', { type: 'button', class: 'linkish', onclick: goNextNeeded }, 'Next needed')]
+      : S.onb ? ['Every needed answer is in'] : [];
+  }
   return [savebarState()];
+}
+// "Publish" says what it will do: the number of cells that change
+function publishNodes() {
+  const c = isDirty() ? Math.max(1, editedCount()) : 0;
+  return [c ? `Publish ${c} change${c === 1 ? '' : 's'}` : 'Publish'];
 }
 function updateSavebar() {
   refreshMonthly();
@@ -3142,7 +3169,9 @@ function updateSavebar() {
   st.classList.toggle('dirty', isDirty());
   st.classList.toggle('err', S.errPaths.length > 0);
   bar.querySelector('[data-discard]').classList.toggle('hidden', !isDirty());
-  bar.querySelector('[data-publish]').disabled = !isDirty();
+  const pb = bar.querySelector('[data-publish]');
+  pb.disabled = !isDirty();
+  if (everPublished()) pb.replaceChildren(...publishNodes());
   if (S.view !== 'quote' && S.view !== 'factory') return;
   // unpublished dots on the tabs, the band heads, the steps and the step list
   document.querySelectorAll('.qtabs [data-tab]').forEach(b => b.classList.toggle('dirty', dirtyIn(b.dataset.tab)));
@@ -3232,11 +3261,9 @@ function savebar(view) {
     el('span', { class: 'state' + (isDirty() ? ' dirty' : '') + (S.errPaths.length ? ' err' : '') }, stateNodes()),
     el('button', { type: 'button', class: 'btn ghost sm' + (isDirty() ? '' : ' hidden'), 'data-discard': '1', onclick: discard,
       'aria-label': 'Discard changes', title: 'Discard changes' },
-      el('span', { class: 'dicon', 'aria-hidden': 'true' }, '↺'), el('span', { class: 'dtext' }, 'Discard'), el('span', { class: 'long' }, 'changes')),
-    el('button', { type: 'button', class: 'btn line viewswitch', onclick: () => go(view === 'factory' ? 'quote' : 'factory') },
-      view === 'factory' ? 'Quotation →' : '← Factory & capability'),
+      el('span', { class: 'dicon', 'aria-hidden': 'true' }, '↺'), el('span', { class: 'dtext' }, 'Reset')),
     el('button', { type: 'button', class: 'btn', 'data-publish': '1', disabled: !isDirty(), onclick: publish },
-      'Publish', el('span', { class: 'long' }, 'to Snaplogo')));
+      ...(everPublished() ? publishNodes() : ['Publish'])));
 }
 
 // the hand-off at the end of a tab: the next tab, or the shared rates
@@ -3273,14 +3300,15 @@ function rateView(view) {
       : i === firstMoved && !main[i][0].printing ? el('h3', { class: 'tabsub' }, g === 'rigid' ? 'Offset printing for the wrap' : 'Flute board for litho-lam') : null, n]),
       moreGroup(R, g, more.map(([s]) => s), more.map(([, n]) => n))];
   };
-  const [nav, jump] = stepNav(R);
+  const sheet = view === 'quote';                       // T3: Quotation shows each fact once, so it has no list of its own sections, status strips or intro lines
+  const [nav, jump] = sheet ? [null, null] : stepNav(R);
   const wrap = el('div');
-  wrap.append(el('div', { class: 'vhead' }, el('h1', {}, title),
-    view === 'quote' ? el('span', { class: 'badge warn' }, 'Update when mill rates change') : null),
-  el('p', { class: 'lead' }, lead));
-  if (R.ret) wrap.append(attention(R)); else wrap.append(onbBar());
+  wrap.append(...[el('div', { class: 'vhead' }, el('h1', {}, title),
+    sheet ? null : view === 'quote' ? el('span', { class: 'badge warn' }, 'Update when mill rates change') : null),
+  sheet ? null : el('p', { class: 'lead' }, lead)].filter(Boolean));       // (append(null) would print "null")
+  if (!sheet) { if (R.ret) wrap.append(attention(R)); else wrap.append(onbBar()); }
   const left = el('div', { class: 'secs' });
-  left.append(jump);
+  if (jump) left.append(jump);
   if (view === 'factory') {
     const make = secBody(secById('make'));
     left.append(el('section', { class: 'band fac', 'aria-labelledby': 'bh-top' },
@@ -3291,7 +3319,7 @@ function rateView(view) {
         el('h3', { id: 'h-make' }, 'What you make'), ...make) : null));
   }
   const panel = el('div', { class: `tabpanel ${tab || ''}`, id: 'tabpanel', role: 'tabpanel', 'aria-labelledby': tab ? 'tab-' + tab : null },
-    tab ? el('p', { class: 'muted small tabintro' }, TAB_INTRO[view][tab]) : null,
+    tab && !sheet ? el('p', { class: 'muted small tabintro' }, TAB_INTRO[view][tab]) : null,
     tab ? groupNodes(tab) : null,
     tab && view === 'quote' ? alsoCard(tab) : null,
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
@@ -3302,7 +3330,7 @@ function rateView(view) {
   const common = el('section', { class: 'band common' + (dirtyIn('common', view) ? ' dirty' : ''), id: 'sec-common', 'aria-labelledby': 'bh-common' },
     el('div', { class: 'bandhead' }, el('h2', { id: 'bh-common' }, 'For every box type',
       el('i', { class: 'dot', title: 'Unpublished changes here', 'aria-hidden': 'true' })),
-    el('p', { class: 'muted small' }, COMMON_INTRO[view])),
+    sheet ? null : el('p', { class: 'muted small' }, COMMON_INTRO[view])),
     groupNodes('common'));
   // while a shared rate has focus, the live quote shows one sample per type
   common.addEventListener('focusin', () => { if (!S.commonFocus) { S.commonFocus = true; livePreview(); } });
@@ -3313,7 +3341,7 @@ function rateView(view) {
   let live = S.liveNode;
   if (!live || live.dataset.v !== view + S.id) live = el('aside', { class: 'live panel-card', id: 'live', 'data-v': view + S.id });
   S.liveNode = live;
-  wrap.append(el('div', { class: 'rc' }, left, el('div', { class: 'rcside' }, nav, live)));
+  wrap.append(el('div', { class: 'rc' }, left, el('div', { class: 'rcside' }, ...[nav, live].filter(Boolean))));
   setTimeout(livePreview, 0);
   return wrap;
 }
