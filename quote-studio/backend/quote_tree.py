@@ -95,6 +95,21 @@ TREE = [
             ]),
       ]),
 
+    T("punching", "Punching and cutting", "corrugated",
+      summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True, when="need:die_cut"),
+               NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹", when="need:die_cut")],
+      detail=[
+          G("die_flat", "Die punching (flat die)", "corrugated", [
+              T("die_cost", "Die cost", "corrugated", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
+                detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
+              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
+              OPS("die_cut", only=["per_kg"]),
+              OPS("strip"),
+          ]),
+          G("rotary", "Rotary die-cutting", "corrugated", [OPS("rotary_die")]),
+          G("digital_cut", "Digital cutting", "corrugated", [OPS("digital_cut")]),
+      ]),
+
     G("printing", "Printing", "corrugated", [
         G("flexo", "Flexo printing", "corrugated", [
             L("printing.flexo_per_1000"), L("printing.flexo_makeready"), L("printing.flexo_plate_per_cm2"),
@@ -143,7 +158,7 @@ TREE = [
         ]),
     ], also=["rigid"]),
 
-    T("carton_die", "Die-cutting, carton line", "carton", also=["rigid"],
+    T("carton_die", "Die-cutting on card (cartons and rigid wraps)", "carton", also=["rigid"],
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Die-cutting, per sheet", "₹/sheet", qty=True),
                NEW("carton.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹")],
       detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
@@ -192,21 +207,6 @@ TREE = [
     G("rigid_terms", "Rigid terms", "rigid", [L("rigid.margin_pct"), L("rigid.lead_days")]),
 
     # ===== For every box type ==================================================================================
-    T("punching", "Punching and cutting", "common",
-      summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True, when="need:die_cut"),
-               NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹", when="need:die_cut")],
-      detail=[
-          G("die_flat", "Die punching (flat die)", "common", [
-              T("die_cost", "Die cost", "common", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
-                detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
-              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
-              OPS("die_cut", only=["per_kg"]),
-              OPS("strip"),
-          ]),
-          G("rotary", "Rotary die-cutting", "common", [OPS("rotary_die")]),
-          G("digital_cut", "Digital cutting", "common", [OPS("digital_cut")]),
-      ]),
-
     G("extra_work", "Extra work", "common", [OPS("window_patch"), OPS("hand_assembly")]),
 
     T("packing", "Packing", "common", note="Inside conversion", detail=[L("making.packing_per_box")]),

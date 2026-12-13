@@ -1151,7 +1151,7 @@ START_NEEDED = {
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.greyboard", "rigid.wraps",
     # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box
-    "operations.die_cut.simple_per_sheet_by_qty",
+    "operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty",
     # margin (founder, 13 Dec: needed)
     "commercial.margin_pct",
 }
@@ -1277,7 +1277,7 @@ def onboarding_status(raw):
     return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo], "total": len(mine)}
 
 
-SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty"}
+SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty"}
 _TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"}
 
 

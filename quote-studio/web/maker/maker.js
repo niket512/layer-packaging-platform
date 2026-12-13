@@ -2966,7 +2966,8 @@ function treeNode(n, depth, anc) {
   try { body = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, depth, anc) : n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean); } finally { grpTitle = keep; }
   if (!body.length) return null;
   const inside = n.id === 'punching' && punchInside() ? 'Punching is inside your conversion rate. Untick it under Conversion to price punching on its own. The die stays a separate line.'
-    : n.id === 'joining' && joinInside() ? 'Joining is inside your conversion rate. Untick it under Conversion to price joining on its own.' : null;
+    : n.id === 'joining' && joinInside() ? 'Joining is inside your conversion rate. Untick it under Conversion to price joining on its own.'
+    : n.id === 'carton_die' ? 'Cartons on flute (litho-lam) use your Corrugated punching rates. Card cartons and rigid wraps are priced here.' : null;
   return el('div', { class: `tnode t${n.kind} d${Math.min(depth + 1, 3)}`, 'data-node': n.id }, el('div', { class: 'ttitle' }, n.title), inside ? el('p', { class: 'tnote' }, inside) : null, ...body);
 }
 function treeSecBody(sec) {
