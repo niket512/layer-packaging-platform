@@ -3294,7 +3294,8 @@ def _explain_rigid(s, rg, board, sel, rc, route_options):
         + sel["wastage"]["text"] + ".",
         ("Hand-made" if rr["make"] == "hand" else "Wrapped on the machine line")
         + (f", the cheaper at {sel['qty']:,} boxes ({'; '.join(others)})." if others else "."),
-        (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
+        (f"Margin {_rigid_rc(rc)['margin_pct']:g}% (rigid)" if _isnum(_rigid_rc(rc).get("margin_pct"))      # the rate the price used
+         else f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
          if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
         + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else "spread into the box price."),
         "Prices are ex-works; freight at actuals, confirmed at dispatch. Ships in an outer carton by courier.",
