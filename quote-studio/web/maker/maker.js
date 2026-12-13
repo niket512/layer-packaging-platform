@@ -2612,47 +2612,81 @@ function wastageCells(idle) {
 // a node's rows: runs of plain rows share one sheet (with its header row), quantity rows another, operations are blocks; nested nodes break a run
 // 14 Dec: any per-sheet / per-box / per-kg rate can be given by order size (boxes). The first break is the single value; the others are
 // saved in rates_by_qty["<path with ~ for .>"] = [{min_qty, value}]. Each rate keeps its own ranges (treeQty).
-const openQ = new Set();
 const bqKey = p => p.replaceAll('.', '~');
 const byQEligible = l => !l.op && !l.qty && typeof l.unit === 'string' && l.unit.startsWith('₹/') && l.unit !== '₹/job'
   && (S.cat.box_rate_roots || []).some(r => l.path.startsWith(r)) && !/plate|block|setup|makeready|die_|_die|minimum|pantone|labour|_day/.test(l.path);
 const q4Tiers = p => ((S.draft.qty_rates || {})[p] || []).length > 0;       // a saved card's older sheet-based tiers keep their own table
-// one rate that can change with the order size: its row stays in the table; "By quantity" opens the ranges under it (qtySlabs)
+// one rate that can change with the order size. Its row is the first range ("any order"); "+ range" adds a line under it, in the same
+// columns: "from [n] boxes" | rate | unit. A line is saved once it has a rate. One value for every quantity = leave it at one line.
+const pendQ = new Map();
 function treeQty(l, idle) {
   const store = l.qty ? l.path : `rates_by_qty.${bqKey(l.path)}`, base = l.qty ? l.base : l.path, key = l.qty ? l.key : 'value';
-  const rowsNow = () => (Array.isArray(get(S.draft, store)) ? get(S.draft, store) : []).filter(x => x && x[key] != null);
-  const cfg = { val: key, unit: '', head: `Rate (${l.unit})`, qtyHead: 'Order size (boxes)', info: 'qty_rates[]', fixedFirst: true, anyOrder: true, first: 1000, qtyUnit: 'boxes',
-    get: () => get(S.draft, store), set: list => setp(S.draft, store, list.length ? list : (Array.isArray(dflt(store)) || !l.qty ? [] : null)) };
+  if (!l.qty && q4Tiers(l.path)) { const f = fieldInput(l.path, l.label, l.unit, ''); return f && idle ? greyOut(f) : f; }      // a saved card's older sheet tiers keep their table
+  const slabsNow = () => (Array.isArray(get(S.draft, store)) ? get(S.draft, store) : []).filter(x => x && x[key] != null).sort((a, b) => a.min_qty - b.min_qty);
+  const saveSlabs = arr => { setp(S.draft, store, arr.length ? arr : (Array.isArray(dflt(store)) || !l.qty ? [] : null)); saveDraft(); livePreview(); };
+  const unitEm = () => el('em', {}, l.unit);
+  // ---- the first range
+  let first, extras = slabsNow();
   if (base) {
-    if (!l.qty && q4Tiers(l.path)) { const f = fieldInput(l.path, l.label, l.unit, ''); return f && idle ? greyOut(f) : f; }
     const keep = tiersOff; tiersOff = true;
-    let f; try { f = fieldInput(base, l.label, l.unit, ''); } finally { tiersOff = keep; }
-    if (!f) return null;
-    if (idle) return greyOut(f);
-    const host = el('div', { class: 'tiers' });
-    let open = rowsNow().length > 0 || openQ.has(l.path);
-    const toggle = el('button', { type: 'button', class: 'linkbtn tiertoggle', onclick: () => { open = !open; open ? openQ.add(l.path) : openQ.delete(l.path); paint(); } });
-    function paint() {
-      toggle.textContent = `${open ? '▾' : '▸'} By quantity${rowsNow().length ? ` (${rowsNow().length + 1} rates)` : ''}`;
-      toggle.setAttribute('aria-expanded', String(open));
-      f.classList.toggle('wide', open);
-      host.replaceChildren(...(open ? [qtySlabs(store, { ...cfg, flat: base, onFirst: null })] : []));
-    }
-    f.append(el('div', { class: 'tierrow' }, toggle), host); paint();
-    return f;
+    try { first = fieldInput(base, l.label, l.unit, ''); } finally { tiersOff = keep; }
+  } else {
+    const anchor = l.path, st = startOf(anchor), cur = get(S.draft, anchor), d = get(S.cat.rate_card_defaults, anchor);
+    const unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(anchor, cur);
+    const needTag = unconf && st === 'needed' ? el('span', { class: 'req', 'aria-label': 'needed', title: "Your own answer: we don't guess this one" }, '*') : null;
+    const head = lab(l.label, l.path);
+    if (needTag) (head.querySelector('label') || head).append(needTag);
+    const s0 = extras[0] && Number(extras[0].min_qty) <= 1 ? extras[0] : null;
+    const inp = el('input', { type: 'number', step: 'any', min: 0, value: s0 ? s0[key] : '', 'aria-label': `${l.label}, any order`,
+      placeholder: unconf && !isConfirmed(anchor) ? (st === 'check' && typeof d === 'number' ? `Typical ${d}` : 'your rate') : '',
+      oninput: e => {
+        const v = numOrNull(e.target.value), arr = slabsNow().filter(x => Number(x.min_qty) > 1);
+        if (v != null) arr.unshift({ min_qty: 1, [key]: v });
+        saveSlabs(arr);
+        if (unconf) { confirmPath(anchor); first.classList.remove('start-needed'); needTag?.remove(); }
+      } });
+    first = el('div', { class: 'field row', 'data-path': l.path }, head, el('div', { class: 'unit' }, inp, unitEm()));
+    if (unconf && st === 'needed') first.classList.add('start-needed');
+    extras = extras.filter(x => !(Number(x.min_qty) <= 1));
   }
-  // no single value to sit above: the ranges are the row (the first runs from one box)
-  const anchor = l.path, st = startOf(anchor), cur = get(S.draft, anchor), d = get(S.cat.rate_card_defaults, anchor);
-  const unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(anchor, cur);
-  const needTag = unconf && st === 'needed' ? el('span', { class: 'req', 'aria-label': 'needed', title: "Your own answer: we don't guess this one" }, '*') : null;
-  const head = lab(l.label, l.path);
-  if (needTag) (head.querySelector('label') || head).append(needTag);
-  const wrap = el('div', { class: 'field row wide qfield', 'data-path': l.path });
-  const sub = qtySlabs(store, { ...cfg, seed: true, ph0: unconf && !isConfirmed(anchor) ? (st === 'check' && typeof d === 'number' ? `Typical ${d}` : 'your rate') : '',
-    onFirst: () => { if (unconf) { confirmPath(anchor); wrap.classList.remove('start-needed'); needTag?.remove(); } } });
-  wrap.append(head, sub);
-  if (unconf && st === 'needed') wrap.classList.add('start-needed');
-  return idle ? greyOut(wrap) : wrap;
+  if (!first) return null;
+  if (idle) return greyOut(first);
+  // ---- the lines under it
+  const lines = extras.map(x => [x, false]);
+  const pend = pendQ.get(l.path);
+  if (pend) lines.push([pend, true]);
+  const nextFrom = i => (lines[i + 1] ? Number(lines[i + 1][0].min_qty) : null);
+  const lab1 = first.querySelector('.lrow');
+  if (lab1) {
+    const n1 = lines[0] ? Number(lines[0][0].min_qty) : null;
+    lab1.append(el('span', { class: 'qany muted small' }, n1 ? `up to ${num(n1 - 1)}` : 'any order'));
+    lab1.append(el('button', { type: 'button', class: 'linkbtn qplus', 'aria-label': `Add a range to ${l.label}`, onclick: () => {
+      if (pendQ.has(l.path)) return;
+      const last = lines.length ? Number(lines[lines.length - 1][0].min_qty) : 1;
+      pendQ.set(l.path, { min_qty: nextSlabStart(last, 2), [key]: null }); render();
+    } }, '+ range'));
+  }
+  const rows = lines.map(([x, isPend], i) => {
+    const prev = i ? lines[i - 1][0][key] : (base ? get(S.draft, base) : (extras[0] ? null : null));
+    const from = el('input', { class: 'qfromi', type: 'number', min: 2, step: 1, value: x.min_qty, 'aria-label': `Range ${i + 2} starts at, boxes`,
+      onchange: e => {
+        const to = Math.round(Number(e.target.value)), others = lines.filter(([y]) => y !== x).map(([y]) => Number(y.min_qty));
+        if (!(to >= 2) || others.includes(to)) { render(); return; }
+        x.min_qty = to; if (!isPend) saveSlabs(slabsNow()); render();
+      } });
+    const val = el('input', { type: 'number', step: 'any', min: 0, value: x[key] ?? '', placeholder: prev != null ? String(prev) : '', 'aria-label': `${l.label}, from ${num(x.min_qty)} boxes`,
+      oninput: e => {
+        const v = numOrNull(e.target.value);
+        x[key] = v;
+        if (isPend) { if (v != null) { pendQ.delete(l.path); saveSlabs([...slabsNow(), x]); } } else { saveDraft(); livePreview(); }
+      } });
+    const rm = el('button', { type: 'button', class: 'iconbtn qrm', title: 'Remove this range', 'aria-label': `Remove the range from ${num(x.min_qty)}`,
+      onclick: () => { if (isPend) pendQ.delete(l.path); else saveSlabs(slabsNow().filter(y => y !== x)); render(); } }, '✕');
+    const to = nextFrom(i);
+    return el('div', { class: 'field row qxrow' }, el('div', { class: 'lrow' }, el('span', { class: 'qxl' }, 'from'), from, el('span', { class: 'qxu muted small' }, to ? `to ${num(to - 1)}` : 'and over'), rm),
+      el('div', { class: 'unit' }, val, unitEm()));
+  });
+  return [first, ...rows];
 }
 function treeField(l, idle) {
   const keep = tiersOff; tiersOff = true;
@@ -2673,7 +2707,7 @@ function treeKids(list, depth, ctx) {
   let run = [], kind = null;
   const flush = () => {
     if (!run.length) return;
-    if (kind === 'plain') { const kids = run.map(([l, idle]) => (l.qty || byQEligible(l) ? treeQty(l, idle) : treeField(l, idle))).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
+    if (kind === 'plain') { const kids = run.flatMap(([l, idle]) => [].concat(l.qty || byQEligible(l) ? treeQty(l, idle) : treeField(l, idle))).filter(Boolean); if (kids.length) out.push(rowsGrid(kids)); }
     else if (kind === 'op') out.push(...opBlocks(run));
     run = []; kind = null;
   };
