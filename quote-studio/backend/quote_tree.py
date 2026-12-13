@@ -1,0 +1,342 @@
+"""Quotation as a tree (13 Dec 2026). The spec is research/factory-feedback/QUOTATION_TREE_2026-12-13.md.
+
+A node is one of:
+  tick   a summary on top and a detail below it; "☐ In detail" picks which side prices the job (the other is greyed, kept)
+  group  a heading whose children are always in use
+and holds leaves (one input each) and nested nodes, so a detail can hold ticks of its own.
+
+This file is data only. build() resolves each leaf's label, unit and show-condition from today's RATE_SECTIONS and
+OPERATIONS, so nothing is typed twice. Leaves marked new=True are paths the engine does not read yet (phase P1).
+RATE_SECTIONS stays the source for validation, Monthly prices and Factory & capability; this tree is what Quotation
+will draw (phase P2).
+"""
+
+# ---------------------------------------------------------------- builders (plain dicts, JSON-safe)
+
+
+def L(path, qty=False, label=None, unit=None):
+    """An input that exists today. qty: one cell per quantity column. label/unit: only where today's catalog has none."""
+    return {"path": path, "qty": qty, "label": label, "unit": unit}
+
+
+def NEW(path, label, unit, qty=False):
+    """An input the engine does not read yet."""
+    return {"path": path, "qty": qty, "label": label, "unit": unit, "new": True}
+
+
+def OPS(key, only=None, qty=()):
+    """Every field of one operation (catalog.OPERATIONS); only: a subset; qty: the ones given per quantity column."""
+    return {"ops": key, "only": list(only) if only else None, "qty": list(qty)}
+
+
+def T(id, title, tab, summary=(), detail=(), when=None, note=None, mode=None, also=None):
+    """tick node. note: a read-only summary line when there is nothing to type. mode: the existing key the tick writes
+    ({"path", "simple", "detail"}); None: it writes modes.<id>."""
+    return {"kind": "tick", "id": id, "title": title, "tab": tab, "summary": list(summary), "detail": list(detail),
+            "when": when, "note": note, "mode": mode, "also": also}
+
+
+def G(id, title, tab, children, when=None, also=None):
+    return {"kind": "group", "id": id, "title": title, "tab": tab, "children": list(children), "when": when, "also": also}
+
+
+REELS = "board_source=reels|board_source=both"
+
+# ---------------------------------------------------------------- the tree
+
+TREE = [
+    # ===== Corrugated ==========================================================================================
+    G("board", "Board", "corrugated", [
+        G("paper_prices", "Paper prices", "corrugated", [
+            L("materials.paper_bf"),
+            L("board_rates.unit"), L("board_rates.ply_3"), L("board_rates.ply_5"), L("board_rates.ply_7"), L("board_rates.ply_9"),
+            L("board_rates.inward_freight_pct"),
+            T("paper_extras", "Paper extras", "corrugated", note="Kraft only; our take-up and starch", when=REELS, detail=[
+                L("materials.paper_gsm_extra"), L("materials.kraft_shades"), L("materials.kraft_shade_extra"), L("materials.white_top_by_bf"),
+                L("materials.duplex_per_kg"), L("materials.duplex_back"), L("materials.duplex_white_back_per_kg"),
+                L("capability.white_inside"), L("materials.inside_paper"),
+                L("materials.starch_per_kg"), L("materials.starch_gsm"),
+                L("materials.takeup.E"), L("materials.takeup.B"), L("materials.takeup.C"), L("materials.takeup.A"), L("materials.takeup.F"),
+            ]),
+        ]),
+        G("grades", "Board grades", "corrugated", [
+            L("materials.grades"), L("geometry.caliper_mm"),
+            T("stock_check", "Check grades against my stock", "corrugated", note="Not checked", when=REELS, detail=[
+                L("materials.papers_stocked"),
+            ]),
+        ]),
+    ]),
+
+    T("conversion", "Conversion", "corrugated", when=REELS + "|board_source=sheets",
+      mode={"path": "making.conversion_mode", "simple": "constant", "detail": "pieces"},
+      summary=[NEW("making.conversion_by_qty", "Conversion, all in", "₹/kg", qty=True),
+               L("making.conversion_per_kg"),
+               NEW("making.conversion_includes_cutting", "Punching is inside conversion", "bool")],
+      detail=[
+          G("corrugating", "Corrugating", "corrugated", [
+              L("making.corrugation_by_qty", qty=True, unit="₹/kg"), L("making.sheet_pasting_per_m2"), L("making.paster_sheets_hr"),
+          ]),
+          T("slotting", "Slotting and creasing", "corrugated",
+            summary=[OPS("slot_crease", qty=["per_1000"])],
+            detail=[OPS("cutter_creaser"), OPS("slotter"), OPS("creaser"), OPS("printer_slotter"), OPS("hole_punch")]),
+          T("joining", "Joining", "corrugated",
+            summary=[NEW("making.joint_per_box", "Any joint, per box", "₹/box", qty=True)],
+            detail=[
+                OPS("side_glue"), OPS("tape_joint"), OPS("lock_bottom"),
+                T("stitching", "Stitching", "corrugated", summary=[OPS("stitch", only=["per_box"])],
+                  detail=[OPS("stitch", only=["gi_per_kg", "copper_per_kg", "nickel_per_kg", "pin_spacing_mm", "g_per_pin"])]),
+            ]),
+      ]),
+
+    T("printing", "Printing", "corrugated",
+      summary=[NEW("printing.simple.per_sheet_by_qty", "Print, per sheet per colour", "₹/sheet/colour", qty=True),
+               NEW("printing.simple.min_job", "Printing minimum (plates and make-ready inside)", "₹/job")],
+      detail=[
+          G("flexo", "Flexo printing", "corrugated", [
+              L("printing.flexo_plate_per_cm2"), L("printing.flexo_makeready"), L("printing.flexo_per_1000", qty=True),
+              L("step_minimums.flexo"), L("printing.flexo_pantone_setup"),
+          ]),
+          G("board_offset", "Offset printing on board", "corrugated", [
+              L("printing.board_offset_plate"), L("printing.board_offset_setup"), L("printing.board_offset_per_1000"),
+          ]),
+          G("digital", "Digital printing", "corrugated", [
+              L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
+          ]),
+          G("screen", "Screen printing", "corrugated", [
+              L("printing.screen_setup"), L("printing.screen_per_1000", qty=True), L("step_minimums.screen"),
+          ]),
+      ]),
+
+    G("bought_inserts", "Bought inserts", "corrugated", [
+        L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
+        L("bought_inserts.pulp"), L("bought_inserts.honeycomb"),
+    ], also=["carton"]),
+
+    T("sheet_size", "Sheet and size", "corrugated", note="Our standard sizes", detail=[
+        L("geometry.sheet_trim_mm"), L("geometry.sheet_gap_mm"),
+        NEW("geometry.sheet_gripper_mm", "Gripper edge, on the sheet length", "mm"),
+        L("geometry.glue_flap_mm"), L("geometry.blank_allowance_by_ply"), L("geometry.max_ups"), L("geometry.min_sheet_mm"),
+        L("capability.split_big_boxes"),
+    ]),
+
+    # ===== Mono carton =========================================================================================
+    G("carton_board", "Carton board", "carton", [
+        L("carton.boards"), L("capability.press_sheets_in"),
+        T("metallic", "Metallic board", "carton", note="Not offered", detail=[
+            L("capability.extras_metallic"), L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
+        ]),
+    ]),
+
+    T("carton_print", "Printing on card", "carton",
+      summary=[NEW("printing.simple_card.per_sheet_by_qty", "Print on card, per sheet per colour", "₹/sheet/colour", qty=True),
+               NEW("printing.simple_card.min_job", "Printing minimum (plates and make-ready inside)", "₹/job")],
+      detail=[
+          G("offset", "Offset printing", "carton", [
+              L("printing.offset_plate"), L("printing.offset_plate_unit"), L("printing.offset_makeready"), L("printing.pantone_setup"),
+              L("printing.offset_extra_pass"), L("step_minimums.offset"), L("printing.offset_slabs"),
+          ]),
+          G("digital_card", "Digital printing on card", "carton", [
+              L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
+          ]),
+      ]),
+
+    T("carton_die", "Die-cutting, carton line", "carton",
+      summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Die-cutting, per sheet", "₹/sheet", qty=True),
+               NEW("carton.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹")],
+      detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
+              L("carton.die_cut.setup"), L("carton.die_cut.per_1000"), L("step_minimums.carton_die_cut")]),
+
+    T("carton_glue", "Gluing", "carton",
+      summary=[NEW("carton.glue_per_box_by_qty", "Gluing, per box", "₹/box", qty=True)],
+      detail=[L("carton.folder_gluer.setup"), L("carton.folder_gluer.per_1000"), L("carton.folder_gluer.lock_per_1000"),
+              L("carton.folder_gluer.min_mm"), L("carton.folder_gluer.max_mm"), L("step_minimums.folder_gluer"),
+              L("carton.hand_glue_per_box")]),
+
+    T("carton_press", "Press and flaps (set once)", "carton", note="Our standard sizes", detail=[
+        L("geometry.press_trim_mm"), L("geometry.press_gap_mm"), L("geometry.press_gripper_mm"), L("carton.glue_flap_mm"),
+    ]),
+
+    # ===== Rigid ===============================================================================================
+    G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa")]),
+    G("rigid_wrap", "Wrap paper", "rigid", [
+        L("rigid.wraps"), L("rigid.inside.paper_per_m2"), L("rigid.extras.liner_per_m2"), L("rigid.inside.gold_per_m2"), L("rigid.glue_per_m2"),
+    ]),
+    T("rigid_wrapprint", "Wrap printing", "rigid", note="Printed here (see Printing on card)", detail=[
+        L("rigid.wrap_printed"), L("rigid.printed_wrap_per_sheet"),
+    ]),
+    T("rigid_making", "Making", "rigid",
+      summary=[NEW("rigid.make_per_box_by_qty", "Making, all in", "₹/box", qty=True)],
+      detail=[
+          T("rigid_hand", "Hand work", "rigid",
+            summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"), L("rigid.hand.board_cut_setup"),
+                     L("rigid.hand.board_cut_per_piece"), L("rigid.hand.assembly_per_box"), L("rigid.inside.fit_per_shell")],
+            detail=[L("rigid.hand.labour_day_inr"), L("rigid.hand.minutes")]),
+          G("rigid_machine", "Machine line", "rigid", [
+              L("rigid.machine.setup"), L("rigid.machine.per_shell"), L("rigid.machine.min_mm"), L("rigid.machine.max_mm"),
+              L("step_minimums.rigid_machine"),
+          ]),
+      ]),
+    G("rigid_extras", "Closures, linings and inserts", "rigid", [
+        L("rigid.extras.magnet_pair"), L("rigid.extras.ribbon"), L("rigid.extras.rope_handle_pair"),
+        L("rigid.inserts.eva_per_m2"), L("rigid.inserts.foam_per_m2"), L("rigid.inserts.satin_per_box"), L("rigid.inserts.velvet_per_box"),
+    ]),
+    T("rigid_wastage", "Rigid wastage", "rigid", note="Uses the wastage % of cost", detail=[
+        L("rigid.board_waste_pct"), L("rigid.wrap_waste_pct"), L("rigid.reject_pct"),
+    ]),
+    T("rigid_setonce", "Set once: rigid", "rigid", note="Our standard sizes", detail=[
+        L("rigid.board_sheet_mm"), L("rigid.turn_in_mm"), L("rigid.lid_clear_mm"),
+    ]),
+    G("rigid_terms", "Rigid terms", "rigid", [L("rigid.margin_pct"), L("rigid.lead_days")]),
+
+    # ===== For every box type ==================================================================================
+    T("punching", "Punching and cutting", "common",
+      summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True),
+               NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹")],
+      detail=[
+          G("die_flat", "Die punching (flat die)", "common", [
+              T("die_cost", "Die cost", "common", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
+                detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
+              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"], qty=["setup", "per_1000", "segregation_per_1000"]),
+              OPS("die_cut", only=["per_kg"]),
+              OPS("strip"),
+          ]),
+          G("rotary", "Rotary die-cutting", "common", [OPS("rotary_die")]),
+          G("digital_cut", "Digital cutting", "common", [OPS("digital_cut")]),
+      ]),
+
+    G("extra_work", "Extra work", "common", [OPS("window_patch"), OPS("hand_assembly")]),
+
+    T("packing", "Packing", "common", note="Inside conversion", detail=[L("making.packing_per_box")]),
+
+    G("finishing", "Finishing", "common", [
+        L("finishing.gloss_lam_per_m2"), L("finishing.matte_lam_per_m2"), L("finishing.soft_touch_per_m2"), L("finishing.thermal_per_m2"),
+        L("finishing.pet_lam_per_m2"), L("finishing.varnish_per_m2"), L("finishing.uv_varnish_per_m2"), L("finishing.drip_off_per_m2"),
+        L("finishing.uv_matte_per_m2"), L("finishing.food_grade_per_m2"),
+        T("finish_minimums", "Finishing minimums", "common", note="No minimum", detail=[
+            L("step_minimums.laminate"), L("step_minimums.varnish"), L("step_minimums.spot_uv"), L("step_minimums.foil"),
+            L("step_minimums.emboss"), L("step_minimums.metallic_ink"),
+        ]),
+        G("effects", "Special effects", "common", [
+            L("finishing.spot_uv_block"), L("finishing.spot_uv_per_m2"),
+            T("hot_foil", "Hot foil", "common",
+              summary=[NEW("finishing.foil_per_1000", "Hot foil run", "₹/1,000"), NEW("finishing.foil_block", "Foil block", "₹")],
+              detail=[L("finishing.foil_per_sq_in"), L("finishing.foil_block_per_sq_in"), L("finishing.foil_min_block")]),
+            L("finishing.cold_foil_block"), L("finishing.cold_foil_per_1000"),
+            L("finishing.emboss_block"), L("finishing.emboss_per_1000"),
+            L("finishing.deboss_block"), L("finishing.deboss_per_1000"),
+            L("finishing.metallic_ink_setup"), L("finishing.metallic_ink_per_1000"),
+            L("finishing.raised_uv_block"), L("finishing.raised_uv_per_1000"),
+            L("finishing.textured_block"), L("finishing.textured_per_1000"),
+        ]),
+    ]),
+
+    T("wastage", "Wastage", "common",
+      mode={"path": "materials.wastage.mode", "simple": "cost", "detail": "dynamic"},
+      summary=[NEW("materials.wastage.cost_by_qty", "Wastage, % of cost", "%", qty=True),
+               L("materials.wastage.cost_pct", label="Wastage, % of cost (from 1 box)", unit="%")],
+      detail=[
+          L("materials.wastage.setup_sheets", label="Set-up sheets, per machine", unit="sheets"),
+          L("materials.wastage.run_pct", label="Running wastage, by process", unit="%"),
+          L("materials.trim_pct"), L("materials.startup_m"), L("materials.pasting_waste_pct"),
+          T("print_waste", "Print and finishing waste", "common", note="Same sheets as the board", detail=[
+              L("materials.print_wastage_pct", label="Wastage on print and finishing", unit="%"),
+              L("materials.finish_wastage_pct", label="Wastage on finishing", unit="%"),
+              L("materials.lamination_wastage_pct", label="Lamination wastage", unit="%"),
+          ]),
+      ]),
+
+    G("profit_terms", "Profit and terms", "common", [
+        L("commercial.margin_pct"), L("commercial.margin_by_qty", qty=True, unit="%"),
+        T("tooling", "Die and plates", "common", note="Separate one-time lines",
+          mode={"path": "commercial.tooling", "simple": "separate", "detail": "spread"},
+          detail=[L("commercial.tooling_spread"), L("commercial.tooling_spread_boxes"), L("commercial.tooling_margin")]),
+        L("commercial.gst_pct"), L("commercial.payment"), L("commercial.validity_days"),
+        L("commercial.lead.plain"), L("commercial.lead.printed"), L("commercial.lead.new_die"),
+        T("other_charges", "Other charges", "common", note="None", detail=[L("other_charges")]),
+    ]),
+
+    T("delivery", "Delivery and samples", "common", note="Ex-works: freight at actuals", detail=[
+        L("commercial.freight.unit"), L("commercial.freight.local"), L("commercial.freight.state"), L("commercial.freight.national"),
+        L("commercial.sample_inr"), L("commercial.sample_unit"), L("commercial.sample_days"),
+    ]),
+]
+
+# Inputs Quotation no longer offers (litho-lam left the factory tabs on 13 Dec; "New or reorder" is being removed). The keys
+# stay in saved cards and are read as before; they have no place in the tree.
+RETIRED = [
+    "materials.top_sheet_per_kg", "materials.top_sheet_gsm", "making.pasting_unit", "making.pasting_per_m2", "making.litholam_setup",
+    "making.litholam_setup_sheets", "capability.litholam_seam", "capability.litholam_make",
+    "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it
+]
+
+# Quantity columns every "× Q" row uses (Quotation sets them once, above the tabs).
+QTY_COLUMNS_DEFAULT = [1, 1000, 5000, 10000]
+
+
+# ---------------------------------------------------------------- resolve against today's catalog
+
+
+def build(rate_sections, operations, tree=None):
+    """The tree with every leaf resolved: {path, label, unit, when, qty, new}. OPS(...) expands to one leaf per field."""
+    fields = {}
+    for s in rate_sections:
+        if s.get("view") != "quote":
+            continue
+        for f in s["fields"]:
+            fields.setdefault(f[0], (f[1], f[2], f[4] if len(f) > 4 else None))
+    ops = {o["key"]: o for o in operations}
+
+    def leaf(x):
+        if "ops" in x:
+            o = ops[x["ops"]]
+            out = []
+            for f in o["fields"]:
+                fk, lab, unit = f[0], f[1], f[2]
+                if x["only"] and fk not in x["only"]:
+                    continue
+                out.append({"path": f"operations.{o['key']}.{fk}", "qty": fk in x["qty"], "label": f"{o['label']}: {lab}", "unit": unit,
+                            "when": None})
+            return out
+        label, unit, when = fields.get(x["path"], (None, None, None))
+        return [{"path": x["path"], "qty": x["qty"], "label": x.get("label") or label or x["path"], "unit": x.get("unit") or unit or "",
+                 "when": when, **({"new": True} if x.get("new") else {})}]
+
+    def walk(n):
+        if "kind" not in n:
+            return leaf(n)
+        out = dict(n)
+        if n["kind"] == "tick":
+            out["summary"] = [y for x in n["summary"] for y in walk(x)]
+            out["detail"] = [y for x in n["detail"] for y in walk(x)] if n["detail"] else []
+        else:
+            out["children"] = [y for x in n["children"] for y in walk(x)]
+        return [out]
+    return [walk(n)[0] for n in (tree or TREE)]
+
+
+def leaves(tree):
+    """Every leaf, depth first (summary, then detail)."""
+    for n in tree:
+        yield from _leaves(n)
+
+
+def _leaves(n):
+    if "kind" not in n:
+        yield n
+        return
+    for c in (n["summary"] + n["detail"]) if n["kind"] == "tick" else n["children"]:
+        yield from _leaves(c)
+
+
+def nodes(tree):
+    """Every node (tick and group), depth first."""
+    for n in tree:
+        yield from _nodes(n)
+
+
+def _nodes(n):
+    if "kind" not in n:
+        return
+    yield n
+    for c in (n["summary"] + n["detail"]) if n["kind"] == "tick" else n["children"]:
+        yield from _nodes(c)

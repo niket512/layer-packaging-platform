@@ -1307,3 +1307,10 @@ def payload():
                          **({"carton_family": designs.carton_family(d)} if designs.carton_family(d) else {}),
                          **({"carton_hidden": True} if d.get("carton_hidden") else {})}
                         for d in designs.DESIGNS.values()]}
+
+
+# 13 Dec: Quotation as a tree (research/factory-feedback/QUOTATION_TREE_2026-12-13.md). Data only until phase P2 draws it.
+import quote_tree  # noqa: E402
+QUOTE_TREE = quote_tree.build(RATE_SECTIONS, OPERATIONS)
+QUOTE_TREE_RETIRED = quote_tree.RETIRED
+QTY_COLUMNS_DEFAULT = quote_tree.QTY_COLUMNS_DEFAULT
