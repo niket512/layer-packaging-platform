@@ -61,6 +61,13 @@ class GradeSheet(unittest.TestCase):
         card["materials"]["grades"] = got
         self.assertEqual(pricing.validate_rate_card(card), [])
 
+    def test_inner_and_new_top_papers_round_trip(self):
+        g = {**DEFAULTS, "medium": {**DEFAULTS["medium"], "top_paper": "duplex_grey", "inner_paper": "white_top"}}
+        got, errs = sheets.read_grades("g.xlsx", sheets.grades_xlsx(g), g)
+        self.assertEqual(errs, [])
+        self.assertEqual((got["medium"]["top_paper"], got["medium"]["inner_paper"]), ("duplex_grey", "white_top"))
+        self.assertNotIn("inner_paper", got["standard"])                          # kraft is the default: not written
+
     def test_wrong_header_says_so(self):
         got, errs = sheets.read_grades("g.csv", b"a,b,c\n1,2,3\n", DEFAULTS)
         self.assertEqual(got, {})

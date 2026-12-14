@@ -292,7 +292,12 @@
  {
   "key": "materials.grades.*.top_paper",
   "label": "Top paper",
-  "text": "The paper on the outer face of the board. Kraft is plain brown paper; white top is kraft with a white surface. Duplex is a smooth board with a coated white side, best for sharp print."
+  "text": "The paper on the outer face of the board. Kraft is plain brown paper; golden kraft is a tinted kraft; white top is kraft with a white surface. Duplex is a smooth board with a coated white side, best for sharp print: pick the grey or the white back. Each paper you use here is priced under Paper prices, and is what a brand can choose for the outside."
+ },
+ {
+  "key": "materials.grades.*.inner_paper",
+  "label": "Inner paper",
+  "text": "The paper on the inside of the box: plain brown kraft, white-top or duplex. A grade with a white inner paper is what a brand gets when it asks for a white inside."
  },
  {
   "key": "materials.grades.*.offered",

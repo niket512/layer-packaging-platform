@@ -22,8 +22,10 @@ COLUMNS = [("Grade", "label"), ("Top paper", "top_paper"),
            ("Inner liner GSM", "inner_gsm"), ("Inner liner BF", "inner_bf"),
            ("Middle liner GSM", "middle_gsm"), ("Middle liner BF", "middle_bf"),
            ("2nd middle liner GSM", "middle2_gsm"), ("2nd middle liner BF", "middle2_bf"),
-           ("Offered", "offered")]
-PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex": "Duplex"}
+           ("Offered", "offered"), ("Inner paper", "inner_paper")]
+PAPERS = {"kraft": "Kraft", "golden": "Golden kraft", "white_top": "White-top kraft", "duplex": "Duplex",
+          "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}      # top paper; "duplex" = an old card's one duplex back
+INNER_PAPERS = {k: PAPERS[k] for k in ("kraft", "white_top", "duplex_grey", "duplex_white")}
 FIXED = ["standard", "medium", "heavy", "extra_heavy"]
 MAX_ROWS = 40
 
@@ -58,6 +60,8 @@ def grades_xlsx(grades):
                 row.append(g.get("label") or k.replace("_", " ").capitalize())
             elif f == "top_paper":
                 row.append(PAPERS.get(g.get("top_paper") or "kraft", "Kraft"))
+            elif f == "inner_paper":
+                row.append(INNER_PAPERS.get(g.get("inner_paper") or "kraft", "Kraft"))
             elif f == "offered":
                 row.append("No" if g.get("offered") is False else "Yes")
             else:
@@ -210,6 +214,10 @@ def read_grades(name, data, current=None):
         g = {"label": label[:40]}
         paper = vals.get("top_paper", "").strip().lower()
         g["top_paper"] = next((k for k, t in PAPERS.items() if paper in (k, t.lower())), "kraft")
+        inner = vals.get("inner_paper", "").strip().lower()
+        inner = next((k for k, t in INNER_PAPERS.items() if inner in (k, t.lower())), "kraft")
+        if inner != "kraft":
+            g["inner_paper"] = inner
         bad = []
         for f in ("top_gsm", "top_bf", "medium_gsm", "medium_bf", "inner_gsm", "inner_bf",
                   "middle_gsm", "middle_bf", "middle2_gsm", "middle2_bf"):
@@ -228,6 +236,8 @@ def read_grades(name, data, current=None):
             continue
         g["offered"] = vals.get("offered", "yes").strip().lower() not in ("no", "n", "false", "0")
         key = by_label.get(label.lower())
+        if key and "inner_paper" not in head and (current.get(key) or {}).get("inner_paper", "kraft") != "kraft":
+            g["inner_paper"] = current[key]["inner_paper"]          # a sheet downloaded before inner papers existed keeps them
         if not key or key in taken:
             key = _key(label, taken | set(FIXED))
         taken.add(key)
