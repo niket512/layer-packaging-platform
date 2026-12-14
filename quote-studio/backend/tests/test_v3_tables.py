@@ -25,7 +25,7 @@ class Grades(unittest.TestCase):
         self.assertIn("paperSel(layer, 'i')", g)
         self.assertIn("copyGrade", g)
         self.assertIn("'gtablewrap'", g)                                   # scrolls inside its own box on a phone
-        self.assertIn("const GNAME =", g)
+        self.assertIn("const gradeLines =", g)               # a grade is named by its papers, not "Standard"
 
     def test_same_edits_same_paths(self):
         g = fn("gradesEditor")

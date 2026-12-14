@@ -1709,7 +1709,7 @@ function gradesEditor(path) {
   };
   const copyGrade = key => {                                  // a copy to change one thing (a white-top version of Medium)
     const before = usedFaces(), g = JSON.parse(JSON.stringify(get(S.draft, `${path}.${key}`) || {}));
-    g.label = `${grades[key].label || GNAME[key] || key} copy`;
+    delete g.label;
     setp(S.draft, `${path}.${newKey()}`, g);
     syncGradeFaces(before); saveDraft(); livePreview(); render();
   };
@@ -1726,7 +1726,15 @@ function gradesEditor(path) {
     const bs = Object.entries(g.bs || {}).filter(([, x]) => x != null && x !== '').sort((a, b) => a[0] - b[0])[0];
     return `${bs ? `BS ${bs[1]} kg/cm² · ` : ''}${gsm} GSM · BF ${new Set(bfs).size === 1 ? bfs[0] : bfs.join('/')}`;
   };
-  const GNAME = { standard: 'Standard', medium: 'Medium', heavy: 'Heavy', extra_heavy: 'Extra heavy' };
+  // a grade is known by its papers, not by a name: "150/120/150 GSM" over "BF 18 · BS 6.5" (each factory's grades differ)
+  const gradeLines = g => {
+    const v = (layer, legacy, what) => val(g, layer, legacy, what);
+    const gsm = GRADE_LAYERS.map(([l, , lg]) => v(l, lg, 'gsm') || '–').join('/');
+    const bfs = GRADE_LAYERS.map(([l, , lg]) => v(l, lg, 'bf') || '–');
+    const bs = Object.entries(g.bs || {}).filter(([, x]) => x != null && x !== '').sort((a, b) => a[0] - b[0])[0];
+    return [`${gsm} GSM`, `BF ${new Set(bfs).size === 1 ? bfs[0] : bfs.join('/')}${bs ? ` · BS ${bs[1]}` : ''}`];
+  };
+  const gname = (k, g) => gradeLines(g || {}).join(' ');
   // 14 Dec: a grade is a row again (add a grade = add a row). Top and inner liners carry a paper; the flute and middle liners are
   // kraft. Order is the board's own: top, flute, middle liners, inner. Same edit(), same paths as before.
   const midTitle = (l, t) => (l === 'middle' && !plies.includes(5) ? 'Middle liner (7-ply)' : t);
@@ -1738,13 +1746,12 @@ function gradesEditor(path) {
   const gradeBody = key => {
     const g = grades[key] || {};
     const fixed = FIXED_GRADES.includes(key);
-    const name = fixed ? el('b', { class: 'gname' }, GNAME[key] || key)
-      : el('input', { class: 'gname gnamein', type: 'text', value: g.label ?? '', placeholder: gradeTitle(g), 'aria-label': 'Grade name', oninput: e => edit(key, 'label', e.target.value || null) });
-    const offered = el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': `${GNAME[key] || g.label || key} offered`,
+    const name = el('div', { class: 'gname' }, el('b', { class: 'gn1' }, gradeLines(g)[0]), el('span', { class: 'gn2 muted small' }, gradeLines(g)[1]));
+    const offered = el('input', { type: 'checkbox', checked: g.offered !== false, 'aria-label': `${gname(key, g)} offered`,
       onchange: e => { edit(key, 'offered', e.target.checked); e.target.closest('.grade').classList.toggle('off', !e.target.checked); } });
     const refresh = target => {
       const gg = get(S.draft, `${path}.${key}`) || {}, box = target.closest('.grade');
-      const nm = box.querySelector('input.gnamein'); if (nm) nm.placeholder = gradeTitle(gg);
+      const nm = box.querySelector('.gname'); if (nm) { const [a, b] = gradeLines(gg); nm.children[0].textContent = a; nm.children[1].textContent = b; }
       box.querySelectorAll('.gbsc input').forEach((i, n) => { const e = estBs(gg, val, bsPlies[n]); i.placeholder = e != null ? `${e}` : ''; });
       box.querySelectorAll('input[data-mid]').forEach(i => {         // a middle liner not set yet follows its fallback
         const [l, w] = i.dataset.mid.split(' ');
@@ -1757,7 +1764,7 @@ function gradesEditor(path) {
       return (kind === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[kind]) || []; };
     const paperSel = (layer, side) => {
       const prop = side === 'o' ? 'top_paper' : 'inner_paper', cur = gradeFace(g, side), choices = S.cat.choices[prop] || {};
-      return el('td', { class: 'gpaper' + (cur !== 'kraft' ? ' nk' : '') }, el('select', { 'aria-label': `${GNAME[key] || g.label || key} ${layer === 'top' ? 'top' : 'inner'} paper`,
+      return el('td', { class: 'gpaper' + (cur !== 'kraft' ? ' nk' : '') }, el('select', { 'aria-label': `${gname(key, g)} ${layer === 'top' ? 'top' : 'inner'} paper`,
         onchange: e => { edit(key, prop, e.target.value); render(); } },
         Object.entries(choices).map(([k, t]) => el('option', { value: k, selected: cur === k }, t))));
     };
@@ -1768,7 +1775,7 @@ function gradesEditor(path) {
         value: value(what), placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(mid ? { 'data-mid': `${layer} ${what}` } : {}),
         ...(what === 'gsm' ? { list: dl.id } : {}),
         class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
-        'aria-label': `${GNAME[key] || g.label || key} ${title} ${what.toUpperCase()}`, oninput: e => {
+        'aria-label': `${gname(key, g)} ${title} ${what.toUpperCase()}`, oninput: e => {
           edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
           if (what === 'bf') dl.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x })));
           const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
@@ -1782,7 +1789,7 @@ function gradesEditor(path) {
         ...layerCols.flatMap(cells), ...bs.tds,
         el('td', { class: 'goff' }, offered),
         el('td', { class: 'gact' }, bs.link,
-          el('button', { type: 'button', class: 'iconbtn', title: 'Copy this grade as a new row', 'aria-label': `Copy grade ${GNAME[key] || g.label || key}`, onclick: () => copyGrade(key) }, '⧉'),
+          el('button', { type: 'button', class: 'iconbtn', title: 'Copy this grade as a new row', 'aria-label': `Copy grade ${gname(key, g)}`, onclick: () => copyGrade(key) }, '⧉'),
           fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${g.label || gradeTitle(g)}`, onclick: () => remove(key) }, '✕'))),
       bs.sub ? el('tr', { class: 'gsubrow', hidden: true }, el('td', { colspan: nCols }, bs.sub)) : null);
   };
@@ -1794,7 +1801,7 @@ function gradesEditor(path) {
       bsPlies.length ? el('th', { colspan: bsPlies.length, class: 'gl' }, 'BS kg/cm²', infoBtn(`${path}.standard.bs`, 'Bursting strength')) : null,
       el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2, class: 'gact' })),
     el('tr', {}, ...layerCols.flatMap(c => [hasPaper(c) ? el('th', { class: 'gs gpl' }, 'Paper') : null, el('th', { class: 'gs' }, 'GSM'), el('th', { class: 'gs' }, 'BF')]), ...bsPlies.map(p => el('th', { class: 'gs' }, `${p}-ply`))));
-  const colw = [150, ...layerCols.flatMap(c => [...(hasPaper(c) ? [150] : []), hasPaper(c) ? 56 : 68, hasPaper(c) ? 46 : 56]), ...bsPlies.map(() => 56), 64, 96];
+  const colw = [160, ...layerCols.flatMap(c => [...(hasPaper(c) ? [150] : []), hasPaper(c) ? 56 : 68, hasPaper(c) ? 46 : 56]), ...bsPlies.map(() => 56), 64, 96];
   const rows = el('div', { class: 'gtablewrap' }, el('table', { class: 'gtable', style: `--gw:${colw.reduce((x, y) => x + y, 0)}px;width:${colw.reduce((x, y) => x + y, 0)}px` },
     el('colgroup', {}, colw.map(w => el('col', { style: { width: `${w}px` } }))), gthead, keys.map(gradeBody)));
   const paintGradeDots = () => keys.forEach(k => rows.querySelector(`tbody.grade[data-key="${k}"]`)?.classList.toggle('edited',

@@ -103,8 +103,8 @@ class QuoteAJobGradeLabel(unittest.TestCase):
         g = next(x for x in o["types"][0]["grades"] if x["key"] == "standard") if isinstance(o.get("types"), list) and \
             isinstance(o["types"][0], dict) and "grades" in o["types"][0] else next(
             x for x in o["corrugated"]["grades"] if x["key"] == "standard")
-        self.assertTrue(g["by_ply"]["5"].startswith("Standard · 150/120/150/120/150 GSM"))     # 13 Dec: then "· ≈BS x"
-        self.assertTrue(g["by_ply"]["3"].startswith("Standard · 150/120/150 GSM"))
+        self.assertTrue(g["by_ply"]["5"].startswith("150/120/150/120/150 GSM"))     # 13 Dec: then "· ≈BS x"
+        self.assertTrue(g["by_ply"]["3"].startswith("150/120/150 GSM"))
 
 
 if __name__ == "__main__":

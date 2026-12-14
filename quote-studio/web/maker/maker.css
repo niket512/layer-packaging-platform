@@ -1486,3 +1486,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .gtable th.gl { white-space: normal; line-height: 1.25; }
 .gtable th.gl .glt { display: inline-block; }
 .gtable th .gmidfor { display: block; font-size: 11px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--ink-400); }
+.gtable td.gnm .gname { display: grid; line-height: 1.25; }
+.gtable td.gnm .gn1 { font-size: 13px; }
+.gtable td.gnm .gn2 { font-size: 11.5px; }

@@ -1538,8 +1538,8 @@ def test_options(rc):
         finishes = ["none"] + finishes
     extras = [x for x in cap.get("extras") or [] if x in pricing.EXTRAS]
     folded_inserts = [k for k in spec.ENUMS["insert"] if k not in ("satin", "velvet")] if cap.get("inserts") else ["none"]
-    grades = [{"key": k, "label": f"{_grade_name(rc, k)} · {pricing.grade_label(rc, k)}{_bs_est_tag(rc, k, 3)}",
-               "by_ply": {str(p): f"{_grade_name(rc, k)} · " + pricing.grade_label(rc, k, p).split(" · ", 1)[-1] + _bs_est_tag(rc, k, p)
+    grades = [{"key": k, "label": f"{pricing.grade_label(rc, k)}{_bs_est_tag(rc, k, 3)}",
+               "by_ply": {str(p): pricing.grade_label(rc, k, p).split(" · ", 1)[-1] + _bs_est_tag(rc, k, p)
                           for p in cap.get("plies") or [3]}}          # 5-ply shows its own layup (8 Dec); BS (13 Dec)
               for k in pricing.grades_offered(rc)]
     colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
