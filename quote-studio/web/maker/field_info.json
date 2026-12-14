@@ -2958,5 +2958,50 @@
   "key": "rigid.max_colours",
   "label": "Colours on wraps, at most",
   "text": "The most colours you print on a rigid wrap. Blank: what your press prints."
+ },
+ {
+  "key": "printing.board_offset_plate_unit",
+  "label": "Offset plate priced",
+  "text": "For offset straight on board: plates priced per plate, or per m² of the press sheet."
+ },
+ {
+  "key": "printing.board_offset_extra_pass",
+  "label": "Second pass on the press",
+  "text": "For offset on board: what a job with more colours than your press has costs extra, per pass. Blank: your Mono carton rate."
+ },
+ {
+  "key": "printing.board_offset_pantone_setup",
+  "label": "Pantone ink, each",
+  "text": "For offset on board: mixing and wash-up for each Pantone, a job. Blank: your Mono carton rate."
+ },
+ {
+  "key": "printing.board_heavy_coverage_pct",
+  "label": "Heavy coverage, extra",
+  "text": "Extra on the offset-on-board run for full-bleed or heavy ink, as % of the run. Blank: none."
+ },
+ {
+  "key": "printing.corr_proof_inr",
+  "label": "Proof, on a new design",
+  "text": "What you charge for a printed proof of a corrugated box before the run, once a design. Blank: no proof charge."
+ },
+ {
+  "key": "rigid.print.offset_plate_unit",
+  "label": "Offset plate priced",
+  "text": "For wraps: plates priced per plate, or per m² of the press sheet."
+ },
+ {
+  "key": "rigid.print.heavy_coverage_pct",
+  "label": "Heavy coverage, extra",
+  "text": "Extra on the wrap's offset run for full-bleed or heavy ink, as % of the run. Blank: none."
+ },
+ {
+  "key": "rigid.print.inline_coat_per_1000",
+  "label": "Coating on the press (inline)",
+  "text": "If your press coats the wrap as it prints, its rate per 1,000 sheets. It replaces the separate coating pass. Blank: a separate pass."
+ },
+ {
+  "key": "rigid.print.proof_inr",
+  "label": "Proof, on a new design",
+  "text": "What you charge for a printed proof of a rigid box before the run, once a design. Blank: no proof charge."
  }
 ]

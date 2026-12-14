@@ -659,6 +659,10 @@ function blankMeans(path) {
     const v = get(S.draft, 'carton.packing_per_box') ?? get(S.draft, 'making.packing_per_box');       // all blank: the Quick rate prices
     if (path === 'carton.packing.labour_per_box' && typeof v === 'number') return `uses ${num(v)}`;
   }
+  const bo = { 'printing.board_offset_setup': 'printing.offset_makeready', 'printing.board_offset_per_1000': 'printing.offset_per_1000',
+    'printing.board_offset_plate': 'printing.offset_plate', 'printing.board_offset_extra_pass': 'printing.offset_extra_pass',
+    'printing.board_offset_pantone_setup': 'printing.pantone_setup' }[path];
+  if (bo) { const v = get(S.draft, bo); return typeof v === 'number' ? `uses ${num(v)}` : null; }
   const cl = { 'rigid.extras.magnet_each': ['magnet', 'rigid.extras.magnet_pair'], 'rigid.extras.magnet_fit': ['magnet', 'rigid.extras.magnet_pair'],
     'rigid.extras.ribbon_per_m': ['ribbon', 'rigid.extras.ribbon'], 'rigid.extras.ribbon_fit': ['ribbon', 'rigid.extras.ribbon'] }[path];
   if (cl) {                                 // 15 Dec (rigid v1): both Full rows blank: the fitted rate prices (a saved card's rule)
@@ -2916,7 +2920,8 @@ function printSheet() {
     { label: 'Flexo', when: 'capability.print_methods~flexo', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
       cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹/colour'], run: ['printing.flexo_per_1000'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Offset on board', when: 'capability.offset_on_board', run: 'run', per: '1,000 sheets, a colour',
-      cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹/colour'], run: ['printing.board_offset_per_1000'] } },
+      cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹/colour'], run: ['printing.board_offset_per_1000'],
+        other: ['printing.board_offset_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Digital', when: 'capability.print_methods~digital', run: 'run', per: 'm² of sheet',
       cells: { ready: ['printing.digital_setup', '₹/job'], run: ['printing.digital_per_m2'], other: ['printing.digital_white_per_m2', 'white ₹/m²'] } },
     { label: 'Screen', when: 'capability.print_methods~screen', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.screen',
@@ -3002,6 +3007,9 @@ function insertsTable(n, depth) {
   if (quoteTabs().includes('corrugated')) return [].concat(rows, el('p', { class: 'tnote' }, bought.pointer));
   return [].concat(rows, treeKids(bought.children.filter(c => !(c.ops === 'hand_assembly')), depth + 1, { anc: false, side: false }));
 }
+const CORR_PRINT_CELLS = new Set(['printing.flexo_plate_per_cm2', 'printing.flexo_makeready', 'printing.flexo_per_1000', 'printing.flexo_pantone_setup', 'step_minimums.flexo',
+  'printing.board_offset_plate', 'printing.board_offset_setup', 'printing.board_offset_per_1000', 'printing.board_offset_pantone_setup', 'printing.digital_setup', 'printing.digital_per_m2', 'printing.digital_white_per_m2',
+  'printing.screen_setup', 'printing.screen_per_1000', 'step_minimums.screen']);
 // 15 Dec (mono v3): lamination and coating rates are quoted per 100 sq in, per sq in or per m² of sheet: one choice, written to both units
 const SQIN_PER_M2 = 1e6 / 645.16;
 const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 100], ['sqin', 'sq in', 'Run ₹/sq in', SQIN_PER_M2], ['m2', 'm²', 'Run ₹/m²', 1]];
@@ -3296,7 +3304,7 @@ function tickContent(n, depth, anc) {
 // groups drawn as one sheet (14 Dec): Printing and Finishing; the leaves the sheet doesn't hold follow it as plain rows
 const findIn = (n, test) => { for (const c of (n.kind === 'tick' ? [...n.summary, ...n.detail] : n.children || [])) { if (test(c)) return c; const r = c.kind ? findIn(c, test) : null; if (r) return r; } return null; };
 const SHEET_NODES = {                 // 15 Dec (panel matrix R2): the components drawn as one rate table
-  printing: () => [printSheet()],
+  printing: n => [printSheet(), restRows(n, CORR_PRINT_CELLS)],      // 15 Dec: rows that don't fit a column (board offset's own settings, the proof) under the table
   carton_print: n => printTable(n, 'carton', 'printing', 'step_minimums'),
   rigid_print: n => printTable(n, 'rigid', 'rigid.print', 'rigid.minimums'),
   corr_finish: n => finishTable(n, 'finishing', 'step_minimums'),

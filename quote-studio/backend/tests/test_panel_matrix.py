@@ -249,3 +249,60 @@ class FactoryMatrix(unittest.TestCase):
         drawn = {m["tick"]["path"] for ms in catalog.MACHINES.values() for m in ms} | {p for ms in catalog.MACHINES.values() for m in ms for p in m["limits"]}
         for typ, s in secs.items():                                     # nothing in a Machines section is drawn outside the cards
             self.assertEqual({f[0] for f in s["fields"]} - drawn, set(), typ)
+
+
+class PrintingRowsAreShownWhereTheyPrice(unittest.TestCase):
+    """15 Dec: every printing rate that moves a box type's price is on that type's tab, as its own row or as the grey "uses X" of a blank
+    own row (FALLBACK). Found the offset plate unit and second pass priced on Corrugated and Rigid but asked only on Mono carton."""
+    FALLBACK = {   # a type's own row -> the rate a blank one uses (shown as "uses X")
+        "printing.board_offset_setup": "printing.offset_makeready", "printing.board_offset_per_1000": "printing.offset_per_1000",
+        "printing.board_offset_plate": "printing.offset_plate", "printing.board_offset_extra_pass": "printing.offset_extra_pass",
+        "printing.board_offset_pantone_setup": "printing.pantone_setup",
+    }
+    SPECS = {
+        "corrugated": {"design": "0427", "material": "corrugated", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "offset", "print_colours": 6,
+                       "coverage": "full", "pantone": True},
+        "carton": {"design": "TUCK", "material": "carton", "backing": "card", "inner_dims": [60, 60, 150], "quantity": 5000, "print_method": "offset",
+                   "print_colours": 6, "coverage": "full", "pantone": True, "finish": "varnish"},
+        "rigid": {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset",
+                  "print_colours": 6, "coverage": "full", "pantone": True, "finish": "varnish", "quantity": 1000},
+    }
+
+    def card(self):
+        rc = copy.deepcopy(pricing.card_for_form(dict(catalog.DEMO_MAKERS)["MK-KAVERI"]))
+        rc["capability"].update(offset_on_board=True, max_colours=8, press_units=4, finishes=["none", "varnish", "matte_lam"])
+        for t_ in ("corrugated", "carton", "rigid"):
+            rc["capability"]["finishes_by_type"][t_] = ["none", "varnish", "matte_lam"]
+        rc["rigid"]["max_colours"] = 8
+        for k in ("board_offset_setup", "board_offset_per_1000", "board_offset_plate", "board_offset_extra_pass"):
+            rc["printing"][k] = None                     # blank own rows: their fallback must be shown
+        return rc
+
+    def tab_paths(self, tab):
+        out = set()
+        for n in quote_tree.TREE:
+            if n["tab"] == tab or tab in (n.get("also") or []):
+                for l in quote_tree._leaves(n):
+                    if l.get("path"):
+                        out.add(l["path"])
+        own = set(out)
+        out |= {self.FALLBACK[p] for p in own if p in self.FALLBACK}
+        if tab == "rigid":                               # a blank rigid.print row shows the shared rate it uses
+            out |= {"printing." + p.split(".", 2)[2] for p in own if p.startswith("rigid.print.")}
+        return out
+
+    def test_every_printing_rate_that_prices_a_type_is_on_its_tab(self):
+        base = self.card()
+        for tab, spec in self.SPECS.items():
+            ref = pricing.quote(spec, base)
+            self.assertTrue(ref["can_make"], (tab, ref.get("cannot")))
+            drawn = self.tab_paths(tab)
+            for k, v in base["printing"].items():
+                if isinstance(v, dict) or isinstance(v, list) or k.startswith("_"):
+                    continue
+                c = copy.deepcopy(base)
+                c["printing"][k] = ("m2" if v != "m2" else "plate") if k.endswith("_unit") else (not v if isinstance(v, bool) else (v or 0) * 2 + 77)
+                q = pricing.quote(spec, c)
+                moved = (q["can_make"], q["selected"]["landed_per_box"] if q["can_make"] else None) != (True, ref["selected"]["landed_per_box"])
+                if moved:
+                    self.assertIn(f"printing.{k}", drawn, f"{tab}: printing.{k} moves its price but is not on its tab")

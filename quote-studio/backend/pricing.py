@@ -226,6 +226,10 @@ DEFAULT_RATE_CARD = {
         "board_offset_setup": None,       # offset straight on corrugated board: set-up per colour; blank = offset_makeready
         "board_offset_per_1000": None,    # its run per 1,000 sheets a colour; blank = the offset run (and its slabs)
         "board_offset_plate": None,       # its plate per colour; blank = offset_plate
+        # 15 Dec: offset on board's own plate unit and second pass (blank = the offset press's), its heavy-coverage extra (% of the run)
+        # and Corrugated's proof on a new design (any print method); blank = none
+        "board_offset_plate_unit": None, "board_offset_extra_pass": None, "board_heavy_coverage_pct": None, "corr_proof_inr": None,
+        "board_offset_pantone_setup": None,   # its Pantone set-up; blank = the offset press's
         # offset run by sheet slab (NEO M5): ₹ per 1,000 sheets a colour for jobs up to 1,000 sheets (billed as at
         # least 1,000), up to 3,000, and 5,000 and over; a blank slab uses offset_per_1000. None = the flat run
         "offset_quick_per_sheet": None,   # 15 Dec (mono v3): the offset Quick form on card: ₹ a sheet a colour; None = use the detail rows
@@ -819,9 +823,13 @@ def validate_rate_card(rc):
     for k_ in ("corner4_per_1000", "corner6_per_1000"):
         if neg_((full["carton"].get("folder_gluer") or {}).get(k_)):
             bad.append(f"carton.folder_gluer.{k_}")
-    for k_ in ("heavy_coverage_pct", "uv_offset_pct", "inline_coat_per_1000", "proof_inr"):
+    for k_ in ("heavy_coverage_pct", "uv_offset_pct", "inline_coat_per_1000", "proof_inr", "board_offset_extra_pass", "board_heavy_coverage_pct", "corr_proof_inr", "board_offset_pantone_setup"):
         if neg_(full["printing"].get(k_)):
             bad.append(f"printing.{k_}")
+    if full["printing"].get("board_offset_plate_unit") not in (None, "plate", "m2"):
+        bad.append("printing.board_offset_plate_unit")
+    if ((full.get("rigid") or {}).get("print") or {}).get("offset_plate_unit") not in (None, "plate", "m2"):
+        bad.append("rigid.print")
     coc = full["carton"].get("other_charges")
     if coc is not None and (not isinstance(coc, list) or any(not isinstance(c, dict) or c.get("basis") not in OTHER_BASIS or neg_(c.get("inr")) or c.get("inr") is None
                                                              for c in coc)):
@@ -837,7 +845,7 @@ def validate_rate_card(rc):
         if not isinstance(blk, dict) or any(v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for v in blk.values()):
             bad.append(f"carton.{key_}")
     rpr = (full.get("rigid") or {}).get("print")
-    if not isinstance(rpr, dict) or any(v is not None and k != "offset_min_1000" and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in rpr.items()):
+    if not isinstance(rpr, dict) or any(v is not None and k not in ("offset_min_1000", "offset_plate_unit") and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in rpr.items()):
         bad.append("rigid.print")
     for p_, x_ in (("printing.screen_card_setup", full["printing"].get("screen_card_setup")), ("printing.screen_card_per_1000", full["printing"].get("screen_card_per_1000"))):
         if x_ is not None and (isinstance(x_, bool) or not isinstance(x_, (int, float)) or x_ < 0):
@@ -2689,6 +2697,16 @@ def card_for_form(rc):
         cb_["folder_gluer"]["crash_lock"] = True
     if (cb_.get("folder_gluer") or {}).get("offered") is None:
         cb_["folder_gluer"]["offered"] = True
+    pr_f = full["printing"]                          # 15 Dec: each type's own plate unit and second pass, written out as what it prices today
+    rpf = full["rigid"].setdefault("print", {}) if isinstance(full.get("rigid"), dict) else {}
+    if pr_f.get("board_offset_plate_unit") is None:
+        pr_f["board_offset_plate_unit"] = pr_f.get("offset_plate_unit") or "plate"
+    if rpf.get("offset_plate_unit") is None and isinstance(full.get("rigid"), dict):
+        rpf["offset_plate_unit"] = pr_f.get("offset_plate_unit") or "plate"
+    if pr_f.get("board_offset_extra_pass") is None and _isnum(pr_f.get("offset_extra_pass")):
+        pr_f["board_offset_extra_pass"] = pr_f["offset_extra_pass"]
+    if isinstance(full.get("rigid"), dict) and rpf.get("offset_extra_pass") is None and _isnum(pr_f.get("offset_extra_pass")):
+        rpf["offset_extra_pass"] = pr_f["offset_extra_pass"]
     cm_ = full["commercial"]
     if cm_.get("charges_tools") is None and isinstance(cb_.get("charges_tools"), bool):      # Mono carton's earlier question, now every type
         cm_["charges_tools"] = cb_["charges_tools"]
@@ -4002,6 +4020,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         op("Wrap glue", "rigid_hand", q, 0, glue)        # every rupee shows a line
     if pm != "none" and big and not bought_wrap:
         pj = _print_job(pm, cols, 1, psheets, parea, big["sheet_m2"], pr, card=True, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
+        rp_ = r.get("print") or {}                     # 15 Dec: the wrap's own heavy-coverage extra and proof (blank = none)
+        if pm == "offset" and s.get("coverage") == "full" and _num(rp_.get("heavy_coverage_pct")):
+            pj["run"] *= 1 + _num(rp_["heavy_coverage_pct"]) / 100
+            pj["note"] = (pj["note"] + " · " if pj["note"] else "") + f"+{_num(rp_['heavy_coverage_pct']):g}% heavy coverage"
+        if _num(rp_.get("proof_inr")):
+            tool("proof", "Proof", rp_["proof_inr"])
         if pm in ("offset", "screen"):
             mk_ = "screen_card" if pm == "screen" and _isnum(minimums.get("screen_card")) else pm
             pj["run"] = floor(mk_, pj["setup"], pj["run"])
@@ -4011,8 +4035,11 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         if pj["plates"] is not None:
             tool("plates", pj["plate_label"], pj["plates"])
         op(pj["label"] + " wrap", pm, psheets, pj["setup"], pj["run"], pj["note"])
+    inline_r = _num((r.get("print") or {}).get("inline_coat_per_1000")) if pm == "offset" and not bought_wrap else 0     # 15 Dec: coating on the press
     for it in _rigid_foil_area(s, fn, q * (1 + wpct), _finish_jobs(s, fn, psheets, parea, q * (1 + wpct), psheets, parea)):
-        if it["machine"] in ("laminate", "varnish"):      # 15 Dec: the lamination / coating set-up, a job
+        if it["machine"] == "varnish" and inline_r:
+            it.update(label=it["label"] + " on the press (inline)", machine="offset", run=psheets * inline_r / 1000)
+        elif it["machine"] in ("laminate", "varnish"):      # 15 Dec: the lamination / coating set-up, a job
             it["setup"] += _num(fn.get("lam_setup" if it["machine"] == "laminate" else "coat_setup"))
         it["run"] = floor(it["machine"], it["setup"], it["run"])
         finish += it["run"]
@@ -4886,8 +4913,14 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         direct = pm == "offset" and s["route"] == "corrugated"      # 13 Dec: offset straight on the board, its own rates (blank = the offset press's)
         pr_ = pr if not direct else {**pr, "offset_makeready": pr["board_offset_setup"] if _isnum(pr.get("board_offset_setup")) else pr["offset_makeready"],
                                      "offset_plate": pr["board_offset_plate"] if _isnum(pr.get("board_offset_plate")) else pr["offset_plate"],
+                                     **({"offset_plate_unit": pr["board_offset_plate_unit"]} if pr.get("board_offset_plate_unit") in ("plate", "m2") else {}),
+                                     **({"offset_extra_pass": pr["board_offset_extra_pass"]} if _isnum(pr.get("board_offset_extra_pass")) else {}),
+                                     **({"pantone_setup": pr["board_offset_pantone_setup"]} if _isnum(pr.get("board_offset_pantone_setup")) else {}),
                                      **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {})}
         pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
+        if direct and s.get("coverage") == "full" and _num(pr.get("board_heavy_coverage_pct")):      # 15 Dec: heavy coverage on board offset
+            pj["run"] *= 1 + _num(pr["board_heavy_coverage_pct"]) / 100
+            pj["note"] = (pj["note"] + " · " if pj["note"] else "") + f"+{_num(pr['board_heavy_coverage_pct']):g}% heavy coverage"
         if carton and pm == "offset":                                         # 15 Dec (mono v5): heavy coverage, UV inks
             sur = (_num(pr.get("heavy_coverage_pct")) if s.get("coverage") == "full" else 0) \
                 + (_num(pr.get("uv_offset_pct")) if "metallic_paper" in s["extras"] else 0)
@@ -4898,6 +4931,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                                     ("UV inks", "metallic_paper" in s["extras"] and _num(pr.get("uv_offset_pct")))) if on)
         if carton and _num(pr.get("proof_inr")):                              # a proof before the run, once a design
             tool("proof", "Proof", pr["proof_inr"])
+        elif not carton and pm != "none" and _num(pr.get("corr_proof_inr")):  # 15 Dec: Corrugated's own proof
+            tool("proof", "Proof", pr["corr_proof_inr"])
         if pm in ("offset", "screen"):
             mk_ = "screen_card" if pm == "screen" and carton and _isnum(minimums.get("screen_card")) else pm      # 15 Dec: the card's own screen minimum
             pj["run"] = floor(mk_, pj["setup"], pj["run"])

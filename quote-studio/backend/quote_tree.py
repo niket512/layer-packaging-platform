@@ -109,6 +109,11 @@ TREE = [
         ]),
         G("board_offset", "Offset printing on board", "corrugated", [
             L("printing.board_offset_per_1000"), L("printing.board_offset_setup"), L("printing.board_offset_plate"),
+            # 15 Dec: its own plate unit and second pass (blank = the offset press's), heavy coverage
+            NEW("printing.board_offset_plate_unit", "Offset plate priced", "plate_unit"),
+            NEW("printing.board_offset_extra_pass", "Second pass on the press", "₹/job"),
+            NEW("printing.board_offset_pantone_setup", "Pantone ink, each", "₹/job", when="capability.pantone_by_type.corrugated"),
+            NEW("printing.board_heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
         ], when="capability.offset_on_board"),
         G("digital", "Digital printing", "corrugated", [
             L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
@@ -116,6 +121,8 @@ TREE = [
         G("screen", "Screen printing", "corrugated", [
             L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
         ]),
+        NEW("printing.corr_proof_inr", "Proof, on a new design", "₹",
+            when="capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset|capability.print_methods_by_type.corrugated~digital|capability.print_methods_by_type.corrugated~screen"),
     ]),
 
     G("corr_finish", "Surface finish", "corrugated", [
@@ -312,13 +319,18 @@ TREE = [
             NEW("rigid.print.offset_plate", "Plate, per colour", "₹"), NEW("rigid.print.offset_makeready", "Make-ready, per colour", "₹"),
             NEW("rigid.print.offset_per_1000", "Run, per colour", "₹/1,000 sheets"), NEW("rigid.minimums.offset", "Offset minimum", "₹/job"),
             NEW("rigid.print.pantone_setup", "Pantone ink, each", "₹ a job", when="capability.pantone"),
+            NEW("rigid.print.offset_plate_unit", "Offset plate priced", "plate_unit"),
             NEW("rigid.print.offset_extra_pass", "Second pass on the press", "₹ a job"),
+            NEW("rigid.print.heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
+            NEW("rigid.print.inline_coat_per_1000", "Coating on the press (inline), instead of a coating pass", "₹/1,000 sheets"),
         ], when="capability.print_methods_by_type.rigid~offset"),
         G("rigid_digital", "Digital printing", "rigid", [L("rigid.print.digital_card_per_m2"), L("rigid.print.digital_card_setup")],
           when="capability.print_methods_by_type.rigid~digital"),
         G("rigid_screen", "Screen printing", "rigid", [L("rigid.print.screen_card_setup"), L("rigid.print.screen_card_per_1000"),
                                                        NEW("rigid.minimums.screen_card", "Screen minimum", "₹/job")],
           when="capability.print_methods_by_type.rigid~screen"),
+        NEW("rigid.print.proof_inr", "Proof, on a new design", "₹",
+            when="capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen"),
     ]),
     G("rigid_finish", "Surface finish", "rigid", [
         NEW("rigid.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", when="capability.finishes_by_type.rigid~gloss_lam"),
