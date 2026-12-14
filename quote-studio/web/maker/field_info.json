@@ -2668,5 +2668,130 @@
   "key": "rigid.wrap_gap_mm",
   "label": "Gap between wraps",
   "text": "The space you leave between wrap blanks on the press sheet. Wraps are cut one-up, so they need a gap. Blank: your litho-lam gap."
+ },
+ {
+  "key": "step_minimums.window_patch",
+  "label": "Window patching minimum",
+  "text": "Lowest charge for a window patching job: set-up and run together. Blank: no minimum."
+ },
+ {
+  "key": "carton.board_freight_pct",
+  "label": "Inward freight on board",
+  "text": "What bringing carton board to your factory adds, as % of the board price. Blank: none."
+ },
+ {
+  "key": "carton.sheeting_per_kg",
+  "label": "Sheeting reels into sheets",
+  "text": "If you buy board in reels, what cutting it into sheets costs you, ₹ a kg of board. Blank: you buy sheets."
+ },
+ {
+  "key": "printing.heavy_coverage_pct",
+  "label": "Heavy coverage, extra",
+  "text": "Extra on the offset run for full-bleed or heavy ink coverage, as % of the run. Blank: none."
+ },
+ {
+  "key": "printing.uv_offset_pct",
+  "label": "UV inks on metallic board, extra",
+  "text": "Extra on the offset run when the board is metallic and needs UV inks, as % of the run. Blank: none."
+ },
+ {
+  "key": "printing.inline_coat_per_1000",
+  "label": "Coating on the press (inline)",
+  "text": "If your press coats the sheet as it prints, its rate per 1,000 sheets. It replaces the separate coating pass. Blank: a separate pass."
+ },
+ {
+  "key": "printing.proof_inr",
+  "label": "Proof, on a new design",
+  "text": "What you charge for a printed proof before the run, once a new design. Blank: no proof charge."
+ },
+ {
+  "key": "carton.finish.lam_setup",
+  "label": "Lamination set-up",
+  "text": "Setting up the laminator, once a job. Blank: none."
+ },
+ {
+  "key": "carton.finish.coat_setup",
+  "label": "Coating set-up",
+  "text": "Setting up the coater, once a job. Blank: none."
+ },
+ {
+  "key": "rigid.finish.lam_setup",
+  "label": "Lamination set-up",
+  "text": "Setting up the laminator for rigid wraps, once a job. Blank: none."
+ },
+ {
+  "key": "rigid.finish.coat_setup",
+  "label": "Coating set-up",
+  "text": "Setting up the coater for rigid wraps, once a job. Blank: none."
+ },
+ {
+  "key": "carton.folder_gluer.corner4_per_1000",
+  "label": "4-corner gluing, extra",
+  "text": "Extra for gluing a tray at four corners on the folder-gluer, per 1,000 cartons."
+ },
+ {
+  "key": "carton.folder_gluer.corner6_per_1000",
+  "label": "6-corner gluing, extra",
+  "text": "Extra for gluing a hexagon carton at six corners, per 1,000 cartons."
+ },
+ {
+  "key": "carton.hang_tab_per_1000",
+  "label": "Hang-tab hole punching",
+  "text": "Punching the peg hole in a hang-tab carton, per 1,000 cartons."
+ },
+ {
+  "key": "carton.insert_per_piece",
+  "label": "Insert, made and fitted",
+  "text": "One rate for an insert in a carton, made (or bought) and fitted. In detail: your board, Cutting and fitting, or your bought prices."
+ },
+ {
+  "key": "carton.packing.labour_per_box",
+  "label": "Packing labour",
+  "text": "Counting and packing finished cartons, ₹ a carton."
+ },
+ {
+  "key": "carton.packing.shrink_per_bundle",
+  "label": "Shrink-wrap, a bundle",
+  "text": "Shrink-wrapping one bundle of cartons, ₹ a bundle."
+ },
+ {
+  "key": "carton.packing.per_bundle",
+  "label": "Cartons in a bundle",
+  "text": "How many cartons you shrink-wrap together."
+ },
+ {
+  "key": "carton.packing.shipper_inr",
+  "label": "Shipper carton",
+  "text": "One corrugated shipper the cartons are packed in, ₹ each."
+ },
+ {
+  "key": "carton.packing.per_shipper",
+  "label": "Cartons in a shipper",
+  "text": "How many cartons go in one shipper."
+ },
+ {
+  "key": "carton.other_charges",
+  "label": "Other charges on cartons",
+  "text": "Charges only for mono cartons, per carton, sheet, kg, m² or job. Charges for every box type are under For every box type."
+ },
+ {
+  "key": "carton.wastage.cost_pct",
+  "label": "Wastage + rejection, cartons",
+  "text": "Your wastage on cartons as % of the board (or the whole cost). Blank: your % for every box type."
+ },
+ {
+  "key": "carton.wastage.cost_base",
+  "label": "Applies to",
+  "text": "Whether the carton wastage % is on the board only or on the whole carton cost."
+ },
+ {
+  "key": "carton.wastage.job_sheets",
+  "label": "Set-up sheets a job",
+  "text": "Sheets spoiled setting up a carton job, once a job."
+ },
+ {
+  "key": "carton.max_colours",
+  "label": "Colours on cartons, at most",
+  "text": "The most colours you print on a mono carton. Blank: your press."
  }
 ]

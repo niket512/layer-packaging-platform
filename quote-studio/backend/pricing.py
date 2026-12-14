@@ -225,6 +225,8 @@ DEFAULT_RATE_CARD = {
         # offset run by sheet slab (NEO M5): ₹ per 1,000 sheets a colour for jobs up to 1,000 sheets (billed as at
         # least 1,000), up to 3,000, and 5,000 and over; a blank slab uses offset_per_1000. None = the flat run
         "offset_quick_per_sheet": None,   # 15 Dec (mono v3): the offset Quick form on card: ₹ a sheet a colour; None = use the detail rows
+        # 15 Dec (mono v5): offset Full extras on card: heavy-coverage and UV-ink surcharges (% of the run), coating on the press, a proof
+        "heavy_coverage_pct": None, "uv_offset_pct": None, "inline_coat_per_1000": None, "proof_inr": None,
         "offset_min_1000": None,          # ... and whether a short run is still billed as 1,000 sheets a colour
         "offset_slabs": None,
         "pantone_setup": None,            # extra set-up for a Pantone ink on offset, ₹ a job; None = priced as a normal colour
@@ -338,6 +340,7 @@ DEFAULT_RATE_CARD = {
         },
         "glue_flap_mm": 15,               # carton glue flap (corrugated keeps geometry.glue_flap_mm)
         "folder_gluer": {"setup": 800, "per_1000": 250, "lock_per_1000": 150,   # straight-line; crash-lock extra
+                         "corner4_per_1000": None, "corner6_per_1000": None,    # 15 Dec (mono v5): 4- and 6-corner gluing extra (trays, hexagon)
                          "min_mm": None, "max_mm": None},                       # smallest and largest carton blank [w, l]; stored only
         "hand_glue_per_box": None,        # hand gluing the side seam, ₹ a box; None = not offered (cheaper one is used)
         "glue_per_box_by_qty": None,      # 13 Dec (P5): the Gluing summary: [{min_qty, value ₹/box}]
@@ -353,10 +356,18 @@ DEFAULT_RATE_CARD = {
         "finish": {},
         "minimums": {},
         "packing_per_box": None,
+        # 15 Dec (mono v5): the Full sides the model agreed. All blank = as before (saved cards don't move)
+        "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},
+        "insert_per_piece": None,         # Inserts Quick: an insert made (or bought) and fitted, ₹ a piece
+        "board_freight_pct": None, "sheeting_per_kg": None,     # Board Full: inward freight on board, sheeting reels into sheets
+        "hang_tab_per_1000": None,        # Gluing Full: punching the hang-tab hole, ₹ per 1,000 cartons
+        "max_colours": None,              # Carton line: colours on cartons, at most; blank = the press's
+        "other_charges": [],              # the carton's own other charges (on top of the ones for every box type)
         "insert_fit_per_box": None,       # 15 Dec: fitting an insert (made or bought) into a carton, ₹ a carton; blank = the shared hand-assembly rate
         "window_per_box_by_qty": None,    # 15 Dec: the Window Quick form: one ₹ a carton, film and patching in it
         # 15 Dec (D2): wastage counted in sheets for cartons: make-ready sheets per colour and per process, plus a running %
-        "wastage": {"mode": None, "offset_per_colour": None, "lamination": None, "die_cut": None, "gluing": None, "run_pct": None},
+        "wastage": {"mode": None, "offset_per_colour": None, "lamination": None, "die_cut": None, "gluing": None, "run_pct": None,
+                    "cost_pct": None, "cost_base": None, "job_sheets": None},   # 15 Dec (mono v5): the carton's own Quick %; blank = the shared one
         "min_qty": 1000,                  # carton MOQ: smaller orders come for review
         # 15 Dec (mono v3): the carton's own sheet margins on the press sheet; blank = the geometry.press_* ones (a card saved before
         # this prices as it did). New factories are seeded 3 / 0 / 10: carton dies share cut lines, so the gap is 0.
@@ -760,8 +771,28 @@ def validate_rate_card(rc):
         if x_ is not None and (isinstance(x_, bool) or not isinstance(x_, (int, float)) or x_ < 0):
             bad.append(p_)
     cwst = full["carton"].get("wastage") or {}
-    if cwst.get("mode") not in (None, "sheets") or any(v is not None and k != "mode" and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in cwst.items()):
+    if cwst.get("mode") not in (None, "sheets") or cwst.get("cost_base") not in (None, "cost", "board") \
+            or any(v is not None and k not in ("mode", "cost_base") and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in cwst.items()):
         bad.append("carton.wastage")
+    # 15 Dec (mono v5): the new Full-side numbers, each blank or 0 and up
+    def neg_(x):
+        return x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0)
+    cpk = full["carton"].get("packing")
+    if cpk is not None and (not isinstance(cpk, dict) or any(neg_(v) for v in cpk.values())):
+        bad.append("carton.packing")
+    for k_ in ("insert_per_piece", "board_freight_pct", "sheeting_per_kg", "hang_tab_per_1000", "max_colours"):
+        if neg_(full["carton"].get(k_)):
+            bad.append(f"carton.{k_}")
+    for k_ in ("corner4_per_1000", "corner6_per_1000"):
+        if neg_((full["carton"].get("folder_gluer") or {}).get(k_)):
+            bad.append(f"carton.folder_gluer.{k_}")
+    for k_ in ("heavy_coverage_pct", "uv_offset_pct", "inline_coat_per_1000", "proof_inr"):
+        if neg_(full["printing"].get(k_)):
+            bad.append(f"printing.{k_}")
+    coc = full["carton"].get("other_charges")
+    if coc is not None and (not isinstance(coc, list) or any(not isinstance(c, dict) or c.get("basis") not in OTHER_BASIS or neg_(c.get("inr")) or c.get("inr") is None
+                                                             for c in coc)):
+        bad.append("carton.other_charges")
     wpb = full["carton"].get("window_per_box_by_qty")
     if wpb is not None and (not isinstance(wpb, list) or not all(isinstance(r_, dict) and _isnum(r_.get("min_qty")) and r_["min_qty"] >= 1 and _isnum(r_.get("value")) and r_["value"] >= 0 for r_ in wpb)):
         bad.append("carton.window_per_box_by_qty")
@@ -1243,13 +1274,15 @@ def _with_own(rc, c, prefix):
     modes = rc.get("modes") or {}
     fin = {k: v for k, v in (c.get("finish") or {}).items() if v is not None}
     mins = {k: v for k, v in (c.get("minimums") or {}).items() if v is not None}
-    if modes.get(f"{prefix}_foil") == "simple" and (_isnum(fin.get("foil_per_1000")) or c.get("finish")):
+    eff, fin_m = modes.get(f"{prefix}_effects"), modes.get(f"{prefix}_finish")      # 15 Dec (mono v5): one Quick/Full tick a card
+    if eff == "simple" and (_isnum(fin.get("foil_per_1000")) or c.get("finish")):
         fin.update(foil_per_sq_in=None, foil_block_per_sq_in=None)          # run and block, not by area (own or shared)
-    elif modes.get(f"{prefix}_foil") == "detail":
+    elif eff == "detail":
         fin.pop("foil_per_1000", None); fin.pop("foil_block", None)
-    if modes.get(f"{prefix}_finish_min") == "simple" and c.get("finish"):
-        mins.update(laminate=0, varnish=0)                                    # "No minimum"
-    if modes.get(f"{prefix}_effects_min") == "simple" and c.get("finish"):
+    if fin_m == "simple" and c.get("finish"):
+        mins.update(laminate=0, varnish=0)                                    # Quick: no minimum, no set-up
+        fin.update(lam_setup=None, coat_setup=None)
+    if eff == "simple" and c.get("finish"):
         mins.update(spot_uv=0, foil=0, emboss=0, metallic_ink=0)
     pack, strip, fit = c.get("packing_per_box"), c.get("strip_per_1000"), c.get("insert_fit_per_box")
     if not (fin or mins or _isnum(pack) or _isnum(strip) or _isnum(fit)):
@@ -2961,8 +2994,9 @@ def check(s, rc, geo):
     if pm != "none" and pm not in mine:
         cannot.append({"flexo": "No flexo printing", "offset": "No offset / litho-lam printing",
                        "digital": "No digital printing", "screen": "No screen printing"}[pm])
-    if (pm in ("flexo", "screen") or pm == "offset" and pm in mine) and s["print_colours"] > cap["max_colours"]:
-        cannot.append(f"Prints up to {cap['max_colours']} colours")
+    mxc = (rc.get("carton") or {}).get("max_colours") if carton and _isnum((rc.get("carton") or {}).get("max_colours")) else cap["max_colours"]
+    if (pm in ("flexo", "screen") or pm == "offset" and pm in mine) and s["print_colours"] > mxc:     # 15 Dec: cartons may have their own limit
+        cannot.append(f"Prints up to {mxc:g} colours")
     if _litho_inside(s) and "flexo" not in mine:
         cannot.append("Inside print on litho-lam needs flexo")       # the inside is the flute's kraft liner
     if geo["cutouts"] and not ops["strip"]["offered"]:
@@ -2999,7 +3033,8 @@ def check(s, rc, geo):
     for x in s["extras"]:
         if x not in cap["extras"] or rules.get("extras", True):
             review.append(f"{extra_name(x)} requested")
-    if s["insert"] in INSERT_BOUGHT and bought_insert_rate(rc, s["insert"]) is None:
+    iq_ = route == "card" and (rc.get("modes") or {}).get("carton_inserts") == "simple" and _isnum((rc.get("carton") or {}).get("insert_per_piece"))
+    if s["insert"] in INSERT_BOUGHT and bought_insert_rate(rc, s["insert"]) is None and not iq_:     # 15 Dec: the carton's ₹ a piece covers any kind
         review.append(f"{INSERT_BOUGHT[s['insert']]} insert: priced as a board insert until the factory confirms")
     elif s["insert"] != "none" and (not cap["inserts"] or rules.get("insert")):
         review.append("Insert requested")
@@ -3857,6 +3892,8 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
             tool("plates", pj["plate_label"], pj["plates"])
         op(pj["label"] + " wrap", pm, psheets, pj["setup"], pj["run"], pj["note"])
     for it in _rigid_foil_area(s, fn, q * (1 + wpct), _finish_jobs(s, fn, psheets, parea, q * (1 + wpct), psheets, parea)):
+        if modes.get("rigid_finish") != "simple" and it["machine"] in ("laminate", "varnish"):      # 15 Dec: Surface finish in detail: a set-up
+            it["setup"] += _num(fn.get("lam_setup" if it["machine"] == "laminate" else "coat_setup"))
         it["run"] = floor(it["machine"], it["setup"], it["run"])
         finish += it["run"]
         if it["setup"]:
@@ -4341,6 +4378,10 @@ def wastage_plan(s, rc, geo, route, q=None):
         run = _num(cw.get("run_pct"))
         return {"mode": "dynamic", "setup_sheets": setup, "parts": parts, "run_pct": round(run, 2), "die": None,
                 "text": f"Wastage: {setup} set-up sheets + {run:g}% running", "detail": ", ".join(f"{WASTE_LABEL.get(p_['key'], p_['key'])} {p_['sheets']}" for p_ in parts)}
+    if _card(s) and cw.get("mode") != "sheets" and _isnum(cw.get("cost_pct")):    # 15 Dec (mono v5): the carton's own Quick %
+        w = {**w, "mode": "cost", "cost_pct": cw["cost_pct"], "cost_by_qty": None,
+             **({"cost_base": cw["cost_base"]} if cw.get("cost_base") in ("cost", "board") else {}),
+             **({"job_sheets": cw["job_sheets"]} if _isnum(cw.get("job_sheets")) else {})}
     if w.get("mode") == "cost":                   # 13 Dec: no wastage sheets at all; the % is added to the cost at the end
         pct = w.get("cost_pct") if _isnum(w.get("cost_pct")) else DEFAULT_RATE_CARD["materials"]["wastage"]["cost_pct"]
         if q is not None:
@@ -4468,7 +4509,7 @@ QTY_RATE_PATHS = {
 }
 # the steps that can carry a minimum charge ("laminate" is the finishing machine key _finish_jobs uses)
 MIN_STEPS = ("slot_crease", "die_cut", "rotary_die", "digital_cut", "flexo", "offset", "screen", "folder_gluer", "rigid_machine",
-             "laminate", "varnish", "spot_uv", "foil", "emboss", "metallic_ink", "carton_die_cut")
+             "laminate", "varnish", "spot_uv", "foil", "emboss", "metallic_ink", "carton_die_cut", "window_patch", "screen_card")
 
 
 LAMINATIONS = ("gloss_lam", "matte_lam", "soft_touch", "thermal", "pet_lam")           # films: priced per m² of sheet, "laminate" step
@@ -4540,6 +4581,26 @@ def with_qty_rates(rc, q, sheets=None, psheets=None):
             node = node[k]
         node[parts[-1]] = val
     return out
+
+
+CARTON_CORNERS = {"0730": 6, "0718": 4}           # 15 Dec (mono v5): designs glued at their corners on the folder-gluer (hexagon, glued-corner tray)
+
+
+def carton_packing_cost(q, pk, quick):
+    """15 Dec (mono v5): Packing in detail: labour a carton + shrink-wrap a bundle + a shipper carton, by the counts given.
+    Nothing given = the Quick rate (quick ₹ a carton), so a saved card prices as before."""
+    pk = pk if isinstance(pk, dict) else {}
+    if not any(_isnum(pk.get(k)) for k in ("labour_per_box", "shrink_per_bundle", "shipper_inr")):
+        return q * quick, None
+    amt = q * _num(pk.get("labour_per_box"))
+    parts = []
+    if _num(pk.get("labour_per_box")):
+        parts.append(f"labour ₹{_num(pk['labour_per_box']):g} a carton")
+    if _num(pk.get("shrink_per_bundle")) and _num(pk.get("per_bundle")) > 0:
+        b = math.ceil(q / pk["per_bundle"]); amt += b * pk["shrink_per_bundle"]; parts.append(f"{b:,} bundles shrink-wrapped")
+    if _num(pk.get("shipper_inr")) and _num(pk.get("per_shipper")) > 0:
+        b = math.ceil(q / pk["per_shipper"]); amt += b * pk["shipper_inr"]; parts.append(f"{b:,} shippers")
+    return amt, ", ".join(parts)
 
 
 def _at_quantity(q, s, rc, geo, layout, board, route, src):
@@ -4621,8 +4682,12 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                          "inr": 0 if repeat else round(inr), "reused": repeat})
 
     # board: made from paper reels, or bought as sheets
+    md = rc.get("modes") or {}
+    cb = rc.get("carton") or {}
     if carton:                        # carton board sheets, bought by the kg (wastage included)
-        material = area * board["inr_m2"]
+        full_b = md.get("carton_board") != "simple"   # 15 Dec (mono v5): Board in detail adds sheeting and inward freight
+        material = area * (board["inr_m2"] + (board["kg_m2"] * _num(cb.get("sheeting_per_kg")) if full_b else 0)) \
+            * (1 + (_num(cb.get("board_freight_pct")) if full_b else 0) / 100)
         calc["board"] = {"kind": "carton", "area": area, "inr_m2": board["inr_m2"], "material": material}
         box += material
         add("carton_board", material)
@@ -4696,6 +4761,16 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                                      "offset_plate": pr["board_offset_plate"] if _isnum(pr.get("board_offset_plate")) else pr["offset_plate"],
                                      **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {})}
         pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
+        if carton and pm == "offset" and md.get("carton_offset") != "simple":     # 15 Dec (mono v5): offset in detail: heavy coverage, UV inks
+            sur = (_num(pr.get("heavy_coverage_pct")) if s.get("coverage") == "full" else 0) \
+                + (_num(pr.get("uv_offset_pct")) if "metallic_paper" in s["extras"] else 0)
+            if sur:
+                pj["run"] *= 1 + sur / 100
+                pj["note"] = (pj["note"] + " · " if pj["note"] else "") + f"+{sur:g}% " + " and ".join(
+                    x for x, on in (("heavy coverage", s.get("coverage") == "full" and _num(pr.get("heavy_coverage_pct"))),
+                                    ("UV inks", "metallic_paper" in s["extras"] and _num(pr.get("uv_offset_pct")))) if on)
+        if carton and _num(pr.get("proof_inr")):                              # a proof before the run, once a design
+            tool("proof", "Proof", pr["proof_inr"])
         if pm in ("offset", "screen"):
             mk_ = "screen_card" if pm == "screen" and carton and _isnum(minimums.get("screen_card")) else pm      # 15 Dec: the card's own screen minimum
             pj["run"] = floor(mk_, pj["setup"], pj["run"])
@@ -4732,6 +4807,13 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     lsheets = fsheets if lw is None else math.ceil(q / ups * (1 + lw / 100)) + ws.get("lamination", 0)
     larea = farea if lw is None else lsheets * sheet_m2
     jobs = _finish_jobs(s, fn, fsheets, farea, fsheets * ups, lsheets, larea)
+    if carton:                                        # 15 Dec (mono v5): coating on the press (offset in detail), set-ups (Surface finish in detail)
+        inline = _num(pr.get("inline_coat_per_1000")) if pm == "offset" and md.get("carton_offset") != "simple" else 0
+        for it in jobs:
+            if it["machine"] == "varnish" and inline:
+                it.update(label=it["label"] + " on the press (inline)", machine="offset", run=psheets * inline / 1000)
+            elif md.get("carton_finish") != "simple" and it["machine"] in ("laminate", "varnish"):
+                it["setup"] += _num(fn.get("lam_setup" if it["machine"] == "laminate" else "coat_setup"))
     for it in (_carton_foil_area(s, fn, fsheets * ups, jobs) if carton else jobs):
         it["run"] = floor(it["machine"], it["setup"], it["run"])
         finish += it["run"]
@@ -4740,7 +4822,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         if it["tool"]:
             tool(*it["tool"])
         op(it["label"], it["machine"], it["units"], it["setup"], it["run"], "", it["waste_key"])
-    if "metallic_paper" in s["extras"] and (rc.get("modes") or {}).get("metallic") != "simple":      # metallic top paper: a premium per m² of sheet or per kg of it (15 Dec: "Not offered" on its summary: not priced)
+    if "metallic_paper" in s["extras"] and (rc.get("modes") or {}).get("metallic") != "simple" and not (carton and md.get("carton_board") == "simple"):      # metallic top paper: a premium per m² of sheet or per kg of it (15 Dec: "Not offered" on its summary: not priced)
         top_kg_m2 = (board["layers"][0]["gsm"] if board.get("layers") else 0) / 1000
         mp = parea * _num(fn.get("metallic_paper_premium")) * (top_kg_m2 if fn.get("metallic_paper_unit") == "kg" else 1)
         finish += mp
@@ -4821,6 +4903,14 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         pieces = max(1, int(geo.get("pieces") or 1))
         jc = (fg.get("setup") or 0) + q * pieces * ((fg.get("per_1000") or 0) + (fg.get("lock_per_1000") or 0 if lock else 0)) / 1000
         jc = (fg.get("setup") or 0) + floor("folder_gluer", fg.get("setup") or 0, jc - (fg.get("setup") or 0))
+        corners = CARTON_CORNERS.get(s.get("design"))         # 15 Dec (mono v5): corner gluing and the hang-tab hole, on Gluing in detail
+        gx = q * pieces * _num(fg.get(f"corner{corners}_per_1000")) / 1000 if corners else 0.0
+        hang = (designs.get(s.get("design")) or {}).get("carton_family") == "c_hanger"
+        hx = q * _num(cb.get("hang_tab_per_1000")) / 1000 if hang else 0.0
+        if gx or hx:
+            box += gx + hx
+            add("joining", gx + hx)
+            op(" and ".join(x for x, v in ((f"{corners}-corner gluing", gx), ("Hang-tab punching", hx)) if v), "folder_gluer", q, 0, gx + hx)
         hand = (rc.get("carton") or {}).get("hand_glue_per_box")
         hc = q * pieces * _num(hand) if hand is not None and not lock else None    # crash-lock: always the machine
         if hc is not None and outside_folder_gluer(geo, rc):       # 15 Dec: a blank the folder-gluer can't run is pasted by hand
@@ -4848,10 +4938,12 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         op(OP_LABEL[j], {"side_glue": "glue", "stitch": "stitch", "tape_joint": "tape", "lock_bottom": "lockbottom"}[j],
            q, 0, jc, f"{sw['pins']} {STITCH_WIRES[sw['wire']].lower()}s a joint" if sw and sw["wire"] else "")
     if not by_weight:
-        box += q * mk["packing_per_box"]
-        add("packing", q * mk["packing_per_box"])
-        if mk["packing_per_box"]:
-            op("Pack", "fitting", q, 0, q * mk["packing_per_box"])
+        pk_amt, pk_note = carton_packing_cost(q, cb.get("packing"), mk["packing_per_box"]) if carton and md.get("carton_packing") != "simple" \
+            else (q * mk["packing_per_box"], None)                  # 15 Dec (mono v5): Packing in detail: labour, shrink-wrap, shippers
+        box += pk_amt
+        add("packing", pk_amt)
+        if pk_amt:
+            op("Pack", "fitting", q, 0, pk_amt, pk_note or "")
     add("print", printing)
     add("finishing", finish)
 
@@ -4867,11 +4959,16 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if geo["window_m2"]:
         wsu = _num(ops["window_patch"].get("setup"))                  # 15 Dec: setting up the window patcher, once a job
         w = q * (ops["window_patch"]["per_box"] + geo["window_m2"] * ops["window_patch"]["film_per_m2"]) + wsu
+        w = wsu + floor("window_patch", wsu, w - wsu)               # 15 Dec (mono v5): a minimum for the window patcher
         feats += w
         op("Window patching", "window", q, wsu, w - wsu)
 
     # inserts
-    if s["insert"] != "none":
+    iq = cb.get("insert_per_piece") if carton and md.get("carton_inserts") == "simple" else None
+    if s["insert"] != "none" and _isnum(iq):          # 15 Dec (mono v5): the Inserts Quick: ₹ a piece, made (or bought) and fitted
+        insert += q * iq
+        op("Inserts (your rate)", "partition", q, 0, q * iq, f"₹{iq:g} a piece, fitted")
+    elif s["insert"] != "none":
         L, W, H = sorted(s["inner_dims"][:2], reverse=True) + [s["inner_dims"][2]]
         n = max(1, int(s.get("items_per_box") or 1))
         kind = s["insert"]
@@ -4928,7 +5025,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     units = {"box": q, "sheet": sheets, "kg": board_kg, "m2": area, "job": 1,
              "pct": (box + printing + finish + feats + insert) / 100}     # % of the job's cost before margin
     other_rows = []
-    for c in rc.get("other_charges") or []:
+    for c in (rc.get("other_charges") or []) + (list(cb.get("other_charges") or []) if carton else []):     # 15 Dec: + the carton's own
         if not isinstance(c, dict) or c.get("basis") not in units:
             continue
         amt = float(c.get("inr") or 0) * units[c["basis"]]

@@ -89,6 +89,7 @@ RATE_SECTIONS = [
           "capability.print_methods~offset"),
          ("capability.press_units", "Colours in one pass", "press_units", "4 on a 4-colour press. A job with more colours takes a second pass",
           "capability.print_methods~offset"),
+         ("carton.max_colours", "Colours on cartons, at most", "colours", "Blank: what your press prints", CARD),
          ("carton.layout.trim_mm", "Trim, each side", "mm", "Paper trimmed off each edge of the sheet. Blank: your litho-lam press margin", CARD_OR_RIGID),
          ("carton.layout.gap_mm", "Gap between cartons", "mm", "Usually 0: neighbouring cartons share a cut line. Blank: your litho-lam press margin", CARD),
          ("carton.layout.gripper_mm", "Gripper", "mm", "The edge the press holds, left unprinted. Blank: your litho-lam press margin", CARD_OR_RIGID),

@@ -638,6 +638,11 @@ function blankMeans(path) {
   const fb = { 'printing.digital_card_per_m2': 'printing.digital_per_m2', 'printing.digital_card_setup': 'printing.digital_setup', 'printing.screen_card_setup': 'printing.screen_setup',
     'printing.screen_card_per_1000': 'printing.screen_per_1000' }[path];        // a card carton's own printing rate: blank prices on the corrugated one until it is typed
   if (fb) { const v = quoteTabs().includes('corrugated') ? get(S.draft, fb) : null; return typeof v === 'number' ? `uses ${num(v)}` : null; }
+  if (path === 'carton.wastage.cost_pct') { const v = get(S.draft, 'materials.wastage.cost_pct'); return typeof v === 'number' ? `uses ${num(v)}` : null; }
+  if (path.startsWith('carton.packing.') && ['labour_per_box', 'shrink_per_bundle', 'shipper_inr'].every(k => get(S.draft, `carton.packing.${k}`) == null)) {
+    const v = get(S.draft, 'carton.packing_per_box') ?? get(S.draft, 'making.packing_per_box');       // all blank: the Quick rate prices
+    if (path === 'carton.packing.labour_per_box' && typeof v === 'number') return `uses ${num(v)}`;
+  }
   const cl = { 'rigid.extras.magnet_each': ['magnet', 'rigid.extras.magnet_pair'], 'rigid.extras.magnet_fit': ['magnet', 'rigid.extras.magnet_pair'],
     'rigid.extras.ribbon_per_m': ['ribbon', 'rigid.extras.ribbon'], 'rigid.extras.ribbon_fit': ['ribbon', 'rigid.extras.ribbon'] }[path];
   if (cl) {                                 // 15 Dec (rigid v1): both Full rows blank: the fitted rate prices (a saved card's rule)
@@ -2689,10 +2694,11 @@ const SHEET_DRAWN = new Set(['screen']);
 const ALSO_AFTER = { carton: { bought_inserts: 'carton_inserts' }, rigid: { carton_die: 'rigid_effects' } };         // a node another tab owns sits after this one of the tab's own
 // 15 Dec: the Mono carton tab reads as its ten components in order; a component whose rates are one shared set (finishing, packing, other
 // charges) shows a one-line pointer in its place, so each is still asked once
-const SHARED_POINTERS = { carton: [
-  { after: ['carton_packing'], title: 'Other charges', text: 'Transport and any other charge: under For every box type → Profit and terms' }] };
+const SHARED_POINTERS = {};       // 15 Dec (mono v5): Mono carton has its own Other charges card
 function treeSecsFor(g) {
-  const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
+  // 15 Dec (mono v5): with no corrugated, each box type has its own Finishing, Packing and fitting: the shared cards would ask them twice
+  const ownOnly = g === 'common' && !quoteTabs().includes('corrugated') ? new Set(['finishing', 'packing', 'extra_work']) : new Set();
+  const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !ownOnly.has(n.id) && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
   const own = nodes.filter(n => n.tab === g), alien = nodes.filter(n => n.tab !== g), after = ALSO_AFTER[g] || {};
   const order = [...own];
   for (const n of alien) { const i = order.findIndex(x => x.id === after[n.id]); order.splice(i >= 0 ? i + 1 : order.length, 0, n); }

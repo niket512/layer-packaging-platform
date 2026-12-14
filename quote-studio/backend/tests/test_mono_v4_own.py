@@ -65,13 +65,13 @@ class QuickForms(unittest.TestCase):
 class TicksOnOwnCards(unittest.TestCase):
     def test_foil_run_or_area_only_one_prices(self):
         fin = {"foil_per_1000": 1500, "foil_block": 2500, "foil_per_sq_in": 5.0, "foil_block_per_sq_in": 300}
-        quick = lambda f: his_card(capability=CAP, modes={"carton_foil": "simple"}, carton={"finish": {**fin, **f}})
+        quick = lambda f: his_card(capability=CAP, modes={"carton_effects": "simple"}, carton={"finish": {**fin, **f}})
         self.assertEqual(pb(quick({}), extras=["foil"]), pb(quick({"foil_per_sq_in": 50.0}), extras=["foil"]))
-        full = lambda f: his_card(capability=CAP, modes={"carton_foil": "detail"}, carton={"finish": {**fin, **f}})
+        full = lambda f: his_card(capability=CAP, modes={"carton_effects": "detail"}, carton={"finish": {**fin, **f}})
         self.assertEqual(pb(full({}), extras=["foil"]), pb(full({"foil_per_1000": 99999}), extras=["foil"]))
 
     def test_minimums_on_no_minimum_are_off(self):
-        c = lambda mode: his_card(capability=CAP, modes={"carton_finish_min": mode}, carton={"finish": {"varnish_per_m2": 0.25}, "minimums": {"varnish": 99999}})
+        c = lambda mode: his_card(capability=CAP, modes={"carton_finish": mode}, carton={"finish": {"varnish_per_m2": 0.25}, "minimums": {"varnish": 99999}})
         self.assertLess(pb(c("simple")), pb(c("detail")))
 
 
