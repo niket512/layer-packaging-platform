@@ -309,26 +309,31 @@ class PrintingRowsAreShownWhereTheyPrice(unittest.TestCase):
                     self.assertIn(f"printing.{k}", drawn, f"{tab}: printing.{k} moves its price but is not on its tab")
 
 
+def visible_paths(card):
+    """Every Quotation path this card shows: the tree's leaves whose own condition and every parent's condition hold (shared helper)."""
+    full = pricing.card_for_form(card)
+    need = catalog.implied_ops(full)
+    out = set()
+
+    def walk(n, ok):
+        if not n.get("kind"):
+            if ok and n.get("path") and (not n.get("when") or catalog.shown(n["when"], full, need)):
+                out.add(n["path"])
+            return
+        ok = ok and not n.get("hidden") and (not n.get("when") or catalog.shown(n["when"], full, need))
+        for c in (n.get("children") or []) + (n.get("summary") or []) + (n.get("detail") or []):
+            walk(c, ok)
+    for n in catalog.QUOTE_TREE:
+        walk(n, True)
+    return out
+
+
 class MachineRatesFollowTheirTick(unittest.TestCase):
     """15 Dec: a machine unticked in Factory → Machines you run takes its Quotation rates off the page (found: the folder-gluer's rates
     stayed in Mono carton → Gluing after it was unticked). Each machine in catalog.MACHINES names its rates."""
 
     def visible(self, card):
-        full = pricing.card_for_form(card)
-        need = catalog.implied_ops(full)
-        out = set()
-
-        def walk(n, ok):
-            if not n.get("kind"):
-                if ok and n.get("path") and (not n.get("when") or catalog.shown(n["when"], full, need)):
-                    out.add(n["path"])
-                return
-            ok = ok and not n.get("hidden") and (not n.get("when") or catalog.shown(n["when"], full, need))
-            for c in (n.get("children") or []) + (n.get("summary") or []) + (n.get("detail") or []):
-                walk(c, ok)
-        for n in catalog.QUOTE_TREE:
-            walk(n, True)
-        return out
+        return visible_paths(card)
 
     def set_machine(self, card, m, on):
         tk = m["tick"]
@@ -398,3 +403,51 @@ class RigidStockAndOptions(unittest.TestCase):
         self.assertEqual(where["capability.rigid.kappa"], ("rigid_stock", "multi:rigid_greyboard"))
         self.assertIn("table:rigid_kappa", [f[2] for s in fsecs("quote") for f in s["fields"] if f[0] == "rigid.kappa"])
         self.assertIn("(get(S.draft, 'capability.rigid.kappa') || [])", JS)          # the Quotation table shows only the ticked thicknesses
+
+    # ---- R2: inside linings
+    BOOK = {"design": "R-BOOK", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "closure": "magnet",
+            "print_method": "none", "quantity": 1000}
+
+    def test_r2_gold_unticked_in_factory_is_not_offered_and_its_rate_leaves_quotation(self):
+        rc = self.kaveri()
+        self.assertEqual(rc["capability"]["rigid"]["linings"], ["paper", "gold"])            # written out from what is priced today
+        self.assertTrue(pricing.quote({**self.BOOK, "inside_wrap": "gold"}, rc)["can_make"])
+        self.assertIn("rigid.inside.gold_per_m2", visible_paths(rc))
+        rc["capability"]["rigid"]["linings"] = ["paper"]
+        q = pricing.quote({**self.BOOK, "inside_wrap": "gold"}, rc)
+        self.assertFalse(q["can_make"])
+        self.assertIn("Does not offer a gold inside lining", q["cannot"])
+        self.assertTrue(pricing.quote({**self.BOOK, "inside_wrap": "paper"}, rc)["can_make"])
+        self.assertNotIn("rigid.inside.gold_per_m2", visible_paths(rc))
+        self.assertIn("rigid.inside.paper_per_m2", visible_paths(rc))
+
+    def test_r2_no_inside_lining_ticked_refuses_a_lined_box_and_hides_the_lining_rates(self):
+        rc = self.kaveri()
+        rc["capability"]["rigid"]["linings"] = []
+        q = pricing.quote({**self.BOOK, "inside_wrap": "paper"}, rc)
+        self.assertIn("Does not line boxes inside", q["cannot"])
+        shown = visible_paths(rc)
+        self.assertEqual({"rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2", "rigid.inside.fit_per_shell"} & shown, set())
+        self.assertIn("rigid.extras.liner_per_m2", shown)                                      # the book-box cover liner is not an inside lining
+
+    def test_r2_a_card_that_never_answered_keeps_today_offer(self):
+        rc = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        self.assertIsNone(((rc.get("capability") or {}).get("rigid") or {}).get("linings"))
+        full = pricing.full_rate_card(rc)
+        self.assertEqual(pricing.card_for_form(rc)["capability"]["rigid"]["linings"], pricing.rigid_inside_offered(full))
+        rc["rigid"]["inside"]["gold_per_m2"] = None
+        self.assertEqual(pricing.card_for_form(rc)["capability"]["rigid"]["linings"], ["paper"])
+
+    def test_r2_gold_ticked_with_no_rate_is_needed_before_publishing(self):
+        raw = {"capability": {"materials": ["rigid"], "rigid": {"linings": ["paper", "gold"]}}}
+        self.assertIn("rigid.inside.gold_per_m2", [p for p, _ in catalog.onboarding_needed(raw)])
+        raw["rigid"] = {"inside": {"gold_per_m2": 45}}
+        self.assertNotIn("rigid.inside.gold_per_m2", [p for p, _ in catalog.onboarding_needed(raw)])
+        raw["rigid"] = {"inside": {"gold_per_m2": None}}
+        raw["capability"]["rigid"]["linings"] = ["paper"]
+        self.assertNotIn("rigid.inside.gold_per_m2", [p for p, _ in catalog.onboarding_needed(raw)])
+
+    def test_r2_linings_are_ticked_in_factory(self):
+        where = {f[0]: (s["id"], f[2]) for s in fsecs() for f in s["fields"]}
+        self.assertEqual(where["capability.rigid.linings"], ("rigid_addons", "multi:rigid_lining"))
+        self.assertEqual(set(catalog.CHOICES["rigid_lining"]), {"paper", "gold"})

@@ -3043,5 +3043,10 @@
   "key": "capability.rigid.kappa",
   "label": "Kappa board you stock",
   "text": "Tick the thicknesses of premium kappa board you offer. A brand can pick only these, and each needs its price under Quotation. None ticked: you don't offer kappa."
+ },
+ {
+  "key": "capability.rigid.linings",
+  "label": "Inside linings you offer",
+  "text": "Tick the inside linings you offer: paper inside, or gold paper inside. Briefs for a lining you don't tick don't reach you; each ticked one needs its price under Quotation."
  }
 ]

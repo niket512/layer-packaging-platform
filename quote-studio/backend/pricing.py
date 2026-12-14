@@ -79,6 +79,7 @@ DEFAULT_RATE_CARD = {
             "designs": None,              # rigid designs made (R-LID, R-LIDF, R-BOOK, R-DRAW, R-NECK, R-FOLD, R-HINGE, R-DOOR); None = all of them
             "greyboard": ["1.5", "2.0", "2.5"],      # greyboard thicknesses stocked (mm, keys of rigid.greyboard)
             "kappa": None,                           # 15 Dec (R1): kappa thicknesses stocked; None = those priced in rigid.kappa (as before)
+            "linings": None,                         # 15 Dec (R2): inside linings offered, "paper" and/or "gold"; None = paper, and gold once its rate is set (as before)
             "wraps": ["art", "kraft", "texture"],    # wrap papers offered (keys of rigid.wraps)
             "closures": ["magnet", "ribbon"],        # closures fitted
             "inserts": ["eva", "foam", "paperboard", "satin"],   # inserts made for rigid boxes
@@ -1052,6 +1053,9 @@ def _rigid_problems(full):
         v = cap.get(key)
         if not isinstance(v, list) or any(not ok(x) for x in v):
             bad.append(f"capability.rigid.{key}")
+    ln_ = cap.get("linings")                            # 15 Dec (R2): None (never answered) or a list of "paper" / "gold"
+    if ln_ is not None and (not isinstance(ln_, list) or any(x not in ("paper", "gold") for x in ln_)):
+        bad.append("capability.rigid.linings")
     kp_ = cap.get("kappa")                              # 15 Dec (R1): None (never answered) or a list of thicknesses, like greyboard
     if kp_ is not None and (not isinstance(kp_, list) or any(_gb_key(x) is None or not rigid_geo.BOARD_MM[0] <= float(_gb_key(x)) <= rigid_geo.BOARD_MM[1] for x in kp_)):
         bad.append("capability.rigid.kappa")
@@ -2696,6 +2700,8 @@ def card_for_form(rc):
     rg_ = (full.get("capability") or {}).get("rigid")      # 15 Dec (R1): the kappa thicknesses it prices today, written out, so a save keeps the offer
     if isinstance(rg_, dict) and rg_.get("kappa") is None:
         rg_["kappa"] = kappa_offered(full)
+    if isinstance(rg_, dict) and rg_.get("linings") is None:      # 15 Dec (R2): the inside linings it prices today
+        rg_["linings"] = rigid_inside_offered(full)
     cap = full["capability"]                         # 15 Dec (Factory matrix): each box type's own lists, written out from the one list
     for key, one in (("finishes", cap.get("finishes") or []), ("extras", cap.get("extras") or []), ("pantone", cap.get("pantone"))):
         by = cap.get(key + "_by_type") if isinstance(cap.get(key + "_by_type"), dict) else {}
@@ -3619,9 +3625,14 @@ def wrap_m2_rate(wr):
 
 
 def rigid_inside_offered(rc):
-    """Inside linings this factory can price: plain paper always; gold paper once its rate is set."""
+    """Inside linings this factory can price: plain paper always; gold paper once its rate is set.
+    15 Dec (R2): when the factory ticked the linings it offers (capability.rigid.linings), only those (gold also needs its rate)."""
     ins = _rigid_rc(rc).get("inside") or {}
-    return ["paper"] + (["gold"] if _isnum(ins.get("gold_per_m2")) else [])
+    ticked = ((rc.get("capability") or {}).get("rigid") or {}).get("linings")
+    gold = _isnum(ins.get("gold_per_m2"))
+    if isinstance(ticked, list):
+        return [k for k in ("paper", "gold") if k in ticked and (k == "paper" or gold)]
+    return ["paper"] + (["gold"] if gold else [])
 
 
 def wraps_offered(rc):
@@ -3774,7 +3785,11 @@ def check_rigid(s, rc, rg_err=None):
     elif gb not in greyboards_offered(rc):
         cannot.append(f"Does not stock {float(gb):g} mm greyboard")
     if s.get("inside_wrap") and s["inside_wrap"] not in rigid_inside_offered(rc):
-        cannot.append("No rate for a gold inside lining")
+        ticked_ = ((rc.get("capability") or {}).get("rigid") or {}).get("linings")
+        if isinstance(ticked_, list) and s["inside_wrap"] not in ticked_:      # 15 Dec (R2): not ticked in Factory
+            cannot.append("Does not line boxes inside" if s["inside_wrap"] == "paper" else "Does not offer a gold inside lining")
+        else:
+            cannot.append("No rate for a gold inside lining")
     if s["wrap"] not in wraps_offered(rc):
         cannot.append(f"Does not wrap in {WRAP_LABEL.get(s['wrap'], s['wrap'])}")
     plain = s["wrap"] not in WRAP_PRINTABLE

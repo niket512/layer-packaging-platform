@@ -202,6 +202,7 @@ RATE_SECTIONS = [
     {"id": "rigid_addons", "view": "factory", "tab": "rigid", "title": "Inserts and add-ons",
      "fields": [
          ("capability.rigid.closures", "Closures and add-ons you fit", "groups:rigid_closure", "Magnets go in the book, double-door and collapsible boxes; ribbon ties and rope handles on any", RIGID),
+         ("capability.rigid.linings", "Inside linings you offer", "multi:rigid_lining", "Paper inside, or gold paper inside. Give their prices under Quotation → Rigid → Lining", RIGID),
          ("capability.rigid.inserts", "Inserts and linings for rigid boxes", "groups:rigid_insert", "Paperboard inserts are cut from 1.5 mm greyboard; a lining covers the inside", RIGID),
      ]},
     # ---- Factory, minimum orders: one card for every box type (FLOW_V2 change 1). Each box type states its own minimum;
@@ -436,9 +437,9 @@ RATE_SECTIONS = [
      "intro": "The paper wrapped round each piece, before printing. Print and lamination use your offset and finishing rates.",
      "fields": [
          ("rigid.wraps", "Wrap papers", "table:rigid_wraps", "₹ per kg (give the GSM), per m² or per sheet, for each paper you offer", RIGID),
-         ("rigid.inside.paper_per_m2", "Inside lining paper", "₹/m²", "Optional. Blank uses the outside wrap's rate", RIGID),
+         ("rigid.inside.paper_per_m2", "Inside lining paper", "₹/m²", "Optional. Blank uses the outside wrap's rate", RIGID + "&capability.rigid.linings~paper"),
          ("rigid.extras.liner_per_m2", "Book-box cover liner", "₹/m²", "Paper lining a book box's cover", RIGID),
-         ("rigid.inside.gold_per_m2", "Gold inside paper", "₹/m²", "Optional. Blank = you don't offer a gold inside", RIGID),
+         ("rigid.inside.gold_per_m2", "Gold inside paper", "₹/m²", "Your price for gold paper inside the box", RIGID + "&capability.rigid.linings~gold"),
          ("rigid.glue_per_m2", "Glue", "₹/m²", "Optional. Per m² of paper wrapped or lined", RIGID),
          ("rigid.printed_wrap_per_sheet", "Printed wrap, per sheet", "₹/sheet", "What your supplier charges for one printed sheet, cut to size. Lamination and foil are still added", RIGID + "&rigid.wrap_printed=bought"),
      ]},
@@ -473,7 +474,7 @@ RATE_SECTIONS = [
          ("rigid.hand.assembly_per_box", "Assembly", "₹/box", "Fitting parts together; a book box counts 3, a drawer 1, a neck box 2", RIGID),
          ("rigid.hand.labour_day_inr", "Or by labour time: a day's wage", "₹/day", "Optional. With minutes a box, replaces the rates above", RIGID),
          ("rigid.hand.minutes", "Minutes a box, by design", "table:rigid_minutes", "One person's minutes to make one box", RIGID),
-         ("rigid.inside.fit_per_shell", "Fitting an inside lining", "₹/piece", "Optional. Per base, lid or sleeve lined", RIGID),
+         ("rigid.inside.fit_per_shell", "Fitting an inside lining", "₹/piece", "Optional. Per base, lid or sleeve lined", RIGID + "&capability.rigid.linings~paper|capability.rigid.linings~gold"),
      ]},
     {"id": "rigid_machine", "view": "quote", "tab": "rigid", "title": "Machine line",
      "intro": "Your automatic wrapping line. We use the cheaper of hand or machine at each quantity.",
@@ -1018,6 +1019,7 @@ CHOICES = {
     "outside_faces": pricing.OUTSIDE_FACES, "inside_faces": pricing.INSIDE_FACES,      # 14 Dec: the papers on the outside / inside of a box
     "rigid_make": {"hand": "By hand", "machine": "Machine line", "both": "Both (use the cheaper)"},
     "rigid_greyboard": {"1.5": "1.5 mm", "2.0": "2 mm", "2.5": "2.5 mm", "3.0": "3 mm"},
+    "rigid_lining": {"paper": "Paper inside", "gold": "Gold paper inside"},
     "rigid_wrap": {"art": "Art paper (printed)", "kraft": "Kraft paper (printed)", "texture": "Speciality paper (coloured or textured, foil only)",
                    "speciality": "Coloured speciality paper (Sona, Cordenons)", "leather": "Faux leather or cloth",
                    "velvet": "Velvet"},
@@ -1415,7 +1417,11 @@ def onboarding_needed(raw):
     shown_paths = set(visible_fields(raw, "quote")) | set(visible_fields(raw, "factory"))
     labels = {**{l["path"]: l["label"] for l in quote_tree.leaves(QUOTE_TREE)}, **{f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}}
     out = [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
-    return out + [(p, labels.get(p, p)) for p in own_rates_needed(raw)]
+    out += [(p, labels.get(p, p)) for p in own_rates_needed(raw)]
+    cap_ = (raw or {}).get("capability") or {}                # 15 Dec (R2): gold inside ticked but not priced: no hidden fallback
+    if "rigid" in pricing.materials_offered(raw) and "gold" in ((cap_.get("rigid") or {}).get("linings") or []) and not _num(_raw_get(raw, "rigid.inside.gold_per_m2")):
+        out.append(("rigid.inside.gold_per_m2", labels.get("rigid.inside.gold_per_m2", "Gold inside paper")))
+    return out
 
 
 EFFECT_KEYS = {"spot_uv": ("spot_uv_block", "spot_uv_per_m2"), "cold_foil": ("cold_foil_block", "cold_foil_per_1000"), "emboss": ("emboss_block", "emboss_per_1000"),

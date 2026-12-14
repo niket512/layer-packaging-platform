@@ -280,7 +280,7 @@ async function loadMaker(id) {
     const cur = get(S.draft, p), srv = get(S.server.data, p);
     if ((!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());
   }
-  for (const p of ['capability.rigid.kappa', 'capability.finishes_by_type', 'capability.extras_by_type', 'capability.inserts_by_type', 'capability.pantone_by_type',
+  for (const p of ['capability.rigid.kappa', 'capability.rigid.linings', 'capability.finishes_by_type', 'capability.extras_by_type', 'capability.inserts_by_type', 'capability.pantone_by_type',
     'carton.strip_offered', 'carton.hand_paste', 'carton.folder_gluer.crash_lock', 'commercial.charges_tools'])      // 15 Dec (Factory matrix): an old draft
     if (get(S.draft, p) == null && get(S.server.data, p) != null) setp(S.draft, p, clone(get(S.server.data, p)));
   if (!Array.isArray(get(S.draft, 'carton.cut_methods')) && Array.isArray(get(S.server.data, 'carton.cut_methods')))      // a draft saved before the list was written out
