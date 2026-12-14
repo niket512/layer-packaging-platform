@@ -3038,5 +3038,10 @@
   "key": "carton.bought_inserts.unit",
   "label": "Bought inserts priced",
   "text": "Mono carton's bought inserts: per piece, or per m² of the carton's floor. Blank: as on Corrugated."
+ },
+ {
+  "key": "capability.rigid.kappa",
+  "label": "Kappa board you stock",
+  "text": "Tick the thicknesses of premium kappa board you offer. A brand can pick only these, and each needs its price under Quotation. None ticked: you don't offer kappa."
  }
 ]

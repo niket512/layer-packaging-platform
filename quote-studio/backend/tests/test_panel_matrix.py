@@ -359,3 +359,42 @@ class MachineRatesFollowTheirTick(unittest.TestCase):
                     on["carton"]["folder_gluer"]["offered"] = True
                 self.assertEqual(set(m["rates"]) - self.visible(on), set(), f"{m['key']} ticked: its rates should show")
                 self.assertEqual(set(m["rates"]) & self.visible(off), set(), f"{m['key']} unticked: its rates should not show")
+
+
+class RigidStockAndOptions(unittest.TestCase):
+    """15 Dec (BUILD_RIGID_R1_R5.md): what a rigid factory stocks or offers is ticked in Factory, its prices are in Quotation.
+    R1 kappa board, R2 inside linings (below), R3 bought-printed wraps, R4 die-cutters for a rigid-only factory, R5 one Sheets and settings."""
+    LID = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "none",
+           "quantity": 1000}
+
+    def kaveri(self):
+        return copy.deepcopy(pricing.card_for_form(dict(catalog.DEMO_MAKERS)["MK-KAVERI"]))
+
+    # ---- R1: kappa board
+    def test_r1_a_kappa_thickness_unticked_in_factory_is_not_offered(self):
+        rc = self.kaveri()
+        self.assertEqual(set(pricing.kappa_offered(rc)), {"1.5", "2.0", "2.5"})          # priced under Quotation → Board
+        rc["capability"]["rigid"]["kappa"] = ["1.5", "2.5"]                              # 2 mm unticked in Factory → What you stock
+        self.assertEqual(pricing.kappa_offered(rc), ["1.5", "2.5"])
+        q = pricing.quote({**self.LID, "board_kind": "kappa", "greyboard_mm": 2.0}, rc)
+        self.assertFalse(q["can_make"])
+        self.assertIn("Does not stock 2 mm kappa board", q["cannot"])
+        self.assertTrue(pricing.quote({**self.LID, "board_kind": "kappa", "greyboard_mm": 2.5}, rc)["can_make"])
+
+    def test_r1_a_ticked_thickness_with_no_price_is_not_offered(self):
+        rc = self.kaveri()
+        rc["capability"]["rigid"]["kappa"] = ["1.5", "2.0", "2.5", "3.0"]                # 3 mm ticked, never priced
+        self.assertEqual(pricing.kappa_offered(rc), ["1.5", "2.0", "2.5"])
+
+    def test_r1_the_form_writes_out_what_is_priced_today(self):
+        rc = dict(catalog.DEMO_MAKERS)["MK-KAVERI"]
+        self.assertIsNone((rc.get("capability") or {}).get("rigid", {}).get("kappa"))     # a saved card never answered it
+        form = pricing.card_for_form(rc)
+        self.assertEqual(form["capability"]["rigid"]["kappa"], pricing.kappa_offered(pricing.full_rate_card(rc)))
+        self.assertEqual(pricing.kappa_offered(form), pricing.kappa_offered(pricing.full_rate_card(rc)))      # a save keeps the offer
+
+    def test_r1_kappa_is_ticked_in_factory_and_only_priced_in_quotation(self):
+        where = {f[0]: (s["id"], f[2]) for s in fsecs() for f in s["fields"]}
+        self.assertEqual(where["capability.rigid.kappa"], ("rigid_stock", "multi:rigid_greyboard"))
+        self.assertIn("table:rigid_kappa", [f[2] for s in fsecs("quote") for f in s["fields"] if f[0] == "rigid.kappa"])
+        self.assertIn("(get(S.draft, 'capability.rigid.kappa') || [])", JS)          # the Quotation table shows only the ticked thicknesses

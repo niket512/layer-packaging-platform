@@ -280,7 +280,7 @@ async function loadMaker(id) {
     const cur = get(S.draft, p), srv = get(S.server.data, p);
     if ((!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());
   }
-  for (const p of ['capability.finishes_by_type', 'capability.extras_by_type', 'capability.inserts_by_type', 'capability.pantone_by_type',
+  for (const p of ['capability.rigid.kappa', 'capability.finishes_by_type', 'capability.extras_by_type', 'capability.inserts_by_type', 'capability.pantone_by_type',
     'carton.strip_offered', 'carton.hand_paste', 'carton.folder_gluer.crash_lock', 'commercial.charges_tools'])      // 15 Dec (Factory matrix): an old draft
     if (get(S.draft, p) == null && get(S.server.data, p) != null) setp(S.draft, p, clone(get(S.server.data, p)));
   if (!Array.isArray(get(S.draft, 'carton.cut_methods')) && Array.isArray(get(S.server.data, 'carton.cut_methods')))      // a draft saved before the list was written out
@@ -789,7 +789,7 @@ function fieldInput(path, label, unit, help) {
           toast('Pick card, flute or both while you make mono cartons.'); return;
         }
         // a rigid box needs a board and a wrap: keep one of each while rigid is on
-        if (cur.has(k) && !left.length && (unit === 'multi:rigid_greyboard' || unit === 'multi:rigid_wrap')) {
+        if (cur.has(k) && !left.length && (unit === 'multi:rigid_greyboard' && path !== 'capability.rigid.kappa' || unit === 'multi:rigid_wrap')) {      // kappa is optional: none is fine
           toast(unit === 'multi:rigid_wrap' ? 'Keep at least one wrap paper while you make rigid boxes.' : 'Keep at least one greyboard thickness while you make rigid boxes.'); return;
         }
         cur.has(k) ? cur.delete(k) : cur.add(k);
@@ -1327,7 +1327,10 @@ function rigidGreyboard(path) {
 }
 // kappa board (R1, 12 Dec): optional, one row per thickness; a blank row means kappa isn't offered at that thickness
 function rigidKappa(path) {
-  const ths = Object.keys(S.cat.choices.rigid_greyboard || { '1.5': '1.5 mm', '2.0': '2 mm', '2.5': '2.5 mm', '3.0': '3 mm' });
+  // 15 Dec (R1): the thicknesses ticked in Factory → Rigid → What you stock; Quotation holds only their prices
+  const ths = (get(S.draft, 'capability.rigid.kappa') || []).map(String).sort((a, b) => Number(a) - Number(b));
+  if (!ths.length) return el('p', { class: 'muted small' }, 'Tick the kappa board you stock under ',
+    el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', 'rigid_stock') }, 'Factory & capability → Rigid → What you stock'), ' first. It is optional.');
   const table = get(S.draft, path) || {};
   const head = (t, k, a) => el('span', { class: 'lrow' }, t, infoBtn(`${path}.*.${k}`, a));
   const cell = (k, lab, prop, unit, aria) => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0,

@@ -78,6 +78,7 @@ DEFAULT_RATE_CARD = {
         "rigid": {                        # rigid (set-up) boxes: read only when materials has "rigid" (RIGID_SPEC §2)
             "designs": None,              # rigid designs made (R-LID, R-LIDF, R-BOOK, R-DRAW, R-NECK, R-FOLD, R-HINGE, R-DOOR); None = all of them
             "greyboard": ["1.5", "2.0", "2.5"],      # greyboard thicknesses stocked (mm, keys of rigid.greyboard)
+            "kappa": None,                           # 15 Dec (R1): kappa thicknesses stocked; None = those priced in rigid.kappa (as before)
             "wraps": ["art", "kraft", "texture"],    # wrap papers offered (keys of rigid.wraps)
             "closures": ["magnet", "ribbon"],        # closures fitted
             "inserts": ["eva", "foam", "paperboard", "satin"],   # inserts made for rigid boxes
@@ -1051,6 +1052,9 @@ def _rigid_problems(full):
         v = cap.get(key)
         if not isinstance(v, list) or any(not ok(x) for x in v):
             bad.append(f"capability.rigid.{key}")
+    kp_ = cap.get("kappa")                              # 15 Dec (R1): None (never answered) or a list of thicknesses, like greyboard
+    if kp_ is not None and (not isinstance(kp_, list) or any(_gb_key(x) is None or not rigid_geo.BOARD_MM[0] <= float(_gb_key(x)) <= rigid_geo.BOARD_MM[1] for x in kp_)):
+        bad.append("capability.rigid.kappa")
     if cap.get("make") not in RIGID_MAKE:
         bad.append("capability.rigid.make")
     by = (full.get("capability") or {}).get("designs_by_material")
@@ -2689,6 +2693,9 @@ def card_for_form(rc):
         full["capability"]["flute_combos"] = derived_combos(full)
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
+    rg_ = (full.get("capability") or {}).get("rigid")      # 15 Dec (R1): the kappa thicknesses it prices today, written out, so a save keeps the offer
+    if isinstance(rg_, dict) and rg_.get("kappa") is None:
+        rg_["kappa"] = kappa_offered(full)
     cap = full["capability"]                         # 15 Dec (Factory matrix): each box type's own lists, written out from the one list
     for key, one in (("finishes", cap.get("finishes") or []), ("extras", cap.get("extras") or []), ("pantone", cap.get("pantone"))):
         by = cap.get(key + "_by_type") if isinstance(cap.get(key + "_by_type"), dict) else {}
@@ -3579,10 +3586,15 @@ def greyboard_rate(rc, key):
 
 
 def kappa_offered(rc):
-    """Kappa thicknesses priced in rigid.kappa (keys like "2.0"), thinnest first; empty = kappa not offered."""
+    """Kappa thicknesses priced in rigid.kappa (keys like "2.0"), thinnest first; empty = kappa not offered.
+    15 Dec (R1): when the factory ticked the thicknesses it stocks (capability.rigid.kappa), only those that are also priced."""
     rates = _rigid_rc(rc).get("kappa") or {}
-    return sorted({_gb_key(k) for k, v in rates.items() if _gb_key(k) and isinstance(v, dict)
-                   and _isnum(v.get("gsm")) and v["gsm"] > 0 and _isnum(v.get("per_kg"))}, key=float)
+    priced = {_gb_key(k) for k, v in rates.items() if _gb_key(k) and isinstance(v, dict)
+              and _isnum(v.get("gsm")) and v["gsm"] > 0 and _isnum(v.get("per_kg"))}
+    ticked = ((rc.get("capability") or {}).get("rigid") or {}).get("kappa")
+    if isinstance(ticked, list):
+        priced &= {_gb_key(x) for x in ticked}
+    return sorted(priced, key=float)
 
 
 def rigid_board_rate(rc, key, kind=None):

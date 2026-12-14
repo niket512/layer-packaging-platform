@@ -189,6 +189,7 @@ RATE_SECTIONS = [
     {"id": "rigid_stock", "view": "factory", "tab": "rigid", "title": "What you stock",
      "fields": [
          ("capability.rigid.greyboard", "Greyboard you stock", "multi:rigid_greyboard", "Thicknesses brands can pick. Give each its price under Quotation", RIGID),
+         ("capability.rigid.kappa", "Kappa board you stock", "multi:rigid_greyboard", "Thicknesses of premium kappa board brands can pick. Give each its price under Quotation", RIGID),
          ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
      ]},
     {"id": "rigid_sheets", "view": "factory", "tab": "rigid", "title": "Sheets and settings",
