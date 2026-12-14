@@ -150,10 +150,11 @@ TREE = [
     ]),
 
     G("carton_print", "Printing on card", "carton", [
-        G("offset", "Offset printing", "carton", [
-            L("printing.offset_slabs"), L("printing.offset_makeready"), L("printing.offset_plate"), L("printing.offset_plate_unit"),
-            L("printing.pantone_setup"), L("printing.offset_extra_pass"), L("step_minimums.offset"),
-        ]),
+        T("carton_offset", "Offset printing", "carton",      # 15 Dec (mono v3): a Quick form in his units: ₹ a sheet a colour, plate a colour
+          summary=[NEW("printing.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet"), L("printing.offset_plate", label="Plate, per colour", always=True),
+                   NEW("printing.offset_min_1000", "Charge at least 1,000 sheets", "bool")],
+          detail=[L("printing.offset_slabs"), L("printing.offset_makeready"), L("printing.offset_plate_unit"),
+                  L("printing.pantone_setup"), L("printing.offset_extra_pass"), L("step_minimums.offset")]),
         G("digital_card", "Digital printing on card", "carton", [
             L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
         ]),

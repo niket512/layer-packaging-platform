@@ -1420,6 +1420,7 @@ def h_maker_create(_, body):
     data.setdefault("modes", {k: "simple" for k in quote_tree.TICK_IDS if k not in quote_tree.MIRROR})
     data.setdefault("making", {}).setdefault("conversion_mode", "constant")
     data.setdefault("commercial", {}).setdefault("margin_on", "basic")
+    data.setdefault("carton", {}).setdefault("layout", {"trim_mm": 3, "gap_mm": 0, "gripper_mm": 10})   # 15 Dec (mono v3): carton dies share cut lines
     cap_ = data.get("capability") or {}
     if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
         cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked
