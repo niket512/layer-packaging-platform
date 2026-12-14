@@ -2573,5 +2573,75 @@
   "key": "rigid.print.offset_extra_pass",
   "label": "Second pass on the press",
   "text": "When colours exceed your press units. Blank: no extra."
+ },
+ {
+  "key": "carton.die_cut.perf_per_inch",
+  "label": "Perforation rule",
+  "text": "Die price per inch of perforation rule on a carton die. Blank: the rate under Corrugated."
+ },
+ {
+  "key": "carton.die_cut.segregation_per_1000",
+  "label": "Blanking",
+  "text": "Separating the punched cartons from the waste sheet, per 1,000 cartons. Blank: the rate under Corrugated."
+ },
+ {
+  "key": "carton.strip_per_1000",
+  "label": "Stripping cut-outs",
+  "text": "Removing the scrap from windows and cut-outs, per 1,000 cut-outs. Blank: the rate under Corrugated."
+ },
+ {
+  "key": "carton.insert_fit_per_box",
+  "label": "Fitting an insert",
+  "text": "Putting a made or bought insert into the carton, per carton. Blank: your hand-assembly rate."
+ },
+ {
+  "key": "carton.packing_per_box",
+  "label": "Packing, per carton",
+  "text": "Packing finished cartons for dispatch, per carton. Blank: your packing rate for every box type."
+ },
+ {
+  "key": "carton.window_per_box_by_qty",
+  "label": "Window, per carton",
+  "text": "One rate for the window: film and patching together, per carton. Add a range if it is cheaper on bigger orders."
+ },
+ {
+  "key": "printing.digital_card_quick_per_sheet",
+  "label": "Digital printing, a sheet",
+  "text": "What you charge to print one sheet digitally, all colours. One number instead of a rate per m² and a set-up."
+ },
+ {
+  "key": "printing.screen_card_quick_per_sheet",
+  "label": "Screen printing, per colour",
+  "text": "What you charge to screen-print one sheet in one colour. Four colours cost four times this."
+ },
+ {
+  "key": "printing.digital_card_white_per_m2",
+  "label": "White under colour on kraft board",
+  "text": "White ink laid under the colours on brown kraft board, per m². Blank: your corrugated rate."
+ },
+ {
+  "key": "carton.wastage.offset_per_colour",
+  "label": "Make-ready sheets, per colour",
+  "text": "Sheets spoiled setting up the press for each colour, once a job."
+ },
+ {
+  "key": "carton.wastage.lamination",
+  "label": "Lamination set-up sheets",
+  "text": "Sheets spoiled setting up lamination or coating, once a job."
+ },
+ {
+  "key": "carton.wastage.die_cut",
+  "label": "Die-cutting set-up sheets",
+  "text": "Sheets spoiled setting up the die, once a job."
+ },
+ {
+  "key": "carton.wastage.gluing",
+  "label": "Gluing set-up sheets",
+  "text": "Cartons spoiled setting up the folder-gluer, counted as sheets, once a job."
+ },
+ {
+  "key": "carton.wastage.run_pct",
+  "label": "Running wastage",
+  "text": "The share of sheets lost while running, on top of the set-up sheets."
  }
 ]

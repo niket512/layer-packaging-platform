@@ -146,6 +146,8 @@ TREE = [
     # ===== Mono carton =========================================================================================
     # 15 Dec (mono v3, research/factory-feedback/BUILD_MONO_CARTON_V3.md): shop-floor order. The set-once settings (sheet sizes, press and
     # carton sheet margins, glue flap, folder-gluer limits) are in Factory & capability → Carton line.
+    # 15 Dec (mono v4, AUDIT_MONO_CARTON_PANEL.md): every component is the carton's own card, in shop-floor order. A blank carton rate keeps
+    # the shared one (a saved card prices as it did); "Same as Corrugated" copies them in.
     G("carton_board", "Board", "carton", [
         L("carton.boards"),
         T("metallic", "Metallic board", "carton", note="Not offered", detail=[
@@ -153,26 +155,70 @@ TREE = [
         ]),
     ]),
 
-    # 15 Dec: Printing is the carton's own: its own methods (Factory → Carton line) and its own rates for each
     G("carton_print", "Printing", "carton", [
         T("carton_offset", "Offset printing", "carton", when="capability.print_methods_by_type.carton~offset",
           summary=[NEW("printing.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet"), L("printing.offset_plate", label="Plate, per colour", always=True),
                    NEW("printing.offset_min_1000", "Charge at least 1,000 sheets", "bool")],
           detail=[L("printing.offset_slabs"), L("printing.offset_makeready"), L("printing.offset_plate_unit"),
                   L("printing.pantone_setup"), L("printing.offset_extra_pass"), L("step_minimums.offset")]),
-        G("digital_card", "Digital printing", "carton", [
-            L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
-        ], when="capability.print_methods_by_type.carton~digital"),
-        G("carton_screen", "Screen printing", "carton", [
-            L("printing.screen_card_setup"), L("printing.screen_card_per_1000"), L("step_minimums.screen_card"),
-        ], when="capability.print_methods_by_type.carton~screen"),
+        T("carton_digital", "Digital printing", "carton", when="capability.print_methods_by_type.carton~digital",
+          summary=[NEW("printing.digital_card_quick_per_sheet", "Printing, a sheet", "₹ a sheet")],
+          detail=[L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
+                  NEW("printing.digital_card_white_per_m2", "White under colour on kraft board", "₹/m²")]),
+        T("carton_screen", "Screen printing", "carton", when="capability.print_methods_by_type.carton~screen",
+          summary=[NEW("printing.screen_card_quick_per_sheet", "Printing, per colour", "₹ a sheet")],
+          detail=[L("printing.screen_card_setup"), L("printing.screen_card_per_1000"), L("step_minimums.screen_card")]),
+    ]),
+
+    G("carton_finish", "Surface finish", "carton", [
+            NEW("carton.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", when="capability.finishes~gloss_lam"),
+            NEW("carton.finish.matte_lam_per_m2", "Matte lamination", "₹/m²", when="capability.finishes~matte_lam"),
+            NEW("carton.finish.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", when="capability.finishes~soft_touch"),
+            NEW("carton.finish.thermal_per_m2", "Thermal lamination", "₹/m²", when="capability.finishes~thermal"),
+            NEW("carton.finish.pet_lam_per_m2", "PET lamination", "₹/m²", when="capability.finishes~pet_lam"),
+            NEW("carton.finish.varnish_per_m2", "Water-based coating", "₹/m²", when="capability.finishes~varnish"),
+            NEW("carton.finish.uv_varnish_per_m2", "UV varnish", "₹/m²", when="capability.finishes~uv_varnish"),
+            NEW("carton.finish.drip_off_per_m2", "Drip-off UV", "₹/m²", when="capability.finishes~drip_off"),
+            NEW("carton.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", when="capability.finishes~uv_matte"),
+            NEW("carton.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", when="capability.finishes~food_grade"),
+        T("carton_finish_min", "Finishing minimums", "carton", note="No minimum", detail=[
+            NEW("carton.minimums.laminate", "Lamination minimum", "₹/job"), NEW("carton.minimums.varnish", "Coating minimum", "₹/job"),
+        ]),
+    ]),
+
+    G("carton_effects", "Effects", "carton", [
+            NEW("carton.finish.spot_uv_block", "Spot UV screen", "₹", when="capability.extras~spot_uv"),
+            NEW("carton.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", when="capability.extras~spot_uv"),
+            NEW("carton.finish.cold_foil_block", "Cold foil plate", "₹", when="capability.extras~cold_foil"),
+            NEW("carton.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", when="capability.extras~cold_foil"),
+            NEW("carton.finish.emboss_block", "Emboss block", "₹", when="capability.extras~emboss"),
+            NEW("carton.finish.emboss_per_1000", "Embossing run", "₹/1,000", when="capability.extras~emboss"),
+            NEW("carton.finish.deboss_block", "Deboss block", "₹", when="capability.extras~deboss"),
+            NEW("carton.finish.deboss_per_1000", "Debossing run", "₹/1,000", when="capability.extras~deboss"),
+            NEW("carton.finish.metallic_ink_setup", "Metallic ink set-up", "₹/job", when="capability.extras~metallic_ink"),
+            NEW("carton.finish.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", when="capability.extras~metallic_ink"),
+            NEW("carton.finish.raised_uv_block", "Raised UV screen", "₹", when="capability.extras~raised_uv"),
+            NEW("carton.finish.raised_uv_per_1000", "Raised UV run", "₹/1,000", when="capability.extras~raised_uv"),
+            NEW("carton.finish.textured_block", "Texture plate", "₹", when="capability.extras~textured"),
+            NEW("carton.finish.textured_per_1000", "Textured effect run", "₹/1,000", when="capability.extras~textured"),
+        T("carton_foil", "Hot foil", "carton", when="capability.extras~foil",
+          summary=[NEW("carton.finish.foil_per_1000", "Hot foil run", "₹/1,000"), NEW("carton.finish.foil_block", "Foil block", "₹")],
+          detail=[NEW("carton.finish.foil_per_sq_in", "Hot foil by area", "₹/sq in"), NEW("carton.finish.foil_block_per_sq_in", "Foil block by area", "₹/sq in"),
+                  NEW("carton.finish.foil_min_block", "Foil block minimum", "₹")]),
+        T("carton_effects_min", "Effect minimums", "carton", note="No minimum", detail=[
+            NEW("carton.minimums.spot_uv", "Spot UV minimum", "₹/job"), NEW("carton.minimums.foil", "Foil minimum", "₹/job"),
+            NEW("carton.minimums.emboss", "Emboss minimum", "₹/job"), NEW("carton.minimums.metallic_ink", "Metallic ink minimum", "₹/job"),
+        ]),
     ]),
 
     T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton",
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
                NEW("carton.die_cut.simple_die", "Die, one-time", "₹")],
       detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
+              NEW("carton.die_cut.perf_per_inch", "Perforation rule", "₹/inch"),
               L("carton.die_cut.setup"), L("carton.die_cut.per_1000"), L("step_minimums.carton_die_cut"),
+              NEW("carton.die_cut.segregation_per_1000", "Blanking (separating cartons from the waste)", "₹/1,000 cartons"),
+              NEW("carton.strip_per_1000", "Stripping cut-outs", "₹/1,000 cut-outs"),
               G("carton_rotary", "Rotary die", "carton", [
                   L("carton.rotary_die.die_base"), L("carton.rotary_die.rule_per_inch"), L("carton.rotary_die.setup"), L("carton.rotary_die.per_1000"),
               ], when="carton.cut_methods~rotary"),
@@ -180,13 +226,29 @@ TREE = [
                   L("carton.digital_cut.setup"), L("carton.digital_cut.per_sheet"),
               ], when="carton.cut_methods~digital")]),
 
-    G("carton_window", "Window", "carton", [OPS("window_patch")], also=["corrugated"], pointer="Window rates: under Mono carton"),
+    T("carton_window", "Window", "carton", also=["corrugated"], pointer="Window rates: under Mono carton",
+      summary=[NEW("carton.window_per_box_by_qty", "Window, per carton (film and patching)", "₹ a carton", qty=True)],
+      detail=[OPS("window_patch")]),
 
     T("carton_glue", "Gluing", "carton",
       summary=[NEW("carton.glue_per_box_by_qty", "Pasting, per carton", "₹ a carton", qty=True),
                NEW("carton.glue_includes_cutting", "Includes punching", "bool")],
       detail=[L("carton.folder_gluer.setup"), L("carton.folder_gluer.per_1000"), L("carton.folder_gluer.lock_per_1000"),
               L("step_minimums.folder_gluer"), L("carton.hand_glue_per_box")]),
+
+    G("carton_inserts", "Inserts", "carton", [
+        NEW("carton.insert_fit_per_box", "Fitting an insert", "₹ a carton"),
+    ]),
+
+    G("carton_packing", "Packing", "carton", [
+        NEW("carton.packing_per_box", "Packing, per carton", "₹ a carton"),
+    ]),
+
+    T("carton_wastage", "Wastage in sheets", "carton", note="Your % under For every box type → Wastage",
+      mode={"path": "carton.wastage.mode", "simple": None, "detail": "sheets"},
+      detail=[NEW("carton.wastage.offset_per_colour", "Make-ready sheets, per colour", "sheets"), NEW("carton.wastage.lamination", "Lamination set-up sheets", "sheets"),
+              NEW("carton.wastage.die_cut", "Die-cutting set-up sheets", "sheets"), NEW("carton.wastage.gluing", "Gluing set-up sheets", "sheets"),
+              NEW("carton.wastage.run_pct", "Running wastage", "%")]),
 
     # ===== Rigid ===============================================================================================
     G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa")]),

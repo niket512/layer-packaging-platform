@@ -39,7 +39,7 @@ class Modes(unittest.TestCase):
     def test_a_saved_card_is_all_detail(self):
         for mid, d in catalog.DEMO_MAKERS:
             m = pricing.full_rate_card(d)["modes"]
-            self.assertEqual({k for k, v in m.items() if v == "simple"} - {"tooling", "rigid_hand"}, set(), mid)     # tooling mirrors "separate"; rigid hand follows the day's wage
+            self.assertEqual({k for k, v in m.items() if v == "simple"} - {"tooling", "rigid_hand", "carton_wastage"}, set(), mid)     # tooling mirrors "separate"; rigid hand follows the day's wage; a carton's wastage is the shared % until counted in sheets
 
     def test_every_tick_node_has_a_mode(self):
         self.assertEqual(set(pricing.full_rate_card({})["modes"]), set(quote_tree.TICK_IDS))

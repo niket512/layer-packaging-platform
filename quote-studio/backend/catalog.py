@@ -1189,6 +1189,7 @@ START_NEEDED = {
     "carton.cut_methods", "capability.max_colours", "capability.finishes", "capability.inserts",
     # 15 Dec: each box type's own printing rates (needed only for a method that type runs)
     "printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000",
+    "printing.digital_card_quick_per_sheet", "printing.screen_card_quick_per_sheet",
     "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_quick_per_sheet",
     # mill prices (founder, 13 Dec: needed)
     "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",

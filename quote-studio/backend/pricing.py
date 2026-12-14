@@ -233,6 +233,9 @@ DEFAULT_RATE_CARD = {
         "digital_card_per_m2": None,      # digital on card cartons and rigid wraps (toner); None = digital_per_m2
         "digital_card_setup": None,       # None = digital_setup
         "digital_white_per_m2": None,     # white ink laid under colour on brown kraft, per m²; None = nothing charged
+        "digital_card_white_per_m2": None,   # 15 Dec: the same on a kraft-board carton; blank = the rate above
+        "digital_card_quick_per_sheet": None,  # 15 Dec: the Digital Quick form on card: ₹ a printed sheet
+        "screen_card_quick_per_sheet": None,   # 15 Dec: the Screen Quick form on card: ₹ a sheet a colour
         "screen_setup": 600,              # screen printing: set-up per colour (screen and ink)
         "screen_per_1000": 400,           # per 1,000 impressions (sheets through the screen) per colour
         "screen_card_setup": None,        # 15 Dec: screen on card cartons (and rigid wraps): its own set-up per colour; blank = the corrugated rate above
@@ -341,7 +344,18 @@ DEFAULT_RATE_CARD = {
         # T7: the carton line's own die-cutter (platen, Bobst) for card cartons and rigid wraps; each blank = the same rate
         # under operations.die_cut. A minimum is step_minimums.carton_die_cut.
         "die_cut": {"die_base": None, "cut_per_inch": None, "crease_per_inch": None, "setup": None, "per_1000": None,
+                    "perf_per_inch": None, "segregation_per_1000": None,           # 15 Dec: the carton's own perforation rule and blanking
                     "simple_per_sheet_by_qty": None, "simple_die": None},         # 13 Dec (P5): the Die-cutting summary
+        "strip_per_1000": None,           # 15 Dec: stripping cut-outs on cartons, ₹ per 1,000 cut-outs; blank = the shared rate
+        # 15 Dec (mono v4): the carton's own finishing, effects, their minimums and packing (the same keys as finishing / step_minimums);
+        # a blank key keeps the shared rate, so a card saved before prices as it did
+        "finish": {},
+        "minimums": {},
+        "packing_per_box": None,
+        "insert_fit_per_box": None,       # 15 Dec: fitting an insert (made or bought) into a carton, ₹ a carton; blank = the shared hand-assembly rate
+        "window_per_box_by_qty": None,    # 15 Dec: the Window Quick form: one ₹ a carton, film and patching in it
+        # 15 Dec (D2): wastage counted in sheets for cartons: make-ready sheets per colour and per process, plus a running %
+        "wastage": {"mode": None, "offset_per_colour": None, "lamination": None, "die_cut": None, "gluing": None, "run_pct": None},
         "min_qty": 1000,                  # carton MOQ: smaller orders come for review
         # 15 Dec (mono v3): the carton's own sheet margins on the press sheet; blank = the geometry.press_* ones (a card saved before
         # this prices as it did). New factories are seeded 3 / 0 / 10: carton dies share cut lines, so the gap is 0.
@@ -605,7 +619,7 @@ def validate_rate_card(rc):
     if isinstance(bi, dict) and any(k in INSERT_BOUGHT and _isnum(v) and v < 0 for k, v in bi.items()):
         bad.append("bought_inserts")
     cdc = full["carton"].get("die_cut")                           # T7: the carton line's die-cutter, each rate blank or 0 and up
-    if not isinstance(cdc, dict) or any(k not in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000", "simple_per_sheet_by_qty", "simple_die") or (
+    if not isinstance(cdc, dict) or any(k not in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000", "perf_per_inch", "segregation_per_1000", "simple_per_sheet_by_qty", "simple_die") or (
             k != "simple_per_sheet_by_qty" and v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)) for k, v in cdc.items()):
         bad.append("carton.die_cut")
     for k, o in full["operations"].items():                       # Q3: a machine's largest sheet, stitching wire and pin numbers
@@ -725,6 +739,28 @@ def validate_rate_card(rc):
                    ("operations.window_patch.setup", (full["operations"].get("window_patch") or {}).get("setup"))):
         if x_ is not None and (isinstance(x_, bool) or not isinstance(x_, (int, float)) or x_ < 0):
             bad.append(p_)
+    for key_ in ("finish", "minimums"):
+        blk = full["carton"].get(key_)
+        if not isinstance(blk, dict) or any(v is not None and k not in ("lam_unit", "coat_unit", "metallic_paper_unit") and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)
+                                            for k, v in blk.items()):
+            bad.append(f"carton.{key_}")
+    cfin = full["carton"].get("finish") or {}
+    for k_ in ("lam_unit", "coat_unit"):
+        if cfin.get(k_) is not None and cfin.get(k_) not in LAM_UNITS:
+            bad.append(f"carton.finish.{k_}")
+    for p_, x_ in (("carton.packing_per_box", full["carton"].get("packing_per_box")), ("carton.strip_per_1000", full["carton"].get("strip_per_1000")),
+                   ("carton.insert_fit_per_box", full["carton"].get("insert_fit_per_box")),
+                   ("printing.digital_card_white_per_m2", full["printing"].get("digital_card_white_per_m2")),
+                   ("printing.digital_card_quick_per_sheet", full["printing"].get("digital_card_quick_per_sheet")),
+                   ("printing.screen_card_quick_per_sheet", full["printing"].get("screen_card_quick_per_sheet"))):
+        if x_ is not None and (isinstance(x_, bool) or not isinstance(x_, (int, float)) or x_ < 0):
+            bad.append(p_)
+    cwst = full["carton"].get("wastage") or {}
+    if cwst.get("mode") not in (None, "sheets") or any(v is not None and k != "mode" and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in cwst.items()):
+        bad.append("carton.wastage")
+    wpb = full["carton"].get("window_per_box_by_qty")
+    if wpb is not None and (not isinstance(wpb, list) or not all(isinstance(r_, dict) and _isnum(r_.get("min_qty")) and r_["min_qty"] >= 1 and _isnum(r_.get("value")) and r_["value"] >= 0 for r_ in wpb)):
+        bad.append("carton.window_per_box_by_qty")
     cmeth = full["carton"].get("cut_methods")
     if cmeth is not None and (not isinstance(cmeth, list) or any(m not in CUT_METHOD_ROUTE for m in cmeth)):
         bad.append("carton.cut_methods")
@@ -1155,6 +1191,53 @@ def outside_folder_gluer(geo, rc):
     return False
 
 
+def with_carton_own(rc, s, q):
+    """15 Dec (mono v4): a card carton prices on its own finishing, effects, minimums, packing and stripping rates where the factory gave
+    them (carton.finish / minimums / packing_per_box / strip_per_1000); a blank one keeps the shared rate. rc itself when there are none."""
+    if not _card(s):
+        return rc
+    c = rc.get("carton") or {}
+    modes = rc.get("modes") or {}
+    fin = {k: v for k, v in (c.get("finish") or {}).items() if v is not None}
+    mins = {k: v for k, v in (c.get("minimums") or {}).items() if v is not None}
+    # the ticks of the carton's own cards: a side that is greyed never prices
+    if modes.get("carton_foil") == "simple" and _isnum(fin.get("foil_per_1000")):
+        fin.update(foil_per_sq_in=None, foil_block_per_sq_in=None)          # run and block, not by area
+    elif modes.get("carton_foil") == "detail":
+        fin.pop("foil_per_1000", None); fin.pop("foil_block", None)
+    if modes.get("carton_finish_min") == "simple" and c.get("finish"):
+        mins.update(laminate=0, varnish=0)                                    # "No minimum"
+    if modes.get("carton_effects_min") == "simple" and c.get("finish"):
+        mins.update(spot_uv=0, foil=0, emboss=0, metallic_ink=0)
+    pack, strip, fit = c.get("packing_per_box"), c.get("strip_per_1000"), c.get("insert_fit_per_box")
+    if not (fin or mins or _isnum(pack) or _isnum(strip) or _isnum(fit)):
+        return rc
+    out = dict(rc)
+    if fin:
+        shared = rc["finishing"]
+        merged = {**shared, **fin}
+        # a carton unit applies to the carton's own rates only: a rate it left blank keeps the shared one, restated in the carton's unit
+        for unit_key, keys in (("lam_unit", LAMINATIONS), ("coat_unit", COATINGS)):
+            cu, su = merged.get(unit_key, "m2"), shared.get(unit_key, "m2")
+            if cu != su:
+                for f_ in keys:
+                    k_ = f_ + "_per_m2"
+                    if k_ not in fin and _isnum(shared.get(k_)):
+                        merged[k_] = _unit_to_m2(shared[k_], su) / _unit_to_m2(1, cu)
+        out["finishing"] = merged
+    if mins:
+        out["step_minimums"] = {**(rc.get("step_minimums") or {}), **mins}
+    if _isnum(pack):
+        out["making"] = {**rc["making"], "packing_per_box": pack}
+    ops_ = dict(rc["operations"])
+    if _isnum(strip) and isinstance(ops_.get("strip"), dict):
+        ops_["strip"] = {**ops_["strip"], "per_1000": strip}
+    if _isnum(fit) and isinstance(ops_.get("hand_assembly"), dict):
+        ops_["hand_assembly"] = {**ops_["hand_assembly"], "per_box": fit}
+    out["operations"] = ops_
+    return out
+
+
 def with_rigid_print(rc):
     """15 Dec: a rigid wrap's own printing rates (rigid.print, the same keys as printing) laid over the shared ones; a blank key keeps the shared
     rate, so a card without them prices as before."""
@@ -1209,10 +1292,21 @@ def with_summary_rates(rc, q, carton=False):
     """The rates a summary row gives by quantity (boxes), read at q: punching a sheet, the die, joining a box. A blank
     row leaves the card's own rates (our typical values) in force. Returns rc itself when no such node is on summary."""
     modes = rc.get("modes") or {}
-    if not any(modes.get(k) == "simple" for k in ("punching", "die_cost", "joining", "carton_die", "carton_offset")):
+    if not any(modes.get(k) == "simple" for k in ("punching", "die_cost", "joining", "carton_die", "carton_offset", "carton_digital", "carton_screen", "carton_window")):
         return rc
     out = with_offset_quick(rc) if carton else dict(rc)
-    ops = out["operations"] = dict(rc["operations"])
+    if carton:                                        # 15 Dec (mono v4): the Digital, Screen and Window Quick forms on card
+        p2 = dict(out["printing"])
+        if modes.get("carton_digital") == "simple" and _isnum(p2.get("digital_card_quick_per_sheet")):
+            p2.update(_digital_sheet=p2["digital_card_quick_per_sheet"], digital_card_setup=0, digital_card_white_per_m2=0, digital_white_per_m2=0)
+        if modes.get("carton_screen") == "simple" and _isnum(p2.get("screen_card_quick_per_sheet")):
+            p2.update(screen_card_per_1000=p2["screen_card_quick_per_sheet"] * 1000, screen_card_setup=0)
+            out["step_minimums"] = {**(out.get("step_minimums") or rc.get("step_minimums") or {}), "screen_card": 0, "screen": 0}
+        out["printing"] = p2
+        wq = _slab_value((rc.get("carton") or {}).get("window_per_box_by_qty"), q, "value", None)
+        if modes.get("carton_window") == "simple" and wq is not None and isinstance(rc["operations"].get("window_patch"), dict):
+            out["operations"] = {**rc["operations"], "window_patch": {**rc["operations"]["window_patch"], "per_box": wq, "film_per_m2": 0, "setup": 0}}
+    ops = out["operations"] = dict(out.get("operations") or rc["operations"])
     dc = ops.get("die_cut") or {}
     cdie = (rc.get("carton") or {}).get("die_cut") or {}
     if carton and modes.get("carton_die") == "simple" and _slab_value(cdie.get("simple_per_sheet_by_qty"), q, "value", None) is not None:
@@ -3878,7 +3972,7 @@ def _explain_rigid(s, rg, board, sel, rc, route_options):
 # ---------------------------------------------------------------- main
 
 
-CARTON_DIE_KEYS = ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000")
+CARTON_DIE_KEYS = ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000", "perf_per_inch", "segregation_per_1000")
 
 
 def with_carton_die(rc, s):
@@ -4104,6 +4198,23 @@ def wastage_plan(s, rc, geo, route, q=None):
     lamination) plus a running % by print method and die complexity. Old cards use their single flat %."""
     m = rc["materials"]
     w = m.get("wastage") or {}
+    cw = (rc.get("carton") or {}).get("wastage") or {}
+    if _card(s) and cw.get("mode") == "sheets":   # 15 Dec (D2): a carton counted in sheets: make-ready per colour and per process + running %
+        pm, cols = s["print_method"], s["print_colours"]
+        sides = 2 if s["print_sides"] == "both" and pm != "none" else 1
+        parts = []
+        if pm in ("offset", "screen") and _num(cw.get("offset_per_colour")):
+            parts.append({"key": pm, "sheets": int(round(_num(cw["offset_per_colour"]) * cols * sides)), "colours": cols * sides})
+        if s.get("finish") in LAMINATIONS + COATINGS and _num(cw.get("lamination")):
+            parts.append({"key": "lamination", "sheets": int(_num(cw["lamination"]))})
+        if route in ("die_cut", "rotary_die", "digital_cut") and _num(cw.get("die_cut")):
+            parts.append({"key": route, "sheets": int(_num(cw["die_cut"]))})
+        if joint_ops_for(s) and _num(cw.get("gluing")):
+            parts.append({"key": "gluing", "sheets": int(_num(cw["gluing"]))})
+        setup = sum(p_["sheets"] for p_ in parts)
+        run = _num(cw.get("run_pct"))
+        return {"mode": "dynamic", "setup_sheets": setup, "parts": parts, "run_pct": round(run, 2), "die": None,
+                "text": f"Wastage: {setup} set-up sheets + {run:g}% running", "detail": ", ".join(f"{WASTE_LABEL.get(p_['key'], p_['key'])} {p_['sheets']}" for p_ in parts)}
     if w.get("mode") == "cost":                   # 13 Dec: no wastage sheets at all; the % is added to the cost at the end
         pct = w.get("cost_pct") if _isnum(w.get("cost_pct")) else DEFAULT_RATE_CARD["materials"]["wastage"]["cost_pct"]
         if q is not None:
@@ -4329,6 +4440,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         psheets *= 2
     rc = with_qty_rates(rc, q, sheets, psheets)       # Q4: the factory's tiers on run rates, at this quantity
     rc = with_summary_rates(rc, q, _card(s))          # 13 Dec: summary rows by quantity (punching, die, joining, carton die-cutting)
+    rc = with_carton_own(rc, s, q)                    # 15 Dec (mono v4): the carton's own finishing, effects, packing and stripping
     gic = glue_includes_cutting(s, rc, q)             # 15 Dec: the Gluing summary covers punching: cutting keeps only its die
     rc = with_glue_includes_cutting(rc, s, q)
     m, mk, pr, fn, cm, ops = rc["materials"], rc["making"], rc["printing"], rc["finishing"], rc["commercial"], rc["operations"]
@@ -4465,9 +4577,10 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         printing += pj["setup"] + pj["run"]
         if pj["plates"] is not None:
             tool("plates", pj["plate_label"], pj["plates"])
-        if pm == "digital" and _num(pr.get("digital_white_per_m2")) and \
+        wrate = pr.get("digital_card_white_per_m2") if carton and _isnum(pr.get("digital_card_white_per_m2")) else pr.get("digital_white_per_m2")
+        if pm == "digital" and _num(wrate) and \
                 (s.get("board_colour") != "white" if not carton else s.get("carton_board") == "kraft"):
-            white = parea * _num(pr["digital_white_per_m2"]) * sides          # white under colour on brown kraft
+            white = parea * _num(wrate) * sides          # white under colour on brown kraft (15 Dec: a carton's own rate first)
             printing += white
             op("White underlay", "digital", psheets * sides, 0, white, "white ink on kraft", None)
         if pm == "offset" and not carton and not direct:
@@ -4896,6 +5009,8 @@ def _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr, card=False, panton
         return {"label": "Screen print", "setup": cols * sides * _num(su),
                 "run": psheets * cols * sides * _num(rn) / 1000, "note": f"{cols} colour",
                 "plates": None, "plate_label": None}
+    if card and _isnum(pr.get("_digital_sheet")):       # 15 Dec: the Digital Quick form: ₹ a printed sheet (a side)
+        return {"label": "Digital print", "setup": 0, "run": psheets * pr["_digital_sheet"] * sides, "note": "your rate a sheet", "plates": None, "plate_label": None}
     rate, setup = pr["digital_per_m2"], pr["digital_setup"]
     if card:                                           # card cartons and rigid wraps: the card digital rate, if set
         rate = rate if pr.get("digital_card_per_m2") is None else pr["digital_card_per_m2"]

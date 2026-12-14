@@ -622,10 +622,16 @@ function cartonMargins() {
 const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', crease_per_inch: 'crease_per_inch', setup: 'setup', per_1000: 'per_1000' };
 function blankMeans(path) {
   const m = path.match(/^carton\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/);
-  if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `${num(v)} (corrugated)`; }
+  if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `uses ${num(v)}`; }
+  const own = path.match(/^carton\.(finish|minimums)\.(\w+)$/);           // 15 Dec (mono v4): a blank carton rate prices on the shared one
+  const shared = own ? (own[1] === 'finish' ? `finishing.${own[2]}` : `step_minimums.${own[2]}`)
+    : { 'carton.packing_per_box': 'making.packing_per_box', 'carton.insert_fit_per_box': 'operations.hand_assembly.per_box', 'carton.strip_per_1000': 'operations.strip.per_1000',
+      'carton.die_cut.perf_per_inch': 'operations.die_cut.perf_per_inch', 'carton.die_cut.segregation_per_1000': 'operations.die_cut.segregation_per_1000',
+      'printing.digital_card_white_per_m2': 'printing.digital_white_per_m2' }[path];
+  if (shared) { const v = get(S.draft, shared); return typeof v === 'number' && v > 0 ? `uses ${num(v)}` : null; }
   const fb = { 'printing.digital_card_per_m2': 'printing.digital_per_m2', 'printing.digital_card_setup': 'printing.digital_setup', 'printing.screen_card_setup': 'printing.screen_setup',
     'printing.screen_card_per_1000': 'printing.screen_per_1000' }[path];        // a card carton's own printing rate: blank prices on the corrugated one until it is typed
-  if (fb) { const v = quoteTabs().includes('corrugated') ? get(S.draft, fb) : null; return typeof v === 'number' ? `${num(v)} (corrugated)` : null; }
+  if (fb) { const v = quoteTabs().includes('corrugated') ? get(S.draft, fb) : null; return typeof v === 'number' ? `uses ${num(v)}` : null; }
   return BLANK_MEANS[path] || null;
 }
 // C6: what each ₹/kg is a kg of: paper bought, starch powder, board made, or finished boxes
@@ -642,6 +648,9 @@ function liveUnit(path, unit) {
   if (path === 'commercial.sample_inr') return get(S.draft, 'commercial.sample_unit') === 'set' ? '₹/set' : '₹/box';
   if (unit === '₹/board_unit') return { m2: '₹/m²', sqft: '₹/sq ft', kg: '₹/kg' }[get(S.draft, 'board_rates.unit') || 'm2'] || '₹/m²';
   if (path === 'finishing.metallic_paper_premium') return get(S.draft, 'finishing.metallic_paper_unit') === 'kg' ? '₹/kg' : '₹/m²';
+  const cf = path.match(/^carton\.finish\.(\w+)_per_m2$/);                    // 15 Dec: the carton's own lamination and coating rates, in its unit
+  if (cf && (FIN_LAM.includes(cf[1]) || FIN_COAT.includes(cf[1]))) { const u = finUnits('carton.finish'), x = FIN_LAM.includes(cf[1]) ? u.l : u.c;
+    return { sqin100: '₹/100 sq in', sqin: '₹/sq in', m2: '₹/m²' }[x] || '₹/m²'; }
   return unit;
 }
 // the cutting run: per 1,000 sheets (digital: per sheet) or per kg of board, a choice for each operation (FIXES item 6)
@@ -2657,14 +2666,11 @@ function moqOf() {
 // 15 Dec (mono v3): a node another tab of this factory already draws shows one grey line instead (asked once); the Corrugated printing
 // sheet already holds the screen rows, so the Screen printing node is drawn for Mono carton only
 const SHEET_DRAWN = new Set(['screen']);
-const ALSO_AFTER = { carton: { bought_inserts: 'carton_glue' } };         // a node another tab owns sits after this one of the tab's own
+const ALSO_AFTER = { carton: { bought_inserts: 'carton_inserts' } };         // a node another tab owns sits after this one of the tab's own
 // 15 Dec: the Mono carton tab reads as its ten components in order; a component whose rates are one shared set (finishing, packing, other
 // charges) shows a one-line pointer in its place, so each is still asked once
 const SHARED_POINTERS = { carton: [
-  { after: ['carton_print'], title: 'Surface finish', text: 'Lamination and coating rates: under For every box type → Finishing' },
-  { after: ['carton_print'], title: 'Effects', text: 'Spot UV, foil and emboss rates: under For every box type → Finishing' },
-  { after: ['bought_inserts@carton', 'carton_glue'], title: 'Packing', text: 'Packing rate: under For every box type → Packing' },
-  { after: ['bought_inserts@carton', 'carton_glue'], title: 'Other charges', text: 'Transport and any other charge: under For every box type → Profit and terms' }] };
+  { after: ['carton_packing'], title: 'Other charges', text: 'Transport and any other charge: under For every box type → Profit and terms' }] };
 function treeSecsFor(g) {
   const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
   const own = nodes.filter(n => n.tab === g), alien = nodes.filter(n => n.tab !== g), after = ALSO_AFTER[g] || {};
@@ -2828,32 +2834,33 @@ function printSheet() {
 const SQIN_PER_M2 = 1e6 / 645.16;
 const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 100], ['sqin', 'sq in', 'Run ₹/sq in', SQIN_PER_M2], ['m2', 'm²', 'Run ₹/m²', 1]];
 const FIN_LAM = ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam'], FIN_COAT = ['varnish', 'uv_varnish', 'drip_off', 'food_grade', 'uv_matte'];
-const finUnits = () => { const l = get(S.draft, 'finishing.lam_unit') || 'm2', c = get(S.draft, 'finishing.coat_unit') || 'm2'; return { l, c, mixed: l !== c }; };
+const finUnits = (pre = 'finishing') => { const own = k => get(S.draft, `${pre}.${k}`) ?? get(S.draft, `finishing.${k}`);
+  const l = own('lam_unit') || 'm2', c = own('coat_unit') || 'm2'; return { l, c, mixed: l !== c }; };
 const finCols = () => { const u = finUnits(), row = FIN_UNITS.find(x => x[0] === u.l);
   return [{ k: 'm2', title: u.mixed ? 'Run ₹' : row[2] }, { k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'min', title: 'Minimum ₹/job' }]; };
-function setFinUnits(to, convert) {
-  const k = x => FIN_UNITS.find(u => u[0] === x)[3], u = finUnits();
+function setFinUnits(to, convert, pre = 'finishing') {
+  const k = x => FIN_UNITS.find(u => u[0] === x)[3], u = finUnits(pre);
   for (const [list, from] of [[FIN_LAM, u.l], [FIN_COAT, u.c]]) {
-    if (convert) for (const f of list) { const v = get(S.draft, `finishing.${f}_per_m2`); if (typeof v === 'number') setp(S.draft, `finishing.${f}_per_m2`, Math.round(v * k(from) / k(to) * 10000) / 10000); }
+    if (convert) for (const f of list) { const v = get(S.draft, `${pre}.${f}_per_m2`); if (typeof v === 'number') setp(S.draft, `${pre}.${f}_per_m2`, Math.round(v * k(from) / k(to) * 10000) / 10000); }
   }
-  setp(S.draft, 'finishing.lam_unit', to); setp(S.draft, 'finishing.coat_unit', to);
+  setp(S.draft, `${pre}.lam_unit`, to); setp(S.draft, `${pre}.coat_unit`, to);
   S.finUnitAsk = null; saveDraft(); livePreview(); render();
 }
-function finishUnitRow() {
-  const u = finUnits(), any = [...FIN_LAM, ...FIN_COAT].some(f => typeof get(S.draft, `finishing.${f}_per_m2`) === 'number');
-  const pick = to => { if (!u.mixed && u.l === to) return; if (any) { S.finUnitAsk = to; render(); } else setFinUnits(to, false); };
+function finishUnitRow(pre = 'finishing') {
+  const u = finUnits(pre), any = [...FIN_LAM, ...FIN_COAT].some(f => typeof get(S.draft, `${pre}.${f}_per_m2`) === 'number');
+  const pick = to => { if (!u.mixed && u.l === to) return; if (any) { S.finUnitAsk = to; S.finUnitPre = pre; render(); } else setFinUnits(to, false, pre); };
   const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Finishing rates are per' },
     FIN_UNITS.map(([k, tx]) => el('button', { type: 'button', class: !u.mixed && u.l === k ? 'on' : '', 'aria-pressed': String(!u.mixed && u.l === k), onclick: () => pick(k) }, tx)));
-  const ask = S.finUnitAsk && !(S.finUnitAsk === u.l && !u.mixed) ? el('div', { class: 'gnote', role: 'note' },
+  const ask = S.finUnitAsk && (S.finUnitPre || 'finishing') === pre && !(S.finUnitAsk === u.l && !u.mixed) ? el('div', { class: 'gnote', role: 'note' },
     el('span', {}, `Switch all finishes to per ${FIN_UNITS.find(x => x[0] === S.finUnitAsk)[1]}? Your rates are converted, so your prices don't change.`),
-    el('button', { type: 'button', class: 'btn sm', onclick: () => setFinUnits(S.finUnitAsk, true) }, 'Convert'),
-    el('button', { type: 'button', class: 'btn line sm', onclick: () => setFinUnits(S.finUnitAsk, false) }, 'Change the unit only'),
+    el('button', { type: 'button', class: 'btn sm', onclick: () => setFinUnits(S.finUnitAsk, true, pre) }, 'Convert'),
+    el('button', { type: 'button', class: 'btn line sm', onclick: () => setFinUnits(S.finUnitAsk, false, pre) }, 'Change the unit only'),
     el('button', { type: 'button', class: 'linkish small', onclick: () => { S.finUnitAsk = null; render(); } }, 'Cancel')) : null;
   const eq = (() => {                                   // one grey line: the first finish with a rate, in ₹/m² too
     if (u.mixed || u.l === 'm2') return null;
-    const f = [...FIN_LAM, ...FIN_COAT].find(x => typeof get(S.draft, `finishing.${x}_per_m2`) === 'number');
+    const f = [...FIN_LAM, ...FIN_COAT].find(x => typeof get(S.draft, `${pre}.${x}_per_m2`) === 'number');
     if (!f) return null;
-    const v = get(S.draft, `finishing.${f}_per_m2`), name = { gloss_lam: 'Gloss lamination', matte_lam: 'Matte lamination', soft_touch: 'Soft-touch', thermal: 'Thermal', pet_lam: 'PET lamination',
+    const v = get(S.draft, `${pre}.${f}_per_m2`), name = { gloss_lam: 'Gloss lamination', matte_lam: 'Matte lamination', soft_touch: 'Soft-touch', thermal: 'Thermal', pet_lam: 'PET lamination',
       varnish: 'Water-based coating', uv_varnish: 'UV varnish', drip_off: 'Drip-off UV', food_grade: 'Food-grade coating', uv_matte: 'UV matte' }[f];
     return el('p', { class: 'muted small' }, `${name}: ₹${num(v)} = ₹${num(Math.round(v * FIN_UNITS.find(x => x[0] === u.l)[3] * 100) / 100)}/m²`);
   })();
@@ -3157,9 +3164,19 @@ function treeNode(n, depth, anc) {
 // 15 Dec: "Same as Corrugated": copy another box type's rates into this one, once. They become this type's own numbers (nothing is linked), and a
 // row already typed is left alone unless the factory says to replace it
 const SAME_AS = {
-  carton_print: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['printing.screen_setup', 'printing.screen_card_setup'], ['printing.screen_per_1000', 'printing.screen_card_per_1000'],
+  carton_print: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['printing.digital_white_per_m2', 'printing.digital_card_white_per_m2'], ['printing.screen_setup', 'printing.screen_card_setup'], ['printing.screen_per_1000', 'printing.screen_card_per_1000'],
     ['step_minimums.screen', 'step_minimums.screen_card'], ['printing.digital_per_m2', 'printing.digital_card_per_m2'], ['printing.digital_setup', 'printing.digital_card_setup']] }],
-  carton_die: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['operations.die_cut.die_base', 'carton.die_cut.die_base'], ['operations.die_cut.cut_per_inch', 'carton.die_cut.cut_per_inch'],
+  carton_finish: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [...['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam', 'varnish', 'uv_varnish', 'drip_off', 'uv_matte', 'food_grade']
+      .map(f => [`finishing.${f}_per_m2`, `carton.finish.${f}_per_m2`]), ['finishing.lam_unit', 'carton.finish.lam_unit'], ['finishing.coat_unit', 'carton.finish.coat_unit'],
+    ['step_minimums.laminate', 'carton.minimums.laminate'], ['step_minimums.varnish', 'carton.minimums.varnish']] }],
+  carton_effects: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [...['spot_uv_block', 'spot_uv_per_m2', 'cold_foil_block', 'cold_foil_per_1000', 'emboss_block', 'emboss_per_1000',
+      'deboss_block', 'deboss_per_1000', 'metallic_ink_setup', 'metallic_ink_per_1000', 'raised_uv_block', 'raised_uv_per_1000', 'textured_block', 'textured_per_1000',
+      'foil_per_1000', 'foil_block', 'foil_per_sq_in', 'foil_block_per_sq_in', 'foil_min_block'].map(f => [`finishing.${f}`, `carton.finish.${f}`]),
+    ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(f => [`step_minimums.${f}`, `carton.minimums.${f}`])] }],
+  carton_packing: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['making.packing_per_box', 'carton.packing_per_box']] }],
+  carton_inserts: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['operations.hand_assembly.per_box', 'carton.insert_fit_per_box']] }],
+  carton_die: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['operations.die_cut.perf_per_inch', 'carton.die_cut.perf_per_inch'],
+    ['operations.die_cut.segregation_per_1000', 'carton.die_cut.segregation_per_1000'], ['operations.strip.per_1000', 'carton.strip_per_1000'],['operations.die_cut.die_base', 'carton.die_cut.die_base'], ['operations.die_cut.cut_per_inch', 'carton.die_cut.cut_per_inch'],
     ['operations.die_cut.crease_per_inch', 'carton.die_cut.crease_per_inch'], ['operations.die_cut.setup', 'carton.die_cut.setup'], ['operations.die_cut.per_1000', 'carton.die_cut.per_1000'],
     ['operations.rotary_die.die_base', 'carton.rotary_die.die_base'], ['operations.rotary_die.rule_per_inch', 'carton.rotary_die.rule_per_inch'], ['operations.rotary_die.setup', 'carton.rotary_die.setup'],
     ['operations.rotary_die.per_1000', 'carton.rotary_die.per_1000'], ['operations.digital_cut.setup', 'carton.digital_cut.setup'], ['operations.digital_cut.per_sheet', 'carton.digital_cut.per_sheet']] }],
@@ -3191,6 +3208,7 @@ function treeSecBody(sec) {
   const n = sec.tree;
   if (sec.pointer) return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' }, sec.pointer))];
   let kids = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, 0, false) : n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
+  if (n.id === 'carton_finish' && kids.length) kids.unshift(finishUnitRow('carton.finish'));      // the carton's own unit for lamination and coating
   if (n.id === 'carton_die' && glueInside() && kids.length) {          // 15 Dec: Gluing covers punching: one line, and only the die stays
     const die = findIn(n, c => c.path === 'carton.die_cut.simple_die');
     kids = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
