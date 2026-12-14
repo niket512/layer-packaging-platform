@@ -746,6 +746,8 @@ const unconfirmed = (p, v) => {
   const d = get(S.cat.rate_card_defaults, p);
   return !isConfirmed(p) && (blankVal(v) || (d != null && same(v, d)));
 };
+// 15 Dec (R3): other rows show or hide by whether this number is blank, so the page redraws when the box loses focus
+const REDRAW_ON_BLUR = new Set(['rigid.printed_wrap_per_sheet']);
 function fieldInput(path, label, unit, help) {
   const cm = path.match(/^operations\.(slot_crease|die_cut|rotary_die|digital_cut|cutter_creaser|slotter|creaser|printer_slotter|hole_punch)\.(per_1000|per_sheet)$/);
   if (cm) return cutRunField(cm[1], cm[2], label, help);
@@ -1038,7 +1040,8 @@ function fieldInput(path, label, unit, help) {
     rowOK = true;
     input = el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val ?? '',
       placeholder: blankMeans(path), 'aria-label': `${label}${unit ? ', ' + unit : ''}`,
-      oninput: e => change(numOrNull(e.target.value)) }), el('em', {}, unit));
+      oninput: e => change(numOrNull(e.target.value)),
+      ...(REDRAW_ON_BLUR.has(path) ? { onchange: () => render() } : {}) }), el('em', {}, unit));
   }
   const wide = unit.startsWith('multi:') || unit.startsWith('table:') || unit === 'combos';
   // first setup only: a rate still at our default says so (no per-field note once the factory has published)
@@ -2944,13 +2947,14 @@ function restRows(n, inTable, keep = () => true) {
 const cellPaths = defs => new Set(defs.flatMap(d => [...Object.values(d.cells).map(c => c[0]), ...(d.min ? [d.min] : [])]));
 function printTable(n, type, pr, mins) {
   const CT = `capability.print_methods_by_type.${type}~`;
+  const here = type === 'rigid' ? '&rigid.wrap_printed!=bought|!rigid.printed_wrap_per_sheet' : '';      // 15 Dec (R3): same condition as quote_tree.RIGID_PRINTS_HERE
   const defs = [
-    { label: 'Offset', when: CT + 'offset', run: 'run', per: '1,000 sheets, a colour', min: `${mins}.offset`,
+    { label: 'Offset', when: CT + 'offset' + here, run: 'run', per: '1,000 sheets, a colour', min: `${mins}.offset`,
       cells: { plate: [`${pr}.offset_plate`, '₹/colour'], ready: [`${pr}.offset_makeready`, '₹/colour'], run: [`${pr}.offset_per_1000`],
         other: [`${pr}.pantone_setup`, 'Pantone ₹/job', `capability.pantone_by_type.${type}`] } },
-    { label: 'Digital', when: CT + 'digital', run: 'run', per: 'm² of sheet',
+    { label: 'Digital', when: CT + 'digital' + here, run: 'run', per: 'm² of sheet',
       cells: { ready: [`${pr}.digital_card_setup`, '₹/job'], run: [`${pr}.digital_card_per_m2`], ...(type === 'carton' ? { other: [`${pr}.digital_card_white_per_m2`, 'white ₹/m²'] } : {}) } },
-    { label: 'Screen', when: CT + 'screen', run: 'run', per: '1,000 sheets, a colour', min: `${mins}.screen_card`,
+    { label: 'Screen', when: CT + 'screen' + here, run: 'run', per: '1,000 sheets, a colour', min: `${mins}.screen_card`,
       cells: { ready: [`${pr}.screen_card_setup`, '₹/colour'], run: [`${pr}.screen_card_per_1000`] } },
   ];
   const sheet = cfgSheet(PRINT_COLS, defs, { first: 'Method' });
@@ -3721,10 +3725,18 @@ function buildSteps(view) {
     if (pi > 0) ordered.unshift(ordered.splice(pi, 1)[0]);
     if (view === 'quote' && TREE_LIVE.includes(g) && S.cat.quote_tree) ordered = treeSecsFor(g);      // 13 Dec: Corrugated and the band come from the tree
     lists[g] = [];
+    // 15 Dec (R5): a card that lands on a tab where another card already holds its place (carton_line on a rigid-only factory's Rigid tab)
+    // is folded into that card: one "Sheets and settings", the same fields
+    const folded = ordered.filter(s => s.merge_into && s.merge_into[g] && s.tab !== g);
+    if (folded.length) ordered = ordered.filter(s => !folded.includes(s));
     for (const sec of ordered) {
-      const body = secBody(sec);
+      let body = secBody(sec);
       if (!body) continue;
-      const { paths, vals } = sec.tree ? treePaths(sec) : finePaths(sec, sec.ess ? new Set() : S.essSkip);
+      let { paths, vals } = sec.tree ? treePaths(sec) : finePaths(sec, sec.ess ? new Set() : S.essSkip);
+      for (const m of folded.filter(x => x.merge_into[g] === sec.id)) {
+        const mb = secBody(m);
+        if (mb) { body = [...body, ...mb]; const mp = finePaths(m, S.essSkip); paths = [...paths, ...mp.paths]; vals = [...vals, ...mp.vals]; }
+      }
       const st = { id: sec.id, sec, group: g, title: sec.id === 'carton_line' && !quoteTabs().includes('carton') ? 'Press and sheets' : sec.title, ess: !!sec.ess, printing: !!sec.printing, body, paths, vals,
         // founder, 6 Dec: no closed "More rates" row; every section shows open after Essentials
         moved: TABBED(g) && !sec.ess && sec.tab !== g, more: false };

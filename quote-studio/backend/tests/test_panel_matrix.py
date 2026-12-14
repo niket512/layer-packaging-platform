@@ -485,7 +485,48 @@ class RigidStockAndOptions(unittest.TestCase):
         raw["rigid"]["printed_wrap_per_sheet"] = 40
         self.assertNotIn("rigid.printed_wrap_per_sheet", [p for p, _ in catalog.onboarding_needed(raw)])
 
+    def test_r3_the_table_renderer_uses_the_same_condition_as_the_tree(self):
+        # Rigid's Printing card is drawn by maker.js printTable, which has its own row conditions: they must match quote_tree's
+        self.assertIn("rigid.wrap_printed!=bought|!rigid.printed_wrap_per_sheet", JS)
+        self.assertEqual(quote_tree.RIGID_PRINTS_HERE, "rigid.wrap_printed!=bought|!rigid.printed_wrap_per_sheet")
+        self.assertIn("CT + 'offset' + here", JS)
+        self.assertIn("CT + 'digital' + here", JS)
+        self.assertIn("CT + 'screen' + here", JS)
+
     def test_r3_the_card_stays_and_says_where_the_price_is(self):
         self.assertIn("Your wraps are bought printed", JS)
         self.assertEqual(catalog.shown("!rigid.printed_wrap_per_sheet", {"rigid": {"printed_wrap_per_sheet": None}}), True)      # the "is blank" token
         self.assertEqual(catalog.shown("!rigid.printed_wrap_per_sheet", {"rigid": {"printed_wrap_per_sheet": 40}}), False)
+
+    # ---- R5: one "Sheets and settings" card for a rigid-only factory
+    def home_cards(self, card, tab):
+        """The Factory cards a tab draws once folded: sections whose home is the tab, minus those folded into another card (merge_into)."""
+        full = pricing.card_for_form(card)
+        secs = [s for s in fsecs() if catalog.section_home(s, full) == tab]
+        return [s for s in secs if not (s.get("merge_into") or {}).get(tab)]
+
+    def test_r5_a_rigid_only_factory_has_one_sheets_and_settings_card(self):
+        rc = {"capability": {"materials": ["rigid"], "print_methods": ["offset"]}}
+        titles = [s["title"] for s in self.home_cards(rc, "rigid")]
+        self.assertEqual(titles.count("Sheets and settings"), 1, titles)
+        self.assertEqual(len(titles), len(set(titles)), titles)
+
+    def test_r5_a_factory_with_cartons_is_unchanged(self):
+        kav = self.kaveri()
+        for tab in ("carton", "rigid", "corrugated"):
+            titles = [s["title"] for s in self.home_cards(kav, tab)]
+            self.assertEqual(len(titles), len(set(titles)), (tab, titles))
+        self.assertIn("carton_line", [s["id"] for s in self.home_cards(kav, "carton")])
+        self.assertNotIn("carton_line", [s["id"] for s in self.home_cards(kav, "rigid")])
+
+    def test_r5_a_folded_card_names_a_card_on_the_same_tab_and_the_page_folds_it(self):
+        ids_by_tab = {}
+        for s in fsecs():
+            ids_by_tab.setdefault(s.get("tab"), set()).add(s["id"])
+        found = 0
+        for s in fsecs():
+            for tab, target in (s.get("merge_into") or {}).items():
+                found += 1
+                self.assertIn(target, ids_by_tab[tab], (s["id"], tab, target))
+        self.assertGreaterEqual(found, 1)
+        self.assertIn("merge_into", JS)
