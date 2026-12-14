@@ -122,6 +122,11 @@ class Matrix(unittest.TestCase):
         for title in corr:
             self.assertEqual((drawn(corr[title]), drawn(cart[title])), ("machine table", "machine table"), title)
 
+    def test_cutting_rows_are_named_from_the_one_machine_list(self):     # both tabs name a method the same way
+        self.assertIn("label: opName(CUT_OP[n.id])", JS)
+        self.assertEqual(set(re.search(r"const CUT_OP = \{([^}]*)\}", JS).group(1).replace("'", "").replace(" ", "").split(",")),
+                         {"carton_flat:die_cut", "carton_rotary:rotary_die", "carton_digital_cut:digital_cut"})
+
     def test_each_cutting_method_shows_only_when_ticked(self):     # the Factory ticks are what the page shows and the engine prices
         import catalog
         import pricing

@@ -2928,8 +2928,9 @@ const CUT_TABLE = {
   carton_digital_cut: { label: 'Digital cutting', run: 'run', per: 'sheet',
     cells: { setup: ['carton.digital_cut.setup'], run: ['carton.digital_cut.per_sheet'] } },
 };
+const CUT_OP = { carton_flat: 'die_cut', carton_rotary: 'rotary_die', carton_digital_cut: 'digital_cut' };
 function cutTable(n) {
-  const d = CUT_TABLE[n.id];
+  const d = { ...CUT_TABLE[n.id], label: opName(CUT_OP[n.id]) };      // the machine's name from the one list Corrugated reads too
   const sheet = cfgSheet(OP_ORDER.map(k => ({ k, title: OP_COLS[k] })), [d], { first: 'Machine' });
   return [sheet, restRows(n, cellPaths([d]))];
 }
