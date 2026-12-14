@@ -2736,8 +2736,8 @@
  },
  {
   "key": "carton.hang_tab_per_1000",
-  "label": "Hang-tab hole punching",
-  "text": "Punching the peg hole in a hang-tab carton, per 1,000 cartons."
+  "label": "Hang-tab hole, a separate punching pass",
+  "text": "Only if you punch the peg hole of a hang-tab carton in a separate pass, per 1,000 cartons. Blank: the die cuts it."
  },
  {
   "key": "carton.insert_per_piece",
@@ -3003,5 +3003,10 @@
   "key": "rigid.print.proof_inr",
   "label": "Proof, on a new design",
   "text": "What you charge for a printed proof of a rigid box before the run, once a design. Blank: no proof charge."
+ },
+ {
+  "key": "carton.folder_gluer.corner_gluing",
+  "label": "4- and 6-corner gluing",
+  "text": "Your folder-gluer also glues the corners of trays and hexagon cartons. Without it, those designs don't reach you."
  }
 ]

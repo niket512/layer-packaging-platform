@@ -352,6 +352,7 @@ DEFAULT_RATE_CARD = {
                          "corner4_per_1000": None, "corner6_per_1000": None,    # 15 Dec (mono v5): 4- and 6-corner gluing extra (trays, hexagon)
                          "crash_lock": None,                                    # D4: glues crash-lock bottoms; None = yes
                          "offered": None,                                       # 15 Dec: runs a folder-gluer; None = yes. No: pasted by hand
+                         "corner_gluing": None,                                 # 15 Dec: glues 4- and 6-corner cartons (trays, hexagon); None = yes
                          "min_mm": None, "max_mm": None},                       # smallest and largest carton blank [w, l]; stored only
         "hand_glue_per_box": None,        # hand gluing the side seam, ₹ a box; None = not offered (cheaper one is used)
         "glue_per_box_by_qty": None,      # 13 Dec (P5): the Gluing summary: [{min_qty, value ₹/box}]
@@ -811,6 +812,7 @@ def validate_rate_card(rc):
         bad.append("capability.pantone_by_type")
     for k_, v_ in (("carton.strip_offered", full["carton"].get("strip_offered")), ("carton.hand_paste", full["carton"].get("hand_paste")),
                    ("carton.folder_gluer.offered", (full["carton"].get("folder_gluer") or {}).get("offered")),
+                   ("carton.folder_gluer.corner_gluing", (full["carton"].get("folder_gluer") or {}).get("corner_gluing")),
                    ("carton.folder_gluer.crash_lock", (full["carton"].get("folder_gluer") or {}).get("crash_lock")),
                    ("commercial.charges_tools", full["commercial"].get("charges_tools"))):
         if v_ not in (None, True, False):
@@ -2697,6 +2699,8 @@ def card_for_form(rc):
         cb_["folder_gluer"]["crash_lock"] = True
     if (cb_.get("folder_gluer") or {}).get("offered") is None:
         cb_["folder_gluer"]["offered"] = True
+    if (cb_.get("folder_gluer") or {}).get("corner_gluing") is None:
+        cb_["folder_gluer"]["corner_gluing"] = True
     pr_f = full["printing"]                          # 15 Dec: each type's own plate unit and second pass, written out as what it prices today
     rpf = full["rigid"].setdefault("print", {}) if isinstance(full.get("rigid"), dict) else {}
     if pr_f.get("board_offset_plate_unit") is None:
@@ -3133,6 +3137,8 @@ def check(s, rc, geo):
     fgc = (rc.get("carton") or {}).get("folder_gluer") or {}
     if carton and "lock_bottom" in joint_ops_for(s) and (fgc.get("crash_lock") is False or fgc.get("offered") is False):
         cannot.append("Does not glue crash-lock bottoms")        # D4: crash-lock needs the folder-gluer
+    if carton and CARTON_CORNERS.get(s.get("design")) and (fgc.get("corner_gluing") is False or fgc.get("offered") is False):
+        cannot.append(f"Does not glue {CARTON_CORNERS[s['design']]}-corner cartons")       # 15 Dec: a folder-gluer option, like crash-lock
     elif carton and joint_ops_for(s) and fgc.get("offered") is False and not ((rc.get("carton") or {}).get("hand_paste") is not False
                                                                              and _isnum((rc.get("carton") or {}).get("hand_glue_per_box"))):
         cannot.append("No folder-gluer or hand pasting for this carton")
@@ -5043,6 +5049,11 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if not by_weight:
         box += run
         add("cutting", run)
+    if carton and (designs.get(s.get("design")) or {}).get("carton_family") == "c_hanger" and _num((rc.get("carton") or {}).get("hang_tab_per_1000")):
+        hx = q * _num(rc["carton"]["hang_tab_per_1000"]) / 1000      # 15 Dec: the hang-tab hole in a separate punching pass (blank: the die cuts it)
+        box += hx
+        add("cutting", hx)
+        op("Hang-tab hole punching", "diecut", q, 0, hx, "a separate pass")
     if gic:                                           # the rows keep their hours; their cost is inside the gluing rate
         for r_ in routing:
             if r_["machine"] in ("diecut", "rotary", "plotter", "strip"):
@@ -5064,14 +5075,12 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         pieces = max(1, int(geo.get("pieces") or 1))
         jc = (fg.get("setup") or 0) + q * pieces * ((fg.get("per_1000") or 0) + (fg.get("lock_per_1000") or 0 if lock else 0)) / 1000
         jc = (fg.get("setup") or 0) + floor("folder_gluer", fg.get("setup") or 0, jc - (fg.get("setup") or 0))
-        corners = CARTON_CORNERS.get(s.get("design"))         # 15 Dec (mono v5): corner gluing and the hang-tab hole, on Gluing in detail
+        corners = CARTON_CORNERS.get(s.get("design"))         # 15 Dec (mono v5): corner gluing, on Gluing in detail
         gx = q * pieces * _num(fg.get(f"corner{corners}_per_1000")) / 1000 if corners else 0.0
-        hang = (designs.get(s.get("design")) or {}).get("carton_family") == "c_hanger"
-        hx = q * _num(cb.get("hang_tab_per_1000")) / 1000 if hang else 0.0
-        if gx or hx:
-            box += gx + hx
-            add("joining", gx + hx)
-            op(" and ".join(x for x, v in ((f"{corners}-corner gluing", gx), ("Hang-tab punching", hx)) if v), "folder_gluer", q, 0, gx + hx)
+        if gx:
+            box += gx
+            add("joining", gx)
+            op(f"{corners}-corner gluing", "folder_gluer", q, 0, gx)
         hand = (rc.get("carton") or {}).get("hand_glue_per_box")
         hp = (rc.get("carton") or {}).get("hand_paste")                # D4: hand pasting is a machine tick; None = when a rate is given (as before)
         hc = q * pieces * _num(hand) if hand is not None and not lock and hp is not False else None    # crash-lock: always the machine

@@ -280,7 +280,8 @@ TREE = [
               G("carton_digital_cut", "Digital cutting", "carton", [
                   L("carton.digital_cut.setup"), L("carton.digital_cut.per_sheet"),
               ], when="carton.cut_methods~digital"),
-              NEW("carton.strip_per_1000", "Stripping cut-outs", "₹/1,000 cut-outs", when="carton.strip_offered")]),
+              NEW("carton.strip_per_1000", "Stripping cut-outs", "₹/1,000 cut-outs", when="carton.strip_offered"),
+              NEW("carton.hang_tab_per_1000", "Hang-tab hole, a separate punching pass", "₹/1,000 cartons")]),     # blank: the die cuts it
 
     T("carton_window", "Window", "carton", also=["corrugated"], pointer="Window rates: under Mono carton", when="operations.window_patch.offered",
       summary=[NEW("carton.window_per_box_by_qty", "Window, per carton (film and patching)", "₹ a carton", qty=True)],
@@ -292,10 +293,11 @@ TREE = [
                NEW("carton.glue_includes_cutting", "Includes punching", "bool")],
       detail=[G("carton_folder_gluer", "Folder-gluer", "carton", [
                   L("carton.folder_gluer.setup"), L("carton.folder_gluer.per_1000"), L("step_minimums.folder_gluer"),
+              ], when="carton.folder_gluer.offered"),
+              G("carton_corner_gluing", "4- and 6-corner gluing", "carton", [
                   NEW("carton.folder_gluer.corner4_per_1000", "4-corner gluing, extra", "₹/1,000 cartons"),
                   NEW("carton.folder_gluer.corner6_per_1000", "6-corner gluing (hexagon), extra", "₹/1,000 cartons"),
-                  NEW("carton.hang_tab_per_1000", "Hang-tab hole punching", "₹/1,000 cartons"),
-              ], when="carton.folder_gluer.offered"),
+              ], when="carton.folder_gluer.offered&carton.folder_gluer.corner_gluing"),
               G("carton_crash_lock", "Crash-lock bottoms", "carton", [L("carton.folder_gluer.lock_per_1000")],
                 when="carton.folder_gluer.offered&carton.folder_gluer.crash_lock"),
               G("carton_hand_paste", "Hand pasting", "carton", [L("carton.hand_glue_per_box")], when="carton.hand_paste")]),

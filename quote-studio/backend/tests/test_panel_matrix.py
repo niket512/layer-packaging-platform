@@ -226,6 +226,7 @@ class FactoryMatrix(unittest.TestCase):
             ("carton.cut_methods", ["flat"], ["digital"], tuck), ("carton.strip_offered", True, False, window),
             ("operations.window_patch.offered", True, False, window), ("carton.folder_gluer.crash_lock", True, False, crash),
             ("carton.hand_paste", True, False, tuck), ("carton.folder_gluer.offered", True, False, crash),
+            ("carton.folder_gluer.corner_gluing", True, False, {**tuck, "design": "0730", "inner_dims": [80, 80, 80]}),
             ("operations.slot_crease.offered", True, False, rsc),
             ("operations.die_cut.offered", True, False, mailer), ("operations.side_glue.offered", True, False, rsc),
             ("capability.rigid.make", "hand", "machine", lid),

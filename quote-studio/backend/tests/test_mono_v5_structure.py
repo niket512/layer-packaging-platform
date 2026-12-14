@@ -60,7 +60,7 @@ class GluingFull(unittest.TestCase):
     def test_hang_tab_and_hexagon(self):
         rc = kaveri()
         rc["carton"]["hang_tab_per_1000"] = 200
-        self.assertIn("Hang-tab punching", ops(sel({**TUCK, "design": "0240"}, rc)))
+        self.assertIn("Hang-tab hole punching", ops(sel({**TUCK, "design": "0240"}, rc)))      # 15 Dec: in Cutting, a separate pass
         rc["carton"]["folder_gluer"]["corner6_per_1000"] = 300
         hexa = sel({**TUCK, "design": "0730", "inner_dims": [80, 80, 80]}, rc)
         self.assertIn("6-corner gluing", ops(hexa))
