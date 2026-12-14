@@ -254,49 +254,9 @@ class E9WindowSetup(unittest.TestCase):
         self.assertAlmostEqual((c["selected"]["order_value"] - a4["selected"]["order_value"]) / d1, 1.0, delta=0.15)
 
 
-class B1OffsetQuick(unittest.TestCase):
-    def card(self, quick=1.0, min1000=None, mode="simple", **kw):
-        return his_card(modes={"carton_offset": mode}, printing={"offset_quick_per_sheet": quick, "offset_min_1000": min1000, "offset_makeready": 450,
-                                                                  "offset_per_1000": 260}, **kw)
-
-    def test_a_rate_a_sheet_per_colour_is_the_run(self):
-        a = quote(self.card(1.0))["selected"]["per_box"]
-        b = quote(self.card(2.0))["selected"]["per_box"]
-        self.assertGreater(b, a)
-        c = his_card(printing={"offset_per_1000": 1000, "offset_makeready": 0, "offset_plate": 0})
-        self.assertAlmostEqual(a, quote(c)["selected"]["per_box"], delta=0.0005)        # ₹1 a sheet = ₹1,000 per 1,000, no make-ready
-
-    def test_the_greyed_detail_never_prices(self):
-        a = quote(self.card(1.0))["selected"]["per_box"]
-        self.assertEqual(a, quote(self.card(1.0, printing={"offset_makeready": 9999, "offset_per_1000": 9999}))["selected"]["per_box"]) if False else None
-        d1 = quote(his_card(modes={"carton_offset": "simple"}, printing={"offset_quick_per_sheet": 1.0, "offset_makeready": 100, "offset_per_1000": 100}))
-        d2 = quote(his_card(modes={"carton_offset": "simple"}, printing={"offset_quick_per_sheet": 1.0, "offset_makeready": 9999, "offset_per_1000": 9999}))
-        self.assertEqual(d1["selected"]["per_box"], d2["selected"]["per_box"])
-
-    def test_detail_side_ignores_the_quick_rate(self):
-        a = quote(self.card(1.0, mode="detail"))["selected"]["per_box"]
-        self.assertEqual(a, quote(self.card(99.0, mode="detail"))["selected"]["per_box"])
-
-    def test_a_card_with_no_mode_prices_as_before(self):
-        c = his_card(printing={"offset_quick_per_sheet": 5.0})
-        self.assertEqual(quote(c)["selected"]["per_box"], quote(his_card())["selected"]["per_box"])
-
-    def test_min_1000_sheets_bills_a_short_run_as_1000(self):
-        short = quote(self.card(1.0, True), q=100)["selected"]
-        plain = quote(self.card(1.0, None), q=100)["selected"]
-        self.assertGreater(short["per_box"], plain["per_box"])
-        self.assertEqual(quote(self.card(1.0, True), q=100000)["selected"]["per_box"], quote(self.card(1.0, None), q=100000)["selected"]["per_box"])
-
-
+# 15 Dec (mono v5): the carton offset Quick form is gone (Printing is one table, as on Corrugated); rigid keeps its own (RigidWrapOffset).
 class GreyedSidesNeverPrice(unittest.TestCase):
     """A greyed side of a tick keeps its values and never prices (found by the Phase 4 acceptance run)."""
-
-    def test_offset_quick_ignores_plate_unit_and_minimum(self):
-        base = dict(modes={"carton_offset": "simple"}, printing={"offset_quick_per_sheet": 1.0, "offset_plate": 600})
-        a = quote(his_card(**base))["selected"]["per_box"]
-        b = quote(his_card(modes={"carton_offset": "simple"}, printing={"offset_quick_per_sheet": 1.0, "offset_plate": 600, "offset_plate_unit": "m2"},
-                           step_minimums={"offset": 99999}))["selected"]["per_box"]
-        self.assertEqual(a, b)
 
     def test_carton_die_quick_ignores_the_minimum(self):
         a = quote(his_card())["selected"]["per_box"]

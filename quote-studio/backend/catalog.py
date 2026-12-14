@@ -351,6 +351,7 @@ RATE_SECTIONS = [
          ("printing.offset_plate_unit", "Offset plate priced", "plate_unit", "Per plate, or per m² of your press sheet (a plate a colour)",
           "capability.print_methods~offset"),
          ("printing.offset_makeready", "Offset make-ready", "₹/colour", "", "capability.print_methods~offset"),
+         ("printing.offset_per_1000", "Offset run, per colour", "₹/1,000 sheets", "₹1 a sheet a colour is 1,000", "capability.print_methods~offset"),
          ("printing.pantone_setup", "Pantone ink, each", "₹/job", "Mixing and wash-up for each Pantone. Blank: priced like a normal colour",
           "capability.pantone&capability.print_methods~offset"),
          ("printing.offset_extra_pass", "Second pass on the press", "₹/job", "When colours exceed your press units. Blank: no extra",
@@ -1176,14 +1177,14 @@ START_NEEDED = {
     "profile.name", "profile.contact", "profile.phone", "profile.city", "profile.pincode",
     "capability.materials", "capability.carton_backings",
     "capability.flute_combos", "board_source",
-    "capability.press_max_mm", "capability.press_units", "carton.charges_tools", "printing.offset_quick_per_sheet",
+    "capability.press_max_mm", "capability.press_units", "carton.charges_tools",
+    "printing.offset_plate", "printing.offset_makeready", "printing.offset_per_1000",     # 15 Dec (mono v5): the offset row a factory answers (no hidden make-ready)
     "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
     "capability.rigid.inserts",
     "capability.print_methods_by_type.corrugated", "capability.print_methods_by_type.carton", "capability.print_methods_by_type.rigid",
     "carton.cut_methods", "capability.max_colours", "capability.finishes", "capability.inserts",
     # 15 Dec: each box type's own printing rates (needed only for a method that type runs)
     "printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000",
-    "printing.digital_card_quick_per_sheet", "printing.screen_card_quick_per_sheet",
     "rigid.make_per_box_by_design",      # 15 Dec (rigid v1): making ₹ a box for each design made, while the Making Quick prices
     "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_quick_per_sheet",
     # mill prices (founder, 13 Dec: needed)

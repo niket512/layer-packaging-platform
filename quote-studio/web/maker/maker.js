@@ -2856,6 +2856,28 @@ function printSheet() {
       cells: { ready: ['printing.screen_setup', '₹/colour'], run: ['printing.screen_per_1000'] } },
   ], { first: 'Method' });
 }
+// 15 Dec (mono v5): Mono carton printing reads as Corrugated's: one table, a row a method, the carton's own keys. The offset extras that
+// don't fit a column (run by sheet count, plate unit, second pass, coverage, UV inks, inline coating) and the proof are rows under it.
+function cartonPrintSheet(n) {
+  const CT = 'capability.print_methods_by_type.carton~';
+  const sheet = cfgSheet(PRINT_COLS, [
+    { label: 'Offset', when: CT + 'offset', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.offset',
+      cells: { plate: ['printing.offset_plate', '₹/colour'], ready: ['printing.offset_makeready', '₹/colour'], run: ['printing.offset_per_1000'],
+        other: ['printing.pantone_setup', 'Pantone ₹/job', 'capability.pantone'] } },
+    { label: 'Digital', when: CT + 'digital', run: 'run', per: 'm² of sheet',
+      cells: { ready: ['printing.digital_card_setup', '₹/job'], run: ['printing.digital_card_per_m2'], other: ['printing.digital_card_white_per_m2', 'white ₹/m²'] } },
+    { label: 'Screen', when: CT + 'screen', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.screen_card',
+      cells: { ready: ['printing.screen_card_setup', '₹/colour'], run: ['printing.screen_card_per_1000'] } },
+  ], { first: 'Method' });
+  if (!sheet) return [];
+  const inTable = new Set(['printing.offset_plate', 'printing.offset_makeready', 'printing.offset_per_1000', 'step_minimums.offset', 'printing.pantone_setup',
+    'printing.digital_card_setup', 'printing.digital_card_per_m2', 'printing.digital_card_white_per_m2', 'printing.screen_card_setup', 'printing.screen_card_per_1000', 'step_minimums.screen_card']);
+  const slabs = get(S.draft, 'printing.offset_slabs');      // breaks by sheet count: only a card that saved them (the Run cell's "+ range" does it now)
+  const extra = [...treeWalk(n)].map(([l]) => l).filter(l => l.path && !inTable.has(l.path) && shown(l.when)
+    && (l.path !== 'printing.offset_slabs' || (Array.isArray(slabs) && slabs.length)));
+  const fields = extra.map(l => treeField(l, false)).filter(Boolean);
+  return [sheet, fields.length ? rowsGrid(fields) : null];
+}
 // 15 Dec (mono v3): lamination and coating rates are quoted per 100 sq in, per sq in or per m² of sheet: one choice, written to both units
 const SQIN_PER_M2 = 1e6 / 645.16;
 const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 100], ['sqin', 'sq in', 'Run ₹/sq in', SQIN_PER_M2], ['m2', 'm²', 'Run ₹/m²', 1]];
@@ -3168,6 +3190,7 @@ function tickContent(n, depth, anc) {
 const findIn = (n, test) => { for (const c of (n.kind === 'tick' ? [...n.summary, ...n.detail] : n.children || [])) { if (test(c)) return c; const r = c.kind ? findIn(c, test) : null; if (r) return r; } return null; };
 const SHEET_NODES = {
   printing: () => [printSheet()],
+  carton_print: n => cartonPrintSheet(n),
   finishing: (n, depth, anc) => { const hf = findIn(n, c => c.id === 'hot_foil'); const sh = finishSheet(); return [sh ? finishUnitRow() : null, sh, hf ? treeNode(hf, depth + 1, anc) : null]; },
 };
 function treeNode(n, depth, anc) {

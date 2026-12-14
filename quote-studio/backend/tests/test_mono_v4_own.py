@@ -45,16 +45,6 @@ class OwnRatesFallBack(unittest.TestCase):
 
 
 class QuickForms(unittest.TestCase):
-    def test_digital_a_sheet(self):
-        c = lambda r, mode="simple": his_card(capability=CAP, modes={"carton_digital": mode}, printing={"digital_card_quick_per_sheet": r, "digital_card_per_m2": 50})
-        self.assertGreater(pb(c(9.0), print_method="digital"), pb(c(3.0), print_method="digital"))
-        self.assertEqual(pb(c(3.0, "detail"), print_method="digital"), pb(c(99.0, "detail"), print_method="digital"))      # the greyed Quick never prices
-
-    def test_screen_a_sheet_a_colour(self):
-        c = lambda r: his_card(capability=CAP, modes={"carton_screen": "simple"}, printing={"screen_card_quick_per_sheet": r, "screen_card_setup": 99999})
-        self.assertGreater(pb(c(2.0), print_method="screen"), pb(c(1.0), print_method="screen"))
-        self.assertLess(pb(c(1.0), print_method="screen"), 50)                                # the greyed set-up never prices
-
     def test_window_one_rate_a_carton(self):
         c = lambda r, film=15: his_card(capability=CAP, modes={"carton_window": "simple"}, carton={"window_per_box_by_qty": [{"min_qty": 1, "value": r}]},
                                         operations={"window_patch": {"offered": True, "per_box": 1.0, "film_per_m2": film, "setup": 500}})

@@ -23,8 +23,8 @@ def v3_card(margin=10):
                        "min_qty": 1, "glue_per_box_by_qty": [{"min_qty": 1, "value": 0.30}], "glue_includes_cutting": True, "glue_flap_mm": 13,
                        "layout": {"trim_mm": 3, "gap_mm": 0, "gripper_mm": 10},
                        "die_cut": {"simple_per_sheet_by_qty": [{"min_qty": 1, "value": 0}], "simple_die": 0}},
-            "modes": {"carton_offset": "simple", "carton_glue": "simple", "carton_die": "simple"},
-            "printing": {"offset_quick_per_sheet": 1.0, "offset_plate": 0},          # ₹1 a sheet, one colour; no plate on a running contract
+            "modes": {"carton_glue": "simple", "carton_die": "simple"},
+            "printing": {"offset_per_1000": 1000, "offset_makeready": 0, "offset_plate": 0},   # ₹1 a sheet, one colour = ₹1,000 per 1,000; no make-ready or plate on a running contract
             "finishing": {"varnish_per_m2": 0.25, "coat_unit": "sqin100"},           # ₹0.25 per 100 sq in
             "operations": {"die_cut": {"offered": True}, "side_glue": {"offered": True}, "lock_bottom": {"offered": True}, "strip": {"offered": True}},
             "making": {"packing_per_box": 0},

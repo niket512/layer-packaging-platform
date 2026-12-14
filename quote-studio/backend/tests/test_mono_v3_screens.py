@@ -16,9 +16,17 @@ CARTON_ONLY = {"capability": {"materials": ["carton"], "carton_backings": ["card
 
 
 def new_card(data):
-    """The card a new factory starts with (server.h_maker_create seeds its modes, carton margins and units)."""
+    """The card a new factory starts with (server.h_maker_create seeds its modes, carton margins and units), with the typical values the
+    page shows blank until answered (catalog.blank_paths of the saved data) blanked, as the page sends it."""
     fresh_db()
-    return server.h_maker_create(None, {"name": "t", "data": data})["data"]
+    made = server.h_maker_create(None, {"name": "t", "data": data})
+    raw = made["data"]
+    for path, repl in catalog.blank_paths(server.db.maker_get(made["id"])["data"]):
+        cur = raw
+        for k in path[:-1]:
+            cur = cur.setdefault(k, {})
+        cur[path[-1]] = repl
+    return raw
 
 
 class NewCartonFactory(unittest.TestCase):
@@ -30,14 +38,14 @@ class NewCartonFactory(unittest.TestCase):
 
     def test_it_answers_carton_things_only(self):
         need = {p for p, _ in catalog.onboarding_needed(new_card(dict(CARTON_ONLY)))}
-        for want in ("carton.charges_tools", "printing.offset_quick_per_sheet", "carton.glue_per_box_by_qty", "carton.die_cut.simple_per_sheet_by_qty"):
+        for want in ("carton.charges_tools", "printing.offset_per_1000", "carton.glue_per_box_by_qty", "carton.die_cut.simple_per_sheet_by_qty"):
             self.assertIn(want, need)
         for no in ("making.corrugation_by_qty", "materials.paper_bf", "board_rates.ply_3"):
             self.assertNotIn(no, need)
 
     def test_a_corrugated_only_factory_is_never_asked_a_carton_summary(self):
         need = {p for p, _ in catalog.onboarding_needed(new_card({"capability": {"materials": ["corrugated"]}}))}
-        for no in ("carton.charges_tools", "printing.offset_quick_per_sheet", "carton.glue_per_box_by_qty"):
+        for no in ("carton.charges_tools", "printing.offset_per_1000", "carton.glue_per_box_by_qty"):
             self.assertNotIn(no, need)
 
     def test_punching_is_not_asked_when_pasting_includes_it(self):
@@ -54,7 +62,7 @@ class PrintingPerBoxType(unittest.TestCase):
 
     def test_a_method_the_carton_runs_needs_its_own_rates(self):
         need = self.need(["offset", "digital", "screen"])
-        for want in ("printing.digital_card_quick_per_sheet", "printing.screen_card_quick_per_sheet", "printing.offset_quick_per_sheet"):     # a new factory starts on Quick
+        for want in ("printing.digital_card_per_m2", "printing.screen_card_setup", "printing.offset_per_1000", "printing.offset_makeready"):     # 15 Dec (v5): one table, no Quick
             self.assertIn(want, need)
 
     def test_a_method_it_does_not_run_asks_nothing(self):

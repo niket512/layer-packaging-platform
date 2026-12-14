@@ -156,22 +156,24 @@ TREE = [
                   L("capability.extras_metallic"), L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
               ])]),
 
+    # 15 Dec (mono v5): Printing reads as Corrugated's: one table, a row a method (plate, make-ready, run, minimum, other), no Quick/Full;
+    # the offset extras that don't fit a column are rows under it (maker.js cartonPrintSheet)
     G("carton_print", "Printing", "carton", [
-        T("carton_offset", "Offset printing", "carton", when="capability.print_methods_by_type.carton~offset",
-          summary=[NEW("printing.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet"), L("printing.offset_plate", label="Plate, per colour", always=True),
-                   NEW("printing.offset_min_1000", "Charge at least 1,000 sheets", "bool")],
-          detail=[L("printing.offset_slabs"), L("printing.offset_makeready"), L("printing.offset_plate_unit"),
-                  L("printing.pantone_setup"), L("printing.offset_extra_pass"), L("step_minimums.offset"),
-                  NEW("printing.heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
-                  NEW("printing.uv_offset_pct", "UV inks on metallic board, extra", "% of the run"),
-                  NEW("printing.inline_coat_per_1000", "Coating on the press (inline), instead of a coating pass", "₹/1,000 sheets")]),
-        T("carton_digital", "Digital printing", "carton", when="capability.print_methods_by_type.carton~digital",
-          summary=[NEW("printing.digital_card_quick_per_sheet", "Printing, a sheet", "₹ a sheet")],
-          detail=[L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
-                  NEW("printing.digital_card_white_per_m2", "White under colour on kraft board", "₹/m²")]),
-        T("carton_screen", "Screen printing", "carton", when="capability.print_methods_by_type.carton~screen",
-          summary=[NEW("printing.screen_card_quick_per_sheet", "Printing, per colour", "₹ a sheet")],
-          detail=[L("printing.screen_card_setup"), L("printing.screen_card_per_1000"), L("step_minimums.screen_card")]),
+        G("carton_offset", "Offset printing", "carton", [
+            L("printing.offset_plate", label="Plate, per colour"), L("printing.offset_makeready"), L("printing.offset_per_1000"),
+            L("step_minimums.offset"), L("printing.pantone_setup"), L("printing.offset_slabs"), L("printing.offset_plate_unit"),
+            L("printing.offset_extra_pass"),
+            NEW("printing.heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
+            NEW("printing.uv_offset_pct", "UV inks on metallic board, extra", "% of the run"),
+            NEW("printing.inline_coat_per_1000", "Coating on the press (inline), instead of a coating pass", "₹/1,000 sheets"),
+        ], when="capability.print_methods_by_type.carton~offset"),
+        G("carton_digital", "Digital printing", "carton", [
+            L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
+            NEW("printing.digital_card_white_per_m2", "White under colour on kraft board", "₹/m²"),
+        ], when="capability.print_methods_by_type.carton~digital"),
+        G("carton_screen", "Screen printing", "carton", [
+            L("printing.screen_card_setup"), L("printing.screen_card_per_1000"), L("step_minimums.screen_card"),
+        ], when="capability.print_methods_by_type.carton~screen"),
         NEW("printing.proof_inr", "Proof, on a new design", "₹", when="capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~digital|capability.print_methods_by_type.carton~screen"),
     ]),
 
