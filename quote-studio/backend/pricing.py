@@ -1127,6 +1127,21 @@ def outside_folder_gluer(geo, rc):
     return False
 
 
+def with_offset_quick(rc):
+    """15 Dec (mono v3): the offset Quick form (₹ a sheet a colour, a plate a colour, optionally 1,000 sheets at least) when it is the side that prices
+    and the factory gave the rate; its make-ready, plate unit and minimum are detail rows and don't apply. Card cartons and rigid wraps share it.
+    rc itself otherwise."""
+    pr_ = rc["printing"]
+    if (rc.get("modes") or {}).get("carton_offset") != "simple" or not _isnum(pr_.get("offset_quick_per_sheet")):
+        return rc
+    per1000 = pr_["offset_quick_per_sheet"] * 1000
+    out = dict(rc)
+    out["printing"] = {**pr_, "offset_per_1000": per1000, "offset_makeready": 0, "offset_plate_unit": "plate",
+                       "offset_slabs": {"1000": per1000} if pr_.get("offset_min_1000") else None}
+    out["step_minimums"] = {**(rc.get("step_minimums") or {}), "offset": 0}
+    return out
+
+
 def glue_includes_cutting(s, rc, q):
     """15 Dec (mono v3): the carton Gluing summary also covers punching (one ₹ a carton, as a manufacturer quotes it): true when the
     factory ticked it, Gluing is on its summary with a rate at this quantity, and the design has a joint to glue."""
@@ -1157,14 +1172,8 @@ def with_summary_rates(rc, q, carton=False):
     modes = rc.get("modes") or {}
     if not any(modes.get(k) == "simple" for k in ("punching", "die_cost", "joining", "carton_die", "carton_offset")):
         return rc
-    out = dict(rc)
+    out = with_offset_quick(rc) if carton else dict(rc)
     ops = out["operations"] = dict(rc["operations"])
-    pr_ = rc["printing"]
-    if carton and modes.get("carton_offset") == "simple" and _isnum(pr_.get("offset_quick_per_sheet")):      # 15 Dec (mono v3): ₹ a sheet a colour
-        per1000 = pr_["offset_quick_per_sheet"] * 1000
-        out["printing"] = {**pr_, "offset_per_1000": per1000, "offset_makeready": 0, "offset_plate_unit": "plate",      # the Quick plate is ₹ a colour
-                           "offset_slabs": {"1000": per1000} if pr_.get("offset_min_1000") else None}
-        out["step_minimums"] = {**(rc.get("step_minimums") or {}), "offset": 0}                                    # a minimum is a detail row
     dc = ops.get("die_cut") or {}
     cdie = (rc.get("carton") or {}).get("die_cut") or {}
     if carton and modes.get("carton_die") == "simple" and _slab_value(cdie.get("simple_per_sheet_by_qty"), q, "value", None) is not None:
@@ -3484,6 +3493,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     """One quantity of a rigid box: greyboard, wrap paper, print and finish, wrap die and cutting, hand work (or the
     machine line, the cheaper unless make_choice pins one), closures and inserts, then the shared economics."""
     rc = with_qty_rates(rc, q)                         # Q4: the factory's tiers on rigid run rates, at this quantity
+    rc = with_offset_quick(rc)                         # 15 Dec (mono v3): the offset Quick form prices the wrap's print too
     r, m, pr, fn, ops, mk = _rigid_rc(rc), rc["materials"], rc["printing"], rc["finishing"], rc["operations"], rc["making"]
     hand_r, mach_r = r.get("hand") or {}, r.get("machine") or {}
     pm, cols = s["print_method"], s["print_colours"]

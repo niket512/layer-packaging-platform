@@ -310,6 +310,38 @@ class GreyedSidesNeverPrice(unittest.TestCase):
         self.assertGreater(quote(card("detail"), **spec)["selected"]["per_box"], quote(card("simple"), **spec)["selected"]["per_box"])
 
 
+class OffsetQuickOnRigidWraps(unittest.TestCase):
+    """The offset Quick form is shared: a rigid wrap's print takes the same rate (asked once under Printing on card)."""
+
+    def price(self, **printing):
+        import catalog
+        import copy
+        card = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        card.setdefault("modes", {})["carton_offset"] = "simple"
+        card["printing"].update(printing)
+        spec = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset",
+                "print_colours": 4, "finish": "matte_lam", "quantity": 300}
+        q = pricing.quote(spec, card, breaks=[300])
+        self.assertTrue(q["can_make"], q.get("cannot"))
+        return q["selected"]["per_box"]
+
+    def test_the_quick_rate_prices_the_wrap_print(self):
+        self.assertGreater(self.price(offset_quick_per_sheet=10.0), self.price(offset_quick_per_sheet=5.0))
+
+    def test_the_greyed_detail_never_prices_it(self):
+        self.assertEqual(self.price(offset_quick_per_sheet=5.0), self.price(offset_quick_per_sheet=5.0, offset_makeready=99999, offset_per_1000=99999))
+
+    def test_a_saved_rigid_card_prices_as_before(self):
+        import catalog
+        import copy
+        card = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        card["printing"]["offset_quick_per_sheet"] = 5.0                      # no mode: the detail side prices
+        spec = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset",
+                "print_colours": 4, "finish": "matte_lam", "quantity": 300}
+        plain = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        self.assertEqual(pricing.quote(spec, card, breaks=[300])["selected"]["per_box"], pricing.quote(spec, plain, breaks=[300])["selected"]["per_box"])
+
+
 class E10Validation(unittest.TestCase):
     def test_bad_values_are_refused(self):
         cases = {"carton.glue_per_box_by_qty": {"carton": {"glue_per_box_by_qty": [{"min_qty": 1, "value": -5}]}},
