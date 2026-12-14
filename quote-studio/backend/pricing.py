@@ -2612,6 +2612,8 @@ def card_for_form(rc):
         full["capability"]["flute_combos"] = derived_combos(full)
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
+    if full["carton"].get("cut_methods") is None:        # 15 Dec: a card that never answered "Cutting methods you run": the methods it prices
+        full["carton"]["cut_methods"] = [m for m, r in CUT_METHOD_ROUTE.items() if route_offered(full["operations"], r)]
     return full
 # ladder rungs: (id, label, ply, flute, strength)
 LADDER_LIGHT = [("light", "Light", 3, "E", "standard"), ("everyday", "Everyday", 3, "B", "standard"),
@@ -2988,6 +2990,8 @@ def check(s, rc, geo):
         cannot.append(f"Not made as {ROUTE_LABEL_BRAND[route].lower()}" + (f" ({name})" if d else ""))
     if carton and not carton_boards(rc):
         cannot.append("No carton board offered")
+    if carton and (rc.get("carton") or {}).get("cut_methods") == []:      # 15 Dec: every cutting method unticked in Factory → Carton line
+        cannot.append("No cutting method for mono cartons")
     if s["style"] not in cap["styles"]:
         cannot.append(f"Does not make this style ({name})")
     routes = cut_routes(s, rc, geo)
@@ -3138,7 +3142,7 @@ CUT_METHOD_ROUTE = {"flat": "die_cut", "rotary": "rotary_die", "digital": "digit
 def cut_routes(s, rc, geo):
     ops = rc["operations"]
     cm = (rc.get("carton") or {}).get("cut_methods")
-    if _card(s) and isinstance(cm, list) and cm:                       # 15 Dec: the carton line's own list of cutting methods
+    if _card(s) and isinstance(cm, list):                              # 15 Dec: the carton line's own list (empty: no method, nothing cuts)
         routes = [r for r in CUT_ROUTES[s["style"]] if r in {CUT_METHOD_ROUTE.get(m) for m in cm}]
     else:
         routes = [r for r in CUT_ROUTES[s["style"]] if route_offered(ops, r)]

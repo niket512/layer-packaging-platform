@@ -47,8 +47,9 @@ def G(id, title, tab, children, when=None, also=None, hidden=False, pointer=None
 REELS = "board_source=reels|board_source=both"
 WHITE = "capability.board_colours~white"
 # 15 Dec: carton cutting methods (Factory → Carton line). None ticked = flat die (the engine's rule), so: flat ticked, or nothing ticked
-CUT_FLAT = "carton.cut_methods~flat|carton.cut_methods!~rotary&carton.cut_methods~flat|carton.cut_methods!~digital"
-CUT_DIE = "carton.cut_methods~flat|carton.cut_methods~rotary|carton.cut_methods!~digital"     # a method that uses a die (flat or rotary)
+# The page's card always has the list written out (pricing.card_for_form), so each group follows its own tick: nothing ticked, nothing shows
+CUT_FLAT = "carton.cut_methods~flat"
+CUT_DIE = "carton.cut_methods~flat|carton.cut_methods~rotary"     # a method that uses a die (flat or rotary)
 PRINTS = "capability.print_methods~flexo|capability.print_methods~offset|capability.print_methods~digital|capability.print_methods~screen"
 
 # ---------------------------------------------------------------- the tree
@@ -161,14 +162,14 @@ TREE = [
                NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹", when="need:die_cut")],
       detail=[
           # 15 Dec (panel matrix R6): the same groups as Mono carton's Cutting: Flat die, Rotary die, Digital cutting, then stripping (every method)
-          G("die_flat", "Flat die", "corrugated", [
+          G("die_flat", "Flat die", "corrugated", when="need:die_cut&operations.die_cut.offered", children=[
               T("die_cost", "Die cost", "corrugated", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
                 detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
               OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
               OPS("die_cut", only=["per_kg"]),
           ]),
-          G("rotary", "Rotary die", "corrugated", [OPS("rotary_die")]),
-          G("digital_cut", "Digital cutting", "corrugated", [OPS("digital_cut")]),
+          G("rotary", "Rotary die", "corrugated", [OPS("rotary_die")], when="need:rotary_die&operations.rotary_die.offered"),      # each method: only
+          G("digital_cut", "Digital cutting", "corrugated", [OPS("digital_cut")], when="need:digital_cut&operations.digital_cut.offered"),  # when it is run
           OPS("strip"),
       ]),
 

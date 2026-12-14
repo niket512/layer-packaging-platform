@@ -280,6 +280,8 @@ async function loadMaker(id) {
     const cur = get(S.draft, p), srv = get(S.server.data, p);
     if ((!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());
   }
+  if (!Array.isArray(get(S.draft, 'carton.cut_methods')) && Array.isArray(get(S.server.data, 'carton.cut_methods')))      // a draft saved before the list was written out
+    setp(S.draft, 'carton.cut_methods', get(S.server.data, 'carton.cut_methods').slice());
   const coc = get(S.draft, 'carton.other_charges');      // 15 Dec (panel matrix M4): a carton-only list saved earlier joins the one list, "applies to: Mono carton"
   if (Array.isArray(coc) && coc.length) {
     setp(S.draft, 'other_charges', [...(get(S.draft, 'other_charges') || []), ...coc.map(c => ({ ...c, applies: 'carton' }))]);

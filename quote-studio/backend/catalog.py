@@ -1388,6 +1388,8 @@ def blank_paths(raw):
         g = (_raw_get(raw, "rigid.wraps") or {}).get(w) or {}
         if not _num(g.get("rate")):
             out.append([["rigid", "wraps", w, "rate"], None])
+    if "carton" in pricing.materials_offered(raw) and not isinstance(_raw_get(raw, "carton.cut_methods"), list):
+        out.append([["carton", "cut_methods"], None])          # 15 Dec: the page shows the methods it would price; a new factory chooses them
     for path in ("capability.materials", "capability.carton_backings", "capability.flute_combos"):      # the page derives these; the factory chooses them
         v = _raw_get(raw, path)
         if not (isinstance(v, list) and v):

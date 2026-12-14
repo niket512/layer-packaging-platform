@@ -109,17 +109,28 @@ class Matrix(unittest.TestCase):
         self.assertEqual(titles("punching"), ["Flat die", "Rotary die", "Digital cutting"])
         self.assertEqual(titles("carton_die"), titles("punching"))
 
-    def test_each_cutting_method_shows_only_when_ticked(self):     # the page follows the engine's routes (none ticked = flat die)
+    def test_each_cutting_method_shows_only_when_ticked(self):     # the Factory ticks are what the page shows and the engine prices
         import catalog
         import pricing
         groups = {c["id"]: c for c in NODES["carton_die"]["detail"] if c.get("kind") == "group"}
         die = next(l for l in NODES["carton_die"]["summary"] if l.get("path") == "carton.die_cut.simple_die")
-        for ticked, want in (([], {"carton_flat"}), (None, {"carton_flat"}), (["rotary"], {"carton_rotary"}), (["digital"], {"carton_digital_cut"}),
+        for ticked, want in ((None, {"carton_flat"}), ([], set()), (["rotary"], {"carton_rotary"}), (["digital"], {"carton_digital_cut"}),
                              (["flat", "digital"], {"carton_flat", "carton_digital_cut"}), (["flat", "rotary", "digital"], set(groups))):
             rc = {"capability": {"materials": ["carton"], "carton_backings": ["card"]}, "carton": {"cut_methods": ticked}}
-            full = pricing.full_rate_card(rc)
-            self.assertEqual({gid for gid, g in groups.items() if catalog.shown(g["when"], full)}, want, ticked)
-            self.assertEqual(catalog.shown(die["when"], full), ticked != ["digital"], ticked)      # digital cutting needs no die
+            form = pricing.card_for_form(rc)              # what the page edits: never answered = the methods it prices (flat die here)
+            self.assertEqual({gid for gid, g in groups.items() if catalog.shown(g["when"], form)}, want, ticked)
+            self.assertEqual(catalog.shown(die["when"], form), bool(want - {"carton_digital_cut"}), ticked)      # digital cutting needs no die
+        tuck = {"design": "TUCK", "material": "carton", "backing": "card", "inner_dims": [60, 60, 150], "quantity": 5000}
+        self.assertIn("No cutting method for mono cartons", pricing.quote(tuck, {**rc, "carton": {"cut_methods": []}})["cannot"])
+
+    def test_a_corrugated_cutting_group_follows_its_machine(self):
+        import catalog
+        import pricing
+        g = next(c for c in NODES["punching"]["detail"] if c.get("id") == "die_flat")
+        on = pricing.full_rate_card({})
+        off = pricing.full_rate_card({"operations": {"die_cut": {"offered": False}}})
+        self.assertTrue(catalog.shown(g["when"], on, {"die_cut"}))
+        self.assertFalse(catalog.shown(g["when"], off, {"die_cut"}))
 
     def test_no_set_once_setting_in_quotation(self):
         paths = {l["path"] for l in quote_tree.leaves(quote_tree.TREE) if l.get("path")}
