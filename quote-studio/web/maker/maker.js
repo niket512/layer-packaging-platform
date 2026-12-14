@@ -280,6 +280,11 @@ async function loadMaker(id) {
     const cur = get(S.draft, p), srv = get(S.server.data, p);
     if ((!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());
   }
+  if (!get(S.draft, 'capability.print_methods_by_type') || typeof get(S.draft, 'capability.print_methods_by_type') !== 'object') {
+    // 15 Dec: a draft saved before printing was per box type: each type starts with the one list it had (the engine reads it the same way)
+    const one = get(S.draft, 'capability.print_methods') || get(S.server.data, 'capability.print_methods') || [];
+    setp(S.draft, 'capability.print_methods_by_type', { corrugated: [...one], carton: [...one], rigid: [...one] });
+  }
   blankifyNewCard();
   syncServerOwned();
   S.onb = null; refreshOnboarding();
@@ -3231,6 +3236,7 @@ function copyBar(n) {
     toast(doit.length ? `Copied ${doit.length} rate${doit.length === 1 ? '' : 's'} from ${d.from === 'corrugated' ? 'Corrugated' : 'Mono carton'}. They are now this box type's own.` : 'Every row was already filled.');
   } }, d.label)));
 }
+const PRINT_NODES = { carton_print: 'mono cartons', rigid_print: 'rigid wraps' };
 function treeSecBody(sec) {
   const n = sec.tree;
   if (sec.pointer) return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' }, sec.pointer))];
@@ -3240,6 +3246,10 @@ function treeSecBody(sec) {
   if (n.id === 'carton_die' && glueInside() && kids.length) {          // 15 Dec: Gluing covers punching: one line, and only the die stays
     const die = findIn(n, c => c.path === 'carton.die_cut.simple_die');
     kids = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
+  }
+  if (!kids.length && PRINT_NODES[n.id]) {          // 15 Dec: a component never drops out of its place; no method ticked says so
+    return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' },
+      `No printing on ${PRINT_NODES[n.id]}. Tick the methods you run under Factory & capability → ${n.id === 'carton_print' ? 'Carton line' : 'Rigid boxes'}.`))];
   }
   if (!kids.length) return null;
   const box = el('div', { class: 'tree wide', 'data-node': n.id }, copyBar(n), ...kids);
