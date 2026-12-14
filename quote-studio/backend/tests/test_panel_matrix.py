@@ -104,6 +104,23 @@ class Matrix(unittest.TestCase):
     def test_the_shared_band_holds_overlays_only(self):
         self.assertEqual([n["id"] for n in quote_tree.TREE if n["tab"] == "common"], [r[0] for r in MATRIX["common"]])
 
+    def test_cutting_has_the_same_groups_on_every_tab(self):        # R6 inside a card: the same groups, in the same order
+        titles = lambda nid: [c["title"] for c in NODES[nid]["detail"] if c.get("kind") == "group"]      # noqa: E731
+        self.assertEqual(titles("punching"), ["Flat die", "Rotary die", "Digital cutting"])
+        self.assertEqual(titles("carton_die"), titles("punching"))
+
+    def test_each_cutting_method_shows_only_when_ticked(self):     # the page follows the engine's routes (none ticked = flat die)
+        import catalog
+        import pricing
+        groups = {c["id"]: c for c in NODES["carton_die"]["detail"] if c.get("kind") == "group"}
+        die = next(l for l in NODES["carton_die"]["summary"] if l.get("path") == "carton.die_cut.simple_die")
+        for ticked, want in (([], {"carton_flat"}), (None, {"carton_flat"}), (["rotary"], {"carton_rotary"}), (["digital"], {"carton_digital_cut"}),
+                             (["flat", "digital"], {"carton_flat", "carton_digital_cut"}), (["flat", "rotary", "digital"], set(groups))):
+            rc = {"capability": {"materials": ["carton"], "carton_backings": ["card"]}, "carton": {"cut_methods": ticked}}
+            full = pricing.full_rate_card(rc)
+            self.assertEqual({gid for gid, g in groups.items() if catalog.shown(g["when"], full)}, want, ticked)
+            self.assertEqual(catalog.shown(die["when"], full), ticked != ["digital"], ticked)      # digital cutting needs no die
+
     def test_no_set_once_setting_in_quotation(self):
         paths = {l["path"] for l in quote_tree.leaves(quote_tree.TREE) if l.get("path")}
         self.assertEqual(sorted(paths & set(SET_ONCE)), [])

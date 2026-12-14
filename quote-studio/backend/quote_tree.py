@@ -46,6 +46,9 @@ def G(id, title, tab, children, when=None, also=None, hidden=False, pointer=None
 
 REELS = "board_source=reels|board_source=both"
 WHITE = "capability.board_colours~white"
+# 15 Dec: carton cutting methods (Factory → Carton line). None ticked = flat die (the engine's rule), so: flat ticked, or nothing ticked
+CUT_FLAT = "carton.cut_methods~flat|carton.cut_methods!~rotary&carton.cut_methods~flat|carton.cut_methods!~digital"
+CUT_DIE = "carton.cut_methods~flat|carton.cut_methods~rotary|carton.cut_methods!~digital"     # a method that uses a die (flat or rotary)
 PRINTS = "capability.print_methods~flexo|capability.print_methods~offset|capability.print_methods~digital|capability.print_methods~screen"
 
 # ---------------------------------------------------------------- the tree
@@ -157,15 +160,16 @@ TREE = [
       summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True, when="need:die_cut"),
                NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹", when="need:die_cut")],
       detail=[
-          G("die_flat", "Die punching (flat die)", "corrugated", [
+          # 15 Dec (panel matrix R6): the same groups as Mono carton's Cutting: Flat die, Rotary die, Digital cutting, then stripping (every method)
+          G("die_flat", "Flat die", "corrugated", [
               T("die_cost", "Die cost", "corrugated", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
                 detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
               OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
               OPS("die_cut", only=["per_kg"]),
-              OPS("strip"),
           ]),
-          G("rotary", "Rotary die-cutting", "corrugated", [OPS("rotary_die")]),
+          G("rotary", "Rotary die", "corrugated", [OPS("rotary_die")]),
           G("digital_cut", "Digital cutting", "corrugated", [OPS("digital_cut")]),
+          OPS("strip"),
       ]),
 
     # 15 Dec (panel matrix M2): Inserts, a rate table by kind. Bought kinds at your price; kinds made here (partition, die-cut insert,
@@ -255,19 +259,22 @@ TREE = [
     ]),
 
     T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton. A rigid box takes one wrap die for each wrapped part",
+      # 15 Dec: each method's rows show only when it is ticked in Factory → Carton line (none ticked = flat die, as the engine prices it)
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
-               NEW("carton.die_cut.simple_die", "Die, one-time", "₹")],
-      detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
-              NEW("carton.die_cut.perf_per_inch", "Perforation rule", "₹/inch"),
-              L("carton.die_cut.setup"), L("carton.die_cut.per_1000"), L("step_minimums.carton_die_cut"),
-              NEW("carton.die_cut.segregation_per_1000", "Blanking (separating cartons from the waste)", "₹/1,000 cartons"),
-              NEW("carton.strip_per_1000", "Stripping cut-outs", "₹/1,000 cut-outs"),
+               NEW("carton.die_cut.simple_die", "Die, one-time", "₹", when=CUT_DIE)],
+      detail=[G("carton_flat", "Flat die", "carton", [
+                  L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
+                  NEW("carton.die_cut.perf_per_inch", "Perforation rule", "₹/inch"),
+                  L("carton.die_cut.setup"), L("carton.die_cut.per_1000"), L("step_minimums.carton_die_cut"),
+                  NEW("carton.die_cut.segregation_per_1000", "Blanking (separating cartons from the waste)", "₹/1,000 cartons"),
+              ], when=CUT_FLAT),
               G("carton_rotary", "Rotary die", "carton", [
                   L("carton.rotary_die.die_base"), L("carton.rotary_die.rule_per_inch"), L("carton.rotary_die.setup"), L("carton.rotary_die.per_1000"),
               ], when="carton.cut_methods~rotary"),
               G("carton_digital_cut", "Digital cutting", "carton", [
                   L("carton.digital_cut.setup"), L("carton.digital_cut.per_sheet"),
-              ], when="carton.cut_methods~digital")]),
+              ], when="carton.cut_methods~digital"),
+              NEW("carton.strip_per_1000", "Stripping cut-outs", "₹/1,000 cut-outs")]),
 
     T("carton_window", "Window", "carton", also=["corrugated"], pointer="Window rates: under Mono carton",
       summary=[NEW("carton.window_per_box_by_qty", "Window, per carton (film and patching)", "₹ a carton", qty=True)],
