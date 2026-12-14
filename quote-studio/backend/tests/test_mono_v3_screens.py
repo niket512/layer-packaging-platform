@@ -46,6 +46,49 @@ class NewCartonFactory(unittest.TestCase):
         self.assertNotIn("carton.die_cut.simple_per_sheet_by_qty", {p for p, _ in catalog.onboarding_needed(raw)})
 
 
+class PrintingPerBoxType(unittest.TestCase):
+    def need(self, methods, **cap):
+        raw = new_card({"capability": {**CARTON_ONLY["capability"], "print_methods": ["none", *methods], **cap}})
+        raw["capability"]["print_methods_by_type"] = {"carton": ["none", *methods]}
+        return {p for p, _ in catalog.onboarding_needed(raw)}
+
+    def test_a_method_the_carton_runs_needs_its_own_rates(self):
+        need = self.need(["offset", "digital", "screen"])
+        for want in ("printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000", "printing.offset_quick_per_sheet"):
+            self.assertIn(want, need)
+
+    def test_a_method_it_does_not_run_asks_nothing(self):
+        need = self.need(["offset"])
+        for no in ("printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000"):
+            self.assertNotIn(no, need)
+
+    def test_each_type_has_its_own_screen_and_digital_rows(self):
+        paths = [l["path"] for l in quote_tree.leaves(catalog.QUOTE_TREE)]
+        for p in ("printing.screen_card_setup", "printing.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.digital_card_per_m2",
+                  "rigid.print.offset_quick_per_sheet", "printing.screen_setup", "printing.digital_per_m2"):
+            self.assertEqual(paths.count(p), 1, p)
+
+    def test_a_methods_rows_follow_that_types_tick_not_the_other_types(self):
+        card = lambda by: pricing.full_rate_card({"capability": {"materials": ["carton", "corrugated"], "carton_backings": ["card"],
+                                                                  "print_methods": ["none", "flexo", "offset", "screen"], "print_methods_by_type": by}})
+        rc = card({"corrugated": ["flexo", "screen"], "carton": ["offset"]})
+        self.assertFalse(catalog.shown("capability.print_methods_by_type.carton~screen", rc))
+        self.assertTrue(catalog.shown("capability.print_methods_by_type.corrugated~screen", rc))
+        self.assertTrue(catalog.shown("capability.print_methods_by_type.carton~offset", rc))
+
+    def test_a_saved_card_with_one_list_shows_it_on_every_type(self):
+        rc = pricing.full_rate_card({"capability": {"materials": ["carton", "corrugated"], "print_methods": ["none", "flexo", "screen"]}})
+        for k in ("corrugated", "carton", "rigid"):
+            self.assertTrue(catalog.shown(f"capability.print_methods_by_type.{k}~screen", rc), k)
+
+    def test_the_factory_ticks_methods_per_type_not_one_list(self):
+        where = {f[0]: (s["view"], s.get("tab")) for s in catalog.RATE_SECTIONS for f in s["fields"]}
+        self.assertNotIn("capability.print_methods", where)
+        for typ in ("corrugated", "carton", "rigid"):
+            self.assertEqual(where[f"capability.print_methods_by_type.{typ}"], ("factory", typ))
+        self.assertEqual(where["carton.cut_methods"], ("factory", "carton"))
+
+
 class Placement(unittest.TestCase):
     def test_the_carton_tab_reads_in_shop_floor_order(self):
         ids = [n["id"] for n in quote_tree.TREE if n["tab"] == "carton"]

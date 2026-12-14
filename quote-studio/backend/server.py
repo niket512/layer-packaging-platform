@@ -1421,6 +1421,9 @@ def h_maker_create(_, body):
     data.setdefault("making", {}).setdefault("conversion_mode", "constant")
     data.setdefault("commercial", {}).setdefault("margin_on", "basic")
     data.setdefault("carton", {}).setdefault("layout", {"trim_mm": 3, "gap_mm": 0, "gripper_mm": 10})   # 15 Dec (mono v3): carton dies share cut lines
+    cap0 = data.setdefault("capability", {})                 # 15 Dec: print methods per box type; a new factory given one list starts with it on every type
+    if isinstance(cap0.get("print_methods"), list) and not isinstance(cap0.get("print_methods_by_type"), dict):
+        cap0["print_methods_by_type"] = {k: list(cap0["print_methods"]) for k in ("corrugated", "carton", "rigid")}
     fin = data.setdefault("finishing", {})                  # 15 Dec (mono v3): a new factory's finishing rates are per 100 sq in of sheet, as shops quote them
     if "lam_unit" not in fin and "coat_unit" not in fin:
         fin["lam_unit"] = fin["coat_unit"] = "sqin100"

@@ -38,6 +38,7 @@ DEFAULT_RATE_CARD = {
         "flute_combos": None,             # wall construction: explicit flute combinations ticked (E, BC, ABC ...);
                                           # None = derived from plies + flutes by the old rule (old cards, same set)
         "print_methods": ["none", "flexo"],
+        "print_methods_by_type": None,       # 15 Dec: the print methods each box type offers {"corrugated": [...], "carton": [...], "rigid": [...]}; None = print_methods for all
         "max_colours": 2,
         "pantone": None,                  # prints an exact brand colour (Pantone); None = not said, no review line
         "offset_on_board": False,         # 13 Dec: offset printed straight onto corrugated board (no top sheet); off = offset on corrugated is litho-lam
@@ -234,6 +235,8 @@ DEFAULT_RATE_CARD = {
         "digital_white_per_m2": None,     # white ink laid under colour on brown kraft, per m²; None = nothing charged
         "screen_setup": 600,              # screen printing: set-up per colour (screen and ink)
         "screen_per_1000": 400,           # per 1,000 impressions (sheets through the screen) per colour
+        "screen_card_setup": None,        # 15 Dec: screen on card cartons (and rigid wraps): its own set-up per colour; blank = the corrugated rate above
+        "screen_card_per_1000": None,     # ... and run per 1,000 impressions a colour
     },
     "finishing": {
         "lam_unit": "m2",                 # lamination rates per m² of sheet (12 Dec, Kasif's form); sqin kept for cards set so
@@ -344,8 +347,12 @@ DEFAULT_RATE_CARD = {
         # this prices as it did). New factories are seeded 3 / 0 / 10: carton dies share cut lines, so the gap is 0.
         "layout": {"trim_mm": None, "gap_mm": None, "gripper_mm": None},
         "glue_includes_cutting": None,    # 15 Dec: the Gluing summary also covers punching (one ₹ a carton); None = no
+        "cut_methods": None,              # 15 Dec: the cutting methods the carton line runs: flat, rotary, digital. None = the operations the factory offers
+        "rotary_die": {"die_base": None, "rule_per_inch": None, "setup": None, "per_1000": None},     # its own rotary-die rates; blank = the shared ones
+        "digital_cut": {"setup": None, "per_sheet": None},                                             # ... and digital cutting
     },
     "rigid": {                            # rigid (set-up) boxes: used only when capability.materials has rigid. Rates to
+        "print": {},                      # 15 Dec: the wrap's own printing rates, the same keys as "printing" (offset_quick_per_sheet, offset_plate, digital_card_per_m2, screen_card_setup ...); blank = the shared rate
                                           # verify (RIGID_SPEC §2): greyboard ₹41–45/kg, art paper ₹85–120/kg, ~₹700/day
         "greyboard": {                    # by thickness (mm): GSM and ₹/kg delivered; board pieces are priced by weight
             "1.5": {"gsm": 950, "per_kg": 44}, "2.0": {"gsm": 1250, "per_kg": 42},
@@ -718,6 +725,19 @@ def validate_rate_card(rc):
                    ("operations.window_patch.setup", (full["operations"].get("window_patch") or {}).get("setup"))):
         if x_ is not None and (isinstance(x_, bool) or not isinstance(x_, (int, float)) or x_ < 0):
             bad.append(p_)
+    cmeth = full["carton"].get("cut_methods")
+    if cmeth is not None and (not isinstance(cmeth, list) or any(m not in CUT_METHOD_ROUTE for m in cmeth)):
+        bad.append("carton.cut_methods")
+    for key_ in ("rotary_die", "digital_cut"):
+        blk = full["carton"].get(key_)
+        if not isinstance(blk, dict) or any(v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for v in blk.values()):
+            bad.append(f"carton.{key_}")
+    rpr = (full.get("rigid") or {}).get("print")
+    if not isinstance(rpr, dict) or any(v is not None and k != "offset_min_1000" and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in rpr.items()):
+        bad.append("rigid.print")
+    for p_, x_ in (("printing.screen_card_setup", full["printing"].get("screen_card_setup")), ("printing.screen_card_per_1000", full["printing"].get("screen_card_per_1000"))):
+        if x_ is not None and (isinstance(x_, bool) or not isinstance(x_, (int, float)) or x_ < 0):
+            bad.append(p_)
     if full["materials"]["wastage"].get("cost_base") not in (None, "cost", "board"):
         bad.append("materials.wastage.cost_base")
     if full["carton"].get("glue_includes_cutting") not in (None, True, False):
@@ -1002,6 +1022,14 @@ def full_rate_card(rc):
     lad = full["making"].get("corrugation_by_qty")
     if isinstance(lad, list) and not any(isinstance(sl, dict) and sl.get("min_qty") == 1 for sl in lad):
         full["making"]["corrugation_by_qty"] = [{"min_qty": 1, "per_kg": full["making"]["corrugation_per_kg"]}] + lad
+    pbt = (rc.get("capability") or {}).get("print_methods_by_type")          # 15 Dec: per box type; it can only narrow print_methods (the page keeps that as the union)
+    glob = [m for m in PRINT_ALL if m in (cap.get("print_methods") or [])]
+    by = {k: list(glob) for k in ("corrugated", "carton", "rigid")}
+    if isinstance(pbt, dict):
+        for k in by:
+            if isinstance(pbt.get(k), list):
+                by[k] = [m for m in glob if m in pbt[k]]
+    cap["print_methods_by_type"] = {k: ["none"] + v for k, v in by.items()}
     full["modes"] = node_modes(rc, full)                 # 13 Dec: which side of each tick node prices (all "detail" for a saved card)
     if cap.get("outside_faces") is None:                 # 14 Dec: the faces written out, worked out from the old settings (same offer)
         cap["outside_faces"] = outside_faces(full)
@@ -1127,12 +1155,23 @@ def outside_folder_gluer(geo, rc):
     return False
 
 
-def with_offset_quick(rc):
+def with_rigid_print(rc):
+    """15 Dec: a rigid wrap's own printing rates (rigid.print, the same keys as printing) laid over the shared ones; a blank key keeps the shared
+    rate, so a card without them prices as before."""
+    own = {k: v for k, v in ((rc.get("rigid") or {}).get("print") or {}).items() if v is not None}
+    if not own:
+        return rc
+    out = dict(rc)
+    out["printing"] = {**rc["printing"], **own}
+    return out
+
+
+def with_offset_quick(rc, node="carton_offset"):
     """15 Dec (mono v3): the offset Quick form (₹ a sheet a colour, a plate a colour, optionally 1,000 sheets at least) when it is the side that prices
     and the factory gave the rate; its make-ready, plate unit and minimum are detail rows and don't apply. Card cartons and rigid wraps share it.
     rc itself otherwise."""
     pr_ = rc["printing"]
-    if (rc.get("modes") or {}).get("carton_offset") != "simple" or not _isnum(pr_.get("offset_quick_per_sheet")):
+    if (rc.get("modes") or {}).get(node) != "simple" or not _isnum(pr_.get("offset_quick_per_sheet")):
         return rc
     per1000 = pr_["offset_quick_per_sheet"] * 1000
     out = dict(rc)
@@ -1218,6 +1257,16 @@ def _print_summary(rc, s, carton, pm, q):
 
 
 DESIGN_MATERIAL_ROUTES = {"corrugated": ("corrugated",), "carton": ("card", "litholam")}
+
+
+PRINT_ALL = ("flexo", "offset", "digital", "screen")
+
+
+def print_methods_for(rc, route):
+    """The print methods this factory offers on the box type a route belongs to (corrugated, carton, rigid)."""
+    cap = rc["capability"]
+    by = cap.get("print_methods_by_type")
+    return (by or {}).get(design_material(route)) or cap["print_methods"]
 
 
 def design_material(route):
@@ -2767,12 +2816,13 @@ def check(s, rc, geo):
     if not carton and combos is not None and not cannot and combo_key(s["ply"], s["flute"]) not in combos:
         cannot.append(f"Does not make {combo_key(s['ply'], s['flute'])} board")    # wall construction: only the ticks
     pm = s["print_method"]
-    if pm != "none" and pm not in cap["print_methods"]:
+    mine = print_methods_for(rc, route)                  # 15 Dec: what this box type prints (a card with one list: the same on every type)
+    if pm != "none" and pm not in mine:
         cannot.append({"flexo": "No flexo printing", "offset": "No offset / litho-lam printing",
                        "digital": "No digital printing", "screen": "No screen printing"}[pm])
-    if (pm in ("flexo", "screen") or pm == "offset" and pm in cap["print_methods"]) and s["print_colours"] > cap["max_colours"]:
+    if (pm in ("flexo", "screen") or pm == "offset" and pm in mine) and s["print_colours"] > cap["max_colours"]:
         cannot.append(f"Prints up to {cap['max_colours']} colours")
-    if _litho_inside(s) and "flexo" not in cap["print_methods"]:
+    if _litho_inside(s) and "flexo" not in mine:
         cannot.append("Inside print on litho-lam needs flexo")       # the inside is the flute's kraft liner
     if geo["cutouts"] and not ops["strip"]["offered"]:
         cannot.append("Does not strip cut-outs (windows, handles, vents)")
@@ -2886,9 +2936,16 @@ def stitch_wire(s, rc, geo):
     return {"inr": pins * g / 1000 * rates[w], "wire": w, "pins": pins, "per_kg": rates[w]}
 
 
+CUT_METHOD_ROUTE = {"flat": "die_cut", "rotary": "rotary_die", "digital": "digital_cut"}
+
+
 def cut_routes(s, rc, geo):
     ops = rc["operations"]
-    routes = [r for r in CUT_ROUTES[s["style"]] if route_offered(ops, r)]
+    cm = (rc.get("carton") or {}).get("cut_methods")
+    if _card(s) and isinstance(cm, list) and cm:                       # 15 Dec: the carton line's own list of cutting methods
+        routes = [r for r in CUT_ROUTES[s["style"]] if r in {CUT_METHOD_ROUTE.get(m) for m in cm}]
+    else:
+        routes = [r for r in CUT_ROUTES[s["style"]] if route_offered(ops, r)]
     d = designs.get(s.get("design"))
     if d and d.get("cut") == "die":                                     # die-cut design: no slotter
         routes = [r for r in routes if r != "slot_crease"]
@@ -3388,7 +3445,7 @@ def check_rigid(s, rc, rg_err=None):
             cannot.append(f"{WRAP_LABEL[s['wrap']].capitalize()} isn't printed (foil or emboss instead)")
         elif wrap_bought(rc):
             pass                                                       # T8: the wrap is bought printed; no press of ours needed
-        elif pm not in cap["print_methods"]:
+        elif pm not in print_methods_for(rc, "rigid"):
             cannot.append({"offset": "No offset printing", "digital": "No digital printing",
                            "screen": "No screen printing"}.get(pm, f"No {pm} printing"))
         elif pm in ("offset", "screen") and s["print_colours"] > cap["max_colours"]:
@@ -3493,7 +3550,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     """One quantity of a rigid box: greyboard, wrap paper, print and finish, wrap die and cutting, hand work (or the
     machine line, the cheaper unless make_choice pins one), closures and inserts, then the shared economics."""
     rc = with_qty_rates(rc, q)                         # Q4: the factory's tiers on rigid run rates, at this quantity
-    rc = with_offset_quick(rc)                         # 15 Dec (mono v3): the offset Quick form prices the wrap's print too
+    rc = with_offset_quick(with_rigid_print(rc), "rigid_offset")       # 15 Dec: the wrap's own printing rates, and its offset Quick form
     r, m, pr, fn, ops, mk = _rigid_rc(rc), rc["materials"], rc["printing"], rc["finishing"], rc["operations"], rc["making"]
     hand_r, mach_r = r.get("hand") or {}, r.get("machine") or {}
     pm, cols = s["print_method"], s["print_colours"]
@@ -3830,14 +3887,21 @@ def with_carton_die(rc, s):
     rate. No carton rates = rc itself, so a card without them prices as before."""
     cd = (rc.get("carton") or {}).get("die_cut")
     mn = (rc.get("step_minimums") or {}).get("carton_die_cut")
-    if s.get("route") not in ("card", "rigid") or not (isinstance(cd, dict) and any(_isnum(cd.get(k)) for k in CARTON_DIE_KEYS) or _isnum(mn)):
+    cr = (rc.get("carton") or {}).get("rotary_die") or {}
+    cdg = (rc.get("carton") or {}).get("digital_cut") or {}
+    own_other = any(_isnum(v) for v in (*cr.values(), *cdg.values()))          # 15 Dec: its own rotary and digital rates
+    if s.get("route") not in ("card", "rigid") or not (isinstance(cd, dict) and any(_isnum(cd.get(k)) for k in CARTON_DIE_KEYS) or _isnum(mn) or own_other):
         return rc
     out = dict(rc)
     dc = dict(rc["operations"]["die_cut"])
     for k in CARTON_DIE_KEYS:
         if _isnum((cd or {}).get(k)):
             dc[k] = cd[k]
-    out["operations"] = {**rc["operations"], "die_cut": dc}
+    ops_ = {**rc["operations"], "die_cut": dc}
+    for key, own in (("rotary_die", cr), ("digital_cut", cdg)):
+        if any(_isnum(v) for v in own.values()) and isinstance(ops_.get(key), dict):
+            ops_[key] = {**ops_[key], **{k: v for k, v in own.items() if _isnum(v)}}
+    out["operations"] = ops_
     sm = dict(rc.get("step_minimums") or {})
     if _isnum(mn):
         sm["die_cut"] = mn
@@ -4395,8 +4459,9 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                                      **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {})}
         pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
         if pm in ("offset", "screen"):
-            pj["run"] = floor(pm, pj["setup"], pj["run"])
-            pj["note"] = mnote(pm, pj["note"])
+            mk_ = "screen_card" if pm == "screen" and carton and _isnum(minimums.get("screen_card")) else pm      # 15 Dec: the card's own screen minimum
+            pj["run"] = floor(mk_, pj["setup"], pj["run"])
+            pj["note"] = mnote(mk_, pj["note"])
         printing += pj["setup"] + pj["run"]
         if pj["plates"] is not None:
             tool("plates", pj["plate_label"], pj["plates"])
@@ -4826,8 +4891,10 @@ def _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr, card=False, panton
                 "plates": cols * sides * pr["offset_plate"] * (sheet_m2 if per_m2 else 1),
                 "plate_label": f"Offset plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else "")}
     if pm == "screen":                                 # set-up per colour (screens and ink), run per 1,000 impressions
-        return {"label": "Screen print", "setup": cols * sides * _num(pr.get("screen_setup")),
-                "run": psheets * cols * sides * _num(pr.get("screen_per_1000")) / 1000, "note": f"{cols} colour",
+        su = pr.get("screen_card_setup") if card and _isnum(pr.get("screen_card_setup")) else pr.get("screen_setup")           # 15 Dec: a card carton's or
+        rn = pr.get("screen_card_per_1000") if card and _isnum(pr.get("screen_card_per_1000")) else pr.get("screen_per_1000")   # rigid wrap's own screen rates
+        return {"label": "Screen print", "setup": cols * sides * _num(su),
+                "run": psheets * cols * sides * _num(rn) / 1000, "note": f"{cols} colour",
                 "plates": None, "plate_label": None}
     rate, setup = pr["digital_per_m2"], pr["digital_setup"]
     if card:                                           # card cartons and rigid wraps: the card digital rate, if set

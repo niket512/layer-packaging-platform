@@ -311,13 +311,14 @@ class GreyedSidesNeverPrice(unittest.TestCase):
 
 
 class OffsetQuickOnRigidWraps(unittest.TestCase):
-    """The offset Quick form is shared: a rigid wrap's print takes the same rate (asked once under Printing on card)."""
+    """A rigid wrap's printing is its own (rigid.print, tick rigid_offset): the same rows as Mono carton, a blank one keeps the shared rate."""
 
-    def price(self, **printing):
+    def price(self, mode="simple", print_=None, **printing):
         import catalog
         import copy
         card = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
-        card.setdefault("modes", {})["carton_offset"] = "simple"
+        card.setdefault("modes", {})["rigid_offset"] = mode
+        card["rigid"]["print"] = dict(print_ or {})
         card["printing"].update(printing)
         spec = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset",
                 "print_colours": 4, "finish": "matte_lam", "quantity": 300}
@@ -326,20 +327,82 @@ class OffsetQuickOnRigidWraps(unittest.TestCase):
         return q["selected"]["per_box"]
 
     def test_the_quick_rate_prices_the_wrap_print(self):
-        self.assertGreater(self.price(offset_quick_per_sheet=10.0), self.price(offset_quick_per_sheet=5.0))
+        self.assertGreater(self.price(print_={"offset_quick_per_sheet": 10.0}), self.price(print_={"offset_quick_per_sheet": 5.0}))
 
     def test_the_greyed_detail_never_prices_it(self):
-        self.assertEqual(self.price(offset_quick_per_sheet=5.0), self.price(offset_quick_per_sheet=5.0, offset_makeready=99999, offset_per_1000=99999))
+        a = self.price(print_={"offset_quick_per_sheet": 5.0})
+        b = self.price(print_={"offset_quick_per_sheet": 5.0, "offset_makeready": 99999, "offset_per_1000": 99999}, offset_makeready=99999)
+        self.assertEqual(a, b)
+
+    def test_the_cartons_quick_form_does_not_price_a_wrap(self):
+        a = self.price(mode="detail")
+        import catalog
+        import copy
+        card = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        card.setdefault("modes", {})["carton_offset"] = "simple"
+        card["printing"]["offset_quick_per_sheet"] = 50.0
+        spec = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset",
+                "print_colours": 4, "finish": "matte_lam", "quantity": 300}
+        self.assertEqual(pricing.quote(spec, card, breaks=[300])["selected"]["per_box"], a)
 
     def test_a_saved_rigid_card_prices_as_before(self):
         import catalog
         import copy
         card = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
-        card["printing"]["offset_quick_per_sheet"] = 5.0                      # no mode: the detail side prices
         spec = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset",
                 "print_colours": 4, "finish": "matte_lam", "quantity": 300}
-        plain = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
-        self.assertEqual(pricing.quote(spec, card, breaks=[300])["selected"]["per_box"], pricing.quote(spec, plain, breaks=[300])["selected"]["per_box"])
+        card2 = copy.deepcopy(card)
+        card2["rigid"]["print"] = {"offset_quick_per_sheet": 5.0}              # no mode: the detail side prices
+        self.assertEqual(pricing.quote(spec, card, breaks=[300])["selected"]["per_box"], pricing.quote(spec, card2, breaks=[300])["selected"]["per_box"])
+
+
+class PrintByTypeAndCutting(unittest.TestCase):
+    def test_one_list_means_every_type_prints_it(self):
+        rc = pricing.full_rate_card({"capability": {"print_methods": ["none", "flexo", "screen"]}})
+        by = rc["capability"]["print_methods_by_type"]
+        self.assertEqual({k: v for k, v in by.items()}, {k: ["none", "flexo", "screen"] for k in ("corrugated", "carton", "rigid")})
+
+    def test_a_type_list_only_narrows(self):
+        rc = pricing.full_rate_card({"capability": {"print_methods": ["none", "flexo", "offset", "screen"],
+                                                    "print_methods_by_type": {"corrugated": ["flexo", "screen"], "carton": ["offset"], "rigid": []}}})
+        by = rc["capability"]["print_methods_by_type"]
+        self.assertEqual((by["corrugated"], by["carton"], by["rigid"]), (["none", "flexo", "screen"], ["none", "offset"], ["none"]))
+        rc2 = pricing.full_rate_card({"capability": {"print_methods": ["none"], "print_methods_by_type": {"carton": ["offset"]}}})
+        self.assertEqual(rc2["capability"]["print_methods_by_type"]["carton"], ["none"])
+
+    def test_a_method_a_type_does_not_run_is_refused_for_that_type(self):
+        card = his_card(capability={"print_methods": ["none", "offset", "screen"], "print_methods_by_type": {"carton": ["offset"]}})
+        ok = quote(card)
+        self.assertTrue(ok["can_make"], ok.get("cannot"))
+        r = quote(card, print_method="screen")
+        self.assertFalse(r["can_make"])
+        self.assertIn("No screen printing", r["cannot"])
+
+    def test_screen_on_card_has_its_own_rates_and_falls_back(self):
+        base = his_card(capability={"print_methods": ["none", "offset", "screen"]}, printing={"screen_setup": 600, "screen_per_1000": 400})
+        a = quote(base, print_method="screen")["selected"]["per_box"]
+        own = his_card(capability={"print_methods": ["none", "offset", "screen"]}, printing={"screen_setup": 600, "screen_per_1000": 400, "screen_card_setup": 1500, "screen_card_per_1000": 900})
+        self.assertGreater(quote(own, print_method="screen")["selected"]["per_box"], a)
+        same = his_card(capability={"print_methods": ["none", "offset", "screen"]}, printing={"screen_setup": 600, "screen_per_1000": 400, "screen_card_setup": None})
+        self.assertEqual(quote(same, print_method="screen")["selected"]["per_box"], a)
+
+    def test_cut_methods_choose_the_routes(self):
+        for methods, want in ((["flat"], "die_cut"), (["rotary"], "rotary_die"), (["digital"], "digital_cut")):
+            card = his_card(carton={"cut_methods": methods}, operations={"rotary_die": {"offered": True}, "digital_cut": {"offered": True}})
+            self.assertEqual(quote(card, design="TUCK", q=2000)["route"], want)
+
+    def test_a_carton_rotary_rate_prices_the_rotary_route(self):
+        card = lambda base: his_card(carton={"cut_methods": ["rotary"], "rotary_die": {"die_base": base, "per_1000": 100}}, operations={"rotary_die": {"offered": True}},
+                                     modes={"carton_die": "detail"})          # (on its summary the Quick rate prices every method)
+        a, b = quote(card(1000), design="TUCK", q=2000), quote(card(9000), design="TUCK", q=2000)
+        self.assertGreater(sum(o["inr"] for o in b["selected"]["one_time"]), sum(o["inr"] for o in a["selected"]["one_time"]))
+
+    def test_validation(self):
+        rc = lambda **c: pricing.full_rate_card(his_card(**c))
+        self.assertIn("carton.cut_methods", pricing.validate_rate_card(rc(carton={"cut_methods": ["laser"]})))
+        self.assertIn("carton.rotary_die", pricing.validate_rate_card(rc(carton={"rotary_die": {"setup": -1}})))
+        self.assertIn("printing.screen_card_setup", pricing.validate_rate_card(rc(printing={"screen_card_setup": -5})))
+        self.assertIn("rigid.print", pricing.validate_rate_card(rc(rigid={"print": {"offset_quick_per_sheet": -1}})))
 
 
 class E10Validation(unittest.TestCase):

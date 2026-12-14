@@ -347,10 +347,10 @@ function isDirty() { return JSON.stringify(S.draft) !== JSON.stringify(S.server.
 function viewParts(d) {
   d = clone(d) || {};
   const fac = { profile: d.profile, capability: d.capability, carton_min_qty: d.carton?.min_qty, rigid_min_qty: d.rigid?.min_qty, min_job_value: d.making?.min_job_value, board_source: d.board_source,
-    carton_line: { layout: d.carton?.layout, flap: d.carton?.glue_flap_mm, charges_tools: d.carton?.charges_tools, min: d.carton?.folder_gluer?.min_mm, max: d.carton?.folder_gluer?.max_mm },     // 15 Dec: Factory → Carton line
+    carton_line: { layout: d.carton?.layout, flap: d.carton?.glue_flap_mm, charges_tools: d.carton?.charges_tools, cut: d.carton?.cut_methods, min: d.carton?.folder_gluer?.min_mm, max: d.carton?.folder_gluer?.max_mm },     // 15 Dec: Factory → Carton line
     ops: Object.fromEntries(Object.entries(d.operations || {}).map(([k, o]) => [k, !!o?.offered])) };
   delete d.profile; delete d.capability; delete d.dies;
-  if (d.carton) { delete d.carton.min_qty; delete d.carton.layout; delete d.carton.glue_flap_mm; delete d.carton.charges_tools; if (d.carton.folder_gluer) { delete d.carton.folder_gluer.min_mm; delete d.carton.folder_gluer.max_mm; } }
+  if (d.carton) { delete d.carton.min_qty; delete d.carton.layout; delete d.carton.glue_flap_mm; delete d.carton.charges_tools; delete d.carton.cut_methods; if (d.carton.folder_gluer) { delete d.carton.folder_gluer.min_mm; delete d.carton.folder_gluer.max_mm; } }
   if (d.rigid) delete d.rigid.min_qty;
   if (d.making) delete d.making.min_job_value;
   delete d.board_source;
@@ -603,7 +603,6 @@ const BLANK_MEANS = { 'geometry.blank_allowance_mm': '4 × thickness', 'material
   'carton.die.base': 'Your die rate', 'carton.die.rule_per_inch': 'Your die rates', 'carton.hand_glue_per_box': 'Not offered',
   'commercial.freight.local': 'At actuals', 'commercial.freight.state': 'At actuals', 'commercial.freight.national': 'At actuals',
   'commercial.sample_inr': 'Not offered', 'commercial.sample_days': 'Days',
-  'printing.digital_card_per_m2': 'Your digital rate', 'printing.digital_card_setup': 'Your digital set-up',
   'printing.digital_white_per_m2': 'No charge', 'making.sheet_pasting_per_m2': 'In corrugation',
   'materials.pasting_waste_pct': 'None', 'making.paster_sheets_hr': '1000', 'making.litholam_setup': 'None',
   'making.litholam_setup_sheets': 'None' };
@@ -624,6 +623,9 @@ const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', cr
 function blankMeans(path) {
   const m = path.match(/^carton\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/);
   if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `${num(v)} (corrugated)`; }
+  const fb = { 'printing.digital_card_per_m2': 'printing.digital_per_m2', 'printing.digital_card_setup': 'printing.digital_setup', 'printing.screen_card_setup': 'printing.screen_setup',
+    'printing.screen_card_per_1000': 'printing.screen_per_1000' }[path];        // a card carton's own printing rate: blank prices on the corrugated one until it is typed
+  if (fb) { const v = quoteTabs().includes('corrugated') ? get(S.draft, fb) : null; return typeof v === 'number' ? `${num(v)} (corrugated)` : null; }
   return BLANK_MEANS[path] || null;
 }
 // C6: what each ₹/kg is a kg of: paper bought, starch powder, board made, or finished boxes
@@ -706,6 +708,10 @@ function fieldInput(path, label, unit, help) {
   const change = (v, redraw) => {
     setp(S.draft, path, v);
     if (path.startsWith('commercial.freight.')) delete S.draft.commercial.freight.mode;   // an early shape, never priced
+    if (path.startsWith('capability.print_methods_by_type.')) {                           // 15 Dec: each box type's methods; the one list stays their union
+      const by = get(S.draft, 'capability.print_methods_by_type') || {}, all = new Set(['corrugated', 'carton', 'rigid'].flatMap(k => by[k] || []));
+      setp(S.draft, 'capability.print_methods', ['none', ...['flexo', 'offset', 'digital', 'screen'].filter(m => all.has(m))]);
+    }
     saveDraft(); livePreview(); if (redraw) render();
   };
   let input, rowOK = false;        // T1: a plain number, text, choice or tick is one grid row (label | cell | unit) in Quotation
@@ -2651,17 +2657,33 @@ function moqOf() {
 // 15 Dec (mono v3): a node another tab of this factory already draws shows one grey line instead (asked once); the Corrugated printing
 // sheet already holds the screen rows, so the Screen printing node is drawn for Mono carton only
 const SHEET_DRAWN = new Set(['screen']);
-const ALSO_AFTER = { carton: { screen: 'carton_print' } };         // a node another tab owns sits after this one of the tab's own
+const ALSO_AFTER = { carton: { bought_inserts: 'carton_glue' } };         // a node another tab owns sits after this one of the tab's own
+// 15 Dec: the Mono carton tab reads as its ten components in order; a component whose rates are one shared set (finishing, packing, other
+// charges) shows a one-line pointer in its place, so each is still asked once
+const SHARED_POINTERS = { carton: [
+  { after: ['carton_print'], title: 'Surface finish', text: 'Lamination and coating rates: under For every box type → Finishing' },
+  { after: ['carton_print'], title: 'Effects', text: 'Spot UV, foil and emboss rates: under For every box type → Finishing' },
+  { after: ['bought_inserts@carton', 'carton_glue'], title: 'Packing', text: 'Packing rate: under For every box type → Packing' },
+  { after: ['bought_inserts@carton', 'carton_glue'], title: 'Other charges', text: 'Transport and any other charge: under For every box type → Profit and terms' }] };
 function treeSecsFor(g) {
   const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
   const own = nodes.filter(n => n.tab === g), alien = nodes.filter(n => n.tab !== g), after = ALSO_AFTER[g] || {};
   const order = [...own];
   for (const n of alien) { const i = order.findIndex(x => x.id === after[n.id]); order.splice(i >= 0 ? i + 1 : order.length, 0, n); }
-  return order.map(n => {
+  const secs = order.map(n => {
     const pointer = n.tab !== g && n.pointer && quoteTabs().includes(n.tab) ? n.pointer : null;
     return { id: n.tab === g ? n.id : `${n.id}@${g}`, view: 'quote', tab: g, title: n.title, tree: n, when: n.when || null, pointer,
       fields: pointer ? [] : [...treeWalk(n)].filter(([l, idle]) => !l.op && !idle && !treeMeta().bases.has(l.path)).map(([l]) => [l.path, l.label, l.unit, '', l.when || '']) };
   });
+  const placed = {};
+  for (const sp of SHARED_POINTERS[g] || []) {
+    const mk = { id: `ptr-${sp.title.toLowerCase().replace(/\W+/g, '-')}`, view: 'quote', tab: g, title: sp.title, pointer: sp.text, when: null, fields: [],
+      tree: { id: `ptr-${sp.title}`, kind: 'group', tab: g, title: sp.title, children: [], summary: [], detail: [] } };
+    const anchor = sp.after.find(a => secs.some(x => x.id === a));
+    const k = placed[anchor || '__end'] = (placed[anchor || '__end'] || 0) + 1;          // several pointers after the same component keep their order
+    secs.splice(anchor ? secs.findIndex(x => x.id === anchor) + k : secs.length, 0, mk);
+  }
+  return secs;
 }
 function treePaths(sec) {
   const paths = [], vals = [];
@@ -3132,6 +3154,39 @@ function treeNode(n, depth, anc) {
     : n.id === 'carton_die' ? 'Cartons on flute (litho-lam) use your Corrugated punching rates. Card cartons and rigid wraps are priced here.' : null;
   return el('div', { class: `tnode t${n.kind} d${Math.min(depth + 1, 3)}`, 'data-node': n.id }, el('div', { class: 'ttitle' }, n.title), inside ? el('p', { class: 'tnote' }, inside) : null, ...body);
 }
+// 15 Dec: "Same as Corrugated": copy another box type's rates into this one, once. They become this type's own numbers (nothing is linked), and a
+// row already typed is left alone unless the factory says to replace it
+const SAME_AS = {
+  carton_print: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['printing.screen_setup', 'printing.screen_card_setup'], ['printing.screen_per_1000', 'printing.screen_card_per_1000'],
+    ['step_minimums.screen', 'step_minimums.screen_card'], ['printing.digital_per_m2', 'printing.digital_card_per_m2'], ['printing.digital_setup', 'printing.digital_card_setup']] }],
+  carton_die: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['operations.die_cut.die_base', 'carton.die_cut.die_base'], ['operations.die_cut.cut_per_inch', 'carton.die_cut.cut_per_inch'],
+    ['operations.die_cut.crease_per_inch', 'carton.die_cut.crease_per_inch'], ['operations.die_cut.setup', 'carton.die_cut.setup'], ['operations.die_cut.per_1000', 'carton.die_cut.per_1000'],
+    ['operations.rotary_die.die_base', 'carton.rotary_die.die_base'], ['operations.rotary_die.rule_per_inch', 'carton.rotary_die.rule_per_inch'], ['operations.rotary_die.setup', 'carton.rotary_die.setup'],
+    ['operations.rotary_die.per_1000', 'carton.rotary_die.per_1000'], ['operations.digital_cut.setup', 'carton.digital_cut.setup'], ['operations.digital_cut.per_sheet', 'carton.digital_cut.per_sheet']] }],
+  rigid_print: [
+    { from: 'corrugated', label: 'Same as Corrugated', pairs: [['printing.screen_setup', 'rigid.print.screen_card_setup'], ['printing.screen_per_1000', 'rigid.print.screen_card_per_1000'],
+      ['printing.digital_per_m2', 'rigid.print.digital_card_per_m2'], ['printing.digital_setup', 'rigid.print.digital_card_setup']] },
+    { from: 'carton', label: 'Same as Mono carton', pairs: [['printing.offset_quick_per_sheet', 'rigid.print.offset_quick_per_sheet'], ['printing.offset_plate', 'rigid.print.offset_plate'],
+      ['printing.offset_min_1000', 'rigid.print.offset_min_1000'], ['printing.offset_makeready', 'rigid.print.offset_makeready'], ['printing.offset_per_1000', 'rigid.print.offset_per_1000'],
+      ['printing.pantone_setup', 'rigid.print.pantone_setup'], ['printing.offset_extra_pass', 'rigid.print.offset_extra_pass'],
+      ['printing.screen_card_setup', 'rigid.print.screen_card_setup'], ['printing.screen_card_per_1000', 'rigid.print.screen_card_per_1000'],
+      ['printing.digital_card_per_m2', 'rigid.print.digital_card_per_m2'], ['printing.digital_card_setup', 'rigid.print.digital_card_setup']] }],
+};
+function copyBar(n) {
+  const defs = (SAME_AS[n.id] || []).filter(d => quoteTabs().includes(d.from));
+  if (!defs.length) return null;
+  const blank = v => v == null || v === '';
+  return el('div', { class: 'samebar' }, defs.map(d => el('button', { type: 'button', class: 'btn line sm', onclick: () => {
+    const todo = d.pairs.filter(([src]) => !blank(get(S.draft, src)));
+    if (!todo.length) { toast(`Nothing to copy: your ${d.from === 'corrugated' ? 'Corrugated' : 'Mono carton'} rates for these rows are blank.`); return; }
+    const fill = todo.filter(([, dst]) => blank(get(S.draft, dst)));
+    const replace = todo.length > fill.length && window.confirm(`Replace the ${todo.length - fill.length} row${todo.length - fill.length === 1 ? '' : 's'} you already typed too? OK replaces them, Cancel keeps them.`);
+    const doit = replace ? todo : fill;
+    for (const [src, dst] of doit) setp(S.draft, dst, clone(get(S.draft, src)));
+    saveDraft(); livePreview(); render();
+    toast(doit.length ? `Copied ${doit.length} rate${doit.length === 1 ? '' : 's'} from ${d.from === 'corrugated' ? 'Corrugated' : 'Mono carton'}. They are now this box type's own.` : 'Every row was already filled.');
+  } }, d.label)));
+}
 function treeSecBody(sec) {
   const n = sec.tree;
   if (sec.pointer) return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' }, sec.pointer))];
@@ -3141,7 +3196,7 @@ function treeSecBody(sec) {
     kids = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
   }
   if (!kids.length) return null;
-  const box = el('div', { class: 'tree wide', 'data-node': n.id }, ...kids);
+  const box = el('div', { class: 'tree wide', 'data-node': n.id }, copyBar(n), ...kids);
   [...box.querySelectorAll('.formgrid.rows > .sheethead')].forEach((h, i) => { if (i && /^Item\s*Rate\s*Unit$/i.test(h.textContent.replace(/\s+/g, ' ').trim().replace(/ /g, ''))) h.remove(); });     // one header row a section
   const lr = looksRight({ fields: sec.fields });
   if (lr) box.append(lr);

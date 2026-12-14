@@ -1,0 +1,232 @@
+[
+ {
+  "size": "3x3x1",
+  "q": 100,
+  "listed": 51.41,
+  "engine_per_box": 91.75,
+  "engine_landed": 169.23,
+  "hand": 26.31,
+  "board": 2.01,
+  "wrap": 5.28
+ },
+ {
+  "size": "3x3x1",
+  "q": 200,
+  "listed": 49.27,
+  "engine_per_box": 66.84,
+  "engine_landed": 105.58,
+  "hand": 24.81,
+  "board": 1.81,
+  "wrap": 3.22
+ },
+ {
+  "size": "3x3x1",
+  "q": 300,
+  "listed": 46.05,
+  "engine_per_box": 58.53,
+  "engine_landed": 84.36,
+  "hand": 24.31,
+  "board": 1.74,
+  "wrap": 2.53
+ },
+ {
+  "size": "3x3x1",
+  "q": 500,
+  "listed": 40.7,
+  "engine_per_box": 51.87,
+  "engine_landed": 67.37,
+  "hand": 23.91,
+  "board": 1.69,
+  "wrap": 1.97
+ },
+ {
+  "size": "3.5x3.5x1.5",
+  "q": 100,
+  "listed": 55.69,
+  "engine_per_box": 94.58,
+  "engine_landed": 176.28,
+  "hand": 26.31,
+  "board": 2.76,
+  "wrap": 6.69
+ },
+ {
+  "size": "3.5x3.5x1.5",
+  "q": 200,
+  "listed": 53.55,
+  "engine_per_box": 69.15,
+  "engine_landed": 110.0,
+  "hand": 24.81,
+  "board": 2.62,
+  "wrap": 4.15
+ },
+ {
+  "size": "3.5x3.5x1.5",
+  "q": 300,
+  "listed": 49.27,
+  "engine_per_box": 60.65,
+  "engine_landed": 87.88,
+  "hand": 24.31,
+  "board": 2.57,
+  "wrap": 3.28
+ },
+ {
+  "size": "3.5x3.5x1.5",
+  "q": 500,
+  "listed": 46.05,
+  "engine_per_box": 53.87,
+  "engine_landed": 70.21,
+  "hand": 23.91,
+  "board": 2.54,
+  "wrap": 2.6
+ },
+ {
+  "size": "4x4x2",
+  "q": 100,
+  "listed": 62.12,
+  "engine_per_box": 96.45,
+  "engine_landed": 182.37,
+  "hand": 26.31,
+  "board": 4.04,
+  "wrap": 6.7
+ },
+ {
+  "size": "4x4x2",
+  "q": 200,
+  "listed": 56.77,
+  "engine_per_box": 71.11,
+  "engine_landed": 114.07,
+  "hand": 24.81,
+  "board": 3.73,
+  "wrap": 4.4
+ },
+ {
+  "size": "4x4x2",
+  "q": 300,
+  "listed": 53.55,
+  "engine_per_box": 62.66,
+  "engine_landed": 91.3,
+  "hand": 24.31,
+  "board": 3.63,
+  "wrap": 3.63
+ },
+ {
+  "size": "4x4x2",
+  "q": 500,
+  "listed": 48.2,
+  "engine_per_box": 55.99,
+  "engine_landed": 73.17,
+  "hand": 23.91,
+  "board": 3.6,
+  "wrap": 3.03
+ },
+ {
+  "size": "6x4x2",
+  "q": 100,
+  "listed": 67.47,
+  "engine_per_box": 107.15,
+  "engine_landed": 198.55,
+  "hand": 30.25,
+  "board": 6.82,
+  "wrap": 8.43
+ },
+ {
+  "size": "6x4x2",
+  "q": 200,
+  "listed": 64.26,
+  "engine_per_box": 80.98,
+  "engine_landed": 126.68,
+  "hand": 28.75,
+  "board": 6.34,
+  "wrap": 5.64
+ },
+ {
+  "size": "6x4x2",
+  "q": 300,
+  "listed": 62.12,
+  "engine_per_box": 72.23,
+  "engine_landed": 102.7,
+  "hand": 28.25,
+  "board": 6.19,
+  "wrap": 4.68
+ },
+ {
+  "size": "6x4x2",
+  "q": 500,
+  "listed": 59.98,
+  "engine_per_box": 65.27,
+  "engine_landed": 83.55,
+  "hand": 27.85,
+  "board": 6.06,
+  "wrap": 3.95
+ },
+ {
+  "size": "6x6x2",
+  "q": 100,
+  "listed": 71.76,
+  "engine_per_box": 110.2,
+  "engine_landed": 207.27,
+  "hand": 30.25,
+  "board": 8.55,
+  "wrap": 8.9
+ },
+ {
+  "size": "6x6x2",
+  "q": 200,
+  "listed": 67.47,
+  "engine_per_box": 84.22,
+  "engine_landed": 132.75,
+  "hand": 28.75,
+  "board": 8.11,
+  "wrap": 6.22
+ },
+ {
+  "size": "6x6x2",
+  "q": 300,
+  "listed": 64.26,
+  "engine_per_box": 75.42,
+  "engine_landed": 107.78,
+  "hand": 28.25,
+  "board": 7.88,
+  "wrap": 5.3
+ },
+ {
+  "size": "6x6x2",
+  "q": 500,
+  "listed": 62.12,
+  "engine_per_box": 68.55,
+  "engine_landed": 87.96,
+  "hand": 27.85,
+  "board": 7.8,
+  "wrap": 4.59
+ },
+ {
+  "size": "9x7x2",
+  "q": 200,
+  "listed": 138.16,
+  "engine_per_box": 93.94,
+  "engine_landed": 147.83,
+  "hand": 28.75,
+  "board": 12.23,
+  "wrap": 9.21
+ },
+ {
+  "size": "9x7x2",
+  "q": 300,
+  "listed": 132.8,
+  "engine_per_box": 85.03,
+  "engine_landed": 120.96,
+  "hand": 28.25,
+  "board": 11.94,
+  "wrap": 8.26
+ },
+ {
+  "size": "9x7x2",
+  "q": 500,
+  "listed": 127.45,
+  "engine_per_box": 78.31,
+  "engine_landed": 99.87,
+  "hand": 27.85,
+  "board": 12.01,
+  "wrap": 7.52
+ }
+]

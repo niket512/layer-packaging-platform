@@ -20,9 +20,9 @@ def L(path, qty=False, label=None, unit=None, key="value", base=None, always=Fal
     return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "always": always}
 
 
-def NEW(path, label, unit, qty=False, key="value", base=None, when=None):
-    """An input the engine reads since P1 but Quotation does not show yet. when: its own show condition."""
-    return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "when": when, "new": True}
+def NEW(path, label, unit, qty=False, key="value", base=None, when=None, always=False):
+    """An input the engine reads since P1 but Quotation does not show yet. when: its own show condition; always: priced on both sides of its tick."""
+    return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "when": when, "new": True, "always": always}
 
 
 def OPS(key, only=None, qty=(), always=False):
@@ -124,13 +124,10 @@ TREE = [
         G("digital", "Digital printing", "corrugated", [
             L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
         ]),
+        G("screen", "Screen printing", "corrugated", [
+            L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
+        ]),
     ]),
-
-    # 15 Dec: Screen printing is its own card (after Printing) so a carton-only factory, which has no Corrugated tab, asks it in Mono carton;
-    # one that makes both asks it once, here, and Mono carton shows the pointer.
-    G("screen", "Screen printing", "corrugated", [
-        L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
-    ], also=["carton"], when="capability.print_methods~screen", pointer="Screen rates: under Corrugated → Printing"),
 
     G("bought_inserts", "Bought inserts", "corrugated", [
         L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
@@ -149,29 +146,39 @@ TREE = [
     # ===== Mono carton =========================================================================================
     # 15 Dec (mono v3, research/factory-feedback/BUILD_MONO_CARTON_V3.md): shop-floor order. The set-once settings (sheet sizes, press and
     # carton sheet margins, glue flap, folder-gluer limits) are in Factory & capability → Carton line.
-    G("carton_board", "Carton board", "carton", [
+    G("carton_board", "Board", "carton", [
         L("carton.boards"),
         T("metallic", "Metallic board", "carton", note="Not offered", detail=[
             L("capability.extras_metallic"), L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
         ]),
     ]),
 
-    G("carton_print", "Printing on card", "carton", [
-        T("carton_offset", "Offset printing", "carton",      # a Quick form in his units: ₹ a sheet a colour, plate a colour
-          summary=[NEW("printing.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet", when="capability.print_methods~offset"), L("printing.offset_plate", label="Plate, per colour", always=True),
+    # 15 Dec: Printing is the carton's own: its own methods (Factory → Carton line) and its own rates for each
+    G("carton_print", "Printing", "carton", [
+        T("carton_offset", "Offset printing", "carton", when="capability.print_methods_by_type.carton~offset",
+          summary=[NEW("printing.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet"), L("printing.offset_plate", label="Plate, per colour", always=True),
                    NEW("printing.offset_min_1000", "Charge at least 1,000 sheets", "bool")],
           detail=[L("printing.offset_slabs"), L("printing.offset_makeready"), L("printing.offset_plate_unit"),
                   L("printing.pantone_setup"), L("printing.offset_extra_pass"), L("step_minimums.offset")]),
-        G("digital_card", "Digital printing on card", "carton", [
+        G("digital_card", "Digital printing", "carton", [
             L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
-        ]),
-    ], also=["rigid"], pointer="Printing rates: under Mono carton"),
+        ], when="capability.print_methods_by_type.carton~digital"),
+        G("carton_screen", "Screen printing", "carton", [
+            L("printing.screen_card_setup"), L("printing.screen_card_per_1000"), L("step_minimums.screen_card"),
+        ], when="capability.print_methods_by_type.carton~screen"),
+    ]),
 
     T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton",
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
                NEW("carton.die_cut.simple_die", "Die, one-time", "₹")],
       detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
-              L("carton.die_cut.setup"), L("carton.die_cut.per_1000"), L("step_minimums.carton_die_cut")]),
+              L("carton.die_cut.setup"), L("carton.die_cut.per_1000"), L("step_minimums.carton_die_cut"),
+              G("carton_rotary", "Rotary die", "carton", [
+                  L("carton.rotary_die.die_base"), L("carton.rotary_die.rule_per_inch"), L("carton.rotary_die.setup"), L("carton.rotary_die.per_1000"),
+              ], when="carton.cut_methods~rotary"),
+              G("carton_digital_cut", "Digital cutting", "carton", [
+                  L("carton.digital_cut.setup"), L("carton.digital_cut.per_sheet"),
+              ], when="carton.cut_methods~digital")]),
 
     G("carton_window", "Window", "carton", [OPS("window_patch")], also=["corrugated"], pointer="Window rates: under Mono carton"),
 
@@ -185,6 +192,18 @@ TREE = [
     G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa")]),
     G("rigid_wrap", "Wrap paper", "rigid", [
         L("rigid.wraps"), L("rigid.inside.paper_per_m2"), L("rigid.extras.liner_per_m2"), L("rigid.inside.gold_per_m2"), L("rigid.glue_per_m2"),
+    ]),
+    # 15 Dec: the wrap's own printing, the same rows as Mono carton with its own numbers (a blank one keeps the shared rate)
+    G("rigid_print", "Printing", "rigid", [
+        T("rigid_offset", "Offset printing", "rigid", when="capability.print_methods_by_type.rigid~offset",
+          summary=[NEW("rigid.print.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet"), NEW("rigid.print.offset_plate", "Plate, per colour", "₹", always=True),
+                   NEW("rigid.print.offset_min_1000", "Charge at least 1,000 sheets", "bool")],
+          detail=[NEW("rigid.print.offset_makeready", "Make-ready, per colour", "₹"), NEW("rigid.print.offset_per_1000", "Run, per colour", "₹/1,000 sheets"),
+                  NEW("rigid.print.pantone_setup", "Pantone ink, each", "₹ a job"), NEW("rigid.print.offset_extra_pass", "Second pass on the press", "₹ a job")]),
+        G("rigid_digital", "Digital printing", "rigid", [L("rigid.print.digital_card_per_m2"), L("rigid.print.digital_card_setup")],
+          when="capability.print_methods_by_type.rigid~digital"),
+        G("rigid_screen", "Screen printing", "rigid", [L("rigid.print.screen_card_setup"), L("rigid.print.screen_card_per_1000")],
+          when="capability.print_methods_by_type.rigid~screen"),
     ]),
     T("rigid_wrapprint", "Wrap printing", "rigid", note="Printed here (see Printing on card)", detail=[
         L("rigid.wrap_printed"), L("rigid.printed_wrap_per_sheet"),

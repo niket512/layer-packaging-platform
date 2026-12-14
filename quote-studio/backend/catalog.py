@@ -54,6 +54,8 @@ RATE_SECTIONS = [
          ("capability.flute_combos", "Wall construction", "combos",
           "Tick each flute combination you make. Single wall is 3-ply, double wall 5-ply, triple wall 7-ply"),
          ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
+         ("capability.print_methods_by_type.corrugated", "Printing on corrugated", "multi:print_method_corr",
+          "Tick what you print on corrugated board. Give each its rates under Quotation", "capability.materials~corrugated"),
          ("capability.diecut_max_mm", "Largest die-cut sheet", "mm×mm",
           "Only if your die-cutter takes a smaller sheet than your corrugator. Optional; not used in prices yet"),
          ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
@@ -74,6 +76,10 @@ RATE_SECTIONS = [
     {"id": "carton_line", "view": "factory", "tab": "carton", "also": "rigid", "title": "Carton line",      # 15 Dec (mono v3): the set-once settings
      "intro": "Your sheets, press and folder-gluer, and whether you charge plates and a die on a new design.",
      "fields": [
+         ("capability.print_methods_by_type.carton", "Printing on cartons", "multi:print_method_card",
+          "Tick what you print on mono cartons. Give each its own rates under Quotation → Mono carton", CARD),
+         ("carton.cut_methods", "Cutting methods you run", "multi:cut_method",
+          "Flat die, rotary die, or digital cutting with no die. We price the cheapest you run at each quantity", CARD),
          ("capability.press_sheets_in", "Sheet sizes you buy", "sizes_in",
           "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD),
          ("capability.press_max_mm", "Largest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press",
@@ -103,6 +109,8 @@ RATE_SECTIONS = [
      "intro": "Greyboard boxes wrapped in paper. What you stock and fit; briefs you can't make never reach you.",
      "fields": [
          ("capability.rigid.make", "Made by", "rigid_make", "Hand, a machine line, or both (we use the cheaper at each quantity)", RIGID),
+         ("capability.print_methods_by_type.rigid", "Printing on wraps", "multi:print_method_rigid",
+          "Tick what you print on rigid wraps. Give each its own rates under Quotation → Rigid", RIGID),
          ("capability.rigid.greyboard", "Greyboard you stock", "multi:rigid_greyboard", "Thicknesses brands can pick. Give each its price under Quotation", RIGID),
          ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
          ("capability.rigid.closures", "Closures and add-ons you fit", "groups:rigid_closure", "Magnets go in the book, double-door and collapsible boxes; ribbon ties and rope handles on any", RIGID),
@@ -125,7 +133,6 @@ RATE_SECTIONS = [
     {"id": "capability", "view": "factory", "tab": "common", "title": "Print, finish and order size",
      "intro": "Only what you make. Briefs you can't make never reach you.",
      "fields": [
-         ("capability.print_methods", "Printing", "multi:print_method", "Offset prints your mono cartons and litho-lam sheets"),
          ("capability.max_colours", "Max print colours", "colours", "Flexo, screen and offset jobs with more colours don't reach you",
           "capability.print_methods~flexo|capability.print_methods~offset|capability.print_methods~screen"),
          ("capability.pantone", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you",
@@ -312,6 +319,12 @@ RATE_SECTIONS = [
          ("carton.die_cut.setup", "Die-cutting set-up", "₹/job", "Blank = your die-cutting rate", "capability.carton_backings~card|capability.materials~rigid"),
          ("carton.die_cut.per_1000", "Die-cutting run", "₹/1,000 sheets", "Blank = your die-cutting rate", "capability.carton_backings~card|capability.materials~rigid"),
          ("step_minimums.carton_die_cut", "Die-cutting minimum", "₹/job", "Lowest charge for a carton-line die-cutting job. Blank: no minimum", "capability.carton_backings~card|capability.materials~rigid"),
+         ("carton.rotary_die.die_base", "Rotary die, fixed part", "₹", "Blank = your corrugated rotary-die rate", "carton.cut_methods~rotary"),
+         ("carton.rotary_die.rule_per_inch", "Rotary die, rule", "₹/inch", "Blank = your corrugated rotary-die rate", "carton.cut_methods~rotary"),
+         ("carton.rotary_die.setup", "Rotary set-up", "₹/job", "Blank = your corrugated rotary-die rate", "carton.cut_methods~rotary"),
+         ("carton.rotary_die.per_1000", "Rotary run", "₹/1,000 sheets", "Blank = your corrugated rotary-die rate", "carton.cut_methods~rotary"),
+         ("carton.digital_cut.setup", "Digital cutting set-up", "₹/job", "Blank = your corrugated digital-cutting rate", "carton.cut_methods~digital"),
+         ("carton.digital_cut.per_sheet", "Digital cutting, per sheet", "₹/sheet", "Blank = your corrugated digital-cutting rate", "carton.cut_methods~digital"),
      ]},
     {"id": "folder", "view": "quote", "tab": "carton", "title": "Folder-gluer", "intro": "Side seam and crash-lock bottoms on your carton line.",
      "fields": [
@@ -325,7 +338,7 @@ RATE_SECTIONS = [
     {"id": "offset", "view": "quote", "tab": "carton", "also": "rigid", "title": "Offset printing",
      "intro": "Prints your mono cartons and litho-lam sheets. Set-up is paid once per order; run cost is per 1,000 sheets.",
      "fields": [
-         ("printing.offset_plate", "Offset plate", "₹/colour", "", "capability.print_methods~offset"),
+         ("printing.offset_plate", "Offset plate", "₹/colour", "", "capability.print_methods_by_type.carton~offset"),
          ("printing.offset_plate_unit", "Offset plate priced", "plate_unit", "Per plate, or per m² of your press sheet (a plate a colour)",
           "capability.print_methods~offset"),
          ("printing.offset_makeready", "Offset make-ready", "₹/colour", "", "capability.print_methods~offset"),
@@ -340,10 +353,15 @@ RATE_SECTIONS = [
     {"id": "digital_card", "view": "quote", "tab": "carton", "also": "rigid", "title": "Digital printing on card",
      "intro": "Cartons and rigid wraps, if your card digital press costs differ. Blank uses your corrugated digital rate.",
      "fields": [
-         ("printing.digital_card_per_m2", "Digital print on card", "₹/m²", "",
-          "capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid"),
-         ("printing.digital_card_setup", "Digital set-up on card", "₹/job", "",
-          "capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid"),
+         ("printing.digital_card_per_m2", "Digital print on card", "₹/m²", "", "capability.print_methods_by_type.carton~digital&capability.carton_backings~card"),
+         ("printing.digital_card_setup", "Digital set-up on card", "₹/job", "", "capability.print_methods_by_type.carton~digital&capability.carton_backings~card"),
+     ]},
+    {"id": "screen_card", "view": "quote", "tab": "carton", "title": "Screen printing on card",
+     "intro": "Set-up per colour; run per 1,000 impressions per colour. Your own rates for cartons.",
+     "fields": [
+         ("printing.screen_card_setup", "Screen set-up, per colour", "₹", "", "capability.print_methods_by_type.carton~screen&capability.carton_backings~card"),
+         ("printing.screen_card_per_1000", "Screen run, per colour", "₹/1,000 impressions", "", "capability.print_methods_by_type.carton~screen&capability.carton_backings~card"),
+         ("step_minimums.screen_card", "Screen minimum", "₹/job", "Lowest charge for a screen job on card. Blank: no minimum", "capability.print_methods_by_type.carton~screen&capability.carton_backings~card"),
      ]},
     {"id": "wastage_carton", "view": "quote", "tab": "carton", "rows": "carton", "title": "Wastage", "when": "materials.wastage.mode!=cost&materials.wastage.mode!=stage",
      "intro": "Sheets lost on the carton line. Die-cutting and the other shared machines are in Wastage under For every box type.",
@@ -370,6 +388,15 @@ RATE_SECTIONS = [
          ("rigid.extras.liner_per_m2", "Book-box cover liner", "₹/m²", "Paper lining a book box's cover", RIGID),
          ("rigid.inside.gold_per_m2", "Gold inside paper", "₹/m²", "Optional. Blank = you don't offer a gold inside", RIGID),
          ("rigid.glue_per_m2", "Glue", "₹/m²", "Optional. Per m² of paper wrapped or lined", RIGID),
+     ]},
+    # ---- Quotation, Rigid tab: the wrap's own printing (15 Dec): the same rows as Mono carton, its own numbers
+    {"id": "rigid_print", "view": "quote", "tab": "rigid", "title": "Printing on wraps",
+     "intro": "Printing the wrap paper. Your own rates for rigid boxes. Blank: your Mono carton rate.",
+     "fields": [
+         ("rigid.print.digital_card_per_m2", "Digital print on the wrap", "₹/m²", "", "capability.print_methods_by_type.rigid~digital"),
+         ("rigid.print.digital_card_setup", "Digital set-up", "₹/job", "", "capability.print_methods_by_type.rigid~digital"),
+         ("rigid.print.screen_card_setup", "Screen set-up, per colour", "₹", "", "capability.print_methods_by_type.rigid~screen"),
+         ("rigid.print.screen_card_per_1000", "Screen run, per colour", "₹/1,000 impressions", "", "capability.print_methods_by_type.rigid~screen"),
      ]},
     {"id": "rigid_extras", "view": "quote", "tab": "rigid", "title": "Closures, linings and inserts",
      "intro": "Fitted, per box.",
@@ -865,6 +892,11 @@ CHOICES = {
                  "industrial": "Industrial and auto parts", "pharma": "Pharma and health", "other": "Something else"},
     "flute_simple": {"E": "E", "B": "B", "C": "C", "A": "A", "F": "F", "G": "G"},
     "print_method": {"none": "Plain", "flexo": "Flexo", "offset": "Offset", "digital": "Digital", "screen": "Screen"},
+    # 15 Dec: the print methods each box type runs (Factory), and the cutting methods of the carton line
+    "print_method_corr": {"flexo": "Flexo", "offset": "Offset on board", "digital": "Digital", "screen": "Screen"},
+    "print_method_card": {"offset": "Offset", "digital": "Digital", "screen": "Screen"},
+    "print_method_rigid": {"offset": "Offset", "digital": "Digital", "screen": "Screen"},
+    "cut_method": {"flat": "Flat die", "rotary": "Rotary die", "digital": "Digital cutting (no die)"},
     "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
     "certification": {"fsc": "FSC", "iso9001": "ISO 9001", "food": "Food grade (FSSC, BRC)", "pharma": "Pharma GMP", "other": "Other"},
     "sample": {"plotter": "Plotter sample", "printed": "Printed sample", "none": "No samples"},
@@ -1153,7 +1185,11 @@ START_NEEDED = {
     "capability.press_max_mm", "capability.press_units", "carton.charges_tools", "printing.offset_quick_per_sheet",
     "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
     "capability.rigid.inserts",
-    "capability.print_methods", "capability.max_colours", "capability.finishes", "capability.inserts",
+    "capability.print_methods_by_type.corrugated", "capability.print_methods_by_type.carton", "capability.print_methods_by_type.rigid",
+    "carton.cut_methods", "capability.max_colours", "capability.finishes", "capability.inserts",
+    # 15 Dec: each box type's own printing rates (needed only for a method that type runs)
+    "printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000",
+    "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_quick_per_sheet",
     # mill prices (founder, 13 Dec: needed)
     "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
@@ -1254,6 +1290,9 @@ def _met(path, raw):
         return bool(ticks) and isinstance(v, dict) and all(isinstance(v.get(str(t)), dict) and _num(v[str(t)].get(key)) for t in ticks)
     if path == "capability.press_max_mm":
         return isinstance(v, list) and len(v) == 2 and all(_num(x) and x > 0 for x in v)
+    if path.startswith("capability.print_methods_by_type."):      # 15 Dec: a card with only the one list has it on every type
+        v = v if isinstance(v, list) else _raw_get(raw, "capability.print_methods")
+        return isinstance(v, list) and bool(v)
     if path in ("capability.inserts", "carton.charges_tools"):
         return isinstance(v, bool)
     if path == "printing.offset_quick_per_sheet":              # 15 Dec: needed only while the offset Quick form prices; on its detail the old rows answer it

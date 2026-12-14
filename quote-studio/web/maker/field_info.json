@@ -2453,5 +2453,125 @@
   "key": "operations.window_patch.setup",
   "label": "Window patching: set-up",
   "text": "Setting up the window patcher, once a job. Blank: no set-up charge."
+ },
+ {
+  "key": "capability.print_methods_by_type.corrugated",
+  "label": "Printing on corrugated",
+  "text": "What you print on corrugated board. Each method you tick gets its own rates under Quotation → Corrugated."
+ },
+ {
+  "key": "capability.print_methods_by_type.carton",
+  "label": "Printing on cartons",
+  "text": "What you print on mono cartons. Each method you tick gets its own rates under Quotation → Mono carton, separate from corrugated."
+ },
+ {
+  "key": "capability.print_methods_by_type.rigid",
+  "label": "Printing on wraps",
+  "text": "What you print on rigid wrap paper. Each method you tick gets its own rates under Quotation → Rigid."
+ },
+ {
+  "key": "carton.cut_methods",
+  "label": "Cutting methods you run",
+  "text": "Flat die, rotary die, or digital cutting with no die. We price the cheapest one you run at each quantity."
+ },
+ {
+  "key": "printing.screen_card_setup",
+  "label": "Screen set-up, per colour",
+  "text": "Screens and ink for one colour on a card carton, once a job. Blank: your corrugated screen rate."
+ },
+ {
+  "key": "printing.screen_card_per_1000",
+  "label": "Screen run, per colour",
+  "text": "What you charge per 1,000 impressions in one colour on a card carton. Blank: your corrugated screen rate."
+ },
+ {
+  "key": "step_minimums.screen_card",
+  "label": "Screen minimum",
+  "text": "Lowest charge for a screen job on card, set-up and run together. Blank: no minimum."
+ },
+ {
+  "key": "carton.rotary_die.die_base",
+  "label": "Rotary die, fixed part",
+  "text": "The fixed part of a rotary die for cartons. Blank: your corrugated rotary-die rate."
+ },
+ {
+  "key": "carton.rotary_die.rule_per_inch",
+  "label": "Rotary die, rule",
+  "text": "Rotary die price per inch of cutting and creasing rule. Blank: your corrugated rotary-die rate."
+ },
+ {
+  "key": "carton.rotary_die.setup",
+  "label": "Rotary set-up",
+  "text": "Setting up the rotary die-cutter, once a job. Blank: your corrugated rotary-die rate."
+ },
+ {
+  "key": "carton.rotary_die.per_1000",
+  "label": "Rotary run",
+  "text": "Rotary die-cutting per 1,000 sheets. Blank: your corrugated rotary-die rate."
+ },
+ {
+  "key": "carton.digital_cut.setup",
+  "label": "Digital cutting set-up",
+  "text": "Setting up the cutting table, once a job. Blank: your corrugated digital-cutting rate."
+ },
+ {
+  "key": "carton.digital_cut.per_sheet",
+  "label": "Digital cutting, per sheet",
+  "text": "Digital cutting for one sheet, with no die. Blank: your corrugated digital-cutting rate."
+ },
+ {
+  "key": "rigid.print.digital_card_per_m2",
+  "label": "Digital print on the wrap",
+  "text": "Digital printing the wrap paper, per m² of sheet. Blank: your Mono carton digital rate."
+ },
+ {
+  "key": "rigid.print.digital_card_setup",
+  "label": "Digital set-up",
+  "text": "Setting up a digital print job on wrap paper. Blank: your Mono carton rate."
+ },
+ {
+  "key": "rigid.print.screen_card_setup",
+  "label": "Screen set-up, per colour",
+  "text": "Screens and ink for one colour on a wrap, once a job. Blank: your Mono carton rate."
+ },
+ {
+  "key": "rigid.print.screen_card_per_1000",
+  "label": "Screen run, per colour",
+  "text": "Screen printing per 1,000 impressions in one colour on a wrap. Blank: your Mono carton rate."
+ },
+ {
+  "key": "rigid.print.offset_quick_per_sheet",
+  "label": "Printing, per colour",
+  "text": "What you charge to print one press sheet of wrap paper in one colour. Four colours cost four times this."
+ },
+ {
+  "key": "rigid.print.offset_min_1000",
+  "label": "Charge at least 1,000 sheets",
+  "text": "Tick if a short run is still billed as 1,000 sheets a colour. This covers your make-ready."
+ },
+ {
+  "key": "rigid.print.offset_plate",
+  "label": "Plate, per colour",
+  "text": "One plate for each colour on each side of the wrap. Blank: your Mono carton plate rate."
+ },
+ {
+  "key": "rigid.print.offset_makeready",
+  "label": "Make-ready, per colour",
+  "text": "Setting up the press for each colour, once a job. Blank: your Mono carton make-ready."
+ },
+ {
+  "key": "rigid.print.offset_per_1000",
+  "label": "Run, per colour",
+  "text": "Offset run per 1,000 sheets in one colour. Blank: your Mono carton run rate."
+ },
+ {
+  "key": "rigid.print.pantone_setup",
+  "label": "Pantone ink, each",
+  "text": "Mixing and wash-up for each Pantone on a wrap. Blank: priced like a normal colour."
+ },
+ {
+  "key": "rigid.print.offset_extra_pass",
+  "label": "Second pass on the press",
+  "text": "When colours exceed your press units. Blank: no extra."
  }
 ]
