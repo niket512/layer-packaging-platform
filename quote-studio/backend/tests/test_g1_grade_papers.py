@@ -113,12 +113,6 @@ class DuplexByBf(unittest.TestCase):
         rc = pricing.full_rate_card({"materials": {"duplex_grey_by_bf": {"18": -5}}})
         self.assertIn("materials.duplex_grey_by_bf.18", pricing.validate_rate_card(rc))
 
-    def test_summary_side_does_not_price_by_bf(self):
-        full = pricing.full_rate_card({"materials": {"duplex_grey_by_bf": {"18": 75}, "white_top_by_bf": {"18": 60}}, "modes": {"paper_extras": "simple"}})
-        eff = pricing.effective_card(full) if hasattr(pricing, "effective_card") else full
-        self.assertEqual(eff["materials"]["duplex_grey_by_bf"], {})
-        self.assertEqual(eff["materials"]["white_top_by_bf"], {})
-
 
 if __name__ == "__main__":
     unittest.main()

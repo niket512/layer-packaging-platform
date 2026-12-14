@@ -994,8 +994,6 @@ def _t_paper_extras(c):                  # kraft only: our take-up; starch is in
         if k in d:
             m[k] = copy.deepcopy(d[k])
     m["starch_gsm"] = 0
-    for k in ("white_top_by_bf", "duplex_grey_by_bf", "duplex_white_by_bf"):         # prices by BF are the detail side
-        m[k] = {}
 
 
 def _t_slotting(c):                      # one combined slotting-and-creasing pass

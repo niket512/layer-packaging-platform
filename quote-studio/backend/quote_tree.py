@@ -59,9 +59,10 @@ TREE = [
             NEW("materials.white_top_per_kg", "White-top liner", "₹/kg", when=WHITE + "&" + REELS),
             L("materials.duplex_per_kg"), L("materials.duplex_back"), L("materials.duplex_white_back_per_kg"),
             NEW("materials.duplex_grey_per_kg", "Duplex, grey back", "₹/kg"),
+            L("materials.white_top_by_bf"), L("materials.duplex_grey_by_bf"), L("materials.duplex_white_by_bf"),      # 14 Dec: the papers' prices by BF, drawn by paperRows
             NEW("board_rates.white_top_pct", "White board bought as sheets, extra", "%", when=WHITE + "&board_source=sheets"),
             T("paper_extras", "Paper extras", "corrugated", note="Kraft only; take-up and starch GSM are set once under Factory & capability", when=REELS, detail=[
-                L("materials.paper_gsm_extra"), L("materials.white_top_by_bf"), L("materials.duplex_grey_by_bf"), L("materials.duplex_white_by_bf"),
+                L("materials.paper_gsm_extra"),
                 L("materials.starch_per_kg"),
             ]),
         ]),

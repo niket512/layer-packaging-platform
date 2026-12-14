@@ -2965,15 +2965,15 @@ const insideConv = c => (punchInside() && ((c.op && PUNCH_OPS.includes(c.op) && 
   || (joinInside() && ((c.op && JOIN_OPS.includes(c.op) && c.field === 'per_box') || c.path === 'making.joint_per_box'));
 let grpTitle = '';
 // 14 Dec: the papers a factory buys besides plain kraft: one row each for the papers it offers as an outside or inside face
-const PAPER_LEAVES = new Set(['materials.kraft_shades', 'materials.kraft_shade_extra', 'materials.white_top_per_kg', 'materials.duplex_per_kg', 'materials.duplex_back',
+const PAPER_LEAVES = new Set(['materials.white_top_by_bf', 'materials.duplex_grey_by_bf', 'materials.duplex_white_by_bf', 'materials.kraft_shades', 'materials.kraft_shade_extra', 'materials.white_top_per_kg', 'materials.duplex_per_kg', 'materials.duplex_back',
   'materials.duplex_white_back_per_kg', 'materials.duplex_grey_per_kg']);
 function paperRows(idle) {
   const u = usedFaces(), offered = new Set([...(get(S.draft, 'capability.outside_faces') || []), ...(get(S.draft, 'capability.inside_faces') || []), ...u.o, ...u.i]);
   const rows = [], add = (path, label, unit) => { const f = treeField({ path, label, unit }, idle); if (f) rows.push(f); };
   if (offered.has('golden')) add('materials.kraft_shade_extra.golden', 'Golden kraft, extra over natural', '+₹/kg');
-  if (offered.has('white_top')) add('materials.white_top_per_kg', 'White-top kraft', '₹/kg paper');
-  if (offered.has('duplex_grey')) add('materials.duplex_grey_per_kg', 'Duplex, grey back', '₹/kg paper');
-  if (offered.has('duplex_white')) add('materials.duplex_white_back_per_kg', 'Duplex, white back', '₹/kg paper');
+  if (offered.has('white_top')) add('materials.white_top_by_bf', 'White-top kraft, price by BF', 'table:white_top_bf');         // one price a BF: blank uses the card's flat price
+  if (offered.has('duplex_grey')) add('materials.duplex_grey_by_bf', 'Duplex, grey back, price by BF', 'table:duplex_grey_bf');
+  if (offered.has('duplex_white')) add('materials.duplex_white_by_bf', 'Duplex, white back, price by BF', 'table:duplex_white_bf');
   if (!rows.length) rows.push(el('p', { class: 'tnote' }, 'Only brown kraft is offered. Give a grade a white-top, golden or duplex paper under Board grades to price it here.'));
   return rows;
 }
