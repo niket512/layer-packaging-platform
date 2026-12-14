@@ -1304,7 +1304,10 @@ def blank_paths(raw):
     if not (isinstance(bf, dict) and bf and all(_num(x) for x in bf.values())):
         out.append([["materials", "paper_bf"], {k: (bf.get(k) if isinstance(bf, dict) and _num(bf.get(k)) else None) for k in keys}])
     ladder = _raw_get(raw, "making.corrugation_by_qty")
-    if not (isinstance(ladder, list) and ladder and isinstance(ladder[0], dict) and _num(ladder[0].get("per_kg"))):
+    made = pricing.materials_offered(raw)
+    flute_card = "carton" in made and "flute" in (pricing._backings(((raw or {}).get("capability")) or {}) or [])
+    # 15 Dec: a carton-only or rigid-only factory has no corrugation rate to give; a blank one would refuse its first publish
+    if ("corrugated" in made or flute_card) and not (isinstance(ladder, list) and ladder and isinstance(ladder[0], dict) and _num(ladder[0].get("per_kg"))):
         out.append([["making", "corrugation_by_qty"], [{"min_qty": 1, "per_kg": None}]])
     for k in (full.get("carton") or {}).get("boards") or {}:
         b = _raw_get(raw, f"carton.boards.{k}") or {}

@@ -607,6 +607,25 @@ const BLANK_MEANS = { 'geometry.blank_allowance_mm': '4 × thickness', 'material
   'printing.digital_white_per_m2': 'No charge', 'making.sheet_pasting_per_m2': 'In corrugation',
   'materials.pasting_waste_pct': 'None', 'making.paster_sheets_hr': '1000', 'making.litholam_setup': 'None',
   'making.litholam_setup_sheets': 'None' };
+// 15 Dec (mono v3, S1): the carton's three sheet margins are one row: Trim [3] Gap [0] Gripper [10] mm
+function cartonMargins() {
+  const set = (path, v) => { setp(S.draft, path, v); saveDraft(); livePreview(); };
+  const lit = k => get(S.draft, `geometry.press_${k}_mm`);
+  const cell = (k, label) => { const path = `carton.layout.${k}_mm`, v = get(S.draft, path);
+    return el('label', { class: 'marg1' }, el('span', {}, label), el('input', { type: 'number', min: 0, step: 'any', value: v ?? '', placeholder: lit(k) != null ? String(lit(k)) : '',
+      'aria-label': `${label}, mm`, 'data-path': path, oninput: e => set(path, numOrNull(e.target.value)) })); };
+  return el('div', { class: 'field row marginsrow', 'data-path': 'carton.layout.trim_mm' },
+    el('div', { class: 'lrow' }, el('label', {}, 'Sheet margins for cartons'), infoBtn('carton.layout.gap_mm', 'the gap between cartons')),
+    el('div', { class: 'marg' }, cell('trim', 'Trim'), cell('gap', 'Gap'), cell('gripper', 'Gripper'), el('em', {}, 'mm')),
+    el('div', { class: 'help equiv' }, 'Carton dies share cut lines, so the gap is usually 0. Blank: your litho-lam press margin.'));
+}
+// 15 Dec (mono v3): a blank carton die rate prices on the factory's corrugated die-cutting rate: the grey placeholder says which number
+const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', crease_per_inch: 'crease_per_inch', setup: 'setup', per_1000: 'per_1000' };
+function blankMeans(path) {
+  const m = path.match(/^carton\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/);
+  if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `${num(v)} (corrugated)`; }
+  return BLANK_MEANS[path] || null;
+}
 // C6: what each ₹/kg is a kg of: paper bought, starch powder, board made, or finished boxes
 const PER_KG_WHAT = { 'materials.white_top_per_kg': '₹/kg paper', 'materials.top_sheet_per_kg': '₹/kg paper',
   'materials.starch_per_kg': '₹/kg starch powder', 'materials.duplex_per_kg': '₹/kg paper',
@@ -956,7 +975,7 @@ function fieldInput(path, label, unit, help) {
   } else {
     rowOK = true;
     input = el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val ?? '',
-      placeholder: BLANK_MEANS[path] || null, 'aria-label': `${label}${unit ? ', ' + unit : ''}`,
+      placeholder: blankMeans(path), 'aria-label': `${label}${unit ? ', ' + unit : ''}`,
       oninput: e => change(numOrNull(e.target.value)) }), el('em', {}, unit));
   }
   const wide = unit.startsWith('multi:') || unit.startsWith('table:') || unit === 'combos';
@@ -2808,8 +2827,16 @@ function finishUnitRow() {
     el('button', { type: 'button', class: 'btn sm', onclick: () => setFinUnits(S.finUnitAsk, true) }, 'Convert'),
     el('button', { type: 'button', class: 'btn line sm', onclick: () => setFinUnits(S.finUnitAsk, false) }, 'Change the unit only'),
     el('button', { type: 'button', class: 'linkish small', onclick: () => { S.finUnitAsk = null; render(); } }, 'Cancel')) : null;
+  const eq = (() => {                                   // one grey line: the first finish with a rate, in ₹/m² too
+    if (u.mixed || u.l === 'm2') return null;
+    const f = [...FIN_LAM, ...FIN_COAT].find(x => typeof get(S.draft, `finishing.${x}_per_m2`) === 'number');
+    if (!f) return null;
+    const v = get(S.draft, `finishing.${f}_per_m2`), name = { gloss_lam: 'Gloss lamination', matte_lam: 'Matte lamination', soft_touch: 'Soft-touch', thermal: 'Thermal', pet_lam: 'PET lamination',
+      varnish: 'Water-based coating', uv_varnish: 'UV varnish', drip_off: 'Drip-off UV', food_grade: 'Food-grade coating', uv_matte: 'UV matte' }[f];
+    return el('p', { class: 'muted small' }, `${name}: ₹${num(v)} = ₹${num(Math.round(v * FIN_UNITS.find(x => x[0] === u.l)[3] * 100) / 100)}/m²`);
+  })();
   return el('div', { class: 'wide slotswitch finunit' }, el('div', { class: 'lrow' }, el('label', {}, 'Rates are per'), infoBtn('finishing.lam_unit', 'the area your rates are for'),
-    u.mixed ? el('span', { class: 'muted small' }, 'Mixed units') : null), seg, ask);
+    u.mixed ? el('span', { class: 'muted small' }, 'Mixed units') : null), seg, eq, ask);
 }
 function finishSheet() {
   const lam = (k, label, min) => ({ label, when: `capability.finishes~${k}`, run: 'm2', min, cells: { m2: [`finishing.${k}_per_m2`] } });
@@ -3108,7 +3135,11 @@ function treeNode(n, depth, anc) {
 function treeSecBody(sec) {
   const n = sec.tree;
   if (sec.pointer) return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' }, sec.pointer))];
-  const kids = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, 0, false) : n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
+  let kids = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, 0, false) : n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
+  if (n.id === 'carton_die' && glueInside() && kids.length) {          // 15 Dec: Gluing covers punching: one line, and only the die stays
+    const die = findIn(n, c => c.path === 'carton.die_cut.simple_die');
+    kids = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
+  }
   if (!kids.length) return null;
   const box = el('div', { class: 'tree wide', 'data-node': n.id }, ...kids);
   [...box.querySelectorAll('.formgrid.rows > .sheethead')].forEach((h, i) => { if (i && /^Item\s*Rate\s*Unit$/i.test(h.textContent.replace(/\s+/g, ' ').trim().replace(/ /g, ''))) h.remove(); });     // one header row a section
@@ -3139,7 +3170,9 @@ function secBody(sec) {
   const inCarton = homeOf(sec) === 'carton' && sec.tab !== 'carton';    // flute board, litho-lam only
   const skip = new Set(inCarton ? sec.corrugated_only || [] : []);
   const handOff = sec.id === 'rigid_hand' ? (handMode() === 'labour' ? HAND_PIECE : HAND_LABOUR) : [];
-  const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0])).map(f => { tiersOff = !!sec.ess; try { return fieldInput(...f); } finally { tiersOff = false; } });
+  const MARG = ['carton.layout.trim_mm', 'carton.layout.gap_mm', 'carton.layout.gripper_mm'];
+  const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0]) && !(sec.id === 'carton_line' && MARG.slice(1).includes(f[0])))
+    .map(f => { tiersOff = !!sec.ess; try { return sec.id === 'carton_line' && f[0] === MARG[0] ? cartonMargins() : fieldInput(...f); } finally { tiersOff = false; } });
   const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : (gridView() ? rowsGrid(fields(sec.fields)) : el('div', { class: 'formgrid' }, fields(sec.fields)));
   if (sec.id === 'board') { const d = duplexRate(); if (d) body.append(d); }
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
@@ -5009,7 +5042,7 @@ function sheetControl(q) {
   };
   const card = S.testType === 'carton';
   const sheetWords = () => {              // 15 Dec: a carton says it the way the factory does: "12 up on 523 × 747 mm (your sheet)", "10 up on 20 × 30 in (our layout)"
-    const sz = !ov && lay.standard_sheet_in ? `${lay.standard_sheet_in[0]} × ${lay.standard_sheet_in[1]} in` : `${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm`;
+    const sz = !ov && lay.standard_sheet_in ? `${Math.round(lay.standard_sheet_in[0] * 100) / 100} × ${Math.round(lay.standard_sheet_in[1] * 100) / 100} in` : `${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm`;
     return `${lay.ups} up on ${sz} (${ov ? 'your sheet' : 'our layout'}) `;
   };
   const line = () => box.replaceChildren(el('span', { class: 'muted small' }, card ? sheetWords() : `Sheet ${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm · ${lay.ups} up${lay.utilisation != null ? ` · ${Math.round(lay.utilisation * 100)}% used` : ''}${ov ? ' (yours, for this quote)' : ''} `),
