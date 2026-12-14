@@ -306,3 +306,55 @@ class PrintingRowsAreShownWhereTheyPrice(unittest.TestCase):
                 moved = (q["can_make"], q["selected"]["landed_per_box"] if q["can_make"] else None) != (True, ref["selected"]["landed_per_box"])
                 if moved:
                     self.assertIn(f"printing.{k}", drawn, f"{tab}: printing.{k} moves its price but is not on its tab")
+
+
+class MachineRatesFollowTheirTick(unittest.TestCase):
+    """15 Dec: a machine unticked in Factory → Machines you run takes its Quotation rates off the page (found: the folder-gluer's rates
+    stayed in Mono carton → Gluing after it was unticked). Each machine in catalog.MACHINES names its rates."""
+
+    def visible(self, card):
+        full = pricing.card_for_form(card)
+        need = catalog.implied_ops(full)
+        out = set()
+
+        def walk(n, ok):
+            if not n.get("kind"):
+                if ok and n.get("path") and (not n.get("when") or catalog.shown(n["when"], full, need)):
+                    out.add(n["path"])
+                return
+            ok = ok and not n.get("hidden") and (not n.get("when") or catalog.shown(n["when"], full, need))
+            for c in (n.get("children") or []) + (n.get("summary") or []) + (n.get("detail") or []):
+                walk(c, ok)
+        for n in catalog.QUOTE_TREE:
+            walk(n, True)
+        return out
+
+    def set_machine(self, card, m, on):
+        tk = m["tick"]
+        c = card
+        ks = tk["path"].split(".")
+        for k in ks[:-1]:
+            c = c.setdefault(k, {})
+        if "member" in tk:
+            cur = set(c.get(ks[-1]) or [])
+            (cur.add if on else cur.discard)(tk["member"])
+            c[ks[-1]] = sorted(cur) or ["digital" if tk["member"] != "digital" else "flat"]      # keep one cutter
+        elif "make" in tk:
+            c[ks[-1]] = tk["make"] if on else ("machine" if tk["make"] == "hand" else "hand")
+        else:
+            c[ks[-1]] = on
+
+    def test_unticking_a_machine_hides_its_rates(self):
+        base = pricing.card_for_form(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        base["carton"]["hand_paste"] = True
+        for typ in ("carton", "rigid"):
+            for m in catalog.MACHINES[typ]:
+                if not m["rates"]:
+                    continue
+                on, off = copy.deepcopy(base), copy.deepcopy(base)
+                self.set_machine(on, m, True)
+                self.set_machine(off, m, False)
+                if m["key"] == "crash_lock":
+                    on["carton"]["folder_gluer"]["offered"] = True
+                self.assertEqual(set(m["rates"]) - self.visible(on), set(), f"{m['key']} ticked: its rates should show")
+                self.assertEqual(set(m["rates"]) & self.visible(off), set(), f"{m['key']} unticked: its rates should not show")

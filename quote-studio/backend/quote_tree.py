@@ -280,20 +280,25 @@ TREE = [
               G("carton_digital_cut", "Digital cutting", "carton", [
                   L("carton.digital_cut.setup"), L("carton.digital_cut.per_sheet"),
               ], when="carton.cut_methods~digital"),
-              NEW("carton.strip_per_1000", "Stripping cut-outs", "₹/1,000 cut-outs")]),
+              NEW("carton.strip_per_1000", "Stripping cut-outs", "₹/1,000 cut-outs", when="carton.strip_offered")]),
 
-    T("carton_window", "Window", "carton", also=["corrugated"], pointer="Window rates: under Mono carton",
+    T("carton_window", "Window", "carton", also=["corrugated"], pointer="Window rates: under Mono carton", when="operations.window_patch.offered",
       summary=[NEW("carton.window_per_box_by_qty", "Window, per carton (film and patching)", "₹ a carton", qty=True)],
       detail=[OPS("window_patch"), NEW("step_minimums.window_patch", "Window patching minimum", "₹/job")]),
 
-    T("carton_glue", "Gluing", "carton",
+    # 15 Dec: each machine's rates show only while it is ticked in Factory → Mono carton → Machines you run (catalog.MACHINES "rates")
+    T("carton_glue", "Gluing", "carton", when="carton.folder_gluer.offered|carton.hand_paste",
       summary=[NEW("carton.glue_per_box_by_qty", "Pasting, per carton", "₹ a carton", qty=True),
                NEW("carton.glue_includes_cutting", "Includes punching", "bool")],
-      detail=[L("carton.folder_gluer.setup"), L("carton.folder_gluer.per_1000"), L("carton.folder_gluer.lock_per_1000"),
-              L("step_minimums.folder_gluer"), L("carton.hand_glue_per_box"),
-              NEW("carton.folder_gluer.corner4_per_1000", "4-corner gluing, extra", "₹/1,000 cartons"),
-              NEW("carton.folder_gluer.corner6_per_1000", "6-corner gluing (hexagon), extra", "₹/1,000 cartons"),
-              NEW("carton.hang_tab_per_1000", "Hang-tab hole punching", "₹/1,000 cartons")]),
+      detail=[G("carton_folder_gluer", "Folder-gluer", "carton", [
+                  L("carton.folder_gluer.setup"), L("carton.folder_gluer.per_1000"), L("step_minimums.folder_gluer"),
+                  NEW("carton.folder_gluer.corner4_per_1000", "4-corner gluing, extra", "₹/1,000 cartons"),
+                  NEW("carton.folder_gluer.corner6_per_1000", "6-corner gluing (hexagon), extra", "₹/1,000 cartons"),
+                  NEW("carton.hang_tab_per_1000", "Hang-tab hole punching", "₹/1,000 cartons"),
+              ], when="carton.folder_gluer.offered"),
+              G("carton_crash_lock", "Crash-lock bottoms", "carton", [L("carton.folder_gluer.lock_per_1000")],
+                when="carton.folder_gluer.offered&carton.folder_gluer.crash_lock"),
+              G("carton_hand_paste", "Hand pasting", "carton", [L("carton.hand_glue_per_box")], when="carton.hand_paste")]),
 
     # Inserts (M2): a rate table by kind. The carton's own fitting; the bought kinds are Corrugated's rows (drawn inside this card, or a
     # pointer line when the factory makes corrugated). Kinds made here are priced from the board and Cutting.
@@ -371,7 +376,7 @@ TREE = [
     T("rigid_making", "Making", "rigid",
       summary=[NEW("rigid.make_per_box_by_design", "Making, ₹ a box", "table:rigid_make_by_design")],
       detail=[
-          T("rigid_hand", "Hand work", "rigid",
+          T("rigid_hand", "Hand work", "rigid", when="capability.rigid.make=hand|capability.rigid.make=both",
             summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"), L("rigid.hand.board_cut_setup", always=True),
                      L("rigid.hand.board_cut_per_piece", always=True), L("rigid.hand.assembly_per_box")],       # labour time replaces wrapping, corners and assembly only
             detail=[L("rigid.hand.labour_day_inr"), L("rigid.hand.minutes")]),

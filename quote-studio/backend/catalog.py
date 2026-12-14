@@ -735,14 +735,15 @@ def _op(k):
     return next(o for o in OPERATIONS if o["key"] == k)
 
 
-def _mc(key, label, what, used_for, tick, limits=()):
-    """A machine card: its name, what it is and what it is used for, the tick it writes, and its size limits (asked on the card)."""
-    return {"key": key, "label": label, "what": what, "used_for": used_for, "tick": tick, "limits": list(limits)}
+def _mc(key, label, what, used_for, tick, limits=(), rates=()):
+    """A machine card: its name, what it is and what it is used for, the tick it writes, its size limits (asked on the card), and the
+    Quotation rates it carries (shown only while it is ticked: tests/test_panel_matrix.py)."""
+    return {"key": key, "label": label, "what": what, "used_for": used_for, "tick": tick, "limits": list(limits), "rates": list(rates)}
 
 
-def _op_mc(k, tick=None, limits=()):
+def _op_mc(k, tick=None, limits=(), rates=()):
     o = _op(k)
-    return _mc(k, o["label"], o["what"], o["used_for"], tick or {"path": f"operations.{k}.offered"}, limits)
+    return _mc(k, o["label"], o["what"], o["used_for"], tick or {"path": f"operations.{k}.offered"}, limits, rates)
 
 
 # 15 Dec: "Machines you run" is the same card on every tab: one card a machine (tick, name, what it is, used for, its size limits).
@@ -753,21 +754,25 @@ def _machines():
                    ("slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch", "die_cut", "rotary_die", "digital_cut",
                     "strip", "side_glue", "stitch", "tape_joint", "lock_bottom", "window_patch")],
     "carton": [
-        _op_mc("die_cut", {"path": "carton.cut_methods", "member": "flat"}),
-        _op_mc("rotary_die", {"path": "carton.cut_methods", "member": "rotary"}),
-        _op_mc("digital_cut", {"path": "carton.cut_methods", "member": "digital"}),
-        _op_mc("strip", {"path": "carton.strip_offered"}),
-        _op_mc("window_patch"),
+        _op_mc("die_cut", {"path": "carton.cut_methods", "member": "flat"}, rates=["carton.die_cut.die_base", "carton.die_cut.setup", "carton.die_cut.per_1000"]),
+        _op_mc("rotary_die", {"path": "carton.cut_methods", "member": "rotary"}, rates=["carton.rotary_die.die_base", "carton.rotary_die.per_1000"]),
+        _op_mc("digital_cut", {"path": "carton.cut_methods", "member": "digital"}, rates=["carton.digital_cut.setup", "carton.digital_cut.per_sheet"]),
+        _op_mc("strip", {"path": "carton.strip_offered"}, rates=["carton.strip_per_1000"]),
+        _op_mc("window_patch", rates=["carton.window_per_box_by_qty", "step_minimums.window_patch"]),
         _mc("folder_gluer", "Folder-gluer", "Folds and glues the side seam of the flat carton in one pass.", "Tuck-end, sleeve and seal-end cartons",
-            {"path": "carton.folder_gluer.offered"}, ["carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm"]),
+            {"path": "carton.folder_gluer.offered"}, ["carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm"],
+            ["carton.folder_gluer.setup", "carton.folder_gluer.per_1000", "step_minimums.folder_gluer", "carton.folder_gluer.corner6_per_1000", "carton.hang_tab_per_1000"]),
         _mc("crash_lock", "Crash-lock bottoms", "The folder-gluer also glues the auto-lock bottom, so the carton pops open.", "Crash-lock (auto-bottom) cartons",
-            {"path": "carton.folder_gluer.crash_lock"}),
-        _mc("hand_paste", "Hand pasting", "Pasting the side seam by hand.", "Short runs, and blanks the folder-gluer can't take", {"path": "carton.hand_paste"}),
+            {"path": "carton.folder_gluer.crash_lock"}, rates=["carton.folder_gluer.lock_per_1000"]),
+        _mc("hand_paste", "Hand pasting", "Pasting the side seam by hand.", "Short runs, and blanks the folder-gluer can't take", {"path": "carton.hand_paste"},
+            rates=["carton.hand_glue_per_box"]),
     ],
     "rigid": [
-        _mc("rigid_hand", "Hand wrapping", "Karigars wrap and assemble each box by hand.", "Any rigid design, any size", {"path": "capability.rigid.make", "make": "hand"}),
+        _mc("rigid_hand", "Hand wrapping", "Karigars wrap and assemble each box by hand.", "Any rigid design, any size", {"path": "capability.rigid.make", "make": "hand"},
+            rates=["rigid.hand.wrap_per_shell", "rigid.hand.corner_stay_per_shell", "rigid.hand.assembly_per_box"]),
         _mc("rigid_machine", "Machine line", "An automatic line glues and wraps the board pieces.", "Long runs within the line's sizes",
-            {"path": "capability.rigid.make", "make": "machine"}, ["rigid.machine.min_mm", "rigid.machine.max_mm"]),
+            {"path": "capability.rigid.make", "make": "machine"}, ["rigid.machine.min_mm", "rigid.machine.max_mm"],
+            ["rigid.machine.setup", "rigid.machine.per_shell", "step_minimums.rigid_machine"]),
     ],
 }
 
