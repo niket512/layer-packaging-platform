@@ -38,7 +38,9 @@ DEFAULT_RATE_CARD = {
         "flute_combos": None,             # wall construction: explicit flute combinations ticked (E, BC, ABC ...);
                                           # None = derived from plies + flutes by the old rule (old cards, same set)
         "print_methods": ["none", "flexo"],
-        "print_methods_by_type": None,       # 15 Dec: the print methods each box type offers {"corrugated": [...], "carton": [...], "rigid": [...]}; None = print_methods for all
+        "print_methods_by_type": None,
+        # 15 Dec (Factory matrix D1): what each box type finishes and fits, like printing. None = the one list (or yes/no) for every type
+        "finishes_by_type": None, "extras_by_type": None, "pantone_by_type": None, "inserts_by_type": None,       # 15 Dec: the print methods each box type offers {"corrugated": [...], "carton": [...], "rigid": [...]}; None = print_methods for all
         "max_colours": 2,
         "pantone": None,                  # prints an exact brand colour (Pantone); None = not said, no review line
         "offset_on_board": False,         # 13 Dec: offset printed straight onto corrugated board (no top sheet); off = offset on corrugated is litho-lam
@@ -274,6 +276,7 @@ DEFAULT_RATE_CARD = {
     "commercial": {
         "margin_pct": 15,
         "margin_on": "cost",              # 13 Dec: cost (margin on cost + wastage) | basic (wastage and margin both on the cost before wastage, added)
+        "charges_tools": None,            # 15 Dec (Factory matrix D3): on a new design, plates and dies are charged (None/True) or not (False), every type
         "credit_days": None,              # 15 Dec: days of credit the factory gives; with interest_pct_year, interest on the material is a cost line
         "interest_pct_year": None,        # 15 Dec: the factory's cost of money, % a year
         "margin_by_qty": [],              # optional MOQ-wise margin: [{min_qty, margin_pct}]; empty = margin_pct
@@ -343,6 +346,7 @@ DEFAULT_RATE_CARD = {
         "glue_flap_mm": 15,               # carton glue flap (corrugated keeps geometry.glue_flap_mm)
         "folder_gluer": {"setup": 800, "per_1000": 250, "lock_per_1000": 150,   # straight-line; crash-lock extra
                          "corner4_per_1000": None, "corner6_per_1000": None,    # 15 Dec (mono v5): 4- and 6-corner gluing extra (trays, hexagon)
+                         "crash_lock": None,                                    # D4: glues crash-lock bottoms; None = yes
                          "min_mm": None, "max_mm": None},                       # smallest and largest carton blank [w, l]; stored only
         "hand_glue_per_box": None,        # hand gluing the side seam, ₹ a box; None = not offered (cheaper one is used)
         "glue_per_box_by_qty": None,      # 13 Dec (P5): the Gluing summary: [{min_qty, value ₹/box}]
@@ -363,6 +367,8 @@ DEFAULT_RATE_CARD = {
         "board_freight_pct": None, "sheeting_per_kg": None,     # Board Full: inward freight on board, sheeting reels into sheets
         "hang_tab_per_1000": None,        # Gluing Full: punching the hang-tab hole, ₹ per 1,000 cartons
         "max_colours": None,              # Carton line: colours on cartons, at most; blank = the press's
+        "strip_offered": None,            # 15 Dec (Factory matrix): strips cut-outs on the carton line; None = the shared stripping tick
+        "hand_paste": None,               # D4: pastes cartons by hand (the hand rate is used); None = when a hand rate is given
         "other_charges": [],              # the carton's own other charges (on top of the ones for every box type)
         "insert_fit_per_box": None,       # 15 Dec: fitting an insert (made or bought) into a carton, ₹ a carton; blank = the shared hand-assembly rate
         "window_per_box_by_qty": None,    # 15 Dec: the Window Quick form: one ₹ a carton, film and patching in it
@@ -382,6 +388,7 @@ DEFAULT_RATE_CARD = {
         "finish": {}, "minimums": {}, "packing_per_box": None,     # 15 Dec (rigid v1): its own finishing, effects, minimums and packing; blank = shared
         "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},   # Packing Full
         "board_freight_pct": None,        # 15 Dec (panel matrix R6): inward freight on greyboard, % of its price
+        "max_colours": None,              # 15 Dec (Factory matrix): colours on wraps, at most; blank = the press's
         "make_per_box_by_design": None,   # 15 Dec (R-D3): the Making Quick, ₹ a box for each design made {design: ₹}, a medium box
         "wrap_gap_mm": None,              # 15 Dec (R-D6): gap between wraps on the press sheet; blank = geometry.press_gap_mm
         "print": {},                      # 15 Dec: the wrap's own printing rates, the same keys as "printing" (offset_quick_per_sheet, offset_plate, digital_card_per_m2, screen_card_setup ...); blank = the shared rate
@@ -789,6 +796,21 @@ def validate_rate_card(rc):
     for k_ in ("lam_setup", "coat_setup"):
         if neg_(full["finishing"].get(k_)):
             bad.append(f"finishing.{k_}")
+    capv = full["capability"]
+    for key_ in ("finishes", "extras", "inserts"):
+        byv = capv.get(key_ + "_by_type")
+        if byv is not None and (not isinstance(byv, dict) or any(v is not None and not isinstance(v, list) for v in byv.values())):
+            bad.append(f"capability.{key_}_by_type")
+    pbv = capv.get("pantone_by_type")
+    if pbv is not None and (not isinstance(pbv, dict) or any(v not in (None, True, False) for v in pbv.values())):
+        bad.append("capability.pantone_by_type")
+    for k_, v_ in (("carton.strip_offered", full["carton"].get("strip_offered")), ("carton.hand_paste", full["carton"].get("hand_paste")),
+                   ("carton.folder_gluer.crash_lock", (full["carton"].get("folder_gluer") or {}).get("crash_lock")),
+                   ("commercial.charges_tools", full["commercial"].get("charges_tools"))):
+        if v_ not in (None, True, False):
+            bad.append(k_)
+    if neg_((full.get("rigid") or {}).get("max_colours")):
+        bad.append("rigid.max_colours")
     for k_ in ("board_freight_pct", "sheeting_per_kg", "hang_tab_per_1000", "max_colours"):
         if neg_(full["carton"].get(k_)):
             bad.append(f"carton.{k_}")
@@ -1468,6 +1490,38 @@ def print_methods_for(rc, route):
     cap = rc["capability"]
     by = cap.get("print_methods_by_type")
     return (by or {}).get(design_material(route)) or cap["print_methods"]
+
+
+INSERT_KINDS = ["partition", "divider", "insert", "diecut_tray", "paperboard", "foam", "epe", "eva", "pulp", "honeycomb"]   # corrugated and mono carton
+
+
+def _by_type(rc, key, route):
+    """15 Dec (Factory matrix D1): a capability given per box type ({corrugated, carton, rigid}); the one value for a type with none."""
+    cap = rc["capability"]
+    by = cap.get(key + "_by_type")
+    t = design_material(route)
+    return by[t] if isinstance(by, dict) and t in by and by[t] is not None else None
+
+
+def finishes_for(rc, route):
+    v = _by_type(rc, "finishes", route)
+    return v if v is not None else rc["capability"]["finishes"]
+
+
+def extras_for(rc, route):
+    v = _by_type(rc, "extras", route)
+    return v if v is not None else (rc["capability"].get("extras") or [])
+
+
+def pantone_for(rc, route):
+    v = _by_type(rc, "pantone", route)
+    return v if v is not None else rc["capability"].get("pantone")
+
+
+def inserts_for(rc, route):
+    """Insert kinds this box type offers: its own list, else every kind when the one yes/no says yes."""
+    v = _by_type(rc, "inserts", route)
+    return v if v is not None else (list(INSERT_KINDS) if rc["capability"].get("inserts") else [])
 
 
 def design_material(route):
@@ -2618,9 +2672,27 @@ def card_for_form(rc):
         full["capability"]["flute_combos"] = derived_combos(full)
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
-    if ((rc or {}).get("modes") or {}).get("die_cost") == "simple":     # 15 Dec: the retired "Die cost" tick, written out as the die it priced
-        _t_die_cost_retired(full)
-        full["modes"].pop("die_cost", None)
+    cap = full["capability"]                         # 15 Dec (Factory matrix): each box type's own lists, written out from the one list
+    for key, one in (("finishes", cap.get("finishes") or []), ("extras", cap.get("extras") or []), ("pantone", cap.get("pantone"))):
+        by = cap.get(key + "_by_type") if isinstance(cap.get(key + "_by_type"), dict) else {}
+        cap[key + "_by_type"] = {t_: (by[t_] if by.get(t_) is not None else (list(one) if isinstance(one, list) else one)) for t_ in ("corrugated", "carton", "rigid")}
+    by_ins = cap.get("inserts_by_type") if isinstance(cap.get("inserts_by_type"), dict) else {}
+    cap["inserts_by_type"] = {t_: (by_ins[t_] if by_ins.get(t_) is not None else (list(INSERT_KINDS) if cap.get("inserts") else [])) for t_ in ("corrugated", "carton")}
+    cb_ = full["carton"]
+    if cb_.get("strip_offered") is None:
+        cb_["strip_offered"] = bool(full["operations"]["strip"].get("offered"))
+    if cb_.get("hand_paste") is None:
+        cb_["hand_paste"] = cb_.get("hand_glue_per_box") is not None
+    if (cb_.get("folder_gluer") or {}).get("crash_lock") is None:
+        cb_["folder_gluer"]["crash_lock"] = True
+    cm_ = full["commercial"]
+    if cm_.get("charges_tools") is None and isinstance(cb_.get("charges_tools"), bool):      # Mono carton's earlier question, now every type
+        cm_["charges_tools"] = cb_["charges_tools"]
+    saved_modes = (rc or {}).get("modes") if isinstance((rc or {}).get("modes"), dict) else {}
+    for k_, fn_ in RETIRED_TICKS.items():             # 15 Dec: a retired tick's saved side written out as the values it meant, so a save from
+        if saved_modes.get(k_) == "simple":           # the page keeps the price (packing 0, standard sheet sizes, no finishing minimum, one die price)
+            fn_(full)
+            full["modes"].pop(k_, None)
     if full["carton"].get("cut_methods") is None:        # 15 Dec: a card that never answered "Cutting methods you run": the methods it prices
         full["carton"]["cut_methods"] = [m for m, r in CUT_METHOD_ROUTE.items() if route_offered(full["operations"], r)]
     return full
@@ -3033,11 +3105,14 @@ def check(s, rc, geo):
         cannot.append(f"Prints up to {mxc:g} colours")
     if _litho_inside(s) and "flexo" not in mine:
         cannot.append("Inside print on litho-lam needs flexo")       # the inside is the flute's kraft liner
-    if geo["cutouts"] and not ops["strip"]["offered"]:
+    so = (rc.get("carton") or {}).get("strip_offered") if carton else None        # 15 Dec (Factory matrix): the carton line's own stripping tick
+    if geo["cutouts"] and not (so if isinstance(so, bool) else ops["strip"]["offered"]):
         cannot.append("Does not strip cut-outs (windows, handles, vents)")
+    if carton and "lock_bottom" in joint_ops_for(s) and ((rc.get("carton") or {}).get("folder_gluer") or {}).get("crash_lock") is False:
+        cannot.append("Does not glue crash-lock bottoms")        # D4
     if geo["window_m2"] and not ops["window_patch"]["offered"]:
         cannot.append("No window patching")
-    if s["finish"] != "none" and s["finish"] not in cap["finishes"]:
+    if s["finish"] != "none" and s["finish"] not in finishes_for(rc, route):
         review.append(f"{s['finish'].replace('_', ' ').replace('lam', 'lamination')} not in your finishes")
     if finish_missing_rate(s, rc):
         cannot.append(f"Does not offer {finish_missing_rate(s, rc)} (no rate given)")
@@ -3055,7 +3130,7 @@ def check(s, rc, geo):
     rules = rc["commercial"]["review_rules"]
     # one minimum per box type: a mono carton must also clear its own minimum (FLOW_V2 change 3)
     cmoq = (rc.get("carton") or {}).get("min_qty") or 0
-    if s.get("pantone") and cap.get("pantone") is False and rules.get("pantone", True):
+    if s.get("pantone") and pantone_for(rc, route) is False and rules.get("pantone", True):
         review.append("Exact brand colour requested: you don't print Pantone")
     _moq_review(review, s["quantity"], cap["min_qty"], rules)
     if carton and s["quantity"] >= cap["min_qty"]:
@@ -3065,11 +3140,11 @@ def check(s, rc, geo):
             and ((rc.get("carton") or {}).get("hand_glue_per_box") is None or "lock_bottom" in joint_ops_for(s)):
         review.append("Blank is outside your folder-gluer sizes")
     for x in s["extras"]:
-        if x not in cap["extras"] or rules.get("extras", True):
+        if x not in extras_for(rc, route) or rules.get("extras", True):
             review.append(f"{extra_name(x)} requested")
     if s["insert"] in INSERT_BOUGHT and bought_insert_rate(rc, s["insert"]) is None:
         review.append(f"{INSERT_BOUGHT[s['insert']]} insert: priced as a board insert until the factory confirms")
-    elif s["insert"] != "none" and (not cap["inserts"] or rules.get("insert")):
+    elif s["insert"] != "none" and (s["insert"] not in inserts_for(rc, route) or rules.get("insert")):      # 15 Dec (D1): kinds per box type
         review.append("Insert requested")
     if s["design_status"] in ("repeat", "modified") and rules.get("repeat", True):
         review.append("Reorder: confirm you hold the die and plates" if s["design_status"] == "repeat"
@@ -3660,12 +3735,13 @@ def check_rigid(s, rc, rg_err=None):
         elif pm not in print_methods_for(rc, "rigid"):
             cannot.append({"offset": "No offset printing", "digital": "No digital printing",
                            "screen": "No screen printing"}.get(pm, f"No {pm} printing"))
-        elif pm in ("offset", "screen") and s["print_colours"] > cap["max_colours"]:
-            cannot.append(f"Prints up to {cap['max_colours']} colours")
+        elif pm in ("offset", "screen") and s["print_colours"] > (_rigid_rc(rc).get("max_colours") if _isnum(_rigid_rc(rc).get("max_colours")) else cap["max_colours"]):
+            mx_ = _rigid_rc(rc).get("max_colours") if _isnum(_rigid_rc(rc).get("max_colours")) else cap["max_colours"]
+            cannot.append(f"Prints up to {mx_:g} colours")
     if s["finish"] != "none":
         if plain:
             cannot.append(f"{WRAP_LABEL[s['wrap']].capitalize()} isn't laminated or varnished")
-        elif s["finish"] not in cap["finishes"]:
+        elif s["finish"] not in finishes_for(rc, "rigid"):
             review.append(f"{s['finish'].replace('_', ' ').replace('lam', 'lamination')} not in your finishes")
         if finish_missing_rate(s, rc):
             cannot.append(f"Does not offer {finish_missing_rate(s, rc)} (no rate given)")
@@ -3673,7 +3749,7 @@ def check_rigid(s, rc, rg_err=None):
     for x in s["extras"]:
         if plain and x not in RIGID_EXTRAS_OK_PLAIN:
             cannot.append(f"{extra_name(x)} isn't done on {WRAP_LABEL[s['wrap']]}")
-        elif x not in cap["extras"] or rules.get("extras", True):
+        elif x not in extras_for(rc, "rigid") or rules.get("extras", True):
             review.append(f"{extra_name(x)} requested")
     cl = s["closure"]
     if cl in ("magnet", "ribbon", "handles") and cl not in rigid_closures(rc):
@@ -3692,7 +3768,7 @@ def check_rigid(s, rc, rg_err=None):
             cannot.append("No rate for a velvet lining")
         elif rules.get("insert"):
             review.append("Insert requested")
-    if s.get("pantone") and rc["capability"].get("pantone") is False and rules.get("pantone", True):
+    if s.get("pantone") and pantone_for(rc, "rigid") is False and rules.get("pantone", True):
         review.append("Exact brand colour requested: you don't print Pantone")
     _moq_review(review, s["quantity"], _rigid_rc(rc).get("min_qty") or 0, rules, "rigid ")
     r_ = _rigid_rc(rc)
@@ -3822,9 +3898,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         routing.append({"op": name, "machine": machine, "units": units, "setup_inr": round(setup), "run_inr": round(run),
                         "hours": round(setup_h + units / speed, 2), "note": note})
 
+    no_tools = rc["commercial"].get("charges_tools") is False      # 15 Dec (Factory matrix D3)
+
     def tool(key, label, inr):
-        one_time.append({"key": key, "label": label + (" (existing, not charged)" if repeat else ""),
-                         "inr": 0 if repeat else round(inr), "reused": repeat})
+        free = repeat or (no_tools and key in ("plates", "die"))
+        one_time.append({"key": key, "label": label + (" (existing, not charged)" if repeat else " (not charged)" if free else ""),
+                         "inr": 0 if free else round(inr), "reused": repeat})
 
     # greyboard: each part's pieces on the board sheet, by weight, + board waste
     gb = rigid_board(s, rc)
@@ -4708,7 +4787,12 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if held and held.get("ups") and int(held["ups"]) != ups:          # the die is laid out for another sheet
         held = None                                   # (choose_plan lays the sheet out at the die's ups when it can)
 
+    no_tools = rc["commercial"].get("charges_tools") is False      # 15 Dec (Factory matrix D3): plates and dies not charged, every type
+
     def tool(key, label, inr, existing=None):
+        if no_tools and key in ("plates", "die", "insert_die"):
+            one_time.append({"key": key, "label": label + " (not charged)", "inr": 0, "reused": False})
+            return
         if existing:
             one_time.append({"key": key, "label": f"{label} (existing die {existing['id']}, not charged)", "inr": 0,
                              "reused": True, "existing": True, "die_id": existing["id"]})
@@ -4946,7 +5030,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             add("joining", gx + hx)
             op(" and ".join(x for x, v in ((f"{corners}-corner gluing", gx), ("Hang-tab punching", hx)) if v), "folder_gluer", q, 0, gx + hx)
         hand = (rc.get("carton") or {}).get("hand_glue_per_box")
-        hc = q * pieces * _num(hand) if hand is not None and not lock else None    # crash-lock: always the machine
+        hp = (rc.get("carton") or {}).get("hand_paste")                # D4: hand pasting is a machine tick; None = when a rate is given (as before)
+        hc = q * pieces * _num(hand) if hand is not None and not lock and hp is not False else None    # crash-lock: always the machine
         if hc is not None and outside_folder_gluer(geo, rc):       # 15 Dec: a blank the folder-gluer can't run is pasted by hand
             jc = hc + 1                                # (so the hand rate wins below)
         if hc is not None and hc < jc:                 # hand gluing the side seam is cheaper at this quantity

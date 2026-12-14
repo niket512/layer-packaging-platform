@@ -76,13 +76,13 @@ class SectionOrder(unittest.TestCase):
 
     def test_the_board_build_and_the_corrugator_have_their_own_steps(self):
         where = {f[0]: s["id"] for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        for p in ("materials.papers_stocked", "materials.grades", "capability.white_inside", "materials.inside_paper"):
+        for p in ("materials.grades", "capability.white_inside", "materials.inside_paper"):      # papers stocked: Factory → What you stock (D2)
             self.assertEqual(where[p], "board_build", p)
         self.assertEqual(where["making.corrugation_by_qty"], "sheet_pasting")
         self.assertEqual(next(s for s in catalog.RATE_SECTIONS if s["id"] == "sheet_pasting")["title"], "Corrugating and pasting")
 
     def test_no_field_was_lost_or_doubled(self):
-        paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"] if f[0] != "capability.carton_backings"]
+        paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"] if f[0] not in ("capability.carton_backings", "carton.boards")]
         self.assertEqual(len(paths), len(set(paths)))
 
 

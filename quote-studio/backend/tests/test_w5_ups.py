@@ -38,7 +38,7 @@ class Form(unittest.TestCase):
         sec = {f[0]: s["id"] for s in catalog.RATE_SECTIONS for f in s["fields"]}
         self.assertEqual(sec["geometry.caliper_mm"], "board_build")
         self.assertEqual(sec["geometry.max_ups"], "geometry")
-        self.assertEqual(sec["geometry.min_sheet_mm"], "corrugated")      # 14 Dec: next to the largest sheet, in Factory & capability
+        self.assertEqual(sec["geometry.min_sheet_mm"], "geometry")        # 15 Dec (Factory matrix): Sheets and settings, next to the largest sheet
 
 
 if __name__ == "__main__":

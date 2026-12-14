@@ -121,7 +121,7 @@ Q2_REMOVED = {"materials.white_top_per_kg", "geometry.blank_allowance_mm", "fini
               "carton.die.rule_per_inch"}      # Quotation phase Q2 (13 Dec): off the page; the engine still reads saved values
 Q6_FIELDS = {"finishing.soft_touch_per_m2", "finishing.thermal_per_m2", "finishing.uv_varnish_per_m2", "finishing.drip_off_per_m2",
              "rigid.inserts.velvet_per_box", "capability.extras_metallic"}   # Quotation Q6 (13 Dec): more films and coatings, velvet lining, metallic tick
-TWO_HOMES = {"capability.carton_backings"}      # Fix plan T5: the litho-lam tick (Corrugated board) and the Mono carton list; gated so one shows
+TWO_HOMES = {"capability.carton_backings", "carton.boards"}   # carton.boards (15 Dec, Factory matrix D2): what you stock in Factory, the prices in Quotation      # Fix plan T5: the litho-lam tick (Corrugated board) and the Mono carton list; gated so one shows
 T7_FIELDS = {f"carton.die_cut.{k}" for k in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000")} | {"step_minimums.carton_die_cut"}   # Fix plan T7: the carton line's die-cutter
 T8_FIELDS = {"rigid.wrap_printed", "rigid.printed_wrap_per_sheet"} | {f"bought_inserts.{k}" for k in ("unit", "foam", "epe", "eva", "pulp", "honeycomb")}   # Fix plan T8
 T5_FIELDS = {"capability.carton_backings"}      # shown on a corrugated-only card too: the litho-lam tick under Corrugated board
@@ -165,13 +165,9 @@ class Allocation(unittest.TestCase):
                                                              "profile.pincode", "profile.years", "profile.gst",
                                                              "profile.certifications",
                                                              "profile.testing_lab", "profile.samples"])   # + phase 5 (13 Dec)
-        self.assertEqual({s["id"]: s["tab"] for s in fac[2:]},
-                         {"corrugated": "corrugated", "designs": "corrugated", "geometry": "corrugated", "carton_line": "carton",
-                          "designs_carton": "carton", "rigid_make": "rigid", "designs_rigid": "rigid",
-                          "minimum_order": "common", "capability": "common",
-                          "machines_corrugated": "corrugated", "machines_common": "common"})   # dies section removed (founder, 6 Dec); V5: the machines you run (13 Dec)
-        # V5 (13 Dec) reverses TAB3 item 5: whether a factory runs a machine is set once here; Quotation prices the ones ticked
-        self.assertEqual({s["id"] for s in fac if s.get("op_keys")}, {"machines_corrugated", "machines_common"})
+        # 15 Dec (Factory matrix): each tab's cards in order (tests/test_panel_matrix.py holds them); only minimum orders are shared
+        self.assertEqual({s["id"]: s["tab"] for s in fac[2:] if s["tab"] == "common"}, {"minimum_order": "common"})
+        self.assertEqual({s["id"] for s in fac if s.get("op_keys")}, {"machines_corrugated"})
         rates = [k for s in QUOTE for k in s.get("op_keys", [])]
         self.assertEqual(sorted(rates), sorted(o["key"] for o in catalog.OPERATIONS))
         self.assertEqual(set(next(s for s in QUOTE if s["id"] == "joints")["op_keys"]), FLUTE_OPS)
@@ -291,11 +287,11 @@ class TabRule(unittest.TestCase):
         self.assertEqual([h[i] for i in ("board", "joints", "flexo")], [None] * 3)
         self.assertTrue(all(h[s["id"]] == "common" for s in QUOTE if s["tab"] == "common"))
         fh = {s["id"]: catalog.section_home(s, rc) for s in FACTORY}          # card only
-        self.assertEqual((fh["make"], fh["corrugated"], fh["carton_line"], fh["profile"]),
+        self.assertEqual((fh["make"], fh["corr_stock"], fh["carton_line"], fh["profile"]),
                          ("top", None, "carton", "top"))
         rc["capability"]["carton_backings"] = ["flute"]
         fh = {s["id"]: catalog.section_home(s, rc) for s in FACTORY}
-        self.assertEqual(fh["corrugated"], "carton")
+        self.assertEqual(fh["corr_stock"], "carton")
         geo = next(s for s in catalog.RATE_SECTIONS if s["id"] == "geometry")      # 15 Dec (M6): a Factory section
         self.assertEqual(set(geo["corrugated_only"]) - {f[0] for f in geo["fields"]}, set())
 

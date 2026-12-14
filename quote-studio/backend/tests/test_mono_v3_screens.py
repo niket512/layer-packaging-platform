@@ -38,7 +38,7 @@ class NewCartonFactory(unittest.TestCase):
 
     def test_it_answers_carton_things_only(self):
         need = {p for p, _ in catalog.onboarding_needed(new_card(dict(CARTON_ONLY)))}
-        for want in ("carton.charges_tools", "printing.offset_per_1000", "carton.glue_per_box_by_qty", "carton.die_cut.simple_per_sheet_by_qty"):
+        for want in ("commercial.charges_tools", "printing.offset_per_1000", "carton.glue_per_box_by_qty", "carton.die_cut.simple_per_sheet_by_qty"):
             self.assertIn(want, need)
         for no in ("making.corrugation_by_qty", "materials.paper_bf", "board_rates.ply_3"):
             self.assertNotIn(no, need)
@@ -106,7 +106,7 @@ class Placement(unittest.TestCase):
     def test_set_once_settings_are_in_factory_not_quotation(self):
         where = {f[0]: s["view"] for s in catalog.RATE_SECTIONS for f in s["fields"]}
         for p in ("capability.press_sheets_in", "carton.layout.trim_mm", "carton.layout.gap_mm", "carton.layout.gripper_mm", "carton.glue_flap_mm",
-                  "carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm", "carton.charges_tools"):
+                  "carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm"):            # 15 Dec (Factory matrix D3): plates-and-die moved to Profit and terms
             self.assertEqual(where[p], "factory", p)
         quote_paths = {l["path"] for l in quote_tree.leaves(catalog.QUOTE_TREE)}
         for p in ("capability.press_sheets_in", "carton.layout.trim_mm", "carton.glue_flap_mm", "carton.folder_gluer.min_mm"):

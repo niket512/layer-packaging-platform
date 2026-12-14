@@ -109,9 +109,9 @@ class Fields(unittest.TestCase):
         where = {f[0]: (s["id"], s.get("tab"), s["view"]) for s in catalog.RATE_SECTIONS for f in s["fields"]}
         for k in ("profile.certifications", "profile.testing_lab", "profile.samples"):
             self.assertEqual(where[k], ("profile", None, "factory"), k)
-        self.assertEqual(where["capability.diecut_max_mm"], ("corrugated", "corrugated", "factory"))
-        self.assertEqual(where["carton.folder_gluer.min_mm"], ("carton_line", "carton", "factory"))     # 15 Dec: a set-once limit, in Factory
-        self.assertEqual(where["carton.folder_gluer.max_mm"], ("carton_line", "carton", "factory"))
+        self.assertEqual(where["capability.diecut_max_mm"], ("machines_corrugated", "corrugated", "factory"))   # 15 Dec (Factory matrix F4): with its machine
+        self.assertEqual(where["carton.folder_gluer.min_mm"], ("machines_carton", "carton", "factory"))
+        self.assertEqual(where["carton.folder_gluer.max_mm"], ("machines_carton", "carton", "factory"))
         self.assertEqual(where["rigid.machine.min_mm"], ("rigid_make", "rigid", "factory"))      # 15 Dec (rigid v1): set once, in Factory → Rigid boxes
         self.assertEqual(where["rigid.machine.max_mm"], ("rigid_make", "rigid", "factory"))
         for k in NEW:

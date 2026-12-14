@@ -1503,3 +1503,15 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .marginsrow .marg em { font-size: 12.5px; color: var(--ink-500); }
 @media (max-width: 520px) { .field.marginsrow > .marg { grid-column: 1 / -1; } }
 .samebar { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 8px; }
+/* 15 Dec (Factory matrix D2): boards you stock (Factory) and their prices (Quotation) as two tables */
+.cboards .cbrow.stock { grid-template-columns: minmax(110px, .8fr) minmax(200px, 2.6fr) 60px; }
+.cboards:not(:has(.toggle)) .cbrow { grid-template-columns: minmax(110px, .8fr) minmax(200px, 2fr) minmax(110px, .7fr); }
+.gsmowns { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.gsmown { display: inline-flex; align-items: center; gap: 6px; }
+.gsmown input { width: 84px; }
+@media (max-width: 640px) {
+  .cboards .cbrow.stock, .cboards:not(:has(.toggle)) .cbrow { grid-template-columns: 1fr; }
+}
+.gsmown input { width: 104px; }
+.oplimit { margin-top: 8px; }
+.oplimit .field { padding: 0; border: 0; }

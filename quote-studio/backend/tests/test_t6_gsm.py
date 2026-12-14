@@ -85,7 +85,7 @@ class BoardsWithNoGsm(unittest.TestCase):
 class PageFiles(unittest.TestCase):
     def test_markers(self):
         for needle in ("function blankFirst", "everPublished() || f['blank_' + what]", "class: 'gsuggest'", "suggest: fresh",
-                       "ownPrice: !fresh || own", "Tap the GSMs you stock. A board with no GSM is not offered yet.",
+                       "ownPrice: false", "Tap the GSMs you stock. A board with no GSM is not offered yet.",   # 15 Dec (D2): prices in Quotation
                        "Tick a GSM for", "Tap the GSMs of the papers you stock."):
             self.assertIn(needle, JS)
 

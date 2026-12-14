@@ -55,7 +55,7 @@ class Rest(unittest.TestCase):
         self.assertNotIn("capability.board_make", rows)
         self.assertNotIn("capability.board_make", catalog.START_NEEDED)
         self.assertEqual(catalog.CHOICES["backing"], {"card": "Card (duplex, FBB)"})
-        corr = next(s for s in catalog.RATE_SECTIONS if s["id"] == "corrugated")
+        corr = next(s for s in catalog.RATE_SECTIONS if s["id"] == "corr_stock")
         self.assertNotIn("capability.carton_backings", [f[0] for f in corr["fields"]])
 
 

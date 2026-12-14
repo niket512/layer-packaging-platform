@@ -32,7 +32,7 @@ class V4(unittest.TestCase):
 class V5(unittest.TestCase):
     def test_factory_has_the_machine_sheets(self):
         self.assertIn('"id": "machines_corrugated", "view": "factory"', CAT)
-        self.assertIn('"id": "machines_common", "view": "factory"', CAT)
+        self.assertIn('"id": "machines_carton", "view": "factory"', CAT)      # 15 Dec (Factory matrix): one machines card per box type
         self.assertIn('"ops": "toggle"', CAT)
 
     def test_toggles_show_the_machines_designs_need_or_already_ticked(self):
@@ -42,7 +42,7 @@ class V5(unittest.TestCase):
         o = fn("opsRates")
         self.assertIn("list = list.filter(o => ops[o.key]?.offered);", o)
         self.assertIn("asRows ? null : el('label', { class: 'toggle small opswitch'", o)
-        self.assertIn("'machines_corrugated' : 'machines_common'", o)          # the link to where the tick now lives
+        self.assertIn("S.tab === 'carton' ? 'machines_carton' : 'machines_corrugated'", o)      # 15 Dec (Factory matrix): each type's own Machines card
         self.assertIn("Tick the machines you run under", o)
 
 

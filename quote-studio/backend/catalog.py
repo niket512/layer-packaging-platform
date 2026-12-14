@@ -1,5 +1,6 @@
 """Labels and help text the two frontends are built from, plus reference specs and demo factories."""
 import designs
+import quote_tree  # noqa: E402  (data only; ALWAYS_OPS reads its insert conditions)
 import pricing
 import spec
 
@@ -48,87 +49,158 @@ RATE_SECTIONS = [
           "Card is your carton line (duplex, FBB). If you make no corrugated, litho-lam (offset sheet on E/F flute) is ticked here.",
           "capability.materials~carton&capability.materials!~corrugated"),
      ]},
-    {"id": "corrugated", "view": "factory", "tab": "corrugated", "line": "flute", "title": "Corrugated board",
-     "intro": "The board you run and the largest sheet your machines take.",
-     "corrugated_only": ["capability.max_sheet_mm"],
-     "fields": [
-         ("capability.flute_combos", "Wall construction", "combos",
-          "Tick each flute combination you make. Single wall is 3-ply, double wall 5-ply, triple wall 7-ply"),
-         ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
-         ("capability.print_methods_by_type.corrugated", "Printing on corrugated", "multi:print_method_corr",
-          "Tick what you print on corrugated board. Give each its rates under Quotation", "capability.materials~corrugated"),
-         ("capability.diecut_max_mm", "Largest die-cut sheet", "mm×mm",
-          "Only if your die-cutter takes a smaller sheet than your corrugator. Optional; not used in prices yet"),
-         ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
-         ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "The smallest sheet your machines can feed, width × length. A blank smaller than this is laid out at more ups or on a bigger sheet"),
-         ("materials.takeup.E", "Take-up, E-flute", "×", "Set by your corrugator's flute rolls: how much longer the fluted paper is than the board (E about 1.25, B 1.35, C 1.45). Set once", "capability.flutes~E&" + REELS),
-         ("materials.takeup.B", "Take-up, B-flute", "×", "", "capability.flutes~B&" + REELS),
-         ("materials.takeup.C", "Take-up, C-flute", "×", "", "capability.flutes~C&" + REELS),
-         ("materials.takeup.A", "Take-up, A-flute", "×", "", "capability.flutes~A&" + REELS),
-         ("materials.takeup.F", "Take-up, F-flute", "×", "", "capability.flutes~F&" + REELS),
-         ("materials.starch_gsm", "Starch per glue line", "GSM", "Starch laid on each glue line. A 3-ply board has two glue lines. Set once", REELS),
-     ]},
     # "Slotting and joints you run" and "Cutting and extras you run" were removed (TAB3 item 5): the operations a factory
     # runs are implied by the designs it ticks (pricing.design_ops); their switches live in Quotation's "More operations".
+    # ---- Factory & capability, Rigid tab (RIGID_SPEC §2: the "Rigid" subhead)
+    # ---- Factory & capability, by box type (15 Dec, FACTORY_MATRIX.md, D1-D5): every tab reads Designs, Printing, Finishes and effects,
+    # Machines you run, What you stock, Sheets and settings, Inserts and add-ons. Box-type facts are asked on their tab (F2).
     {"id": "designs", "view": "factory", "tab": "corrugated", "title": "Corrugated designs you make", "special": "designs",
      "material": "corrugated",
      "intro": "Pick the corrugated designs you make, or send us a PDF of your boxes. Briefs for other designs never reach you.",
      "fields": []},
-    {"id": "carton_line", "view": "factory", "tab": "carton", "also": "rigid", "title": "Carton line",      # 15 Dec (mono v3): the set-once settings
-     "intro": "Your sheets, press and folder-gluer, and whether you charge plates and a die on a new design.",
+    {"id": "corr_printing", "view": "factory", "tab": "corrugated", "title": "Printing",
+     "intro": "What you print on corrugated board. Give each method its rates under Quotation → Corrugated.",
      "fields": [
-         ("capability.print_methods_by_type.carton", "Printing on cartons", "multi:print_method_card",
-          "Tick what you print on mono cartons. Give each its own rates under Quotation → Mono carton", CARD),
-         ("carton.cut_methods", "Cutting methods you run", "multi:cut_method",
-          "Flat die, rotary die, or digital cutting with no die. We price the cheapest you run at each quantity", CARD),
-         ("capability.press_sheets_in", "Sheet sizes you buy", "sizes_in",
-          "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD_OR_RIGID),
-         ("capability.press_max_mm", "Largest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press",
-          "capability.print_methods~offset"),
-         ("capability.press_min_mm", "Smallest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 508 × 381 (20 × 15 in)",
-          "capability.print_methods~offset"),
-         ("capability.press_units", "Colours in one pass", "press_units", "4 on a 4-colour press. A job with more colours takes a second pass",
-          "capability.print_methods~offset"),
-         ("carton.max_colours", "Colours on cartons, at most", "colours", "Blank: what your press prints", CARD),
-         ("carton.layout.trim_mm", "Trim, each side", "mm", "Paper trimmed off each edge of the sheet. Blank: your litho-lam press margin", CARD_OR_RIGID),
-         ("carton.layout.gap_mm", "Gap between cartons", "mm", "Usually 0: neighbouring cartons share a cut line. Blank: your litho-lam press margin", CARD),
-         ("carton.layout.gripper_mm", "Gripper", "mm", "The edge the press holds, left unprinted. Blank: your litho-lam press margin", CARD_OR_RIGID),
-         ("rigid.wrap_gap_mm", "Gap between wraps", "mm", "Rigid wraps are cut one-up, so they need a gap. Blank: your litho-lam gap", RIGID),
-         ("carton.glue_flap_mm", "Carton glue flap", "mm", "", CARD),
-         ("carton.folder_gluer.min_mm", "Folder-gluer: smallest blank", "mm×mm", "Smallest flat blank your folder-gluer runs. A blank outside it is pasted by hand, or sent for review", CARD),
-         ("carton.folder_gluer.max_mm", "Folder-gluer: largest blank", "mm×mm", "Largest flat blank your folder-gluer runs", CARD),
-         ("carton.charges_tools", "On a new design, do you charge plates and a die?", "yes_no",
-          "No: new designs are priced with no plate or die cost. Yes: give your plate and die prices under Quotation", CARD_OR_RIGID),
-         ("geometry.press_trim_mm", "Litho-lam press trim", "mm", "Top sheet on flute board, each edge", "capability.carton_backings~flute"),
-         ("geometry.press_gap_mm", "Litho-lam gap between blanks", "mm", "", "capability.carton_backings~flute"),
-         ("geometry.press_gripper_mm", "Litho-lam gripper", "mm", "", "capability.carton_backings~flute"),
+         ("capability.print_methods_by_type.corrugated", "Printing on corrugated", "multi:print_method_corr", "Tick what you print on corrugated board", "capability.materials~corrugated"),
+         ("capability.offset_on_board", "Offset printing straight on board", "bool", "Your offset press prints onto corrugated board (no top sheet)", "capability.print_methods_by_type.corrugated~offset"),
+         ("capability.max_colours", "Colours at most", "colours", "Corrugated jobs with more colours don't reach you", "capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset|capability.print_methods_by_type.corrugated~screen"),
+         ("capability.pantone_by_type.corrugated", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", "capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset"),
+     ]},
+    {"id": "corr_finishes", "view": "factory", "tab": "corrugated", "title": "Finishes and effects",
+     "intro": "Only what you do on corrugated boxes. Give each its rate under Quotation → Corrugated.",
+     "fields": [
+         ("capability.finishes_by_type.corrugated", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on"),
+         ("capability.extras_by_type.corrugated", "Effects", "multi:extras_effects", "Brands see only the ones you tick"),
+     ]},
+    {"id": "machines_corrugated", "view": "factory", "tab": "corrugated", "title": "Machines you run", "ops": "toggle",
+     "op_keys": ["slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch", "die_cut", "rotary_die", "digital_cut", "strip",
+                 "side_glue", "stitch", "tape_joint", "lock_bottom", "window_patch"],
+     "fields": [
+         ("capability.diecut_max_mm", "Flat die: largest sheet", "mm×mm", "Only if your die-cutter takes a smaller sheet than your corrugator"),
+     ]},
+    {"id": "corr_stock", "view": "factory", "tab": "corrugated", "line": "flute", "title": "What you stock",
+     "intro": "The board you make or buy, and the papers you keep.",
+     "fields": [
+         ("capability.flute_combos", "Wall construction", "combos", "Tick each flute combination you make. Single wall is 3-ply, double wall 5-ply, triple wall 7-ply"),
+         ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
+         ("materials.papers_stocked", "Papers you stock", "table:papers", "The GSMs you keep for each paper. Grades are checked against these", "board_source=reels|board_source=both"),
+     ]},
+    {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "capability.max_sheet_mm"], "title": "Sheets and settings",
+     "intro": "How the blank is sized and laid on a sheet, the sheets your machines take, and your corrugator's settings. Set once.",
+     "fields": [
+         ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
+         ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "The smallest sheet your machines can feed. A smaller blank is laid out at more ups or on a bigger sheet"),
+         ("geometry.blank_allowance_by_ply", "Blank allowance, slotted boxes", "table:allowance_ply", "Regular slotted boxes (RSC, full-overlap, telescope): what the blank grows by on length and on width. Leave blank for 4 × board thickness"),
+         ("capability.split_big_boxes", "Make long boxes in pieces", "bool", "A regular slotted box longer than your largest sheet is made in 2 or 4 pieces joined at the factory"),
+         ("geometry.glue_flap_mm", "Glue flap", "mm", "Slotted boxes only. Tuck-end and die-cut styles size their own flap"),
+         ("geometry.sheet_trim_mm", "Sheet trim, each side", "mm", "Trimmed off each side of the sheet width, and each end of its length unless you set an end trim"),
+         ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
+         ("geometry.sheet_end_trim_mm", "Trim, each end of the length", "mm", "Blank: the side trim"),
+         ("geometry.sheet_gripper_mm", "Gripper edge, on the sheet length", "mm", "Blank: none"),
+         ("geometry.max_ups", "Most blanks on one sheet (ups)", "ups", "The most boxes you cut from one corrugated sheet; we pick the cheapest ups up to this for each quantity"),
+         ("materials.takeup.E", "Take-up, E-flute", "×", "Set by your corrugator's flute rolls: how much longer the fluted paper is than the board (E about 1.25, B 1.35, C 1.45)", "capability.flutes~E&" + REELS),
+         ("materials.takeup.B", "Take-up, B-flute", "×", "", "capability.flutes~B&" + REELS),
+         ("materials.takeup.C", "Take-up, C-flute", "×", "", "capability.flutes~C&" + REELS),
+         ("materials.takeup.A", "Take-up, A-flute", "×", "", "capability.flutes~A&" + REELS),
+         ("materials.takeup.F", "Take-up, F-flute", "×", "", "capability.flutes~F&" + REELS),
+         ("materials.starch_gsm", "Starch per glue line", "GSM", "Starch laid on each glue line. A 3-ply board has two glue lines", REELS),
+     ]},
+    {"id": "corr_addons", "view": "factory", "tab": "corrugated", "title": "Inserts and add-ons",
+     "fields": [
+         ("capability.inserts_by_type.corrugated", "Inserts you offer", "multi:insert_kind", "Bought kinds at your price; the others are made from your board and die"),
      ]},
     {"id": "designs_carton", "view": "factory", "tab": "carton", "title": "Carton designs you make", "special": "designs",
      "material": "carton",
      "intro": "Pick the mono carton designs you make (on flute too, if you laminate onto flute). Briefs for other designs never reach you.",
      "fields": []},
-    # ---- Factory & capability, Rigid tab (RIGID_SPEC §2: the "Rigid" subhead)
-    {"id": "rigid_make", "view": "factory", "tab": "rigid", "title": "Rigid boxes",
-     "intro": "Greyboard boxes wrapped in paper. What you stock and fit; briefs you can't make never reach you.",
+    {"id": "carton_printing", "view": "factory", "tab": "carton", "title": "Printing",
+     "intro": "What you print on mono cartons. Give each method its rates under Quotation → Mono carton.",
      "fields": [
-         ("capability.rigid.make", "Made by", "rigid_make", "Hand, a machine line, or both (we use the cheaper at each quantity)", RIGID),
-         ("capability.print_methods_by_type.rigid", "Printing on wraps", "multi:print_method_rigid",
-          "Tick what you print on rigid wraps. Give each its own rates under Quotation → Rigid", RIGID),
-         ("capability.rigid.greyboard", "Greyboard you stock", "multi:rigid_greyboard", "Thicknesses brands can pick. Give each its price under Quotation", RIGID),
-         ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
-         ("capability.rigid.closures", "Closures and add-ons you fit", "groups:rigid_closure", "Magnets go in the book, double-door and collapsible boxes; ribbon ties and rope handles on any", RIGID),
-         ("capability.rigid.inserts", "Inserts and linings for rigid boxes", "groups:rigid_insert", "Paperboard inserts are cut from 1.5 mm greyboard; a lining covers the inside", RIGID),
-         ("rigid.wrap_printed", "Wraps are", "wrap_printed", "Printed here uses your printing rates under Quotation → Rigid. Bought printed uses your price for a printed sheet", RIGID),
-         ("rigid.board_sheet_mm", "Greyboard sheet you buy", "mm×mm", "Width × length in mm, e.g. 1016 × 762 (40 × 30 in)", RIGID),
-         ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
-         ("rigid.lid_clear_mm", "Lid clearance, each side", "mm", "Gap each side between base and lid", RIGID),
-         ("rigid.machine.min_mm", "Machine line: smallest box", "mm×mm", "Smallest box your wrapping line takes. A smaller box is made by hand", RIGID + "&" + RIGID_MACHINE),
-         ("rigid.machine.max_mm", "Machine line: largest box", "mm×mm", "Largest box your wrapping line takes. A larger box is made by hand", RIGID + "&" + RIGID_MACHINE),
+         ("capability.print_methods_by_type.carton", "Printing on cartons", "multi:print_method_card", "Tick what you print on mono cartons", CARD),
+         ("carton.max_colours", "Colours on cartons, at most", "colours", "Blank: what your press prints", CARD),
+         ("capability.pantone_by_type.carton", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", CARD),
+     ]},
+    {"id": "carton_finishes", "view": "factory", "tab": "carton", "title": "Finishes and effects",
+     "intro": "Only what you do on mono cartons. Give each its rate under Quotation → Mono carton.",
+     "fields": [
+         ("capability.finishes_by_type.carton", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on", CARD),
+         ("capability.extras_by_type.carton", "Effects", "multi:extras_effects", "Brands see only the ones you tick", CARD),
+     ]},
+    {"id": "machines_carton", "view": "factory", "tab": "carton", "title": "Machines you run",
+     "intro": "Your carton line's machines. Each one you tick is priced at its rates under Quotation → Mono carton.",
+     "fields": [
+         ("carton.cut_methods", "Die-cutters", "multi:cut_method", "We price every one you tick and use the cheapest at each quantity", CARD),
+         ("carton.strip_offered", "Stripping cut-outs", "bool", "Cartons with windows or holes don't reach you without it", CARD),
+         ("operations.window_patch.offered", "Window patcher", "bool", "Window cartons don't reach you without it", CARD),
+         ("carton.folder_gluer.min_mm", "Folder-gluer: smallest blank", "mm×mm", "A blank outside the folder-gluer's sizes is pasted by hand, or sent for review", CARD),
+         ("carton.folder_gluer.max_mm", "Folder-gluer: largest blank", "mm×mm", "", CARD),
+         ("carton.folder_gluer.crash_lock", "Crash-lock bottoms", "bool", "Crash-lock (auto-bottom) cartons don't reach you without it", CARD),
+         ("carton.hand_paste", "Hand pasting", "bool", "Cartons are pasted by hand when that is cheaper, or when the folder-gluer can't take the blank", CARD),
+     ]},
+    {"id": "carton_stock", "view": "factory", "tab": "carton", "title": "What you stock",
+     "fields": [
+         ("carton.boards", "Carton boards you stock", "table:carton_stock", "Tick each board you offer and tap the GSMs you keep. Their prices go under Quotation → Mono carton", CARD),
+     ]},
+    {"id": "carton_line", "view": "factory", "tab": "carton", "also": "rigid", "title": "Sheets and settings",
+     "intro": "Your sheets and press, and the margins a carton or wrap is laid out with. Set once.",
+     "fields": [
+         ("capability.press_sheets_in", "Sheet sizes you buy", "sizes_in", "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD_OR_RIGID),
+         ("capability.press_max_mm", "Largest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press", "capability.print_methods~offset"),
+         ("capability.press_min_mm", "Smallest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 508 × 381 (20 × 15 in)", "capability.print_methods~offset"),
+         ("capability.press_units", "Colours in one pass", "press_units", "4 on a 4-colour press. A job with more colours takes a second pass", "capability.print_methods~offset"),
+         ("carton.layout.trim_mm", "Trim, each side", "mm", "Paper trimmed off each edge of the sheet. Blank: your litho-lam press margin", CARD_OR_RIGID),
+         ("carton.layout.gap_mm", "Gap between cartons", "mm", "Usually 0: neighbouring cartons share a cut line. Blank: your litho-lam press margin", CARD),
+         ("carton.layout.gripper_mm", "Gripper", "mm", "The edge the press holds, left unprinted. Blank: your litho-lam press margin", CARD_OR_RIGID),
+         ("carton.glue_flap_mm", "Carton glue flap", "mm", "", CARD),
+         ("geometry.press_trim_mm", "Litho-lam press trim", "mm", "Top sheet on flute board, each edge", "capability.carton_backings~flute"),
+         ("geometry.press_gap_mm", "Litho-lam gap between blanks", "mm", "", "capability.carton_backings~flute"),
+         ("geometry.press_gripper_mm", "Litho-lam gripper", "mm", "", "capability.carton_backings~flute"),
+     ]},
+    {"id": "carton_addons", "view": "factory", "tab": "carton", "title": "Inserts and add-ons",
+     "fields": [
+         ("capability.inserts_by_type.carton", "Inserts you offer", "multi:insert_kind", "Bought kinds at your price; the others are made from your board and die", CARD),
      ]},
     {"id": "designs_rigid", "view": "factory", "tab": "rigid", "title": "Rigid designs you make", "special": "designs",
      "material": "rigid",
      "intro": "Pick the rigid designs you make. Briefs for other rigid designs never reach you.",
      "fields": []},
+    {"id": "rigid_printing", "view": "factory", "tab": "rigid", "title": "Printing",
+     "intro": "What you print on wraps. Give each method its rates under Quotation → Rigid.",
+     "fields": [
+         ("capability.print_methods_by_type.rigid", "Printing on wraps", "multi:print_method_rigid", "Tick what you print on rigid wraps", RIGID),
+         ("rigid.wrap_printed", "Wraps are", "wrap_printed", "Printed here uses your printing rates under Quotation → Rigid. Bought printed uses your price for a printed sheet", RIGID),
+         ("rigid.max_colours", "Colours on wraps, at most", "colours", "Blank: what your press prints", RIGID),
+         ("capability.pantone_by_type.rigid", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", RIGID),
+     ]},
+    {"id": "rigid_finishes", "view": "factory", "tab": "rigid", "title": "Finishes and effects",
+     "intro": "Only what you do on rigid boxes. Give each its rate under Quotation → Rigid.",
+     "fields": [
+         ("capability.finishes_by_type.rigid", "Finishes", "groups:finish", "Films go over the whole wrap; coatings are brushed or rolled on", RIGID),
+         ("capability.extras_by_type.rigid", "Effects", "multi:extras_effects", "Brands see only the ones you tick", RIGID),
+     ]},
+    {"id": "rigid_make", "view": "factory", "tab": "rigid", "title": "Machines you run",
+     "fields": [
+         ("capability.rigid.make", "Made by", "rigid_make", "Hand, a machine line, or both (we use the cheaper at each quantity)", RIGID),
+         ("rigid.machine.min_mm", "Machine line: smallest box", "mm×mm", "Smallest box your wrapping line takes. A smaller box is made by hand", RIGID + "&" + RIGID_MACHINE),
+         ("rigid.machine.max_mm", "Machine line: largest box", "mm×mm", "Largest box your wrapping line takes. A larger box is made by hand", RIGID + "&" + RIGID_MACHINE),
+     ]},
+    {"id": "rigid_stock", "view": "factory", "tab": "rigid", "title": "What you stock",
+     "fields": [
+         ("capability.rigid.greyboard", "Greyboard you stock", "multi:rigid_greyboard", "Thicknesses brands can pick. Give each its price under Quotation", RIGID),
+         ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
+     ]},
+    {"id": "rigid_sheets", "view": "factory", "tab": "rigid", "title": "Sheets and settings",
+     "fields": [
+         ("rigid.board_sheet_mm", "Greyboard sheet you buy", "mm×mm", "Width × length in mm, e.g. 1016 × 762 (40 × 30 in)", RIGID),
+         ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
+         ("rigid.lid_clear_mm", "Lid clearance, each side", "mm", "Gap each side between base and lid", RIGID),
+         ("rigid.wrap_gap_mm", "Gap between wraps", "mm", "Rigid wraps are cut one-up, so they need a gap. Blank: your litho-lam gap", RIGID),
+     ]},
+    {"id": "rigid_addons", "view": "factory", "tab": "rigid", "title": "Inserts and add-ons",
+     "fields": [
+         ("capability.rigid.closures", "Closures and add-ons you fit", "groups:rigid_closure", "Magnets go in the book, double-door and collapsible boxes; ribbon ties and rope handles on any", RIGID),
+         ("capability.rigid.inserts", "Inserts and linings for rigid boxes", "groups:rigid_insert", "Paperboard inserts are cut from 1.5 mm greyboard; a lining covers the inside", RIGID),
+     ]},
     # ---- Factory, minimum orders: one card for every box type (FLOW_V2 change 1). Each box type states its own minimum;
     # the minimum job value is the ₹ floor every order is topped up to, whatever the box type.
     {"id": "minimum_order", "view": "factory", "tab": "common", "title": "Minimum orders",
@@ -138,20 +210,6 @@ RATE_SECTIONS = [
          ("carton.min_qty", "Mono carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", CARD),
          ("rigid.min_qty", "Rigid minimum order", "boxes", "Smaller rigid orders still reach you, marked Below your rigid MOQ", RIGID),
          ("making.min_job_value", "Minimum job value", "₹", "Small orders are topped up to this, for every box type"),
-     ]},
-    {"id": "capability", "view": "factory", "tab": "common", "title": "Print, finish and order size",
-     "intro": "Only what you make. Briefs you can't make never reach you.",
-     "fields": [
-         ("capability.max_colours", "Max print colours", "colours", "Flexo, screen and offset jobs with more colours don't reach you",
-          "capability.print_methods~flexo|capability.print_methods~offset|capability.print_methods~screen"),
-         ("capability.pantone", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you",
-          "capability.print_methods~flexo|capability.print_methods~offset"),
-         ("capability.finishes", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on. Give each its rate under Quotation"),
-         ("capability.extras", "Finishing techniques", "multi:extras_effects", "Brands see only the ones you tick. Give their rates under Quotation"),
-         ("capability.offset_on_board", "Offset printing on corrugated board", "bool",
-          "Tick if your offset press prints straight onto corrugated board (no top sheet). Give its rates under Quotation",
-          "capability.print_methods~offset&capability.materials~corrugated"),
-         ("capability.inserts", "Partitions and inserts", "bool", ""),
      ]},
     # "Dies you already hold" removed from Factory & capability (founder, 6 Dec). Saved dies still price (pricing.match_die);
     # the upload API stays (maker_api /dies/import).
@@ -192,8 +250,6 @@ RATE_SECTIONS = [
      "fields": [
          ("capability.white_inside", "White inside (brown outside)", "bool", "Brands can pick a white inner liner", REELS),
          ("materials.inside_paper", "White inside paper", "inside_paper", "", "capability.white_inside&" + REELS),
-         ("materials.papers_stocked", "Papers you stock", "table:papers",
-          "The GSMs you keep for each paper. Grades pick from these; tap a GSM to give it its own ₹/kg", REELS),
          ("materials.grades", "Board grades", "table:grades",
           "One table per ply you make. Type each paper's GSM and BF (GSM 60–500, BF 10–45); the check beside each row shows the board it makes. "
           "Duplex top paper is priced at your litho-lam top sheet rate. Untick Offered to hide a grade from brands."),
@@ -227,19 +283,15 @@ RATE_SECTIONS = [
      "intro": "Slotted boxes and joints on flute board. We price every route you offer and use the cheapest at the ordered quantity.",
      "fields": []},
     # V5: whether a factory runs a machine is set once, here; Quotation prices the ones ticked
-    {"id": "machines_corrugated", "view": "factory", "tab": "corrugated", "title": "Machines you run", "ops": "toggle",
-     "op_keys": ["slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "die_cut", "hole_punch", "side_glue", "stitch", "tape_joint", "lock_bottom"], "fields": []},
-    {"id": "machines_common", "view": "factory", "tab": "common", "title": "Machines you run", "ops": "toggle",
-     "op_keys": ["die_cut", "rotary_die", "digital_cut", "strip", "window_patch", "hand_assembly"], "fields": []},
     {"id": "bought_inserts", "view": "quote", "tab": "corrugated", "also": "carton", "title": "Bought inserts",
      "intro": "Foam, EPE, EVA, moulded pulp or honeycomb you buy in for a box. Blank: we price it as a die-cut board insert.",
      "fields": [
-         ("bought_inserts.unit", "Bought inserts priced", "insert_unit", "Per piece, or per m² of the box's floor", "capability.inserts"),
-         ("bought_inserts.foam", "Foam insert", "₹", "Your cost for one, or per m² as chosen above, before fitting", "capability.inserts"),
-         ("bought_inserts.epe", "EPE foam insert", "₹", "", "capability.inserts"),
-         ("bought_inserts.eva", "EVA foam insert", "₹", "", "capability.inserts"),
-         ("bought_inserts.pulp", "Moulded pulp insert", "₹", "", "capability.inserts"),
-         ("bought_inserts.honeycomb", "Honeycomb insert", "₹", "", "capability.inserts"),
+         ("bought_inserts.unit", "Bought inserts priced", "insert_unit", "Per piece, or per m² of the box's floor", "capability.inserts_by_type.corrugated~foam|capability.inserts_by_type.carton~foam|capability.inserts_by_type.corrugated~epe|capability.inserts_by_type.carton~epe|capability.inserts_by_type.corrugated~eva|capability.inserts_by_type.carton~eva|capability.inserts_by_type.corrugated~pulp|capability.inserts_by_type.carton~pulp|capability.inserts_by_type.corrugated~honeycomb|capability.inserts_by_type.carton~honeycomb"),
+         ("bought_inserts.foam", "Foam insert", "₹", "Your cost for one, or per m² as chosen above, before fitting", "capability.inserts_by_type.corrugated~foam|capability.inserts_by_type.carton~foam"),
+         ("bought_inserts.epe", "EPE foam insert", "₹", "", "capability.inserts_by_type.corrugated~epe|capability.inserts_by_type.carton~epe"),
+         ("bought_inserts.eva", "EVA foam insert", "₹", "", "capability.inserts_by_type.corrugated~eva|capability.inserts_by_type.carton~eva"),
+         ("bought_inserts.pulp", "Moulded pulp insert", "₹", "", "capability.inserts_by_type.corrugated~pulp|capability.inserts_by_type.carton~pulp"),
+         ("bought_inserts.honeycomb", "Honeycomb insert", "₹", "", "capability.inserts_by_type.corrugated~honeycomb|capability.inserts_by_type.carton~honeycomb"),
      ]},
     {"id": "board_offset", "view": "quote", "tab": "corrugated", "title": "Offset printing on board", "when": "capability.offset_on_board",
      "fields": [
@@ -297,30 +349,14 @@ RATE_SECTIONS = [
      "fields": []},
 
     # 15 Dec (panel matrix M6): set-once settings live in Factory, never in Quotation (R5)
-    {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "title": "Board and sheet settings",
-     "intro": "How the blank is sized from the inside measurements, and how blanks are laid on a sheet. Set them to match your own costing.",
-     "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm"],
-     "fields": [
-         ("geometry.blank_allowance_by_ply", "Blank allowance, slotted boxes", "table:allowance_ply",
-          "Regular slotted boxes (RSC, full-overlap, telescope): what the blank grows by on length and on width. Leave blank for 4 × board thickness"),
-         ("capability.split_big_boxes", "Make long boxes in pieces", "bool",
-          "A regular slotted box longer than your largest sheet is made in 2 or 4 pieces joined at the factory"),
-         ("geometry.glue_flap_mm", "Glue flap", "mm", "Slotted boxes only. Tuck-end and die-cut styles size their own flap"),
-         ("geometry.sheet_trim_mm", "Sheet trim, each side", "mm", "Trimmed off each side of the sheet width, and each end of its length unless you set an end trim"),
-         ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
-         ("geometry.sheet_end_trim_mm", "Trim, each end of the length", "mm", "Blank: the side trim"),
-         ("geometry.sheet_gripper_mm", "Gripper edge, on the sheet length", "mm", "Blank: none"),
-         ("geometry.max_ups", "Most blanks on one sheet (ups)", "ups", "The most boxes you cut from one corrugated sheet; we pick the cheapest ups up to this for each quantity"),
-     ]},
-
     # ---- Quotation, Mono carton tab
     {"id": "carton", "view": "quote", "tab": "carton", "title": "Mill prices",
      "intro": "Your carton line. GSM you stock and what each board costs delivered.",
      "fields": [
-         ("carton.boards", "Carton boards", "table:carton_boards", "GSM you stock, ₹ per kg delivered. Untick a board you don't offer.", CARD),
+         ("carton.boards", "Carton boards", "table:carton_prices", "₹ per kg delivered for each board you stock (Factory → Mono carton). Tap a GSM to give it its own price", CARD),
          ("capability.extras_metallic", "Metallic board or top sheet", "extra_tick:metallic_paper", "Tick if you print on metallic board or a metallic top sheet. It costs more per m² than plain board", "capability.materials~carton"),
-         ("finishing.metallic_paper_unit", "Metallic paper priced", "metallic_unit", "", "capability.extras~metallic_paper"),
-         ("finishing.metallic_paper_premium", "Metallic paper extra", "₹/m²", "", "capability.extras~metallic_paper"),
+         ("finishing.metallic_paper_unit", "Metallic paper priced", "metallic_unit", "", "capability.extras_by_type.corrugated~metallic_paper"),
+         ("finishing.metallic_paper_premium", "Metallic paper extra", "₹/m²", "", "capability.extras_by_type.corrugated~metallic_paper"),
      ]},
     {"id": "carton_cutter", "view": "quote", "tab": "carton", "also": "rigid", "title": "Die-cutting, carton line",
      "intro": "Your platen or Bobst for card cartons and rigid wraps. Blank uses your corrugated die-cutting rates.",
@@ -461,39 +497,39 @@ RATE_SECTIONS = [
      "fields": []},
     {"id": "finishing", "view": "quote", "tab": "common", "title": "Finishing", "intro": "Per m² of sheet, which includes the trim around the box.",
      "fields": [
-         ("finishing.gloss_lam_per_m2", "Gloss lamination (BOPP)", "₹/m²", "", "capability.finishes~gloss_lam"),
-         ("finishing.matte_lam_per_m2", "Matte lamination (BOPP)", "₹/m²", "", "capability.finishes~matte_lam"),
-         ("finishing.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", "A velvet-feel film. Blank: you don't offer it", "capability.finishes~soft_touch"),
-         ("finishing.thermal_per_m2", "Thermal lamination", "₹/m²", "A heat-bonded film with no glue. Blank: you don't offer it", "capability.finishes~thermal"),
-         ("finishing.pet_lam_per_m2", "PET lamination", "₹/m²", "A stiff, clear polyester film, tougher than BOPP. Blank: you don't offer it", "capability.finishes~pet_lam"),
-         ("finishing.varnish_per_m2", "Water-based coating (aqueous varnish)", "₹/m²", "Water-based; costs less than lamination", "capability.finishes~varnish"),
-         ("finishing.uv_varnish_per_m2", "UV varnish", "₹/m²", "A hard, glossy cured coating. Blank: you don't offer it", "capability.finishes~uv_varnish"),
-         ("finishing.drip_off_per_m2", "Drip-off UV", "₹/m²", "UV coating that leaves a raised texture where a pattern is printed. Blank: you don't offer it", "capability.finishes~drip_off"),
-         ("finishing.uv_matte_per_m2", "UV matte coating", "₹/m²", "A UV-cured coat with a matte look. Blank: you don't offer it", "capability.finishes~uv_matte"),
-         ("finishing.food_grade_per_m2", "Food-grade coating", "₹/m²", "A coating safe for direct food contact. Blank: you don't offer it", "capability.finishes~food_grade"),
-         ("step_minimums.laminate", "Lamination minimum", "₹/job", "Lowest charge for a lamination job, gloss or matte. Blank: no minimum", "capability.finishes~gloss_lam|capability.finishes~matte_lam|capability.finishes~soft_touch|capability.finishes~thermal|capability.finishes~pet_lam"),
-         ("step_minimums.varnish", "Varnish minimum", "₹/job", "Lowest charge for a varnish or UV coating job. Blank: no minimum", "capability.finishes~varnish|capability.finishes~uv_varnish|capability.finishes~drip_off|capability.finishes~uv_matte|capability.finishes~food_grade"),
-         ("step_minimums.spot_uv", "Spot UV minimum", "₹/job", "Lowest charge for a spot or raised UV job. Blank: no minimum", "capability.extras~spot_uv|capability.extras~raised_uv"),
-         ("step_minimums.foil", "Foil minimum", "₹/job", "Lowest charge for a hot or cold foil job. Blank: no minimum", "capability.extras~foil|capability.extras~cold_foil"),
-         ("step_minimums.emboss", "Emboss minimum", "₹/job", "Lowest charge for an emboss, deboss or texture job. Blank: no minimum", "capability.extras~emboss|capability.extras~deboss|capability.extras~textured"),
-         ("step_minimums.metallic_ink", "Metallic ink minimum", "₹/job", "Lowest charge for a metallic ink job. Blank: no minimum", "capability.extras~metallic_ink"),
-         ("finishing.spot_uv_block", "Spot UV screen", "₹", "One-time", "capability.extras~spot_uv"),
-         ("finishing.spot_uv_per_m2", "Spot UV run", "₹/m²", "", "capability.extras~spot_uv"),
-         ("finishing.foil_per_sq_in", "Hot foil by area", "₹/sq in", "Priced by the area the foil covers. Blank: a per-1,000 rate saved earlier still applies", "capability.extras~foil"),
-         ("finishing.foil_block_per_sq_in", "Foil block by area", "₹/sq in", "One block per design, priced by its area. Blank: a flat block saved earlier still applies", "capability.extras~foil"),
-         ("finishing.foil_min_block", "Foil block minimum", "₹", "With the block by area", "capability.extras~foil"),
-         ("finishing.cold_foil_block", "Cold foil plate", "₹", "One-time", "capability.extras~cold_foil"),
-         ("finishing.cold_foil_per_1000", "Cold foil run", "₹/1,000", "", "capability.extras~cold_foil"),
-         ("finishing.emboss_block", "Emboss block", "₹", "One-time", "capability.extras~emboss"),
-         ("finishing.emboss_per_1000", "Embossing run", "₹/1,000", "", "capability.extras~emboss"),
-         ("finishing.deboss_block", "Deboss block", "₹", "One-time", "capability.extras~deboss"),
-         ("finishing.deboss_per_1000", "Debossing run", "₹/1,000", "", "capability.extras~deboss"),
-         ("finishing.metallic_ink_setup", "Metallic ink set-up", "₹/job", "", "capability.extras~metallic_ink"),
-         ("finishing.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", "", "capability.extras~metallic_ink"),
-         ("finishing.raised_uv_block", "Raised UV screen", "₹", "One-time", "capability.extras~raised_uv"),
-         ("finishing.raised_uv_per_1000", "Raised UV run", "₹/1,000", "", "capability.extras~raised_uv"),
-         ("finishing.textured_block", "Texture plate", "₹", "One-time", "capability.extras~textured"),
-         ("finishing.textured_per_1000", "Textured effect run", "₹/1,000", "", "capability.extras~textured"),
+         ("finishing.gloss_lam_per_m2", "Gloss lamination (BOPP)", "₹/m²", "", "capability.finishes_by_type.corrugated~gloss_lam"),
+         ("finishing.matte_lam_per_m2", "Matte lamination (BOPP)", "₹/m²", "", "capability.finishes_by_type.corrugated~matte_lam"),
+         ("finishing.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", "A velvet-feel film. Blank: you don't offer it", "capability.finishes_by_type.corrugated~soft_touch"),
+         ("finishing.thermal_per_m2", "Thermal lamination", "₹/m²", "A heat-bonded film with no glue. Blank: you don't offer it", "capability.finishes_by_type.corrugated~thermal"),
+         ("finishing.pet_lam_per_m2", "PET lamination", "₹/m²", "A stiff, clear polyester film, tougher than BOPP. Blank: you don't offer it", "capability.finishes_by_type.corrugated~pet_lam"),
+         ("finishing.varnish_per_m2", "Water-based coating (aqueous varnish)", "₹/m²", "Water-based; costs less than lamination", "capability.finishes_by_type.corrugated~varnish"),
+         ("finishing.uv_varnish_per_m2", "UV varnish", "₹/m²", "A hard, glossy cured coating. Blank: you don't offer it", "capability.finishes_by_type.corrugated~uv_varnish"),
+         ("finishing.drip_off_per_m2", "Drip-off UV", "₹/m²", "UV coating that leaves a raised texture where a pattern is printed. Blank: you don't offer it", "capability.finishes_by_type.corrugated~drip_off"),
+         ("finishing.uv_matte_per_m2", "UV matte coating", "₹/m²", "A UV-cured coat with a matte look. Blank: you don't offer it", "capability.finishes_by_type.corrugated~uv_matte"),
+         ("finishing.food_grade_per_m2", "Food-grade coating", "₹/m²", "A coating safe for direct food contact. Blank: you don't offer it", "capability.finishes_by_type.corrugated~food_grade"),
+         ("step_minimums.laminate", "Lamination minimum", "₹/job", "Lowest charge for a lamination job, gloss or matte. Blank: no minimum", "capability.finishes_by_type.corrugated~gloss_lam|capability.finishes_by_type.corrugated~matte_lam|capability.finishes_by_type.corrugated~soft_touch|capability.finishes_by_type.corrugated~thermal|capability.finishes_by_type.corrugated~pet_lam"),
+         ("step_minimums.varnish", "Varnish minimum", "₹/job", "Lowest charge for a varnish or UV coating job. Blank: no minimum", "capability.finishes_by_type.corrugated~varnish|capability.finishes_by_type.corrugated~uv_varnish|capability.finishes_by_type.corrugated~drip_off|capability.finishes_by_type.corrugated~uv_matte|capability.finishes_by_type.corrugated~food_grade"),
+         ("step_minimums.spot_uv", "Spot UV minimum", "₹/job", "Lowest charge for a spot or raised UV job. Blank: no minimum", "capability.extras_by_type.corrugated~spot_uv|capability.extras_by_type.corrugated~raised_uv"),
+         ("step_minimums.foil", "Foil minimum", "₹/job", "Lowest charge for a hot or cold foil job. Blank: no minimum", "capability.extras_by_type.corrugated~foil|capability.extras_by_type.corrugated~cold_foil"),
+         ("step_minimums.emboss", "Emboss minimum", "₹/job", "Lowest charge for an emboss, deboss or texture job. Blank: no minimum", "capability.extras_by_type.corrugated~emboss|capability.extras_by_type.corrugated~deboss|capability.extras_by_type.corrugated~textured"),
+         ("step_minimums.metallic_ink", "Metallic ink minimum", "₹/job", "Lowest charge for a metallic ink job. Blank: no minimum", "capability.extras_by_type.corrugated~metallic_ink"),
+         ("finishing.spot_uv_block", "Spot UV screen", "₹", "One-time", "capability.extras_by_type.corrugated~spot_uv"),
+         ("finishing.spot_uv_per_m2", "Spot UV run", "₹/m²", "", "capability.extras_by_type.corrugated~spot_uv"),
+         ("finishing.foil_per_sq_in", "Hot foil by area", "₹/sq in", "Priced by the area the foil covers. Blank: a per-1,000 rate saved earlier still applies", "capability.extras_by_type.corrugated~foil"),
+         ("finishing.foil_block_per_sq_in", "Foil block by area", "₹/sq in", "One block per design, priced by its area. Blank: a flat block saved earlier still applies", "capability.extras_by_type.corrugated~foil"),
+         ("finishing.foil_min_block", "Foil block minimum", "₹", "With the block by area", "capability.extras_by_type.corrugated~foil"),
+         ("finishing.cold_foil_block", "Cold foil plate", "₹", "One-time", "capability.extras_by_type.corrugated~cold_foil"),
+         ("finishing.cold_foil_per_1000", "Cold foil run", "₹/1,000", "", "capability.extras_by_type.corrugated~cold_foil"),
+         ("finishing.emboss_block", "Emboss block", "₹", "One-time", "capability.extras_by_type.corrugated~emboss"),
+         ("finishing.emboss_per_1000", "Embossing run", "₹/1,000", "", "capability.extras_by_type.corrugated~emboss"),
+         ("finishing.deboss_block", "Deboss block", "₹", "One-time", "capability.extras_by_type.corrugated~deboss"),
+         ("finishing.deboss_per_1000", "Debossing run", "₹/1,000", "", "capability.extras_by_type.corrugated~deboss"),
+         ("finishing.metallic_ink_setup", "Metallic ink set-up", "₹/job", "", "capability.extras_by_type.corrugated~metallic_ink"),
+         ("finishing.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", "", "capability.extras_by_type.corrugated~metallic_ink"),
+         ("finishing.raised_uv_block", "Raised UV screen", "₹", "One-time", "capability.extras_by_type.corrugated~raised_uv"),
+         ("finishing.raised_uv_per_1000", "Raised UV run", "₹/1,000", "", "capability.extras_by_type.corrugated~raised_uv"),
+         ("finishing.textured_block", "Texture plate", "₹", "One-time", "capability.extras_by_type.corrugated~textured"),
+         ("finishing.textured_per_1000", "Textured effect run", "₹/1,000", "", "capability.extras_by_type.corrugated~textured"),
      ]},
     {"id": "wastage", "view": "quote", "tab": "common", "title": "Wastage", "special": "wastage",
      "intro": "Sheets spoiled while setting up each machine, plus a running loss during the run.", "fields": []},
@@ -510,6 +546,8 @@ RATE_SECTIONS = [
          ("rigid.margin_pct", "Rigid boxes, if different", "%", "Optional. Blank uses your margin for every box type", RIGID),
          ("making.packing_per_box", "Packing", "₹/box", ""),
          ("commercial.gst_pct", "GST", "%", "5% for corrugated boxes (HSN 4819) since 22 Sep 2025"),
+         ("commercial.charges_tools", "On a new design, do you charge plates and a die?", "yes_no",
+          "No: new designs are priced with no plate or die cost, on every box type. Yes: your plate and die prices are used"),
          ("commercial.tooling", "Die and plates", "tooling", "Separate lines (recommended) or spread into the box price"),
          ("commercial.tooling_spread", "Spread over", "tooling_spread", "", "commercial.tooling=spread"),
          ("commercial.tooling_spread_boxes", "Number of boxes", "boxes", "Die and plates ÷ this number, per box",
@@ -606,7 +644,7 @@ TRADE_NAMES = {
     "board_rates.ply_7": "triple wall",
     "capability.flute_combos": "ply",
     "capability.carton_backings": "folding cartons",
-    "capability.inserts": "dividers",
+    "capability.inserts_by_type.corrugated": "dividers",
     "commercial.tooling": "tooling",
     "rigid.greyboard": "chipboard",
     "rigid.hand.wrap_per_shell": "shell = lid or base",
@@ -618,7 +656,7 @@ TRADE_NAMES = {
 # A field shows only when its "when" holds for the card (maker.js shown() is the same rule, token for token). Besides
 # "path=value", "path!=value", "path~value", "path" and "a|b", "a&b": "need:<op>" holds when the designs ticked for the box
 # types made imply that operation (pricing.design_ops), or ALWAYS_OPS says so. Hidden values stay saved and still price.
-ALWAYS_OPS = {"hand_assembly": "capability.inserts", "window_patch": "capability.materials~carton"}   # T7: a mono carton can always ask for a window     # implied by a capability tick, not by a design
+ALWAYS_OPS = {"hand_assembly": quote_tree.INSERTS_CORR + "|" + quote_tree.INSERTS_CARTON, "window_patch": "capability.materials~carton"}   # T7: a mono carton can always ask for a window     # implied by a capability tick, not by a design
 
 
 def implied_ops(rc):
@@ -797,7 +835,7 @@ WASTAGE = {
         ("flexo_per_colour", "Flexo, per colour", "capability.print_methods~flexo", "corrugated"),
         ("offset_per_colour", "Offset, per colour", "capability.print_methods~offset", "carton"),
         ("digital", "Digital print", "capability.print_methods~digital"),
-        ("lamination", "Lamination", "capability.finishes~gloss_lam|capability.finishes~matte_lam|capability.finishes~soft_touch|capability.finishes~thermal|capability.finishes~pet_lam"),
+        ("lamination", "Lamination", "capability.finishes_by_type.corrugated~gloss_lam|capability.finishes_by_type.corrugated~matte_lam|capability.finishes_by_type.corrugated~soft_touch|capability.finishes_by_type.corrugated~thermal|capability.finishes_by_type.corrugated~pet_lam"),
         ("screen_per_colour", "Screen, per colour", "capability.print_methods~screen"),
     ],
     "run_pct": [
@@ -894,6 +932,8 @@ CHOICES = {
     "print_method_corr": {"flexo": "Flexo", "offset": "Offset on board", "digital": "Digital", "screen": "Screen"},
     "print_method_card": {"offset": "Offset", "digital": "Digital", "screen": "Screen"},
     "print_method_rigid": {"offset": "Offset", "digital": "Digital", "screen": "Screen"},
+    "insert_kind": {"partition": "Partition grid", "divider": "Single divider", "insert": "Die-cut holder", "diecut_tray": "Die-cut tray",
+                    "paperboard": "Paperboard insert", "foam": "Foam", "epe": "EPE foam", "eva": "EVA foam", "pulp": "Moulded pulp", "honeycomb": "Honeycomb pad"},
     "cut_method": {"flat": "Flat die", "rotary": "Rotary die", "digital": "Digital cutting (no die)"},
     "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
     "certification": {"fsc": "FSC", "iso9001": "ISO 9001", "food": "Food grade (FSSC, BRC)", "pharma": "Pharma GMP", "other": "Other"},
@@ -1180,12 +1220,15 @@ START_NEEDED = {
     "profile.name", "profile.contact", "profile.phone", "profile.city", "profile.pincode",
     "capability.materials", "capability.carton_backings",
     "capability.flute_combos", "board_source",
-    "capability.press_max_mm", "capability.press_units", "carton.charges_tools",
+    "capability.press_max_mm", "capability.press_units", "commercial.charges_tools",
     "printing.offset_plate", "printing.offset_makeready", "printing.offset_per_1000",     # 15 Dec (mono v5): the offset row a factory answers (no hidden make-ready)
     "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
     "capability.rigid.inserts",
     "capability.print_methods_by_type.corrugated", "capability.print_methods_by_type.carton", "capability.print_methods_by_type.rigid",
-    "carton.cut_methods", "capability.max_colours", "capability.finishes", "capability.inserts",
+    "carton.cut_methods", "capability.max_colours",
+    # 15 Dec (Factory matrix D1): each box type's own finishes and insert kinds
+    "capability.finishes_by_type.corrugated", "capability.finishes_by_type.carton", "capability.finishes_by_type.rigid",
+    "capability.inserts_by_type.corrugated", "capability.inserts_by_type.carton",
     # 15 Dec: each box type's own printing rates (needed only for a method that type runs)
     "printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000",
     "rigid.make_per_box_by_design",      # 15 Dec (rigid v1): making ₹ a box for each design made, while the Making Quick prices
@@ -1296,7 +1339,9 @@ def _met(path, raw):
     if path.startswith("capability.print_methods_by_type."):      # 15 Dec: a card with only the one list has it on every type
         v = v if isinstance(v, list) else _raw_get(raw, "capability.print_methods")
         return isinstance(v, list) and bool(v)
-    if path in ("capability.inserts", "carton.charges_tools"):
+    if path.startswith("capability.inserts_by_type."):       # an empty list is an answer ("none")
+        return isinstance(v, list)
+    if path in ("capability.inserts", "commercial.charges_tools"):
         return isinstance(v, bool)
     if path == "rigid.print.offset_per_1000":                # 15 Dec (panel matrix R4): blank uses the Mono carton run when the factory makes cartons
         return _num(v) or ("carton" in pricing.materials_offered(raw) and _num(_raw_get(raw, "printing.offset_per_1000")))
@@ -1334,12 +1379,13 @@ def own_rates_needed(raw):
     if "corrugated" in made:
         return []
     cap = (raw or {}).get("capability") or {}
-    fins = [f for f in (cap.get("finishes") or []) if f in pricing.LAMINATIONS + pricing.COATINGS]
-    exts = [x for x in (cap.get("extras") or []) if x in EFFECT_KEYS]
     out = []
     for typ, pre in (("carton", "carton"), ("rigid", "rigid")):
         if typ not in made or (typ == "carton" and "card" not in (cap.get("carton_backings") or [])):
             continue
+        by_f, by_x = (cap.get("finishes_by_type") or {}).get(typ), (cap.get("extras_by_type") or {}).get(typ)     # D1: this type's own lists
+        fins = [f for f in (by_f if isinstance(by_f, list) else cap.get("finishes") or []) if f in pricing.LAMINATIONS + pricing.COATINGS]
+        exts = [x for x in (by_x if isinstance(by_x, list) else cap.get("extras") or []) if x in EFFECT_KEYS]
         out += [f"{pre}.finish.{f}_per_m2" for f in fins] + [f"{pre}.finish.{k}" for x in exts for k in EFFECT_KEYS[x]] + [f"{pre}.packing_per_box"]
     return sorted(p for p in out if not _num(_raw_get(raw, p)))
 
@@ -1388,6 +1434,11 @@ def blank_paths(raw):
         g = (_raw_get(raw, "rigid.wraps") or {}).get(w) or {}
         if not _num(g.get("rate")):
             out.append([["rigid", "wraps", w, "rate"], None])
+    made_ = pricing.materials_offered(raw)                     # 15 Dec (Factory matrix D1): each box type's own lists, chosen by a new factory
+    for key_, types_ in (("finishes", ("corrugated", "carton", "rigid")), ("inserts", ("corrugated", "carton"))):
+        for ty in types_:
+            if ty in made_ and not isinstance(_raw_get(raw, f"capability.{key_}_by_type.{ty}"), list):
+                out.append([["capability", f"{key_}_by_type", ty], None])
     if "carton" in pricing.materials_offered(raw) and not isinstance(_raw_get(raw, "carton.cut_methods"), list):
         out.append([["carton", "cut_methods"], None])          # 15 Dec: the page shows the methods it would price; a new factory chooses them
     for path in ("capability.materials", "capability.carton_backings", "capability.flute_combos"):      # the page derives these; the factory chooses them

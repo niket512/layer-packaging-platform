@@ -192,10 +192,10 @@ class Regrouped(unittest.TestCase):
 
     def test_the_three_pickers_are_groups(self):
         unit = {f[0]: f[2] for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        self.assertEqual(unit["capability.finishes"], "groups:finish")
+        self.assertEqual(unit["capability.finishes_by_type.corrugated"], "groups:finish")      # 15 Dec: per box type
         self.assertEqual(unit["capability.rigid.closures"], "groups:rigid_closure")
         self.assertEqual(unit["capability.rigid.inserts"], "groups:rigid_insert")
-        self.assertEqual(unit["capability.extras"], "multi:extras_effects")
+        self.assertEqual(unit["capability.extras_by_type.corrugated"], "multi:extras_effects")
 
     def test_metallic_paper_is_a_material_not_an_effect(self):
         self.assertNotIn("metallic_paper", catalog.CHOICES["extras_effects"])

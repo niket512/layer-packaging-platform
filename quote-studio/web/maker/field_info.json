@@ -2878,5 +2878,85 @@
   "key": "other_charges[].applies",
   "label": "Applies to",
   "text": "Which box types this charge is added to. Every box type, or one."
+ },
+ {
+  "key": "capability.finishes_by_type.corrugated",
+  "label": "Finishes",
+  "text": "The laminations and coatings you do on corrugated boxes. Only these reach you, and each needs its rate under Quotation."
+ },
+ {
+  "key": "capability.extras_by_type.corrugated",
+  "label": "Effects",
+  "text": "The effects you do on corrugated boxes: spot UV, foil, emboss and the rest. Only these reach you."
+ },
+ {
+  "key": "capability.pantone_by_type.corrugated",
+  "label": "Pantone (exact brand colour)",
+  "text": "Tick if you mix an exact brand colour for corrugated boxes. Untick and such briefs come to you for review."
+ },
+ {
+  "key": "capability.finishes_by_type.carton",
+  "label": "Finishes",
+  "text": "The laminations and coatings you do on mono cartons. Only these reach you, and each needs its rate under Quotation."
+ },
+ {
+  "key": "capability.extras_by_type.carton",
+  "label": "Effects",
+  "text": "The effects you do on mono cartons: spot UV, foil, emboss and the rest. Only these reach you."
+ },
+ {
+  "key": "capability.pantone_by_type.carton",
+  "label": "Pantone (exact brand colour)",
+  "text": "Tick if you mix an exact brand colour for mono cartons. Untick and such briefs come to you for review."
+ },
+ {
+  "key": "capability.finishes_by_type.rigid",
+  "label": "Finishes",
+  "text": "The laminations and coatings you do on rigid boxes. Only these reach you, and each needs its rate under Quotation."
+ },
+ {
+  "key": "capability.extras_by_type.rigid",
+  "label": "Effects",
+  "text": "The effects you do on rigid boxes: spot UV, foil, emboss and the rest. Only these reach you."
+ },
+ {
+  "key": "capability.pantone_by_type.rigid",
+  "label": "Pantone (exact brand colour)",
+  "text": "Tick if you mix an exact brand colour for rigid boxes. Untick and such briefs come to you for review."
+ },
+ {
+  "key": "capability.inserts_by_type.corrugated",
+  "label": "Inserts you offer",
+  "text": "Insert kinds you put in corrugated boxes. Bought kinds use your price; partitions and die-cut kinds are made from your board."
+ },
+ {
+  "key": "capability.inserts_by_type.carton",
+  "label": "Inserts you offer",
+  "text": "Insert kinds you put in mono cartons. Bought kinds use your price; die-cut kinds are made from your board."
+ },
+ {
+  "key": "carton.strip_offered",
+  "label": "Stripping cut-outs",
+  "text": "You strip the waste out of windows and holes on the carton line. Without it, cartons with cut-outs don't reach you."
+ },
+ {
+  "key": "carton.hand_paste",
+  "label": "Hand pasting",
+  "text": "You paste cartons by hand. Then the hand rate is used when it is cheaper, or when the folder-gluer can't take the blank."
+ },
+ {
+  "key": "carton.folder_gluer.crash_lock",
+  "label": "Crash-lock bottoms",
+  "text": "Your folder-gluer glues crash-lock (auto-bottom) cartons. Without it, those designs don't reach you."
+ },
+ {
+  "key": "commercial.charges_tools",
+  "label": "Do you charge plates and a die?",
+  "text": "On a new design, do you charge for plates and a die? No: no plate or die cost on any box type. Yes: your prices are used."
+ },
+ {
+  "key": "rigid.max_colours",
+  "label": "Colours on wraps, at most",
+  "text": "The most colours you print on a rigid wrap. Blank: what your press prints."
  }
 ]

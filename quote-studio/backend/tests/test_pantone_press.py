@@ -127,7 +127,7 @@ class Pantone(unittest.TestCase):
 class Fields(unittest.TestCase):
     def test_fields_are_placed_and_explained(self):
         where = {f[0]: (s["id"], s.get("tab")) for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        self.assertEqual(where["capability.pantone"][1], "common")
+        self.assertEqual(where["capability.pantone_by_type.corrugated"], ("corr_printing", "corrugated"))     # 15 Dec (Factory matrix D1): per box type
         self.assertEqual(where["capability.press_units"], ("carton_line", "carton"))
         self.assertEqual(where["printing.pantone_setup"], ("offset", "carton"))
         self.assertEqual(where["printing.offset_extra_pass"], ("offset", "carton"))

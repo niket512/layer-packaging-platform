@@ -61,9 +61,12 @@ class Modes(unittest.TestCase):
         before = copy.deepcopy(raw)
         quote(raw)
         self.assertEqual(raw, before)
-        # the form still shows the detail values greyed, not our standard ones
-        self.assertEqual(pricing.card_for_form(raw)["geometry"]["sheet_trim_mm"], 30)
-        self.assertEqual(pricing.card_for_form(raw)["making"]["packing_per_box"], 0.5)
+        # 15 Dec (panel matrix): "Sheet and size" and "Packing" left the page as ticks. The form writes out what their saved simple side
+        # priced (our standard sheet settings, packing 0), so a save from the page keeps the price
+        form = pricing.card_for_form(raw)
+        self.assertEqual(form["geometry"]["sheet_trim_mm"], pricing.DEFAULT_RATE_CARD["geometry"]["sheet_trim_mm"])
+        self.assertEqual(form["making"]["packing_per_box"], 0)
+        self.assertEqual(quote(form), quote(raw))
 
     def test_quantity_columns_default(self):
         self.assertEqual(pricing.full_rate_card({})["qty_columns"], [1, 1000, 5000, 10000])

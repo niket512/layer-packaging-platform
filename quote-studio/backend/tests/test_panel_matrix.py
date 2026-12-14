@@ -157,3 +157,82 @@ class Matrix(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------------------------------------------------------------- Factory & capability (FACTORY_MATRIX.md, approved 15 Dec 2026)
+import copy  # noqa: E402
+
+import catalog  # noqa: E402
+import pricing  # noqa: E402
+
+FACTORY = {   # F3: the same cards, in the same order, on every tab (a card a type doesn't have is left out)
+    "corrugated": ["designs", "corr_printing", "corr_finishes", "machines_corrugated", "corr_stock", "geometry", "corr_addons"],
+    "carton": ["designs_carton", "carton_printing", "carton_finishes", "machines_carton", "carton_stock", "carton_line", "carton_addons"],
+    "rigid": ["designs_rigid", "rigid_printing", "rigid_finishes", "rigid_make", "rigid_stock", "rigid_sheets", "rigid_addons"],
+}
+CARD_KIND = ["Designs", "Printing", "Finishes and effects", "Machines you run", "What you stock", "Sheets and settings", "Inserts and add-ons"]
+SPLIT = {"carton.boards"}          # D2: what you stock in Factory, its prices in Quotation (two renderers, one key)
+
+
+def fsecs(view="factory"):
+    return [s for s in catalog.RATE_SECTIONS if s["view"] == view]
+
+
+class FactoryMatrix(unittest.TestCase):
+    def test_each_tab_reads_the_same_cards_in_order(self):
+        for tab, ids in FACTORY.items():
+            self.assertEqual([s["id"] for s in fsecs() if s.get("tab") == tab], ids, tab)
+            titles = [next(s for s in fsecs() if s["id"] == i)["title"] for i in ids]
+            self.assertEqual([t if not t.endswith("designs you make") else "Designs" for t in
+                              [x if "designs you make" not in x.lower() else "Designs" for x in titles]], CARD_KIND, tab)
+
+    def test_the_shared_band_holds_no_box_type_fact(self):
+        self.assertEqual([s["id"] for s in fsecs() if s.get("tab") == "common"], ["minimum_order"])
+
+    def test_every_fact_is_asked_once(self):
+        fac = [f[0] for s in fsecs() for f in s["fields"]]
+        self.assertEqual(sorted({p for p in fac if fac.count(p) > 1}), [])
+        quote_paths = {l["path"] for l in quote_tree.leaves(quote_tree.TREE) if l.get("path")} | {f[0] for s in fsecs("quote") for f in s["fields"]}
+        self.assertEqual(sorted((set(fac) & quote_paths) - SPLIT), [])
+
+    def test_a_machines_limit_sits_with_its_machine(self):
+        where = {f[0]: s["id"] for s in fsecs() for f in s["fields"]}
+        self.assertEqual(where["capability.diecut_max_mm"], "machines_corrugated")
+        self.assertEqual((where["carton.folder_gluer.min_mm"], where["carton.folder_gluer.max_mm"]), ("machines_carton", "machines_carton"))
+        self.assertEqual((where["rigid.machine.min_mm"], where["rigid.machine.max_mm"]), ("rigid_make", "rigid_make"))
+
+    def test_every_machine_tick_changes_a_price_or_a_refusal(self):     # F5: no dead machine ticks
+        kav = copy.deepcopy(pricing.card_for_form(dict(catalog.DEMO_MAKERS)["MK-KAVERI"]))
+        kav["operations"]["window_patch"]["offered"] = True
+        kav["carton"]["hand_glue_per_box"] = 0.01
+        tuck = {"design": "TUCK", "material": "carton", "backing": "card", "inner_dims": [60, 60, 150], "quantity": 5000, "print_method": "none"}
+        crash = {**tuck, "design": "0713"}
+        window = {**tuck, "features": ["window"]}
+        rsc = {"design": "0201", "material": "corrugated", "inner_dims": [300, 200, 150], "quantity": 1000, "print_method": "none"}
+        mailer = {"design": "0427", "material": "corrugated", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "none"}
+        lid = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "none", "quantity": 1000}
+
+        def outcome(card, spec):
+            q = pricing.quote(spec, card)
+            return (q["can_make"], q["selected"]["per_box"] if q["can_make"] else tuple(q["cannot"]), q["selected"]["rigid"]["make"] if q["can_make"] and "rigid" in q["selected"] else None)
+
+        def set_(card, path, v):
+            c = card
+            for k in path.split(".")[:-1]:
+                c = c.setdefault(k, {})
+            c[path.split(".")[-1]] = v
+
+        cases = [   # (path, on, off, spec)
+            ("carton.cut_methods", ["flat"], ["digital"], tuck), ("carton.strip_offered", True, False, window),
+            ("operations.window_patch.offered", True, False, window), ("carton.folder_gluer.crash_lock", True, False, crash),
+            ("carton.hand_paste", True, False, tuck), ("operations.slot_crease.offered", True, False, rsc),
+            ("operations.die_cut.offered", True, False, mailer), ("operations.side_glue.offered", True, False, rsc),
+            ("capability.rigid.make", "hand", "machine", lid),
+        ]
+        for path, on, off, spec in cases:
+            a, b = copy.deepcopy(kav), copy.deepcopy(kav)
+            set_(a, path, on); set_(b, path, off)
+            self.assertNotEqual(outcome(a, spec), outcome(b, spec), path)
+        sec = next(s for s in fsecs() if s["id"] == "machines_carton")
+        ticks = {f[0] for f in sec["fields"] if f[2] in ("bool", "multi:cut_method")}
+        self.assertEqual(ticks - {c[0] for c in cases}, set())          # every carton machine tick is in the cases above
