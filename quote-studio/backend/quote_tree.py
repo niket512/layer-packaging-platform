@@ -130,7 +130,7 @@ TREE = [
     # one that makes both asks it once, here, and Mono carton shows the pointer.
     G("screen", "Screen printing", "corrugated", [
         L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
-    ], also=["carton"], pointer="Screen rates: under Corrugated → Screen printing"),
+    ], also=["carton"], when="capability.print_methods~screen", pointer="Screen rates: under Corrugated → Printing"),
 
     G("bought_inserts", "Bought inserts", "corrugated", [
         L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),

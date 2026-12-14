@@ -1162,13 +1162,15 @@ def with_summary_rates(rc, q, carton=False):
     pr_ = rc["printing"]
     if carton and modes.get("carton_offset") == "simple" and _isnum(pr_.get("offset_quick_per_sheet")):      # 15 Dec (mono v3): ₹ a sheet a colour
         per1000 = pr_["offset_quick_per_sheet"] * 1000
-        out["printing"] = {**pr_, "offset_per_1000": per1000, "offset_makeready": 0,
+        out["printing"] = {**pr_, "offset_per_1000": per1000, "offset_makeready": 0, "offset_plate_unit": "plate",      # the Quick plate is ₹ a colour
                            "offset_slabs": {"1000": per1000} if pr_.get("offset_min_1000") else None}
+        out["step_minimums"] = {**(rc.get("step_minimums") or {}), "offset": 0}                                    # a minimum is a detail row
     dc = ops.get("die_cut") or {}
     cdie = (rc.get("carton") or {}).get("die_cut") or {}
     if carton and modes.get("carton_die") == "simple" and _slab_value(cdie.get("simple_per_sheet_by_qty"), q, "value", None) is not None:
         dc = {**dc, "simple_per_sheet_by_qty": cdie["simple_per_sheet_by_qty"], "simple_die": cdie.get("simple_die")}      # the carton line's own summary
         ops["die_cut"] = dc
+        out["step_minimums"] = {**(out.get("step_minimums") or rc.get("step_minimums") or {}), "die_cut": 0, "rotary_die": 0, "digital_cut": 0, "carton_die_cut": 0}
         modes = {**modes, "punching": "simple"}
     if modes.get("punching") == "simple":
         rate = _slab_value(dc.get("simple_per_sheet_by_qty"), q, "value", None)
@@ -4424,7 +4426,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         if it["tool"]:
             tool(*it["tool"])
         op(it["label"], it["machine"], it["units"], it["setup"], it["run"], "", it["waste_key"])
-    if "metallic_paper" in s["extras"]:                # metallic top paper: a premium per m² of sheet or per kg of it
+    if "metallic_paper" in s["extras"] and (rc.get("modes") or {}).get("metallic") != "simple":      # metallic top paper: a premium per m² of sheet or per kg of it (15 Dec: "Not offered" on its summary: not priced)
         top_kg_m2 = (board["layers"][0]["gsm"] if board.get("layers") else 0) / 1000
         mp = parea * _num(fn.get("metallic_paper_premium")) * (top_kg_m2 if fn.get("metallic_paper_unit") == "kg" else 1)
         finish += mp

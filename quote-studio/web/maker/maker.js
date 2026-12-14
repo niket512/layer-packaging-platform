@@ -347,9 +347,10 @@ function isDirty() { return JSON.stringify(S.draft) !== JSON.stringify(S.server.
 function viewParts(d) {
   d = clone(d) || {};
   const fac = { profile: d.profile, capability: d.capability, carton_min_qty: d.carton?.min_qty, rigid_min_qty: d.rigid?.min_qty, min_job_value: d.making?.min_job_value, board_source: d.board_source,
+    carton_line: { layout: d.carton?.layout, flap: d.carton?.glue_flap_mm, charges_tools: d.carton?.charges_tools, min: d.carton?.folder_gluer?.min_mm, max: d.carton?.folder_gluer?.max_mm },     // 15 Dec: Factory → Carton line
     ops: Object.fromEntries(Object.entries(d.operations || {}).map(([k, o]) => [k, !!o?.offered])) };
   delete d.profile; delete d.capability; delete d.dies;
-  if (d.carton) delete d.carton.min_qty;
+  if (d.carton) { delete d.carton.min_qty; delete d.carton.layout; delete d.carton.glue_flap_mm; delete d.carton.charges_tools; if (d.carton.folder_gluer) { delete d.carton.folder_gluer.min_mm; delete d.carton.folder_gluer.max_mm; } }
   if (d.rigid) delete d.rigid.min_qty;
   if (d.making) delete d.making.min_job_value;
   delete d.board_source;
@@ -593,7 +594,7 @@ function shown(when) {
 }
 
 const SELECTS = ['conversion_mode', 'duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
-  'board_make', 'litholam_make', 'pasting_unit', 'insert_unit', 'wrap_printed'];
+  'board_make', 'litholam_make', 'pasting_unit', 'insert_unit', 'wrap_printed', 'cost_base'];
 // a cleared box is null (the server keeps the default); anything typed, 0 included, is kept as typed
 const numOrNull = v => (v === '' ? null : Number(v));
 // fields whose default depends on the box: an empty box means "the default", shown as a placeholder
@@ -777,6 +778,16 @@ function fieldInput(path, label, unit, help) {
     a.onblur = b.onblur = () => { const v = keep(); if (a.value === '' || !(Number(a.value) > 0)) a.value = v[0] ?? ''; if (b.value === '' || !(Number(b.value) > 0)) b.value = v[1] ?? ''; a.classList.remove('bad'); b.classList.remove('bad'); msg.textContent = ''; };
     rowOK = true;
     input = el('div', { class: 'pairwrap' }, el('div', { class: 'pair' }, a, el('span', { class: 'muted' }, '×'), b, el('em', { class: 'pairunit' }, 'mm')), msg);
+  } else if (unit === 'yes_no') {                    // 15 Dec (mono v3): do you charge plates and a die on a new design? No writes 0 to both
+    rowOK = true;
+    const setTools = v => {
+      setp(S.draft, path, v);
+      if (v === false) { setp(S.draft, 'printing.offset_plate', 0); setp(S.draft, 'carton.die_cut.simple_die', 0); }
+      else { if (get(S.draft, 'printing.offset_plate') === 0) setp(S.draft, 'printing.offset_plate', null); if (get(S.draft, 'carton.die_cut.simple_die') === 0) setp(S.draft, 'carton.die_cut.simple_die', null); }
+      saveDraft(); livePreview(); render();
+    };
+    input = el('div', { class: 'seg', role: 'group', 'aria-label': label },
+      [[true, 'Yes'], [false, 'No']].map(([k, tx]) => el('button', { type: 'button', class: val === k ? 'on' : '', 'aria-pressed': String(val === k), onclick: () => setTools(k) }, tx)));
   } else if (SELECTS.includes(unit)) {
     rowOK = true;
     input = el('select', { onchange: e => change(e.target.value, true) },
@@ -1988,9 +1999,18 @@ function twoPointBlock() {
       if (r.kind === 'margin_break') out.push(el('button', { type: 'button', class: 'btn line sm', onclick: () => addMarginBreak(r) }, `Add a margin break: ${r.margin_pct}% from ${num(r.at)} boxes`));
       if (r.kind === 'step') out.push(el('button', { type: 'button', class: 'btn line sm', onclick: () => { S.tab = S.testType; go('quote'); } }, 'Open Quotation'));
     }
+    // 15 Dec (mono v3): a carton's price moves 16% with the sheet alone, so a fair check names the sheet, the ups and the board price
+    const tc = S.tests[S.testType];
+    const fair = S.testType === 'carton' && tc.backing === 'card' ? (() => {
+      const b = get(S.draft, `carton.boards.${tc.carton_board}`) || {}, gsmRate = (b.gsm_prices || {})[String(tc.carton_gsm)], kg = typeof gsmRate === 'number' ? gsmRate : b.per_kg;
+      return el('div', { class: 'qjtwo-fair' },
+        el('p', { class: 'muted small' }, `For a fair check, use the sheet and ups you used on that job (under the dieline above${tc.sheet_override ? `: ${tc.sheet_override.ups ? tc.sheet_override.ups + ' up on ' : ''}${tc.sheet_override.sheet_mm.map(Math.round).join(' × ')} mm` : ': ours'}).`),
+        el('p', { class: 'muted small' }, `Board: ${b.label || tc.carton_board} ${tc.carton_gsm} GSM at ${typeof kg === 'number' ? '₹' + num(kg) + '/kg' : 'no price yet'}, from Quotation. `,
+          el('button', { type: 'button', class: 'linkish small', onclick: () => { S.tab = 'carton'; go('quote'); } }, 'Change in Quotation')));
+    })() : null;
     host.replaceChildren(el('div', { class: 'lrow' }, el('b', {}, 'Check against two of your prices'), infoBtn('qty_rates', 'a different rate by quantity')),
       el('p', { class: 'muted small' }, 'Type what you really charge for this box at two quantities. We compare, and suggest one change; nothing is applied until you press it.'),
-      row(0), row(1), el('button', { type: 'button', class: 'btn sm', onclick: run }, 'Check'), ...out);
+      fair, row(0), row(1), el('button', { type: 'button', class: 'btn sm', onclick: run }, 'Check'), ...out);
   }
   draw();
   return host;
@@ -2609,13 +2629,24 @@ function moqOf() {
   return n.length ? Math.min(...n) : null;
 }
 
+// 15 Dec (mono v3): a node another tab of this factory already draws shows one grey line instead (asked once); the Corrugated printing
+// sheet already holds the screen rows, so the Screen printing node is drawn for Mono carton only
+const SHEET_DRAWN = new Set(['screen']);
+const ALSO_AFTER = { carton: { screen: 'carton_print' } };         // a node another tab owns sits after this one of the tab's own
 function treeSecsFor(g) {
-  return (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden).map(n => ({
-    id: n.tab === g ? n.id : `${n.id}@${g}`, view: 'quote', tab: g, title: n.title, tree: n, when: n.when || null,
-    fields: [...treeWalk(n)].filter(([l, idle]) => !l.op && !idle && !treeMeta().bases.has(l.path)).map(([l]) => [l.path, l.label, l.unit, '', l.when || '']) }));
+  const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
+  const own = nodes.filter(n => n.tab === g), alien = nodes.filter(n => n.tab !== g), after = ALSO_AFTER[g] || {};
+  const order = [...own];
+  for (const n of alien) { const i = order.findIndex(x => x.id === after[n.id]); order.splice(i >= 0 ? i + 1 : order.length, 0, n); }
+  return order.map(n => {
+    const pointer = n.tab !== g && n.pointer && quoteTabs().includes(n.tab) ? n.pointer : null;
+    return { id: n.tab === g ? n.id : `${n.id}@${g}`, view: 'quote', tab: g, title: n.title, tree: n, when: n.when || null, pointer,
+      fields: pointer ? [] : [...treeWalk(n)].filter(([l, idle]) => !l.op && !idle && !treeMeta().bases.has(l.path)).map(([l]) => [l.path, l.label, l.unit, '', l.when || '']) };
+  });
 }
 function treePaths(sec) {
   const paths = [], vals = [];
+  if (sec.pointer) return { paths, vals };
   for (const [l, idle] of treeWalk(sec.tree)) {
     if (l.op ? !(impliedOps().has(l.op) && S.draft.operations?.[l.op]?.offered) : !shown(l.when)) continue;
     if (!paths.includes(l.path)) paths.push(l.path);
@@ -2634,6 +2665,7 @@ function greyOut(e) {                       // the side not in use: values stay,
   e.classList.add('idle'); e.classList.remove('start-needed');
   e.querySelectorAll('.req').forEach(x => x.remove());
   e.querySelectorAll('input, select, textarea, button').forEach(i => { if (!i.classList.contains('info-btn')) i.disabled = true; });
+  e.querySelectorAll('input[type=number], input[type=text]').forEach(i => { if (i.value === '') i.placeholder = '—'; });      // 15 Dec: an idle empty value reads as a dash, not an empty box
   return e;
 }
 const slabList = l => (Array.isArray(get(S.draft, l.path)) ? get(S.draft, l.path) : []).filter(s => s && typeof s === 'object');
@@ -2751,25 +2783,43 @@ function printSheet() {
       cells: { ready: ['printing.screen_setup', '₹/colour'], run: ['printing.screen_per_1000'] } },
   ], { first: 'Method' });
 }
-function cardPrintSheet() {
-  const unit = get(S.draft, 'printing.offset_plate_unit') === 'm2' ? '₹/m²' : '₹/colour';
-  return cfgSheet(PRINT_COLS, [
-    { label: 'Offset', when: 'capability.print_methods~offset', min: 'step_minimums.offset',
-      cells: { plate: ['printing.offset_plate', unit], ready: ['printing.offset_makeready', '₹/colour'], other: ['printing.offset_extra_pass', 'second pass ₹/job'] } },
-    { label: 'Digital on card', when: 'capability.print_methods~digital&capability.carton_backings~card|capability.materials~rigid', run: 'run', per: 'm² of sheet',
-      cells: { ready: ['printing.digital_card_setup', '₹/job'], run: ['printing.digital_card_per_m2'] } },
-  ], { first: 'Method' });
+// 15 Dec (mono v3): lamination and coating rates are quoted per 100 sq in, per sq in or per m² of sheet: one choice, written to both units
+const SQIN_PER_M2 = 1e6 / 645.16;
+const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 100], ['sqin', 'sq in', 'Run ₹/sq in', SQIN_PER_M2], ['m2', 'm²', 'Run ₹/m²', 1]];
+const FIN_LAM = ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam'], FIN_COAT = ['varnish', 'uv_varnish', 'drip_off', 'food_grade', 'uv_matte'];
+const finUnits = () => { const l = get(S.draft, 'finishing.lam_unit') || 'm2', c = get(S.draft, 'finishing.coat_unit') || 'm2'; return { l, c, mixed: l !== c }; };
+const finCols = () => { const u = finUnits(), row = FIN_UNITS.find(x => x[0] === u.l);
+  return [{ k: 'm2', title: u.mixed ? 'Run ₹' : row[2] }, { k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'min', title: 'Minimum ₹/job' }]; };
+function setFinUnits(to, convert) {
+  const k = x => FIN_UNITS.find(u => u[0] === x)[3], u = finUnits();
+  for (const [list, from] of [[FIN_LAM, u.l], [FIN_COAT, u.c]]) {
+    if (convert) for (const f of list) { const v = get(S.draft, `finishing.${f}_per_m2`); if (typeof v === 'number') setp(S.draft, `finishing.${f}_per_m2`, Math.round(v * k(from) / k(to) * 10000) / 10000); }
+  }
+  setp(S.draft, 'finishing.lam_unit', to); setp(S.draft, 'finishing.coat_unit', to);
+  S.finUnitAsk = null; saveDraft(); livePreview(); render();
 }
-const FIN_COLS = [{ k: 'm2', title: 'Run ₹/m²' }, { k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'min', title: 'Minimum ₹/job' }];
+function finishUnitRow() {
+  const u = finUnits(), any = [...FIN_LAM, ...FIN_COAT].some(f => typeof get(S.draft, `finishing.${f}_per_m2`) === 'number');
+  const pick = to => { if (!u.mixed && u.l === to) return; if (any) { S.finUnitAsk = to; render(); } else setFinUnits(to, false); };
+  const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Finishing rates are per' },
+    FIN_UNITS.map(([k, tx]) => el('button', { type: 'button', class: !u.mixed && u.l === k ? 'on' : '', 'aria-pressed': String(!u.mixed && u.l === k), onclick: () => pick(k) }, tx)));
+  const ask = S.finUnitAsk && !(S.finUnitAsk === u.l && !u.mixed) ? el('div', { class: 'gnote', role: 'note' },
+    el('span', {}, `Switch all finishes to per ${FIN_UNITS.find(x => x[0] === S.finUnitAsk)[1]}? Your rates are converted, so your prices don't change.`),
+    el('button', { type: 'button', class: 'btn sm', onclick: () => setFinUnits(S.finUnitAsk, true) }, 'Convert'),
+    el('button', { type: 'button', class: 'btn line sm', onclick: () => setFinUnits(S.finUnitAsk, false) }, 'Change the unit only'),
+    el('button', { type: 'button', class: 'linkish small', onclick: () => { S.finUnitAsk = null; render(); } }, 'Cancel')) : null;
+  return el('div', { class: 'wide slotswitch finunit' }, el('div', { class: 'lrow' }, el('label', {}, 'Rates are per'), infoBtn('finishing.lam_unit', 'the area your rates are for'),
+    u.mixed ? el('span', { class: 'muted small' }, 'Mixed units') : null), seg, ask);
+}
 function finishSheet() {
   const lam = (k, label, min) => ({ label, when: `capability.finishes~${k}`, run: 'm2', min, cells: { m2: [`finishing.${k}_per_m2`] } });
   const eff = (label, ext, cells, min, run) => ({ label, when: `capability.extras~${ext}`, run, min, cells });
-  return cfgSheet(FIN_COLS, [
+  return cfgSheet(finCols(), [
     lam('gloss_lam', 'Gloss lamination', 'step_minimums.laminate'), lam('matte_lam', 'Matte lamination', 'step_minimums.laminate'),
     lam('soft_touch', 'Soft-touch lamination', 'step_minimums.laminate'), lam('thermal', 'Thermal lamination', 'step_minimums.laminate'), lam('pet_lam', 'PET lamination', 'step_minimums.laminate'),
     lam('varnish', 'Water-based coating', 'step_minimums.varnish'), lam('uv_varnish', 'UV varnish', 'step_minimums.varnish'), lam('drip_off', 'Drip-off UV', 'step_minimums.varnish'),
     lam('uv_matte', 'UV matte coating', 'step_minimums.varnish'), lam('food_grade', 'Food-grade coating', 'step_minimums.varnish'),
-    eff('Spot UV', 'spot_uv', { m2: ['finishing.spot_uv_per_m2'], block: ['finishing.spot_uv_block'] }, 'step_minimums.spot_uv', 'm2'),
+    eff('Spot UV', 'spot_uv', { m2: ['finishing.spot_uv_per_m2', '₹/m²'], block: ['finishing.spot_uv_block'] }, 'step_minimums.spot_uv', 'm2'),
     eff('Cold foil', 'cold_foil', { block: ['finishing.cold_foil_block'], run1000: ['finishing.cold_foil_per_1000'] }, 'step_minimums.foil', 'run1000'),
     eff('Emboss', 'emboss', { block: ['finishing.emboss_block'], run1000: ['finishing.emboss_per_1000'] }, 'step_minimums.emboss', 'run1000'),
     eff('Deboss', 'deboss', { block: ['finishing.deboss_block'], run1000: ['finishing.deboss_per_1000'] }, 'step_minimums.emboss', 'run1000'),
@@ -2950,13 +3000,27 @@ function syncFaces(t) {
   t.kraft_shade = t.outside_face === 'golden' ? 'golden' : 'natural';
   t.inside_colour = t.inside_face && t.inside_face !== 'kraft' ? 'white' : 'brown';
 }
+// 15 Dec (mono v3): a plate or die the factory said it doesn't charge shows "Not charged" in place of its input
+const NOT_CHARGED = new Set(['printing.offset_plate', 'carton.die_cut.simple_die']);
+// the same rate in the units a shop also says it in: one grey line under the row, kept live as the number is typed
+const EQUIV = {
+  'printing.offset_quick_per_sheet': v => `= ₹${num(Math.round(v * 1000 * 100) / 100)} per 1,000 sheets`,
+};
 function treeField(l, idle) {
+  if (NOT_CHARGED.has(l.path) && get(S.draft, 'carton.charges_tools') === false && quoteTabs().includes('carton'))
+    return el('div', { class: 'field row notcharged', 'data-path': l.path }, el('div', { class: 'lrow' }, el('label', {}, l.label)), el('div', { class: 'unit' }, el('em', { class: 'muted' }, 'Not charged')));
   const keep = tiersOff; tiersOff = true;
   let f; try { f = fieldInput(l.path, l.label, l.unit, ''); } finally { tiersOff = keep; }
+  if (f && EQUIV[l.path]) {
+    const hint = el('div', { class: 'help equiv' });
+    const draw = () => { const v = get(S.draft, l.path); hint.textContent = typeof v === 'number' && v > 0 ? EQUIV[l.path](v) : ''; hint.hidden = !hint.textContent; };
+    draw(); f.append(hint); f.addEventListener('input', draw);
+  }
   return f && idle ? greyOut(f) : f;
 }
 // 14 Dec: one conversion rate covers punching and joining unless the factory unticks it; those rows are then idle ("inside your conversion rate")
 const convOne = () => get(S.draft, 'making.conversion_mode') === 'constant' && get(S.draft, 'board_source') === 'reels';
+const glueInside = () => !!get(S.draft, 'carton.glue_includes_cutting') && get(S.draft, 'modes.carton_glue') === 'simple' && Array.isArray(get(S.draft, 'carton.glue_per_box_by_qty')) && get(S.draft, 'carton.glue_per_box_by_qty').some(x => x && typeof x.value === 'number');
 const punchInside = () => convOne() && get(S.draft, 'making.conversion_includes_cutting') !== false;
 const joinInside = () => convOne() && get(S.draft, 'making.conversion_includes_joining') !== false;
 const PUNCH_OPS = ['die_cut', 'rotary_die', 'digital_cut', 'strip'], DIE_FIELDS = ['die_base', 'cut_per_inch', 'crease_per_inch', 'perf_per_inch', 'rule_per_inch'];
@@ -3022,14 +3086,19 @@ function tickContent(n, depth, anc) {
 const findIn = (n, test) => { for (const c of (n.kind === 'tick' ? [...n.summary, ...n.detail] : n.children || [])) { if (test(c)) return c; const r = c.kind ? findIn(c, test) : null; if (r) return r; } return null; };
 const SHEET_NODES = {
   printing: () => [printSheet()],
-  carton_print: (n, depth, anc) => [cardPrintSheet(), ...treeKids(['printing.offset_plate_unit', 'printing.offset_slabs', 'printing.pantone_setup'].map(p => findIn(n, c => c.path === p)).filter(Boolean), depth + 1, { anc, side: false })],
-  finishing: (n, depth, anc) => { const hf = findIn(n, c => c.id === 'hot_foil'); return [finishSheet(), hf ? treeNode(hf, depth + 1, anc) : null]; },
+  finishing: (n, depth, anc) => { const hf = findIn(n, c => c.id === 'hot_foil'); const sh = finishSheet(); return [sh ? finishUnitRow() : null, sh, hf ? treeNode(hf, depth + 1, anc) : null]; },
 };
 function treeNode(n, depth, anc) {
   if (n.hidden || (n.when && !shown(n.when))) return null;
   const keep = grpTitle; grpTitle = n.title;
   let body;
-  try { body = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, depth, anc) : n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean); } finally { grpTitle = keep; }
+  try {
+    body = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, depth, anc) : n.kind === 'group' ? treeKids(n.children, depth + 1, { anc, side: false }) : tickContent(n, depth, anc)) || []).filter(Boolean);
+    if (n.id === 'carton_die' && glueInside()) {              // 15 Dec: Gluing covers punching: one line, and only the die stays
+      const die = findIn(n, c => c.path === 'carton.die_cut.simple_die');
+      body = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
+    }
+  } finally { grpTitle = keep; }
   if (!body.length) return null;
   const inside = n.id === 'punching' && punchInside() ? 'Punching is inside your conversion rate. Untick it under Conversion to price punching on its own. The die stays a separate line.'
     : n.id === 'joining' && joinInside() ? 'Joining is inside your conversion rate. Untick it under Conversion to price joining on its own.'
@@ -3038,6 +3107,7 @@ function treeNode(n, depth, anc) {
 }
 function treeSecBody(sec) {
   const n = sec.tree;
+  if (sec.pointer) return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' }, sec.pointer))];
   const kids = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, 0, false) : n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
   if (!kids.length) return null;
   const box = el('div', { class: 'tree wide', 'data-node': n.id }, ...kids);
@@ -4388,7 +4458,7 @@ function testFields() {
   if (orderCan(t).foil && Number(t.foil_sq_in) > 0) f.foil_sq_in = Number(t.foil_sq_in);
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
-  if (type === 'corrugated' && t.sheet_override) f.sheet_override = t.sheet_override;      // P3: the sheet typed for this quote
+  if ((type === 'corrugated' || (type === 'carton' && t.backing === 'card')) && t.sheet_override) f.sheet_override = t.sheet_override;      // P3: the sheet typed for this quote (15 Dec: a card carton too)
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
     if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
@@ -4923,7 +4993,7 @@ function fillDieline(q) {
   host.replaceChildren(vd, rigid ? rigidParts(q.geometry?.rigid, 'wrap') : sheet);
   try { renderDieline(vd, q.geometry); } catch { vd.replaceChildren(ph('No dieline for this box')); }
   if (!rigid) try { renderSheet(sheet, q.layout, q.geometry.blank_mm); } catch { sheet.remove(); }
-  if (S.testType === 'corrugated' && q.layout && !rigid) host.append(sheetControl(q));
+  if ((S.testType === 'corrugated' || (S.testType === 'carton' && q.spec?.route === 'card')) && q.layout && !rigid) host.append(sheetControl(q));
 }
 // P3: the sheet and ups for this quote. Ours by default; a factory that cuts a different sheet types its own and the price follows it.
 function sheetControl(q) {
@@ -4937,8 +5007,13 @@ function sheetControl(q) {
       el('button', { type: 'button', class: 'btn sm', onclick: () => { if (Number(w.value) >= 50 && Number(l.value) >= 50) { t.sheet_override = { sheet_mm: [Number(w.value), Number(l.value)], ups: u.value ? Number(u.value) : null }; saveTests(); priceSoon(); } } }, 'Use this sheet'),
       ov ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { delete t.sheet_override; saveTests(); priceSoon(); } }, 'Use ours') : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')));
   };
-  const line = () => box.replaceChildren(el('span', { class: 'muted small' }, `Sheet ${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm · ${lay.ups} up${lay.utilisation != null ? ` · ${Math.round(lay.utilisation * 100)}% used` : ''}${ov ? ' (yours, for this quote)' : ''} `),
-    el('button', { type: 'button', class: 'linkish small', onclick: show }, ov ? 'Change' : 'Edit'));
+  const card = S.testType === 'carton';
+  const sheetWords = () => {              // 15 Dec: a carton says it the way the factory does: "12 up on 523 × 747 mm (your sheet)", "10 up on 20 × 30 in (our layout)"
+    const sz = !ov && lay.standard_sheet_in ? `${lay.standard_sheet_in[0]} × ${lay.standard_sheet_in[1]} in` : `${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm`;
+    return `${lay.ups} up on ${sz} (${ov ? 'your sheet' : 'our layout'}) `;
+  };
+  const line = () => box.replaceChildren(el('span', { class: 'muted small' }, card ? sheetWords() : `Sheet ${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm · ${lay.ups} up${lay.utilisation != null ? ` · ${Math.round(lay.utilisation * 100)}% used` : ''}${ov ? ' (yours, for this quote)' : ''} `),
+    el('button', { type: 'button', class: 'linkish small', onclick: show }, card ? 'Change sheet' : ov ? 'Change' : 'Edit'));
   line();
   return box;
 }

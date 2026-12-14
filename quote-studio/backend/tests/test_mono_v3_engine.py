@@ -288,6 +288,28 @@ class B1OffsetQuick(unittest.TestCase):
         self.assertEqual(quote(self.card(1.0, True), q=100000)["selected"]["per_box"], quote(self.card(1.0, None), q=100000)["selected"]["per_box"])
 
 
+class GreyedSidesNeverPrice(unittest.TestCase):
+    """A greyed side of a tick keeps its values and never prices (found by the Phase 4 acceptance run)."""
+
+    def test_offset_quick_ignores_plate_unit_and_minimum(self):
+        base = dict(modes={"carton_offset": "simple"}, printing={"offset_quick_per_sheet": 1.0, "offset_plate": 600})
+        a = quote(his_card(**base))["selected"]["per_box"]
+        b = quote(his_card(modes={"carton_offset": "simple"}, printing={"offset_quick_per_sheet": 1.0, "offset_plate": 600, "offset_plate_unit": "m2"},
+                           step_minimums={"offset": 99999}))["selected"]["per_box"]
+        self.assertEqual(a, b)
+
+    def test_carton_die_quick_ignores_the_minimum(self):
+        a = quote(his_card())["selected"]["per_box"]
+        self.assertEqual(a, quote(his_card(step_minimums={"carton_die_cut": 99999, "die_cut": 99999}))["selected"]["per_box"])
+
+    def test_metallic_on_its_summary_is_not_priced(self):
+        spec = dict(extras=["metallic_paper"])
+        card = lambda mode: his_card(capability={"extras": ["metallic_paper"]}, finishing={"metallic_paper_premium": 50, "metallic_paper_unit": "m2"}, modes={"metallic": mode})
+        free = his_card(capability={"extras": ["metallic_paper"]}, finishing={"metallic_paper_premium": 0, "metallic_paper_unit": "m2"}, modes={"metallic": "detail"})
+        self.assertEqual(quote(card("simple"), **spec)["selected"]["per_box"], quote(free, **spec)["selected"]["per_box"])
+        self.assertGreater(quote(card("detail"), **spec)["selected"]["per_box"], quote(card("simple"), **spec)["selected"]["per_box"])
+
+
 class E10Validation(unittest.TestCase):
     def test_bad_values_are_refused(self):
         cases = {"carton.glue_per_box_by_qty": {"carton": {"glue_per_box_by_qty": [{"min_qty": 1, "value": -5}]}},

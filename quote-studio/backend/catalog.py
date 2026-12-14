@@ -1160,6 +1160,7 @@ START_NEEDED = {
     "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.greyboard", "rigid.wraps",
     # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box
     "operations.die_cut.simple_per_sheet_by_qty",
+    "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty",          # 15 Dec (mono v3): a carton's punching and pasting, a first column from 1 box
     # margin (founder, 13 Dec: needed)
     "commercial.margin_pct",
 }
@@ -1239,6 +1240,8 @@ def _met(path, raw):
         return isinstance(v, dict) and bool(v) and all(_num(x) for x in v.values())
     if path == "making.corrugation_by_qty":
         return isinstance(v, list) and bool(v) and isinstance(v[0], dict) and _num(v[0].get("per_kg"))
+    if path == "carton.die_cut.simple_per_sheet_by_qty" and _raw_get(raw, "carton.glue_includes_cutting") is True:
+        return True                                        # 15 Dec: punching is inside the pasting rate
     if path in SLAB_VALUE_PATHS:                            # a quantity row: answered when its first column has a number
         return isinstance(v, list) and any(isinstance(sl, dict) and _num(sl.get("value")) for sl in v)
     if path == "carton.boards":
@@ -1287,7 +1290,7 @@ def onboarding_status(raw):
     return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo], "total": len(mine)}
 
 
-SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty"}
+SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty"}
 _TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"}
 
 

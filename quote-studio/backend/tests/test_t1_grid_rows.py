@@ -21,9 +21,9 @@ class Rows(unittest.TestCase):
         fi = field_input()
         marked = re.findall(r"\} else (?:if \(([^\n]*?)\) )?\{[^\n]*\n\s+rowOK = true;", fi)
         got = " | ".join(marked)
-        for kind in ("backing_tick:", "extra_tick:", "'bool'", "SELECTS.includes(unit)", "'press_units'", "'colours'", "'sizes_in'"):
+        for kind in ("backing_tick:", "extra_tick:", "'bool'", "SELECTS.includes(unit)", "'press_units'", "'colours'", "'sizes_in'", "'yes_no'"):
             self.assertIn(kind, got, kind)
-        self.assertEqual(len(marked), 9)                            # those seven, free text, and the plain number
+        self.assertEqual(len(marked), 10)                           # those eight (15 Dec: the Yes / No pair), free text, and the plain number
         for no in ("multi:", "groups:", "mm×mm", "table:", "calibration", "combos", "'date'"):
             self.assertNotIn(no, got, f"{no} must stay as it was")
 
