@@ -183,7 +183,7 @@ TREE = [
         L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
         L("bought_inserts.pulp"), L("bought_inserts.honeycomb"),
         OPS("hand_assembly", only=["per_box"], always=True),     # 15 Dec (Factory matrix D5): the fitting rate; no machine tick (always shown)
-    ], also=["carton"], when=INSERTS_CORR, pointer="Bought insert prices: under Corrugated → Inserts"),
+    ], when=INSERTS_CORR),
     T("corr_packing", "Packing", "corrugated",
       summary=[L("making.packing_per_box")],
       detail=[NEW("making.packing.labour_per_box", "Packing labour", "₹ a box"),
@@ -304,7 +304,14 @@ TREE = [
 
     # Inserts (M2): a rate table by kind. The carton's own fitting; the bought kinds are Corrugated's rows (drawn inside this card, or a
     # pointer line when the factory makes corrugated). Kinds made here are priced from the board and Cutting.
+    # 15 Dec: Mono carton's own price for each bought insert kind (blank: Corrugated's, shown as "uses X"); made kinds follow its board and Cutting
     G("carton_inserts", "Inserts", "carton", [
+        NEW("carton.bought_inserts.unit", "Bought inserts priced", "insert_unit", when="capability.inserts_by_type.carton~foam|capability.inserts_by_type.carton~epe|capability.inserts_by_type.carton~eva|capability.inserts_by_type.carton~pulp|capability.inserts_by_type.carton~honeycomb"),
+        NEW("carton.bought_inserts.foam", "Foam insert", "₹", when="capability.inserts_by_type.carton~foam"),
+        NEW("carton.bought_inserts.epe", "EPE foam insert", "₹", when="capability.inserts_by_type.carton~epe"),
+        NEW("carton.bought_inserts.eva", "EVA foam insert", "₹", when="capability.inserts_by_type.carton~eva"),
+        NEW("carton.bought_inserts.pulp", "Moulded pulp insert", "₹", when="capability.inserts_by_type.carton~pulp"),
+        NEW("carton.bought_inserts.honeycomb", "Honeycomb insert", "₹", when="capability.inserts_by_type.carton~honeycomb"),
         NEW("carton.insert_fit_per_box", "Fitting an insert", "₹ a carton"),
     ], when=INSERTS_CARTON),
 

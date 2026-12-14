@@ -1437,6 +1437,9 @@ def own_rates_needed(raw):
         fins = [f for f in (by_f if isinstance(by_f, list) else cap.get("finishes") or []) if f in pricing.LAMINATIONS + pricing.COATINGS]
         exts = [x for x in (by_x if isinstance(by_x, list) else cap.get("extras") or []) if x in EFFECT_KEYS]
         out += [f"{pre}.finish.{f}_per_m2" for f in fins] + [f"{pre}.finish.{k}" for x in exts for k in EFFECT_KEYS[x]] + [f"{pre}.packing_per_box"]
+        if typ == "carton":                     # its bought insert kinds: no Corrugated price to fall back on
+            ins = (cap.get("inserts_by_type") or {}).get("carton") or []
+            out += [f"carton.bought_inserts.{k}" for k in ins if k in pricing.INSERT_BOUGHT]
     return sorted(p for p in out if not _num(_raw_get(raw, p)))
 
 

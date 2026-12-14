@@ -659,6 +659,8 @@ function blankMeans(path) {
     const v = get(S.draft, 'carton.packing_per_box') ?? get(S.draft, 'making.packing_per_box');       // all blank: the Quick rate prices
     if (path === 'carton.packing.labour_per_box' && typeof v === 'number') return `uses ${num(v)}`;
   }
+  const ci = path.match(/^carton\.bought_inserts\.(\w+)$/);      // 15 Dec: a carton's blank bought-insert price uses Corrugated's
+  if (ci && ci[1] !== 'unit') { const v = quoteTabs().includes('corrugated') ? get(S.draft, `bought_inserts.${ci[1]}`) : null; return typeof v === 'number' ? `uses ${num(v)}` : null; }
   const bo = { 'printing.board_offset_setup': 'printing.offset_makeready', 'printing.board_offset_per_1000': 'printing.offset_per_1000',
     'printing.board_offset_plate': 'printing.offset_plate', 'printing.board_offset_extra_pass': 'printing.offset_extra_pass',
     'printing.board_offset_pantone_setup': 'printing.pantone_setup' }[path];
@@ -2768,8 +2770,7 @@ const ALSO_AFTER = { corrugated: { carton_window: 'punching' }, rigid: { carton_
 const SHARED_POINTERS = {};       // 15 Dec (mono v5): Mono carton has its own Other charges card
 function treeSecsFor(g) {
   // 15 Dec (mono v5): with no corrugated, each box type has its own Finishing, Packing and fitting: the shared cards would ask them twice
-  const merged = g === 'carton' ? new Set(['corr_inserts']) : new Set();     // drawn inside Mono carton's own Inserts card (insertsTable)
-  const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !(n.tab !== g && merged.has(n.id)) && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
+  const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
   const own = nodes.filter(n => n.tab === g), alien = nodes.filter(n => n.tab !== g), after = ALSO_AFTER[g] || {};
   const order = [...own];
   for (const n of alien) { const i = order.findIndex(x => x.id === after[n.id]); order.splice(i >= 0 ? i + 1 : order.length, 0, n); }
@@ -2999,13 +3000,14 @@ function cutTable(n) {
 }
 // Inserts (M2): a rate table by kind. On Mono carton the bought kinds are Corrugated's rows: drawn inside the card, or one line when the
 // factory makes corrugated (they are asked there)
+const MADE_INSERTS = { partition: 'Partition grid', divider: 'Single divider', insert: 'Die-cut holder', diecut_tray: 'Die-cut tray', paperboard: 'Paperboard insert' };
 function insertsTable(n, depth) {
+  // 15 Dec: one price a bought kind (each type its own), and the made kinds named: they price from the board and Cutting, by their size
   const rows = treeKids(n.children, depth + 1, { anc: false, side: false });
-  if (n.id !== 'carton_inserts') return rows;
-  const bought = (S.cat.quote_tree || []).find(x => x.id === 'corr_inserts');
-  if (!bought) return rows;
-  if (quoteTabs().includes('corrugated')) return [].concat(rows, el('p', { class: 'tnote' }, bought.pointer));
-  return [].concat(rows, treeKids(bought.children.filter(c => !(c.ops === 'hand_assembly')), depth + 1, { anc: false, side: false }));
+  const ty = { corr_inserts: 'corrugated', carton_inserts: 'carton' }[n.id];
+  if (!ty) return rows;
+  const made = (get(S.draft, `capability.inserts_by_type.${ty}`) || []).filter(k => MADE_INSERTS[k]).map(k => MADE_INSERTS[k]);
+  return [].concat(rows, made.length ? el('p', { class: 'tnote' }, `${made.join(', ')}: made from your ${ty === 'carton' ? 'carton board' : 'board'} and Cutting rates; the price follows each insert's size.`) : []);
 }
 const CORR_PRINT_CELLS = new Set(['printing.flexo_plate_per_cm2', 'printing.flexo_makeready', 'printing.flexo_per_1000', 'printing.flexo_pantone_setup', 'step_minimums.flexo',
   'printing.board_offset_plate', 'printing.board_offset_setup', 'printing.board_offset_per_1000', 'printing.board_offset_pantone_setup', 'printing.digital_setup', 'printing.digital_per_m2', 'printing.digital_white_per_m2',
@@ -3350,7 +3352,8 @@ const SAME_AS = {
       'foil_per_1000', 'foil_block', 'foil_per_sq_in', 'foil_block_per_sq_in', 'foil_min_block'].map(f => [`finishing.${f}`, `carton.finish.${f}`]),
     ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(f => [`step_minimums.${f}`, `carton.minimums.${f}`])] }],
   carton_packing: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['making.packing_per_box', 'carton.packing_per_box']] }],
-  carton_inserts: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['operations.hand_assembly.per_box', 'carton.insert_fit_per_box']] }],
+  carton_inserts: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['operations.hand_assembly.per_box', 'carton.insert_fit_per_box'],
+    ...['unit', 'foam', 'epe', 'eva', 'pulp', 'honeycomb'].map(k => [`bought_inserts.${k}`, `carton.bought_inserts.${k}`])] }],
   carton_die: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['operations.die_cut.perf_per_inch', 'carton.die_cut.perf_per_inch'],
     ['operations.die_cut.segregation_per_1000', 'carton.die_cut.segregation_per_1000'], ['operations.strip.per_1000', 'carton.strip_per_1000'],['operations.die_cut.die_base', 'carton.die_cut.die_base'], ['operations.die_cut.cut_per_inch', 'carton.die_cut.cut_per_inch'],
     ['operations.die_cut.crease_per_inch', 'carton.die_cut.crease_per_inch'], ['operations.die_cut.setup', 'carton.die_cut.setup'], ['operations.die_cut.per_1000', 'carton.die_cut.per_1000'],

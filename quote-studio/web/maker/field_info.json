@@ -3008,5 +3008,35 @@
   "key": "carton.folder_gluer.corner_gluing",
   "label": "4- and 6-corner gluing",
   "text": "Your folder-gluer also glues the corners of trays and hexagon cartons. Without it, those designs don't reach you."
+ },
+ {
+  "key": "carton.bought_inserts.foam",
+  "label": "Foam insert",
+  "text": "What one foam insert for a mono carton costs you, or per m² as chosen above, before fitting. Blank: your Corrugated price."
+ },
+ {
+  "key": "carton.bought_inserts.epe",
+  "label": "EPE foam insert",
+  "text": "What one epe foam insert for a mono carton costs you, or per m² as chosen above, before fitting. Blank: your Corrugated price."
+ },
+ {
+  "key": "carton.bought_inserts.eva",
+  "label": "EVA foam insert",
+  "text": "What one eva foam insert for a mono carton costs you, or per m² as chosen above, before fitting. Blank: your Corrugated price."
+ },
+ {
+  "key": "carton.bought_inserts.pulp",
+  "label": "Moulded pulp insert",
+  "text": "What one moulded pulp insert for a mono carton costs you, or per m² as chosen above, before fitting. Blank: your Corrugated price."
+ },
+ {
+  "key": "carton.bought_inserts.honeycomb",
+  "label": "Honeycomb insert",
+  "text": "What one honeycomb insert for a mono carton costs you, or per m² as chosen above, before fitting. Blank: your Corrugated price."
+ },
+ {
+  "key": "carton.bought_inserts.unit",
+  "label": "Bought inserts priced",
+  "text": "Mono carton's bought inserts: per piece, or per m² of the carton's floor. Blank: as on Corrugated."
  }
 ]

@@ -82,6 +82,18 @@ class InsertsPackingOther(unittest.TestCase):
         self.assertEqual(sel(TUCK, rc)["per_box"], a)
 
 
+class InsertsByKind(unittest.TestCase):                # 15 Dec: a carton's insert price follows the kind, at its own rate
+    def test_kind_own_rate_and_fallback(self):
+        rc = kaveri()
+        rc["bought_inserts"].update(foam=10, eva=30)
+        price = lambda kind: sel({**TUCK, "insert": kind}, rc)["per_box"]      # noqa: E731
+        self.assertNotEqual(price("foam"), price("eva"))                       # Corrugated's rates, by kind
+        a = price("foam")
+        rc["carton"]["bought_inserts"] = {"foam": 25}
+        self.assertGreater(price("foam"), a)                                    # the carton's own foam price
+        self.assertNotEqual(price("insert"), price("partition"))               # made kinds: by their size, from the carton board and die
+
+
 class WastageAndLimits(unittest.TestCase):
     def test_carton_if_different_pct(self):
         rc = kaveri()

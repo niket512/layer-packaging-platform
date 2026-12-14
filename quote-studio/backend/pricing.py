@@ -374,6 +374,8 @@ DEFAULT_RATE_CARD = {
         "hang_tab_per_1000": None,        # Gluing Full: punching the hang-tab hole, ₹ per 1,000 cartons
         "max_colours": None,              # Carton line: colours on cartons, at most; blank = the press's
         "strip_offered": None,            # 15 Dec (Factory matrix): strips cut-outs on the carton line; None = the shared stripping tick
+        # 15 Dec: the carton's own price for each bought insert kind (and its unit); blank = Corrugated's
+        "bought_inserts": {"unit": None, "foam": None, "epe": None, "eva": None, "pulp": None, "honeycomb": None},
         "hand_paste": None,               # D4: pastes cartons by hand (the hand rate is used); None = when a hand rate is given
         "other_charges": [],              # the carton's own other charges (on top of the ones for every box type)
         "insert_fit_per_box": None,       # 15 Dec: fitting an insert (made or bought) into a carton, ₹ a carton; blank = the shared hand-assembly rate
@@ -832,6 +834,9 @@ def validate_rate_card(rc):
         bad.append("printing.board_offset_plate_unit")
     if ((full.get("rigid") or {}).get("print") or {}).get("offset_plate_unit") not in (None, "plate", "m2"):
         bad.append("rigid.print")
+    cbi = full["carton"].get("bought_inserts")
+    if cbi is not None and (not isinstance(cbi, dict) or any(neg_(v) for k, v in cbi.items() if k != "unit") or cbi.get("unit") not in (None, *INSERT_UNITS)):
+        bad.append("carton.bought_inserts")
     coc = full["carton"].get("other_charges")
     if coc is not None and (not isinstance(coc, list) or any(not isinstance(c, dict) or c.get("basis") not in OTHER_BASIS or neg_(c.get("inr")) or c.get("inr") is None
                                                              for c in coc)):
@@ -2711,6 +2716,9 @@ def card_for_form(rc):
         pr_f["board_offset_extra_pass"] = pr_f["offset_extra_pass"]
     if isinstance(full.get("rigid"), dict) and rpf.get("offset_extra_pass") is None and _isnum(pr_f.get("offset_extra_pass")):
         rpf["offset_extra_pass"] = pr_f["offset_extra_pass"]
+    cbi_ = cb_.setdefault("bought_inserts", {})       # 15 Dec: the carton's unit for bought inserts, written out as what it prices with today
+    if cbi_.get("unit") not in INSERT_UNITS:
+        cbi_["unit"] = (full.get("bought_inserts") or {}).get("unit") if (full.get("bought_inserts") or {}).get("unit") in INSERT_UNITS else "piece"
     cm_ = full["commercial"]
     if cm_.get("charges_tools") is None and isinstance(cb_.get("charges_tools"), bool):      # Mono carton's earlier question, now every type
         cm_["charges_tools"] = cb_["charges_tools"]
@@ -3174,7 +3182,7 @@ def check(s, rc, geo):
     for x in s["extras"]:
         if x not in extras_for(rc, route) or rules.get("extras", True):
             review.append(f"{extra_name(x)} requested")
-    if s["insert"] in INSERT_BOUGHT and bought_insert_rate(rc, s["insert"]) is None:
+    if s["insert"] in INSERT_BOUGHT and bought_insert_rate(rc, s["insert"], route) is None:
         review.append(f"{INSERT_BOUGHT[s['insert']]} insert: priced as a board insert until the factory confirms")
     elif s["insert"] != "none" and (s["insert"] not in inserts_for(rc, route) or rules.get("insert")):      # 15 Dec (D1): kinds per box type
         review.append("Insert requested")
@@ -4327,11 +4335,14 @@ def wrap_bought(rc):
     return r.get("wrap_printed") == "bought" and _isnum(r.get("printed_wrap_per_sheet"))
 
 
-def bought_insert_rate(rc, kind):
-    """T8: (rate, unit) of a bought-in insert kind, or None: then it is priced as a board insert."""
+def bought_insert_rate(rc, kind, route=None):
+    """T8: (rate, unit) of a bought-in insert kind, or None: then it is priced as a board insert. 15 Dec: a mono carton (route "card")
+    uses its own price and unit (carton.bought_inserts) where given, else Corrugated's."""
     bi = rc.get("bought_inserts") or {}
-    v = bi.get(kind)
-    return (v, bi.get("unit") if bi.get("unit") in INSERT_UNITS else "piece") if kind in INSERT_BOUGHT and _isnum(v) else None
+    own = ((rc.get("carton") or {}).get("bought_inserts") or {}) if route == "card" else {}
+    v = own.get(kind) if _isnum(own.get(kind)) else bi.get(kind)
+    unit = own.get("unit") if own.get("unit") in INSERT_UNITS else bi.get("unit")
+    return (v, unit if unit in INSERT_UNITS else "piece") if kind in INSERT_BOUGHT and _isnum(v) else None
 
 
 def quote(spec, rate_card, maker=None, breaks=None):
@@ -5140,7 +5151,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         L, W, H = sorted(s["inner_dims"][:2], reverse=True) + [s["inner_dims"][2]]
         n = max(1, int(s.get("items_per_box") or 1))
         kind = s["insert"]
-        brate = bought_insert_rate(rc, kind)
+        brate = bought_insert_rate(rc, kind, "card" if carton else None)
         if brate is not None:                              # T8: a bought-in insert at the factory's own price, plus fitting it
             rate_, unit_ = brate
             ins = q * (rate_ if unit_ == "piece" else L * W / 1e6 * rate_) + q * ops["hand_assembly"]["per_box"]
