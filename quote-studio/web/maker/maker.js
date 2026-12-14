@@ -1949,30 +1949,42 @@ const opName = k => (S.cat.operations.find(o => o.key === k) || {}).label || k;
 // makes corrugated it is not repeated under For every box type.
 const ALWAYS_CORR = new Set(['die_cut']);
 const RATE_ONLY_OPS = new Set(['hand_assembly']);
-// 15 Dec (Factory matrix F4): a machine's size limit sits on its own card (asked once there, not as a loose row of the section)
-const MACHINE_LIMIT = { die_cut: ['capability.diecut_max_mm', 'Largest sheet', 'mm×mm'] };
-function machineLimit(k) {
-  const [path, label, unit] = MACHINE_LIMIT[k];
-  const f = (S.cat.rate_sections.flatMap(s => s.fields).find(x => x[0] === path)) || [path, label, unit, ''];
-  const row = fieldInput(path, label, unit, f[3]);
-  return el('div', { class: 'oplimit', onclick: e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); } }, row);     // inside the machine's label: never toggles it
-}       // 15 Dec (Factory matrix D5): a rate with no machine tick; always asked where implied
-function opsToggles(keys, secId) {
-  const ops = S.draft.operations || {};
-  const need = impliedOps();           // V5: the machines the ticked designs need, and any already ticked
-  const carton = madeTypes().includes('carton');          // 15 Dec (Factory matrix F6): the window patcher is asked under Mono carton → Machines
-  const box = el('div', { class: 'ops optoggles wide' }, S.cat.operations.filter(o => (!keys || keys.includes(o.key)) && (need.has(o.key) || ops[o.key]?.offered || (secId === 'machines_corrugated' && ALWAYS_CORR.has(o.key)))
-    && !(o.key === 'window_patch' && carton) && !RATE_ONLY_OPS.has(o.key)).map(o => {
-    const on = !!ops[o.key]?.offered;
-    return el('label', { class: 'opcard optoggle' + (on ? ' on' : '') },
-      el('input', { type: 'checkbox', checked: on, 'aria-label': `We do ${o.label}`,
-        onchange: e => { setp(S.draft, `operations.${o.key}.offered`, e.target.checked); saveDraft(); livePreview(); render(); } }),
-      el('span', {}, el('span', { class: 'lrow' }, el('b', {}, o.label), infoBtn(`operations.${o.key}.offered`, o.label)),
-        el('span', { class: 'muted small' }, ' ', o.what, ' Used for: ', o.used_for, '.'),
-        MACHINE_LIMIT[o.key] && on ? machineLimit(o.key) : null));
+// 15 Dec: "Machines you run" is the same card on every tab (catalog.MACHINES): a tick, the machine's name, what it is and what it is
+// used for, and its size limits inside the card once ticked. Corrugated shows the machines its designs need (or already ticked).
+function machineOn(m) {
+  const tk = m.tick, v = get(S.draft, tk.path);
+  if ('member' in tk) return Array.isArray(v) && v.includes(tk.member);
+  if ('make' in tk) return v === tk.make || v === 'both';
+  return v === true;
+}
+function setMachine(m, on) {
+  const tk = m.tick;
+  if ('member' in tk) {
+    const order = S.cat.machines.carton.filter(x => x.tick.path === tk.path).map(x => x.tick.member), cur = new Set(get(S.draft, tk.path) || []);
+    on ? cur.add(tk.member) : cur.delete(tk.member);
+    setp(S.draft, tk.path, order.filter(x => cur.has(x)));
+  } else if ('make' in tk) {
+    const v = get(S.draft, tk.path), hand = tk.make === 'hand' ? on : (v === 'hand' || v === 'both'), mach = tk.make === 'machine' ? on : (v === 'machine' || v === 'both');
+    if (!hand && !mach) { toast('Keep hand wrapping or the machine line: one of them makes your rigid boxes.'); render(); return; }
+    setp(S.draft, tk.path, hand && mach ? 'both' : hand ? 'hand' : 'machine');
+  } else setp(S.draft, tk.path, on);
+  saveDraft(); livePreview(); render();
+}
+function machineCards(type, secId) {
+  const need = impliedOps(), ops = S.draft.operations || {}, carton = madeTypes().includes('carton');
+  const list = S.cat.machines[type].filter(m => type !== 'corrugated'
+    || ((need.has(m.key) || ops[m.key]?.offered || ALWAYS_CORR.has(m.key)) && !(m.key === 'window_patch' && carton)));
+  const fieldOf = p => (S.cat.rate_sections.flatMap(s => s.fields).find(x => x[0] === p)) || [p, p, 'mm×mm', ''];
+  const box = el('div', { class: 'ops optoggles wide' }, list.map(m => {
+    const on = machineOn(m);
+    const limits = on && m.limits.length ? el('div', { class: 'oplimit', onclick: e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); } },     // inside the label: never toggles it
+      m.limits.map(p => { const f = fieldOf(p); return fieldInput(p, f[1].replace(/^(Machine line|Folder-gluer|Flat die): /, ''), f[2], f[3]); })) : null;
+    return el('label', { class: 'opcard optoggle' + (on ? ' on' : ''), 'data-machine': m.key },
+      el('input', { type: 'checkbox', checked: on, 'aria-label': `We run ${m.label}`, onchange: e => setMachine(m, e.target.checked) }),
+      el('span', {}, el('span', { class: 'lrow' }, el('b', {}, m.label), infoBtn(m.tick.path, m.label)),
+        el('span', { class: 'muted small' }, ' ', m.what, ' Used for: ', m.used_for, '.'), limits));
   }));
-  if (secId === 'machines_corrugated' && carton && (keys || []).includes('window_patch'))
-    box.append(el('p', { class: 'tnote' }, 'Window patcher: under Mono carton → Machines you run.'));
+  if (type === 'corrugated' && carton) box.append(el('p', { class: 'tnote' }, 'Window patcher: under Mono carton → Machines you run.'));
   return box;
 }
 
@@ -3412,12 +3424,12 @@ function treeSummary(st) {
 function secBody(sec) {
   if (sec.when && !shown(sec.when)) return null;
   if (sec.tree) return treeSecBody(sec);
+  if (sec.machines) return [sec.intro && !gridView() ? el('p', { class: 'muted small intro' }, sec.intro) : null, machineCards(sec.machines, sec.id)];   // 15 Dec: one machine card on every tab
   const inCarton = homeOf(sec) === 'carton' && sec.tab !== 'carton';    // flute board, litho-lam only
   const skip = new Set(inCarton ? sec.corrugated_only || [] : []);
   const handOff = sec.id === 'rigid_hand' ? (handMode() === 'labour' ? HAND_PIECE : HAND_LABOUR) : [];
   const MARG = ['carton.layout.trim_mm', 'carton.layout.gap_mm', 'carton.layout.gripper_mm'];
-  const onCard = new Set(Object.values(MACHINE_LIMIT).map(x => x[0]));
-  const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0]) && !(sec.id === 'carton_line' && MARG.slice(1).includes(f[0])) && !(sec.ops === 'toggle' && onCard.has(f[0])))
+  const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0]) && !(sec.id === 'carton_line' && MARG.slice(1).includes(f[0])))
     .map(f => { tiersOff = !!sec.ess; try { return sec.id === 'carton_line' && f[0] === MARG[0] ? cartonMargins() : fieldInput(...f); } finally { tiersOff = false; } });
   const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : (gridView() ? rowsGrid(fields(sec.fields)) : el('div', { class: 'formgrid' }, fields(sec.fields)));
   if (sec.id === 'board') { const d = duplexRate(); if (d) body.append(d); }
@@ -3432,7 +3444,6 @@ function secBody(sec) {
     const n = body.querySelector('[data-path="rigid.extras.rope_handle_pair"]');
     if (n && typeof fit === 'number' && fit > 0) n.append(el('div', { class: 'help' }, `Plus ₹${num(fit)} a box for fitting, set earlier and still added.`));
   }
-  if (sec.ops === 'toggle') body.append(opsToggles(sec.op_keys, sec.id));
   if (sec.ops === 'rates') {
     const slotted = (sec.op_keys || []).includes('slotter');
     if (slotted && impliedOps().has('slot_crease')) { const sw = slotSwitch(); if (sw) body.append(sw); }             // D4: one combined rate | machine by machine (null: combined only; append(null) printed "null")

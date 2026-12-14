@@ -36,7 +36,7 @@ class V5(unittest.TestCase):
         self.assertIn('"ops": "toggle"', CAT)
 
     def test_toggles_show_the_machines_designs_need_or_already_ticked(self):
-        self.assertIn("(need.has(o.key) || ops[o.key]?.offered ||", fn("opsToggles"))
+        self.assertIn("(need.has(m.key) || ops[m.key]?.offered || ALWAYS_CORR.has(m.key))", fn("machineCards"))     # 15 Dec: one card on every tab
 
     def test_quotation_prices_only_ticked_machines_with_no_tick(self):
         o = fn("opsRates")

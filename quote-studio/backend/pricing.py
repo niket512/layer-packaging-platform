@@ -347,6 +347,7 @@ DEFAULT_RATE_CARD = {
         "folder_gluer": {"setup": 800, "per_1000": 250, "lock_per_1000": 150,   # straight-line; crash-lock extra
                          "corner4_per_1000": None, "corner6_per_1000": None,    # 15 Dec (mono v5): 4- and 6-corner gluing extra (trays, hexagon)
                          "crash_lock": None,                                    # D4: glues crash-lock bottoms; None = yes
+                         "offered": None,                                       # 15 Dec: runs a folder-gluer; None = yes. No: pasted by hand
                          "min_mm": None, "max_mm": None},                       # smallest and largest carton blank [w, l]; stored only
         "hand_glue_per_box": None,        # hand gluing the side seam, ₹ a box; None = not offered (cheaper one is used)
         "glue_per_box_by_qty": None,      # 13 Dec (P5): the Gluing summary: [{min_qty, value ₹/box}]
@@ -805,6 +806,7 @@ def validate_rate_card(rc):
     if pbv is not None and (not isinstance(pbv, dict) or any(v not in (None, True, False) for v in pbv.values())):
         bad.append("capability.pantone_by_type")
     for k_, v_ in (("carton.strip_offered", full["carton"].get("strip_offered")), ("carton.hand_paste", full["carton"].get("hand_paste")),
+                   ("carton.folder_gluer.offered", (full["carton"].get("folder_gluer") or {}).get("offered")),
                    ("carton.folder_gluer.crash_lock", (full["carton"].get("folder_gluer") or {}).get("crash_lock")),
                    ("commercial.charges_tools", full["commercial"].get("charges_tools"))):
         if v_ not in (None, True, False):
@@ -2685,6 +2687,8 @@ def card_for_form(rc):
         cb_["hand_paste"] = cb_.get("hand_glue_per_box") is not None
     if (cb_.get("folder_gluer") or {}).get("crash_lock") is None:
         cb_["folder_gluer"]["crash_lock"] = True
+    if (cb_.get("folder_gluer") or {}).get("offered") is None:
+        cb_["folder_gluer"]["offered"] = True
     cm_ = full["commercial"]
     if cm_.get("charges_tools") is None and isinstance(cb_.get("charges_tools"), bool):      # Mono carton's earlier question, now every type
         cm_["charges_tools"] = cb_["charges_tools"]
@@ -3108,8 +3112,12 @@ def check(s, rc, geo):
     so = (rc.get("carton") or {}).get("strip_offered") if carton else None        # 15 Dec (Factory matrix): the carton line's own stripping tick
     if geo["cutouts"] and not (so if isinstance(so, bool) else ops["strip"]["offered"]):
         cannot.append("Does not strip cut-outs (windows, handles, vents)")
-    if carton and "lock_bottom" in joint_ops_for(s) and ((rc.get("carton") or {}).get("folder_gluer") or {}).get("crash_lock") is False:
-        cannot.append("Does not glue crash-lock bottoms")        # D4
+    fgc = (rc.get("carton") or {}).get("folder_gluer") or {}
+    if carton and "lock_bottom" in joint_ops_for(s) and (fgc.get("crash_lock") is False or fgc.get("offered") is False):
+        cannot.append("Does not glue crash-lock bottoms")        # D4: crash-lock needs the folder-gluer
+    elif carton and joint_ops_for(s) and fgc.get("offered") is False and not ((rc.get("carton") or {}).get("hand_paste") is not False
+                                                                             and _isnum((rc.get("carton") or {}).get("hand_glue_per_box"))):
+        cannot.append("No folder-gluer or hand pasting for this carton")
     if geo["window_m2"] and not ops["window_patch"]["offered"]:
         cannot.append("No window patching")
     if s["finish"] != "none" and s["finish"] not in finishes_for(rc, route):
@@ -5032,7 +5040,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         hand = (rc.get("carton") or {}).get("hand_glue_per_box")
         hp = (rc.get("carton") or {}).get("hand_paste")                # D4: hand pasting is a machine tick; None = when a rate is given (as before)
         hc = q * pieces * _num(hand) if hand is not None and not lock and hp is not False else None    # crash-lock: always the machine
-        if hc is not None and outside_folder_gluer(geo, rc):       # 15 Dec: a blank the folder-gluer can't run is pasted by hand
+        if hc is not None and (outside_folder_gluer(geo, rc) or fg.get("offered") is False):   # a blank the folder-gluer can't run (or no folder-gluer): by hand
             jc = hc + 1                                # (so the hand rate wins below)
         if hc is not None and hc < jc:                 # hand gluing the side seam is cheaper at this quantity
             box += hc

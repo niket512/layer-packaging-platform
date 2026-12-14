@@ -72,7 +72,7 @@ RATE_SECTIONS = [
          ("capability.finishes_by_type.corrugated", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on"),
          ("capability.extras_by_type.corrugated", "Effects", "multi:extras_effects", "Brands see only the ones you tick"),
      ]},
-    {"id": "machines_corrugated", "view": "factory", "tab": "corrugated", "title": "Machines you run", "ops": "toggle",
+    {"id": "machines_corrugated", "view": "factory", "tab": "corrugated", "title": "Machines you run", "ops": "toggle", "machines": "corrugated",
      "op_keys": ["slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch", "die_cut", "rotary_die", "digital_cut", "strip",
                  "side_glue", "stitch", "tape_joint", "lock_bottom", "window_patch"],
      "fields": [
@@ -126,10 +126,11 @@ RATE_SECTIONS = [
          ("capability.finishes_by_type.carton", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on", CARD),
          ("capability.extras_by_type.carton", "Effects", "multi:extras_effects", "Brands see only the ones you tick", CARD),
      ]},
-    {"id": "machines_carton", "view": "factory", "tab": "carton", "title": "Machines you run",
+    {"id": "machines_carton", "view": "factory", "tab": "carton", "title": "Machines you run", "machines": "carton",
      "intro": "Your carton line's machines. Each one you tick is priced at its rates under Quotation → Mono carton.",
      "fields": [
          ("carton.cut_methods", "Die-cutters", "multi:cut_method", "We price every one you tick and use the cheapest at each quantity", CARD),
+         ("carton.folder_gluer.offered", "Folder-gluer", "bool", "Without it, cartons are pasted by hand (if you do) or don't reach you", CARD),
          ("carton.strip_offered", "Stripping cut-outs", "bool", "Cartons with windows or holes don't reach you without it", CARD),
          ("operations.window_patch.offered", "Window patcher", "bool", "Window cartons don't reach you without it", CARD),
          ("carton.folder_gluer.min_mm", "Folder-gluer: smallest blank", "mm×mm", "A blank outside the folder-gluer's sizes is pasted by hand, or sent for review", CARD),
@@ -178,7 +179,7 @@ RATE_SECTIONS = [
          ("capability.finishes_by_type.rigid", "Finishes", "groups:finish", "Films go over the whole wrap; coatings are brushed or rolled on", RIGID),
          ("capability.extras_by_type.rigid", "Effects", "multi:extras_effects", "Brands see only the ones you tick", RIGID),
      ]},
-    {"id": "rigid_make", "view": "factory", "tab": "rigid", "title": "Machines you run",
+    {"id": "rigid_make", "view": "factory", "tab": "rigid", "title": "Machines you run", "machines": "rigid",
      "fields": [
          ("capability.rigid.make", "Made by", "rigid_make", "Hand, a machine line, or both (we use the cheaper at each quantity)", RIGID),
          ("rigid.machine.min_mm", "Machine line: smallest box", "mm×mm", "Smallest box your wrapping line takes. A smaller box is made by hand", RIGID + "&" + RIGID_MACHINE),
@@ -728,6 +729,47 @@ def shown(when, rc, need=None):
             return str(_get(full, p)) == v
         return bool(_get(full, c))
     return all(any(one(c) for c in grp.split("|")) for grp in when.split("&"))
+
+
+def _op(k):
+    return next(o for o in OPERATIONS if o["key"] == k)
+
+
+def _mc(key, label, what, used_for, tick, limits=()):
+    """A machine card: its name, what it is and what it is used for, the tick it writes, and its size limits (asked on the card)."""
+    return {"key": key, "label": label, "what": what, "used_for": used_for, "tick": tick, "limits": list(limits)}
+
+
+def _op_mc(k, tick=None, limits=()):
+    o = _op(k)
+    return _mc(k, o["label"], o["what"], o["used_for"], tick or {"path": f"operations.{k}.offered"}, limits)
+
+
+# 15 Dec: "Machines you run" is the same card on every tab: one card a machine (tick, name, what it is, used for, its size limits).
+# Built once OPERATIONS exists (MACHINES at the end of this file).
+def _machines():
+  return {
+    "corrugated": [_op_mc(k, limits=["capability.diecut_max_mm"] if k == "die_cut" else ()) for k in
+                   ("slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "hole_punch", "die_cut", "rotary_die", "digital_cut",
+                    "strip", "side_glue", "stitch", "tape_joint", "lock_bottom", "window_patch")],
+    "carton": [
+        _op_mc("die_cut", {"path": "carton.cut_methods", "member": "flat"}),
+        _op_mc("rotary_die", {"path": "carton.cut_methods", "member": "rotary"}),
+        _op_mc("digital_cut", {"path": "carton.cut_methods", "member": "digital"}),
+        _op_mc("strip", {"path": "carton.strip_offered"}),
+        _op_mc("window_patch"),
+        _mc("folder_gluer", "Folder-gluer", "Folds and glues the side seam of the flat carton in one pass.", "Tuck-end, sleeve and seal-end cartons",
+            {"path": "carton.folder_gluer.offered"}, ["carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm"]),
+        _mc("crash_lock", "Crash-lock bottoms", "The folder-gluer also glues the auto-lock bottom, so the carton pops open.", "Crash-lock (auto-bottom) cartons",
+            {"path": "carton.folder_gluer.crash_lock"}),
+        _mc("hand_paste", "Hand pasting", "Pasting the side seam by hand.", "Short runs, and blanks the folder-gluer can't take", {"path": "carton.hand_paste"}),
+    ],
+    "rigid": [
+        _mc("rigid_hand", "Hand wrapping", "Karigars wrap and assemble each box by hand.", "Any rigid design, any size", {"path": "capability.rigid.make", "make": "hand"}),
+        _mc("rigid_machine", "Machine line", "An automatic line glues and wraps the board pieces.", "Long runs within the line's sizes",
+            {"path": "capability.rigid.make", "make": "machine"}, ["rigid.machine.min_mm", "rigid.machine.max_mm"]),
+    ],
+}
 
 
 def op_card_shown(rc, key, need=None):
@@ -1460,7 +1502,7 @@ def payload():
             "fields": spec.FIELDS, "rate_sections": RATE_SECTIONS, "choices": {k: {str(a): b for a, b in v.items()}
                                                                               for k, v in CHOICES.items()},
             "rate_card_defaults": pricing.DEFAULT_RATE_CARD, "samples": SAMPLE_SPECS, "rigid_samples": RIGID_SAMPLE_SPECS,
-            "operations": OPERATIONS, "start": start_map(),
+            "operations": OPERATIONS, "start": start_map(), "machines": MACHINES,
             "quote_tree": QUOTE_TREE, "qty_columns_default": QTY_COLUMNS_DEFAULT,      # 13 Dec: Quotation as a tree (P2)
             "style_needs": {st: {"cut": pricing.CUT_ROUTES[st], "joint": pricing.JOINTS[st]} for st in pricing.CUT_ROUTES},
             "features": {k: v for k, v in pricing.dieline.FEATURES.items()},
@@ -1486,3 +1528,5 @@ import quote_tree  # noqa: E402
 QUOTE_TREE = quote_tree.build(RATE_SECTIONS, OPERATIONS)
 QUOTE_TREE_RETIRED = quote_tree.RETIRED
 QTY_COLUMNS_DEFAULT = quote_tree.QTY_COLUMNS_DEFAULT
+
+MACHINES = _machines()      # 15 Dec: every tab's machine cards (payload "machines")

@@ -225,7 +225,8 @@ class FactoryMatrix(unittest.TestCase):
         cases = [   # (path, on, off, spec)
             ("carton.cut_methods", ["flat"], ["digital"], tuck), ("carton.strip_offered", True, False, window),
             ("operations.window_patch.offered", True, False, window), ("carton.folder_gluer.crash_lock", True, False, crash),
-            ("carton.hand_paste", True, False, tuck), ("operations.slot_crease.offered", True, False, rsc),
+            ("carton.hand_paste", True, False, tuck), ("carton.folder_gluer.offered", True, False, crash),
+            ("operations.slot_crease.offered", True, False, rsc),
             ("operations.die_cut.offered", True, False, mailer), ("operations.side_glue.offered", True, False, rsc),
             ("capability.rigid.make", "hand", "machine", lid),
         ]
@@ -233,6 +234,18 @@ class FactoryMatrix(unittest.TestCase):
             a, b = copy.deepcopy(kav), copy.deepcopy(kav)
             set_(a, path, on); set_(b, path, off)
             self.assertNotEqual(outcome(a, spec), outcome(b, spec), path)
-        sec = next(s for s in fsecs() if s["id"] == "machines_carton")
-        ticks = {f[0] for f in sec["fields"] if f[2] in ("bool", "multi:cut_method")}
-        self.assertEqual(ticks - {c[0] for c in cases}, set())          # every carton machine tick is in the cases above
+        self.assertEqual({m["tick"]["path"] for m in catalog.MACHINES["carton"]} - {c[0] for c in cases}, set())   # every carton machine is in the cases
+
+    def test_machines_you_run_is_the_same_card_on_every_tab(self):     # one list a type (catalog.MACHINES), one renderer (maker.js machineCards)
+        secs = {s["tab"]: s for s in fsecs() if s["title"] == "Machines you run"}
+        self.assertEqual({t_: s.get("machines") for t_, s in secs.items()}, {"corrugated": "corrugated", "carton": "carton", "rigid": "rigid"})
+        self.assertIn("machineCards(sec.machines, sec.id)];", JS)          # returned as [intro, body], as every section body
+        for typ, ms in catalog.MACHINES.items():
+            for m in ms:
+                self.assertTrue(m["label"] and m["what"] and m["used_for"], (typ, m["key"]))
+                self.assertIn(m["tick"]["path"], {f[0] for s in fsecs() for f in s["fields"]} | {f"operations.{m['key']}.offered"}, (typ, m["key"]))
+                for p in m["limits"]:                                   # a machine's limits are asked on its card, from its own section
+                    self.assertIn(p, {f[0] for f in secs[typ]["fields"]}, (typ, p))
+        drawn = {m["tick"]["path"] for ms in catalog.MACHINES.values() for m in ms} | {p for ms in catalog.MACHINES.values() for m in ms for p in m["limits"]}
+        for typ, s in secs.items():                                     # nothing in a Machines section is drawn outside the cards
+            self.assertEqual({f[0] for f in s["fields"]} - drawn, set(), typ)
