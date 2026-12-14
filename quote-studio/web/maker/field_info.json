@@ -1687,12 +1687,12 @@
  {
   "key": "carton.folder_gluer.min_mm",
   "label": "Smallest carton blank",
-  "text": "The smallest flat carton blank your folder-gluer runs, width × length. Smaller ones must be glued by hand. Optional, and not used in prices yet."
+  "text": "The smallest flat carton blank your folder-gluer runs. A smaller blank is pasted by hand, or sent to you for review."
  },
  {
   "key": "carton.folder_gluer.max_mm",
   "label": "Largest carton blank",
-  "text": "The largest flat carton blank your folder-gluer runs, width × length. Optional, and not used in prices yet."
+  "text": "The largest flat carton blank your folder-gluer runs. A bigger blank is pasted by hand, or sent to you for review."
  },
  {
   "key": "rigid.machine.min_mm",
@@ -2368,5 +2368,90 @@
   "key": "materials.wastage.stage_gluing_by_qty",
   "label": "Gluing and stitching",
   "text": "Boxes lost gluing or stitching, as a % of the box cost, by quantity. Added only for a glued or stitched box."
+ },
+ {
+  "key": "printing.offset_quick_per_sheet",
+  "label": "Printing, per colour",
+  "text": "What you charge to print one press sheet in one colour. Four colours cost four times this. For example ₹0.80, which we show as ₹800 per 1,000 sheets."
+ },
+ {
+  "key": "printing.offset_min_1000",
+  "label": "Charge at least 1,000 sheets",
+  "text": "Tick if a short run is still billed as 1,000 sheets a colour. This covers your make-ready."
+ },
+ {
+  "key": "carton.layout.trim_mm",
+  "label": "Trim, each side",
+  "text": "Paper trimmed off each edge of the press sheet before the cartons are laid out. Blank: your litho-lam press margin is used."
+ },
+ {
+  "key": "carton.layout.gap_mm",
+  "label": "Gap between cartons",
+  "text": "Space between neighbouring cartons on the sheet. Usually 0, because carton dies share a cut line. Blank: your litho-lam press margin is used."
+ },
+ {
+  "key": "carton.layout.gripper_mm",
+  "label": "Gripper",
+  "text": "The edge the press holds, left unprinted. Blank: your litho-lam press margin is used."
+ },
+ {
+  "key": "carton.charges_tools",
+  "label": "On a new design, do you charge plates and a die?",
+  "text": "No: a new design is priced with no plate or die cost. Yes: give your plate and die prices under Quotation."
+ },
+ {
+  "key": "carton.glue_includes_cutting",
+  "label": "Includes punching",
+  "text": "Tick if your pasting rate also covers punching (die-cutting). We then don't charge punching separately, only the die if you charge one."
+ },
+ {
+  "key": "carton.glue_per_box_by_qty",
+  "label": "Pasting, per carton",
+  "text": "What you charge to fold and glue one carton. Add a range if it is cheaper on bigger orders."
+ },
+ {
+  "key": "finishing.lam_unit",
+  "label": "Rates are per",
+  "text": "The area your lamination and coating rates are for. Most shops quote per 100 sq in of sheet."
+ },
+ {
+  "key": "finishing.coat_unit",
+  "label": "Coating rates are per",
+  "text": "The area your coating rates (varnish, UV) are for. Most shops quote per 100 sq in of sheet."
+ },
+ {
+  "key": "materials.wastage.cost_base",
+  "label": "Applies to",
+  "text": "Board only: the wastage % is extra board. Whole cost: the % is added to every cost of the carton."
+ },
+ {
+  "key": "materials.wastage.job_sheets",
+  "label": "Set-up sheets a job",
+  "text": "Sheets spoiled getting the press and die ready, once a job, whatever the quantity. It weighs most on small orders."
+ },
+ {
+  "key": "materials.scrap_per_kg",
+  "label": "Scrap sold",
+  "text": "What a scrap dealer pays you per kg of board waste. Leave blank if you don't sell scrap."
+ },
+ {
+  "key": "materials.scrap_recovery_pct",
+  "label": "Scrap recovered",
+  "text": "The share of the waste you actually sell. It is credited against your wastage."
+ },
+ {
+  "key": "commercial.credit_days",
+  "label": "Credit you give",
+  "text": "Days until the customer pays. Brands on Snaplogo pay upfront, so leave this at 0 unless you quote credit."
+ },
+ {
+  "key": "commercial.interest_pct_year",
+  "label": "Interest on credit",
+  "text": "Your cost of money, in % a year. With the credit days it adds the interest on the material you wait to be paid for."
+ },
+ {
+  "key": "operations.window_patch.setup",
+  "label": "Window patching: set-up",
+  "text": "Setting up the window patcher, once a job. Blank: no set-up charge."
  }
 ]

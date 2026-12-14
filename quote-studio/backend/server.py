@@ -1421,6 +1421,13 @@ def h_maker_create(_, body):
     data.setdefault("making", {}).setdefault("conversion_mode", "constant")
     data.setdefault("commercial", {}).setdefault("margin_on", "basic")
     data.setdefault("carton", {}).setdefault("layout", {"trim_mm": 3, "gap_mm": 0, "gripper_mm": 10})   # 15 Dec (mono v3): carton dies share cut lines
+    fin = data.setdefault("finishing", {})                  # 15 Dec (mono v3): a new factory's finishing rates are per 100 sq in of sheet, as shops quote them
+    if "lam_unit" not in fin and "coat_unit" not in fin:
+        fin["lam_unit"] = fin["coat_unit"] = "sqin100"
+        for k_ in ("gloss_lam", "matte_lam", "varnish"):     # our typical rates are per m²: the same price in the new unit
+            d_ = pricing.DEFAULT_RATE_CARD["finishing"].get(k_ + "_per_m2")
+            if k_ + "_per_m2" not in fin and isinstance(d_, (int, float)):
+                fin[k_ + "_per_m2"] = round(d_ / (pricing.SQIN_PER_M2 / 100), 2)
     cap_ = data.get("capability") or {}
     if "offset" in (cap_.get("print_methods") or []) and cap_.get("max_colours") is None:
         cap_["max_colours"] = 4                   # new cards printing offset: full colour (4) is not blocked

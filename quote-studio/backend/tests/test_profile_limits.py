@@ -110,8 +110,8 @@ class Fields(unittest.TestCase):
         for k in ("profile.certifications", "profile.testing_lab", "profile.samples"):
             self.assertEqual(where[k], ("profile", None, "factory"), k)
         self.assertEqual(where["capability.diecut_max_mm"], ("corrugated", "corrugated", "factory"))
-        self.assertEqual(where["carton.folder_gluer.min_mm"], ("folder", "carton", "quote"))
-        self.assertEqual(where["carton.folder_gluer.max_mm"], ("folder", "carton", "quote"))
+        self.assertEqual(where["carton.folder_gluer.min_mm"], ("carton_line", "carton", "factory"))     # 15 Dec: a set-once limit, in Factory
+        self.assertEqual(where["carton.folder_gluer.max_mm"], ("carton_line", "carton", "factory"))
         self.assertEqual(where["rigid.machine.min_mm"], ("rigid_machine", "rigid", "quote"))
         self.assertEqual(where["rigid.machine.max_mm"], ("rigid_machine", "rigid", "quote"))
         for k in NEW:
@@ -128,7 +128,7 @@ class Fields(unittest.TestCase):
         self.assertEqual(kav["capability"]["rigid"]["make"], "hand")
         shown = catalog.visible_fields(kav, "quote")
         for k in ("carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm"):
-            self.assertIn(k, shown, k)
+            self.assertIn(k, catalog.visible_fields(kav, "factory"), k)
         for k in ("rigid.machine.min_mm", "rigid.machine.max_mm"):                  # no machine line: no limits asked
             self.assertNotIn(k, shown, k)
         for make in ("machine", "both"):
@@ -138,7 +138,7 @@ class Fields(unittest.TestCase):
             for k in ("rigid.machine.min_mm", "rigid.machine.max_mm"):
                 self.assertIn(k, shown, (make, k))
         flexo = pricing.full_rate_card(dict(catalog.DEMO_MAKERS)["MK-NANDI"])        # corrugated only
-        self.assertNotIn("carton.folder_gluer.min_mm", catalog.visible_fields(flexo, "quote"))
+        self.assertNotIn("carton.folder_gluer.min_mm", catalog.visible_fields(flexo, "factory"))
         self.assertIn("capability.diecut_max_mm", catalog.visible_fields(flexo, "factory"))
 
 

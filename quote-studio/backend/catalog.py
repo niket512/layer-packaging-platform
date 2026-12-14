@@ -71,15 +71,28 @@ RATE_SECTIONS = [
      "material": "corrugated",
      "intro": "Pick the corrugated designs you make, or send us a PDF of your boxes. Briefs for other designs never reach you.",
      "fields": []},
-    {"id": "carton_line", "view": "factory", "tab": "carton", "also": "rigid", "title": "Carton line and press",
-     "intro": "Your offset press and the smallest carton order you take.",
+    {"id": "carton_line", "view": "factory", "tab": "carton", "also": "rigid", "title": "Carton line",      # 15 Dec (mono v3): the set-once settings
+     "intro": "Your sheets, press and folder-gluer, and whether you charge plates and a die on a new design.",
      "fields": [
-         ("capability.press_max_mm", "Offset press max sheet", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press",
+         ("capability.press_sheets_in", "Sheet sizes you buy", "sizes_in",
+          "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD),
+         ("capability.press_max_mm", "Largest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press",
           "capability.print_methods~offset"),
-         ("capability.press_units", "Colour units on your press", "press_units", "4 on a 4-colour press. A job with more colours takes a second pass",
+         ("capability.press_min_mm", "Smallest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 508 × 381 (20 × 15 in)",
           "capability.print_methods~offset"),
-         ("capability.press_min_mm", "Offset press min sheet", "mm×mm", "Smallest sheet the press takes, width × length in mm, e.g. 508 × 381 (20 × 15 in)",
+         ("capability.press_units", "Colours in one pass", "press_units", "4 on a 4-colour press. A job with more colours takes a second pass",
           "capability.print_methods~offset"),
+         ("carton.layout.trim_mm", "Trim, each side", "mm", "Paper trimmed off each edge of the sheet. Blank: your litho-lam press margin", CARD),
+         ("carton.layout.gap_mm", "Gap between cartons", "mm", "Usually 0: neighbouring cartons share a cut line. Blank: your litho-lam press margin", CARD),
+         ("carton.layout.gripper_mm", "Gripper", "mm", "The edge the press holds, left unprinted. Blank: your litho-lam press margin", CARD),
+         ("carton.glue_flap_mm", "Carton glue flap", "mm", "", CARD),
+         ("carton.folder_gluer.min_mm", "Folder-gluer: smallest blank", "mm×mm", "Smallest flat blank your folder-gluer runs. A blank outside it is pasted by hand, or sent for review", CARD),
+         ("carton.folder_gluer.max_mm", "Folder-gluer: largest blank", "mm×mm", "Largest flat blank your folder-gluer runs", CARD),
+         ("carton.charges_tools", "On a new design, do you charge plates and a die?", "yes_no",
+          "No: new designs are priced with no plate or die cost. Yes: give your plate and die prices under Quotation", CARD),
+         ("geometry.press_trim_mm", "Litho-lam press trim", "mm", "Top sheet on flute board, each edge", "capability.carton_backings~flute"),
+         ("geometry.press_gap_mm", "Litho-lam gap between blanks", "mm", "", "capability.carton_backings~flute"),
+         ("geometry.press_gripper_mm", "Litho-lam gripper", "mm", "", "capability.carton_backings~flute"),
      ]},
     {"id": "designs_carton", "view": "factory", "tab": "carton", "title": "Carton designs you make", "special": "designs",
      "material": "carton",
@@ -289,8 +302,6 @@ RATE_SECTIONS = [
          ("capability.extras_metallic", "Metallic board or top sheet", "extra_tick:metallic_paper", "Tick if you print on metallic board or a metallic top sheet. It costs more per m² than plain board", "capability.materials~carton"),
          ("finishing.metallic_paper_unit", "Metallic paper priced", "metallic_unit", "", "capability.extras~metallic_paper"),
          ("finishing.metallic_paper_premium", "Metallic paper extra", "₹/m²", "", "capability.extras~metallic_paper"),
-         ("capability.press_sheets_in", "Board sheet sizes you buy", "sizes_in",
-          "Inches, e.g. 20x30, 23x36. Each carton goes on the size with least waste. Blank: your press size", CARD),
      ]},
     {"id": "carton_cutter", "view": "quote", "tab": "carton", "also": "rigid", "title": "Die-cutting, carton line",
      "intro": "Your platen or Bobst for card cartons and rigid wraps. Blank uses your corrugated die-cutting rates.",
@@ -307,8 +318,6 @@ RATE_SECTIONS = [
          ("carton.folder_gluer.setup", "Folder-gluer set-up", "₹/job", "", CARD),
          ("carton.folder_gluer.per_1000", "Folder-gluer run", "₹/1,000 boxes", "Side seam", CARD),
          ("carton.folder_gluer.lock_per_1000", "Crash-lock bottom, extra", "₹/1,000 boxes", "", CARD),
-         ("carton.folder_gluer.min_mm", "Smallest carton blank", "mm×mm", "Smallest flat blank your folder-gluer runs. Optional; not used in prices yet", CARD),
-         ("carton.folder_gluer.max_mm", "Largest carton blank", "mm×mm", "Largest flat blank your folder-gluer runs. Optional; not used in prices yet", CARD),
          ("step_minimums.folder_gluer", "Folder-gluer minimum", "₹/job", "Lowest charge for a folder-gluer job: set-up and run together. Blank: no minimum", CARD),
          ("carton.hand_glue_per_box", "Hand gluing", "₹/box",
           "Leave blank if you don't. We use whichever is cheaper at each quantity; crash-lock stays on the machine", CARD),
@@ -342,15 +351,6 @@ RATE_SECTIONS = [
     {"id": "curve_carton", "view": "quote", "tab": "carton", "title": "Price by quantity", "special": "curve",
      "intro": "How the price of the sample box falls as the order grows. Check it against how you really quote.",
      "fields": []},
-
-    {"id": "press", "view": "quote", "tab": "carton", "also": "rigid", "collapsed": True, "title": "Set once: press and flaps",
-     "intro": "How blanks are laid on your press sheet, and the carton glue flap.",
-     "fields": [
-         ("geometry.press_trim_mm", "Press sheet trim", "mm", "Litho-lam top sheet, each edge", "capability.print_methods~offset"),
-         ("geometry.press_gap_mm", "Press gap between blanks", "mm", "", "capability.print_methods~offset"),
-         ("geometry.press_gripper_mm", "Press gripper margin", "mm", "", "capability.print_methods~offset"),
-         ("carton.glue_flap_mm", "Carton glue flap", "mm", "", CARD),
-     ]},
 
     # ---- Quotation, Rigid tab (RIGID_SPEC §2). Offset, lamination, foil, die-cutting, margin and minimum job are shared
     # (Mono carton tab / For every box type); the maker shows them as "Also in your rigid price".
@@ -708,8 +708,14 @@ def visible_fields(rc, view="quote"):
     if view == "quote":                                     # 13 Dec: only the side of each tick node that prices this card
         idle = inactive_paths(full)
         out = [p for p in out if p not in idle]
+        tabs = quote_tabs(full)
         for n in quote_tree.nodes(QUOTE_TREE):
             if n["kind"] == "tick" and n["tab"] in quote_tree.LIVE_TABS and not n.get("hidden") and full["modes"].get(n["id"]) == "simple":
+                # 15 Dec: only a tab this factory has (a corrugated-only factory is never asked a carton summary), and a node whose own condition holds
+                if n["tab"] != "common" and n["tab"] not in tabs and not any(a_ in tabs for a_ in n.get("also") or []):
+                    continue
+                if n.get("when") and not shown(n["when"], full, need):
+                    continue
                 out += [l["path"] for x in n["summary"] for l in quote_tree._leaves(x)
                         if l.get("new") and l["path"] not in out and (not l.get("when") or shown(l["when"], full, need))]
     return out
@@ -837,7 +843,7 @@ OPERATIONS = [
      "fields": [("per_box", "Per box", "₹/box")]},
     {"key": "window_patch", "label": "Window patching", "used_for": "Window boxes", "placeholder": True,
      "what": "Sticking clear film behind a cut-out window.",
-     "fields": [("per_box", "Patching", "₹/box"), ("film_per_m2", "Film", "₹/m²")]},
+     "fields": [("per_box", "Patching", "₹ a carton"), ("film_per_m2", "Film", "₹/m²"), ("setup", "Set-up", "₹/job")]},
     {"key": "hand_assembly", "label": "Hand assembly", "used_for": "Partitions and inserts", "placeholder": True,
      "what": "Slotting partitions together or fitting inserts by hand.",
      "fields": [("per_box", "Per box", "₹/box")]},
@@ -881,7 +887,8 @@ CHOICES = {
     "board_source": {"reels": "We make it from paper reels", "sheets": "We buy ready-made sheets", "both": "Both (use the cheaper)"},
     "board_unit": {"m2": "₹ per m²", "sqft": "₹ per sq ft", "kg": "₹ per kg"},
     "plate_unit": pricing.PLATE_UNITS,
-    "lam_unit": pricing.LAM_UNITS,
+    "lam_unit": pricing.LAM_UNITS, "coat_unit": pricing.LAM_UNITS,
+    "cost_base": {"cost": "Whole cost", "board": "Board only"},
     "freight_unit": pricing.FREIGHT_UNITS,
     "sample_unit": {"box": "Per box", "set": "Per set"},
     "cut_basis": {"sheets": "Per 1,000 sheets", "kg": "Per kg of board"},
@@ -1143,7 +1150,7 @@ START_NEEDED = {
     "profile.name", "profile.contact", "profile.phone", "profile.city", "profile.pincode",
     "capability.materials", "capability.carton_backings",
     "capability.flute_combos", "board_source",
-    "capability.press_max_mm", "capability.press_units",
+    "capability.press_max_mm", "capability.press_units", "carton.charges_tools", "printing.offset_quick_per_sheet",
     "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
     "capability.rigid.inserts",
     "capability.print_methods", "capability.max_colours", "capability.finishes", "capability.inserts",
@@ -1244,8 +1251,10 @@ def _met(path, raw):
         return bool(ticks) and isinstance(v, dict) and all(isinstance(v.get(str(t)), dict) and _num(v[str(t)].get(key)) for t in ticks)
     if path == "capability.press_max_mm":
         return isinstance(v, list) and len(v) == 2 and all(_num(x) and x > 0 for x in v)
-    if path == "capability.inserts":
+    if path in ("capability.inserts", "carton.charges_tools"):
         return isinstance(v, bool)
+    if path == "printing.offset_quick_per_sheet":              # 15 Dec: needed only while the offset Quick form prices; on its detail the old rows answer it
+        return _num(v) or (_raw_get(raw, "modes.carton_offset") == "detail")
     if path == "capability.carton_backings":                # also the optional litho-lam tick under Corrugated board: needed only with mono carton
         return "carton" not in pricing.materials_offered(raw) or (isinstance(v, list) and bool(v))
     d = _default_of(path)

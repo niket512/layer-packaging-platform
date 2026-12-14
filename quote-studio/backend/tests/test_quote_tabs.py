@@ -279,7 +279,7 @@ class TabRule(unittest.TestCase):
         homes = lambda r: {s["id"]: catalog.section_home(s, r) for s in QUOTE}     # noqa: E731
         h = homes(rc)
         self.assertEqual([h[i] for i in ("board", "joints", "geometry", "flexo")], ["corrugated"] * 4)
-        self.assertEqual([h[i] for i in ("carton", "offset", "press")], ["carton"] * 3)
+        self.assertEqual([h[i] for i in ("carton", "offset")], ["carton"] * 2)
         self.assertEqual(h["litholam"], "corrugated")                  # T5: litho-lam sits with the corrugated printing step
         rc["capability"].update(materials=["carton"], carton_backings=["flute"])
         h = homes(rc)

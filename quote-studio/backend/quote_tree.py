@@ -31,15 +31,17 @@ def OPS(key, only=None, qty=(), always=False):
     return {"ops": key, "only": list(only) if only else None, "qty": list(qty), "always": always}
 
 
-def T(id, title, tab, summary=(), detail=(), when=None, note=None, mode=None, also=None, hidden=False):
+def T(id, title, tab, summary=(), detail=(), when=None, note=None, mode=None, also=None, hidden=False, pointer=None):
     """tick node. note: a read-only summary line when there is nothing to type. mode: the existing key the tick writes
     ({"path", "simple", "detail"}); None: it writes modes.<id>."""
     return {"kind": "tick", "id": id, "title": title, "tab": tab, "summary": list(summary), "detail": list(detail),
-            "when": when, "note": note, "mode": mode, "also": also, "hidden": hidden}
+            "when": when, "note": note, "mode": mode, "also": also, "hidden": hidden, "pointer": pointer}
 
 
-def G(id, title, tab, children, when=None, also=None, hidden=False):
-    return {"kind": "group", "id": id, "title": title, "tab": tab, "children": list(children), "when": when, "also": also, "hidden": hidden}
+def G(id, title, tab, children, when=None, also=None, hidden=False, pointer=None):
+    """group node. pointer: for a node another tab already draws, the one grey line a second tab shows instead (maker.js)."""
+    return {"kind": "group", "id": id, "title": title, "tab": tab, "children": list(children), "when": when, "also": also, "hidden": hidden,
+            "pointer": pointer}
 
 
 REELS = "board_source=reels|board_source=both"
@@ -122,10 +124,13 @@ TREE = [
         G("digital", "Digital printing", "corrugated", [
             L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
         ]),
-        G("screen", "Screen printing", "corrugated", [
-            L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
-        ]),
     ]),
+
+    # 15 Dec: Screen printing is its own card (after Printing) so a carton-only factory, which has no Corrugated tab, asks it in Mono carton;
+    # one that makes both asks it once, here, and Mono carton shows the pointer.
+    G("screen", "Screen printing", "corrugated", [
+        L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
+    ], also=["carton"], pointer="Screen rates: under Corrugated → Screen printing"),
 
     G("bought_inserts", "Bought inserts", "corrugated", [
         L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
@@ -142,39 +147,39 @@ TREE = [
     ]),
 
     # ===== Mono carton =========================================================================================
+    # 15 Dec (mono v3, research/factory-feedback/BUILD_MONO_CARTON_V3.md): shop-floor order. The set-once settings (sheet sizes, press and
+    # carton sheet margins, glue flap, folder-gluer limits) are in Factory & capability → Carton line.
     G("carton_board", "Carton board", "carton", [
-        L("carton.boards"), L("capability.press_sheets_in"),
+        L("carton.boards"),
         T("metallic", "Metallic board", "carton", note="Not offered", detail=[
             L("capability.extras_metallic"), L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
         ]),
     ]),
 
     G("carton_print", "Printing on card", "carton", [
-        T("carton_offset", "Offset printing", "carton",      # 15 Dec (mono v3): a Quick form in his units: ₹ a sheet a colour, plate a colour
-          summary=[NEW("printing.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet"), L("printing.offset_plate", label="Plate, per colour", always=True),
+        T("carton_offset", "Offset printing", "carton",      # a Quick form in his units: ₹ a sheet a colour, plate a colour
+          summary=[NEW("printing.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet", when="capability.print_methods~offset"), L("printing.offset_plate", label="Plate, per colour", always=True),
                    NEW("printing.offset_min_1000", "Charge at least 1,000 sheets", "bool")],
           detail=[L("printing.offset_slabs"), L("printing.offset_makeready"), L("printing.offset_plate_unit"),
                   L("printing.pantone_setup"), L("printing.offset_extra_pass"), L("step_minimums.offset")]),
         G("digital_card", "Digital printing on card", "carton", [
             L("printing.digital_card_per_m2"), L("printing.digital_card_setup"),
         ]),
-    ], also=["rigid"]),
+    ], also=["rigid"], pointer="Printing rates: under Mono carton"),
 
-    T("carton_die", "Die-cutting on card (cartons and rigid wraps)", "carton", also=["rigid"],
-      summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Die-cutting, per sheet", "₹/sheet", qty=True),
-               NEW("carton.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹")],
+    T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton",
+      summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
+               NEW("carton.die_cut.simple_die", "Die, one-time", "₹")],
       detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),
               L("carton.die_cut.setup"), L("carton.die_cut.per_1000"), L("step_minimums.carton_die_cut")]),
 
-    T("carton_glue", "Gluing", "carton",
-      summary=[NEW("carton.glue_per_box_by_qty", "Gluing, per box", "₹/box", qty=True)],
-      detail=[L("carton.folder_gluer.setup"), L("carton.folder_gluer.per_1000"), L("carton.folder_gluer.lock_per_1000"),
-              L("carton.folder_gluer.min_mm"), L("carton.folder_gluer.max_mm"), L("step_minimums.folder_gluer"),
-              L("carton.hand_glue_per_box")]),
+    G("carton_window", "Window", "carton", [OPS("window_patch")], also=["corrugated"], pointer="Window rates: under Mono carton"),
 
-    T("carton_press", "Press and flaps (set once)", "carton", also=["rigid"], note="Our standard sizes", detail=[
-        L("geometry.press_trim_mm"), L("geometry.press_gap_mm"), L("geometry.press_gripper_mm"), L("carton.glue_flap_mm"),
-    ]),
+    T("carton_glue", "Gluing", "carton",
+      summary=[NEW("carton.glue_per_box_by_qty", "Pasting, per carton", "₹ a carton", qty=True),
+               NEW("carton.glue_includes_cutting", "Includes punching", "bool")],
+      detail=[L("carton.folder_gluer.setup"), L("carton.folder_gluer.per_1000"), L("carton.folder_gluer.lock_per_1000"),
+              L("step_minimums.folder_gluer"), L("carton.hand_glue_per_box")]),
 
     # ===== Rigid ===============================================================================================
     G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa")]),
@@ -209,7 +214,7 @@ TREE = [
     G("rigid_terms", "Rigid terms", "rigid", [L("rigid.margin_pct"), L("rigid.lead_days")]),
 
     # ===== For every box type ==================================================================================
-    G("extra_work", "Extra work", "common", [OPS("window_patch"), OPS("hand_assembly")]),
+    G("extra_work", "Extra work", "common", [OPS("hand_assembly")]),
 
     T("packing", "Packing", "common", note="Inside conversion", detail=[L("making.packing_per_box")]),
 
@@ -237,8 +242,12 @@ TREE = [
 
     T("wastage", "Wastage", "common",
       mode={"path": "materials.wastage.mode", "simple": "cost", "detail": "stage"},
-      summary=[NEW("materials.wastage.cost_by_qty", "Wastage, % of cost", "%", qty=True, key="pct", base="materials.wastage.cost_pct"),
-               L("materials.wastage.cost_pct", label="Wastage, % of cost (from 1 box)", unit="%")],
+      summary=[NEW("materials.wastage.cost_by_qty", "Wastage + rejection", "%", qty=True, key="pct", base="materials.wastage.cost_pct"),
+               L("materials.wastage.cost_pct", label="Wastage + rejection (from 1 box)", unit="%"),
+               NEW("materials.wastage.cost_base", "Applies to", "cost_base"),
+               NEW("materials.wastage.job_sheets", "Set-up sheets a job", "sheets"),
+               NEW("materials.scrap_per_kg", "Scrap sold", "₹/kg"),
+               NEW("materials.scrap_recovery_pct", "Scrap recovered", "%")],
       detail=[
           NEW("materials.wastage.stage_board_by_qty", "Making the board (trim, start-up, pasting)", "%", qty=True, key="pct", base="materials.wastage.stage_board_pct"),
           NEW("materials.wastage.stage_flexo_by_qty", "Flexo printing", "%", qty=True, key="pct", base="materials.wastage.stage_flexo_pct", when="capability.print_methods~flexo"),
@@ -265,9 +274,11 @@ TREE = [
         T("tooling", "Die and plates", "common", note="Separate one-time lines",
           mode={"path": "commercial.tooling", "simple": "separate", "detail": "spread"},
           detail=[L("commercial.tooling_spread"), L("commercial.tooling_spread_boxes"), L("commercial.tooling_margin")]),
-        L("commercial.gst_pct"), L("commercial.payment"), L("commercial.validity_days"),
+        L("commercial.gst_pct"), L("commercial.payment"),
+        NEW("commercial.credit_days", "Credit you give", "days"), NEW("commercial.interest_pct_year", "Interest on credit", "% a year"),
+        L("commercial.validity_days"),
         L("commercial.lead.plain"), L("commercial.lead.printed"), L("commercial.lead.new_die"),
-        T("other_charges", "Other charges", "common", note="None", detail=[L("other_charges")], hidden=True),
+        T("other_charges", "Other charges", "common", note="None", detail=[L("other_charges")]),
     ]),
 
     T("delivery", "Delivery and samples", "common", note="Ex-works: freight at actuals", hidden=True, detail=[

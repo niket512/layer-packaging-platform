@@ -407,7 +407,7 @@ class RateCardForm(unittest.TestCase):
         self.assertEqual(catalog.section_home(sec["offset"], IVORY), "carton")
         rigid_only = card(**{"capability.materials": ["corrugated", "rigid"]})
         self.assertEqual(catalog.section_home(sec["offset"], rigid_only), "rigid")
-        self.assertEqual(catalog.section_home(sec["press"], rigid_only), "rigid")
+        self.assertEqual(catalog.section_home(sec["carton_line"], rigid_only), "rigid")
         self.assertIsNone(catalog.section_home(sec["offset"], MAKERS["MK-NANDI"]))
 
     def test_every_rigid_field_has_a_short_definition(self):
