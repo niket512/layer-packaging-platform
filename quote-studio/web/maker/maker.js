@@ -280,6 +280,11 @@ async function loadMaker(id) {
     const cur = get(S.draft, p), srv = get(S.server.data, p);
     if ((!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());
   }
+  const coc = get(S.draft, 'carton.other_charges');      // 15 Dec (panel matrix M4): a carton-only list saved earlier joins the one list, "applies to: Mono carton"
+  if (Array.isArray(coc) && coc.length) {
+    setp(S.draft, 'other_charges', [...(get(S.draft, 'other_charges') || []), ...coc.map(c => ({ ...c, applies: 'carton' }))]);
+    setp(S.draft, 'carton.other_charges', []);
+  }
   if (!get(S.draft, 'capability.print_methods_by_type') || typeof get(S.draft, 'capability.print_methods_by_type') !== 'object') {
     // 15 Dec: a draft saved before printing was per box type: each type starts with the one list it had (the engine reads it the same way)
     const one = get(S.draft, 'capability.print_methods') || get(S.server.data, 'capability.print_methods') || [];
@@ -634,6 +639,8 @@ function blankMeans(path) {
     : { 'carton.packing_per_box': 'making.packing_per_box', 'rigid.packing_per_box': 'making.packing_per_box', 'carton.insert_fit_per_box': 'operations.hand_assembly.per_box', 'carton.strip_per_1000': 'operations.strip.per_1000',
       'carton.die_cut.perf_per_inch': 'operations.die_cut.perf_per_inch', 'carton.die_cut.segregation_per_1000': 'operations.die_cut.segregation_per_1000',
       'printing.digital_card_white_per_m2': 'printing.digital_white_per_m2' }[path];
+  // R4: an own rate falls back to Corrugated's only where the factory can see it (it makes corrugated); else the row is needed
+  if (shared && /^(carton|rigid)\.(finish|minimums|packing_per_box)/.test(path) && !quoteTabs().includes('corrugated')) return null;
   if (shared) { const v = get(S.draft, shared); return typeof v === 'number' && v > 0 ? `uses ${num(v)}` : null; }
   const fb = { 'printing.digital_card_per_m2': 'printing.digital_per_m2', 'printing.digital_card_setup': 'printing.digital_setup', 'printing.screen_card_setup': 'printing.screen_setup',
     'printing.screen_card_per_1000': 'printing.screen_per_1000' }[path];        // a card carton's own printing rate: blank prices on the corrugated one until it is typed
@@ -1576,6 +1583,9 @@ function otherCharges(path) {
           oninput: e => { c.name = e.target.value; save(); } }),
         el('select', { 'aria-label': `Charge ${i + 1} basis`, onchange: e => { c.basis = e.target.value; save(true); } },
           Object.entries(BASIS()).map(([k, t]) => el('option', { value: k, selected: c.basis === k }, t))),
+        quoteTabs().length > 1 ? el('select', { 'aria-label': `Charge ${i + 1} applies to`, onchange: e => { c.applies = e.target.value === 'all' ? null : e.target.value; save(); } },
+          [['all', 'Every box type'], ...quoteTabs().map(k => [k, { corrugated: 'Corrugated', carton: 'Mono carton', rigid: 'Rigid' }[k]])]
+            .map(([k, tx]) => el('option', { value: k, selected: (c.applies || 'all') === k }, tx))) : null,      // 15 Dec (panel matrix M4): one list, "applies to"
         el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: c.inr ?? '', 'aria-label': `Charge ${i + 1}, rupees`, class: cellBad(`other_charges.${i}`),
           oninput: e => { c.inr = numOrNull(e.target.value); save(); } }), el('em', {}, c.basis === 'pct' ? '%' : '₹')),
         el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove charge ${i + 1}`,
@@ -2691,14 +2701,14 @@ function moqOf() {
 // 15 Dec (mono v3): a node another tab of this factory already draws shows one grey line instead (asked once); the Corrugated printing
 // sheet already holds the screen rows, so the Screen printing node is drawn for Mono carton only
 const SHEET_DRAWN = new Set(['screen']);
-const ALSO_AFTER = { carton: { bought_inserts: 'carton_inserts' }, rigid: { carton_die: 'rigid_effects' } };         // a node another tab owns sits after this one of the tab's own
+const ALSO_AFTER = { corrugated: { carton_window: 'punching' }, rigid: { carton_die: 'rigid_effects' } };         // a node another tab owns sits after this one of the tab's own
 // 15 Dec: the Mono carton tab reads as its ten components in order; a component whose rates are one shared set (finishing, packing, other
 // charges) shows a one-line pointer in its place, so each is still asked once
 const SHARED_POINTERS = {};       // 15 Dec (mono v5): Mono carton has its own Other charges card
 function treeSecsFor(g) {
   // 15 Dec (mono v5): with no corrugated, each box type has its own Finishing, Packing and fitting: the shared cards would ask them twice
-  const ownOnly = g === 'common' && !quoteTabs().includes('corrugated') ? new Set(['finishing', 'packing', 'extra_work']) : new Set();
-  const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !ownOnly.has(n.id) && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
+  const merged = g === 'carton' ? new Set(['corr_inserts']) : new Set();     // drawn inside Mono carton's own Inserts card (insertsTable)
+  const nodes = (S.cat.quote_tree || []).filter(n => (n.tab === g || (n.also || []).includes(g)) && !n.hidden && !(n.tab !== g && merged.has(n.id)) && !(n.tab === g && SHEET_DRAWN.has(n.id) && g === 'corrugated'));
   const own = nodes.filter(n => n.tab === g), alien = nodes.filter(n => n.tab !== g), after = ALSO_AFTER[g] || {};
   const order = [...own];
   for (const n of alien) { const i = order.findIndex(x => x.id === after[n.id]); order.splice(i >= 0 ? i + 1 : order.length, 0, n); }
@@ -2793,7 +2803,7 @@ function numCell(path, aria, rowEl, unit) {
   const st = startOf(path), cur = get(S.draft, path), d = get(S.cat.rate_card_defaults, path);
   const unconf = !!st && (st === 'needed' || st === 'check') && unconfirmed(path, cur);
   const inp = el('input', { type: 'number', step: 'any', min: 0, 'data-path': path, value: unconf && cur != null && same(cur, d) ? '' : (cur ?? ''), 'aria-label': aria,
-    placeholder: unconf && !isConfirmed(path) ? (st === 'check' && typeof d === 'number' ? `Typical ${d}` : '') : '',
+    placeholder: unconf && !isConfirmed(path) ? (st === 'check' && typeof d === 'number' ? `Typical ${d}` : '') : (cur == null ? blankMeans(path) || '' : ''),   // R4: "uses X"
     class: cellBad(path) || '',
     oninput: e => { setp(S.draft, path, numOrNull(e.target.value)); saveDraft(); livePreview(); if (unconf) { confirmPath(path); inp.closest('.stc')?.classList.remove('start-needed'); } rowEl()?.classList.add('edited'); } });
   return el('div', { class: 'stc' + (unconf && st === 'needed' ? ' start-needed' : '') + (unit ? ' hasun' : '') }, inp, unit ? el('em', { class: 'stun' }, unit) : null);
@@ -2858,25 +2868,63 @@ function printSheet() {
 }
 // 15 Dec (mono v5): Mono carton printing reads as Corrugated's: one table, a row a method, the carton's own keys. The offset extras that
 // don't fit a column (run by sheet count, plate unit, second pass, coverage, UV inks, inline coating) and the proof are rows under it.
-function cartonPrintSheet(n) {
-  const CT = 'capability.print_methods_by_type.carton~';
-  const sheet = cfgSheet(PRINT_COLS, [
-    { label: 'Offset', when: CT + 'offset', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.offset',
-      cells: { plate: ['printing.offset_plate', '₹/colour'], ready: ['printing.offset_makeready', '₹/colour'], run: ['printing.offset_per_1000'],
-        other: ['printing.pantone_setup', 'Pantone ₹/job', 'capability.pantone'] } },
+// the rows of a node not drawn in its table: drawn under it as plain rows (one header), never a second copy of a table cell
+function restRows(n, inTable, keep = () => true) {
+  const fields = [...treeWalk(n)].map(([l]) => l).filter(l => l.path && !inTable.has(l.path) && shown(l.when) && keep(l)).map(l => treeField(l, false)).filter(Boolean);
+  return fields.length ? rowsGrid(fields) : null;
+}
+const cellPaths = defs => new Set(defs.flatMap(d => [...Object.values(d.cells).map(c => c[0]), ...(d.min ? [d.min] : [])]));
+function printTable(n, type, pr, mins) {
+  const CT = `capability.print_methods_by_type.${type}~`;
+  const defs = [
+    { label: 'Offset', when: CT + 'offset', run: 'run', per: '1,000 sheets, a colour', min: `${mins}.offset`,
+      cells: { plate: [`${pr}.offset_plate`, '₹/colour'], ready: [`${pr}.offset_makeready`, '₹/colour'], run: [`${pr}.offset_per_1000`],
+        other: [`${pr}.pantone_setup`, 'Pantone ₹/job', 'capability.pantone'] } },
     { label: 'Digital', when: CT + 'digital', run: 'run', per: 'm² of sheet',
-      cells: { ready: ['printing.digital_card_setup', '₹/job'], run: ['printing.digital_card_per_m2'], other: ['printing.digital_card_white_per_m2', 'white ₹/m²'] } },
-    { label: 'Screen', when: CT + 'screen', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.screen_card',
-      cells: { ready: ['printing.screen_card_setup', '₹/colour'], run: ['printing.screen_card_per_1000'] } },
-  ], { first: 'Method' });
+      cells: { ready: [`${pr}.digital_card_setup`, '₹/job'], run: [`${pr}.digital_card_per_m2`], ...(type === 'carton' ? { other: [`${pr}.digital_card_white_per_m2`, 'white ₹/m²'] } : {}) } },
+    { label: 'Screen', when: CT + 'screen', run: 'run', per: '1,000 sheets, a colour', min: `${mins}.screen_card`,
+      cells: { ready: [`${pr}.screen_card_setup`, '₹/colour'], run: [`${pr}.screen_card_per_1000`] } },
+  ];
+  const sheet = cfgSheet(PRINT_COLS, defs, { first: 'Method' });
   if (!sheet) return [];
-  const inTable = new Set(['printing.offset_plate', 'printing.offset_makeready', 'printing.offset_per_1000', 'step_minimums.offset', 'printing.pantone_setup',
-    'printing.digital_card_setup', 'printing.digital_card_per_m2', 'printing.digital_card_white_per_m2', 'printing.screen_card_setup', 'printing.screen_card_per_1000', 'step_minimums.screen_card']);
   const slabs = get(S.draft, 'printing.offset_slabs');      // breaks by sheet count: only a card that saved them (the Run cell's "+ range" does it now)
-  const extra = [...treeWalk(n)].map(([l]) => l).filter(l => l.path && !inTable.has(l.path) && shown(l.when)
-    && (l.path !== 'printing.offset_slabs' || (Array.isArray(slabs) && slabs.length)));
-  const fields = extra.map(l => treeField(l, false)).filter(Boolean);
-  return [sheet, fields.length ? rowsGrid(fields) : null];
+  return [sheet, restRows(n, cellPaths(defs), l => l.path !== 'printing.offset_slabs' || (Array.isArray(slabs) && slabs.length))];
+}
+// 15 Dec (panel matrix): Surface finish and Effects are each box type's own rate table, the same on every tab (pre: the rate keys, mins: the minimums)
+const FIN_ROWS = [['gloss_lam', 'Gloss lamination'], ['matte_lam', 'Matte lamination'], ['soft_touch', 'Soft-touch lamination'], ['thermal', 'Thermal lamination'],
+  ['pet_lam', 'PET lamination'], ['varnish', 'Water-based coating'], ['uv_varnish', 'UV varnish'], ['drip_off', 'Drip-off UV'], ['uv_matte', 'UV matte coating'], ['food_grade', 'Food-grade coating']];
+function finishTable(n, pre, mins) {
+  const defs = FIN_ROWS.map(([k, label]) => ({ label, when: `capability.finishes~${k}`, run: 'm2', min: `${mins}.${FIN_LAM.includes(k) ? 'laminate' : 'varnish'}`,
+    cells: { m2: [`${pre}.${k}_per_m2`] } }));
+  const sheet = cfgSheet(finCols(pre), defs, { first: 'Finish' });
+  return sheet ? [finishUnitRow(pre), sheet, restRows(n, cellPaths(defs))] : [];
+}
+function effectsTable(n, pre, mins, foilId, depth, anc) {
+  const eff = (label, ext, cells, min, run) => ({ label, when: `capability.extras~${ext}`, run, min: `${mins}.${min}`, cells });
+  const defs = [
+    eff('Spot UV', 'spot_uv', { m2: [`${pre}.spot_uv_per_m2`, '₹/m²'], block: [`${pre}.spot_uv_block`] }, 'spot_uv', 'm2'),
+    eff('Cold foil', 'cold_foil', { block: [`${pre}.cold_foil_block`], run1000: [`${pre}.cold_foil_per_1000`] }, 'foil', 'run1000'),
+    eff('Emboss', 'emboss', { block: [`${pre}.emboss_block`], run1000: [`${pre}.emboss_per_1000`] }, 'emboss', 'run1000'),
+    eff('Deboss', 'deboss', { block: [`${pre}.deboss_block`], run1000: [`${pre}.deboss_per_1000`] }, 'emboss', 'run1000'),
+    eff('Metallic ink', 'metallic_ink', { block: [`${pre}.metallic_ink_setup`], run1000: [`${pre}.metallic_ink_per_1000`] }, 'metallic_ink', 'run1000'),
+    eff('Raised UV', 'raised_uv', { block: [`${pre}.raised_uv_block`], run1000: [`${pre}.raised_uv_per_1000`] }, 'spot_uv', 'run1000'),
+    eff('Textured effect', 'textured', { block: [`${pre}.textured_block`], run1000: [`${pre}.textured_per_1000`] }, 'emboss', 'run1000'),
+  ];
+  const sheet = cfgSheet([{ k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'm2', title: 'Run ₹/m²' }, { k: 'min', title: 'Minimum ₹/job' }], defs, { first: 'Effect' });
+  const hf = findIn(n, c => c.id === foilId);
+  const foil = hf ? treeNode(hf, (depth || 0) + 1, anc) : null;
+  const rest = restRows({ kind: 'group', children: n.children.filter(c => !c.kind) }, new Set([...cellPaths(defs), ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(k => `${mins}.${k}`)]));
+  return [sheet, rest, foil];
+}
+// Inserts (M2): a rate table by kind. On Mono carton the bought kinds are Corrugated's rows: drawn inside the card, or one line when the
+// factory makes corrugated (they are asked there)
+function insertsTable(n, depth) {
+  const rows = treeKids(n.children, depth + 1, { anc: false, side: false });
+  if (n.id !== 'carton_inserts') return rows;
+  const bought = (S.cat.quote_tree || []).find(x => x.id === 'corr_inserts');
+  if (!bought) return rows;
+  if (quoteTabs().includes('corrugated')) return [].concat(rows, el('p', { class: 'tnote' }, bought.pointer));
+  return [].concat(rows, treeKids(bought.children.filter(c => !(c.ops === 'hand_assembly')), depth + 1, { anc: false, side: false }));
 }
 // 15 Dec (mono v3): lamination and coating rates are quoted per 100 sq in, per sq in or per m² of sheet: one choice, written to both units
 const SQIN_PER_M2 = 1e6 / 645.16;
@@ -2884,7 +2932,7 @@ const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 1
 const FIN_LAM = ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam'], FIN_COAT = ['varnish', 'uv_varnish', 'drip_off', 'food_grade', 'uv_matte'];
 const finUnits = (pre = 'finishing') => { const own = k => get(S.draft, `${pre}.${k}`) ?? get(S.draft, `finishing.${k}`);
   const l = own('lam_unit') || 'm2', c = own('coat_unit') || 'm2'; return { l, c, mixed: l !== c }; };
-const finCols = () => { const u = finUnits(), row = FIN_UNITS.find(x => x[0] === u.l);
+const finCols = (pre = 'finishing') => { const u = finUnits(pre), row = FIN_UNITS.find(x => x[0] === u.l);
   return [{ k: 'm2', title: u.mixed ? 'Run ₹' : row[2] }, { k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'min', title: 'Minimum ₹/job' }]; };
 function setFinUnits(to, convert, pre = 'finishing') {
   const k = x => FIN_UNITS.find(u => u[0] === x)[3], u = finUnits(pre);
@@ -2914,23 +2962,6 @@ function finishUnitRow(pre = 'finishing') {
   })();
   return el('div', { class: 'wide slotswitch finunit' }, el('div', { class: 'lrow' }, el('label', {}, 'Rates are per'), infoBtn('finishing.lam_unit', 'the area your rates are for'),
     u.mixed ? el('span', { class: 'muted small' }, 'Mixed units') : null), seg, eq, ask);
-}
-function finishSheet() {
-  const lam = (k, label, min) => ({ label, when: `capability.finishes~${k}`, run: 'm2', min, cells: { m2: [`finishing.${k}_per_m2`] } });
-  const eff = (label, ext, cells, min, run) => ({ label, when: `capability.extras~${ext}`, run, min, cells });
-  return cfgSheet(finCols(), [
-    lam('gloss_lam', 'Gloss lamination', 'step_minimums.laminate'), lam('matte_lam', 'Matte lamination', 'step_minimums.laminate'),
-    lam('soft_touch', 'Soft-touch lamination', 'step_minimums.laminate'), lam('thermal', 'Thermal lamination', 'step_minimums.laminate'), lam('pet_lam', 'PET lamination', 'step_minimums.laminate'),
-    lam('varnish', 'Water-based coating', 'step_minimums.varnish'), lam('uv_varnish', 'UV varnish', 'step_minimums.varnish'), lam('drip_off', 'Drip-off UV', 'step_minimums.varnish'),
-    lam('uv_matte', 'UV matte coating', 'step_minimums.varnish'), lam('food_grade', 'Food-grade coating', 'step_minimums.varnish'),
-    eff('Spot UV', 'spot_uv', { m2: ['finishing.spot_uv_per_m2', '₹/m²'], block: ['finishing.spot_uv_block'] }, 'step_minimums.spot_uv', 'm2'),
-    eff('Cold foil', 'cold_foil', { block: ['finishing.cold_foil_block'], run1000: ['finishing.cold_foil_per_1000'] }, 'step_minimums.foil', 'run1000'),
-    eff('Emboss', 'emboss', { block: ['finishing.emboss_block'], run1000: ['finishing.emboss_per_1000'] }, 'step_minimums.emboss', 'run1000'),
-    eff('Deboss', 'deboss', { block: ['finishing.deboss_block'], run1000: ['finishing.deboss_per_1000'] }, 'step_minimums.emboss', 'run1000'),
-    eff('Metallic ink', 'metallic_ink', { block: ['finishing.metallic_ink_setup'], run1000: ['finishing.metallic_ink_per_1000'] }, 'step_minimums.metallic_ink', 'run1000'),
-    eff('Raised UV', 'raised_uv', { block: ['finishing.raised_uv_block'], run1000: ['finishing.raised_uv_per_1000'] }, 'step_minimums.spot_uv', 'run1000'),
-    eff('Textured effect', 'textured', { block: ['finishing.textured_block'], run1000: ['finishing.textured_per_1000'] }, 'step_minimums.emboss', 'run1000'),
-  ], { first: 'Finish' });
 }
 const OP_COLS = { die: 'Die ₹', cutr: 'Cutting rule ₹/inch', crease: 'Creasing rule ₹/inch', perf: 'Perforation ₹/inch', setup: 'Set-up ₹/job', run: 'Run ₹', per: 'per', seg: 'Segregation ₹/1,000 boxes', film: 'Film ₹/m²', min: 'Minimum ₹/job' };
 const OP_ORDER = ['die', 'cutr', 'crease', 'perf', 'setup', 'run', 'per', 'seg', 'film', 'min'];
@@ -3188,10 +3219,19 @@ function tickContent(n, depth, anc) {
 }
 // groups drawn as one sheet (14 Dec): Printing and Finishing; the leaves the sheet doesn't hold follow it as plain rows
 const findIn = (n, test) => { for (const c of (n.kind === 'tick' ? [...n.summary, ...n.detail] : n.children || [])) { if (test(c)) return c; const r = c.kind ? findIn(c, test) : null; if (r) return r; } return null; };
-const SHEET_NODES = {
+const SHEET_NODES = {                 // 15 Dec (panel matrix R2): the components drawn as one rate table
   printing: () => [printSheet()],
-  carton_print: n => cartonPrintSheet(n),
-  finishing: (n, depth, anc) => { const hf = findIn(n, c => c.id === 'hot_foil'); const sh = finishSheet(); return [sh ? finishUnitRow() : null, sh, hf ? treeNode(hf, depth + 1, anc) : null]; },
+  carton_print: n => printTable(n, 'carton', 'printing', 'step_minimums'),
+  rigid_print: n => printTable(n, 'rigid', 'rigid.print', 'rigid.minimums'),
+  corr_finish: n => finishTable(n, 'finishing', 'step_minimums'),
+  carton_finish: n => finishTable(n, 'carton.finish', 'carton.minimums'),
+  rigid_finish: n => finishTable(n, 'rigid.finish', 'rigid.minimums'),
+  corr_effects: (n, d, a) => effectsTable(n, 'finishing', 'step_minimums', 'hot_foil', d, a),
+  carton_effects: (n, d, a) => effectsTable(n, 'carton.finish', 'carton.minimums', 'carton_foil', d, a),
+  rigid_effects: (n, d, a) => effectsTable(n, 'rigid.finish', 'rigid.minimums', 'rigid_foil', d, a),
+  corr_inserts: (n, d) => insertsTable(n, d || 0),
+  carton_inserts: (n, d) => insertsTable(n, d || 0),
+  rigid_inserts: (n, d) => insertsTable(n, d || 0),
 };
 function treeNode(n, depth, anc) {
   if (n.hidden || (n.when && !shown(n.when))) return null;
@@ -3270,8 +3310,6 @@ function treeSecBody(sec) {
   const n = sec.tree;
   if (sec.pointer) return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' }, sec.pointer))];
   let kids = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, 0, false) : n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
-  if (n.id === 'carton_finish' && kids.length) kids.unshift(finishUnitRow('carton.finish'));      // the carton's own unit for lamination and coating
-  if (n.id === 'rigid_finish' && kids.length) kids.unshift(finishUnitRow('rigid.finish'));        // and rigid's
   if (n.id === 'carton_die' && glueInside() && kids.length) {          // 15 Dec: Gluing covers punching: one line, and only the die stays
     const die = findIn(n, c => c.path === 'carton.die_cut.simple_die');
     kids = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
@@ -3775,7 +3813,7 @@ function secSummary(st) {
   const many = (list, n = 3) => list.length > n ? `${list.slice(0, n).join(', ')} +${list.length - n}` : list.join(', ');
   const has = p => st.paths.includes(p);
   if (st.ess) return shortList(st.paths) || genericSummary(st);
-  if (sec.tree && !['board', 'wastage', 'finishing'].includes(sec.id)) return treeSummary(st);
+  if (sec.tree && !['board', 'wastage_all', 'corr_finish'].includes(sec.id)) return treeSummary(st);
   switch (sec.id) {
     case 'profile': return [d.profile?.name, d.profile?.city, d.profile?.phone].filter(Boolean).join(' · ') || 'Not filled in yet';
     case 'corrugated': return [(cap.flute_combos || []).length ? many(cap.flute_combos, 6) : (cap.plies || []).length ? `${(cap.plies || []).join(', ')}-ply` : null,
@@ -3804,14 +3842,14 @@ function secSummary(st) {
       has('printing.flexo_per_1000') && `${rs(get(d, 'printing.flexo_per_1000'))}/1,000`].filter(Boolean).join(' · ');
     case 'carton': { const b = Object.values(get(d, 'carton.boards') || {}).filter(x => x && x.offered !== false);
       return [`${b.length} board${b.length === 1 ? '' : 's'}`, range(b.map(x => x.per_kg), '/kg')].filter(Boolean).join(' · '); }
-    case 'finishing': {
+    case 'corr_finish': {
       const fin = [['finishing.gloss_lam_per_m2', 'Gloss'], ['finishing.matte_lam_per_m2', 'matte'], ['finishing.varnish_per_m2', 'varnish'],
         ['finishing.spot_uv_per_m2', 'spot UV']].filter(([p]) => has(p)).map(([p, n]) => `${n} ${rs(get(d, p))}`);
       return fin.length ? `${fin.join(' · ')} /m²` : genericSummary(st);
     }
     case 'rigid_board': return has('rigid.greyboard') ? ESS_SHORT['rigid.greyboard'](get(d, 'rigid.greyboard')) || genericSummary(st) : genericSummary(st);
     case 'rigid_wrap': return has('rigid.wraps') ? ESS_SHORT['rigid.wraps'](get(d, 'rigid.wraps')) || genericSummary(st) : genericSummary(st);
-    case 'wastage': return get(d, 'materials.wastage.mode') === 'stage' ? 'A % for each stage' : get(d, 'materials.wastage.mode') === 'cost' ? `${num(get(d, 'materials.wastage.cost_pct'))}% of the box cost`
+    case 'wastage_all': return get(d, 'materials.wastage.mode') === 'stage' ? 'A % for each stage' : get(d, 'materials.wastage.mode') === 'cost' ? `${num(get(d, 'materials.wastage.cost_pct'))}% of the box cost`
       : get(d, 'materials.wastage.mode') === 'flat' ? `${num(get(d, 'materials.wastage_pct'))}% on every job`
       : `Set-up sheets per job + ${num(wastageVal('run_pct', 'plain'))}% plain running`;
     case 'other': { const oc = (d.other_charges || []).filter(c => c && c.name); return oc.length ? many(oc.map(c => c.name)) : 'None'; }
@@ -4151,10 +4189,10 @@ function alsoCard(tab) {
     .map(([, n, p, u]) => `${n} ${r(g(p), 2)}${u}`)
     .concat((cap.extras || []).includes('spot_uv') ? [`Spot UV ${r(g('finishing.spot_uv_per_m2'), 2)}/m²`] : [],
       (cap.extras || []).includes('foil') ? [`Foil ${r(g('finishing.foil_per_1000'))}/1,000`] : []);
-  if (fin.length) rows.push(['Finishing', fin.join(' · '), 'finishing']);
-  if (g('materials.wastage.mode') === 'stage') rows.push(['Wastage', 'A % for each stage', 'wastage']);
-  else if (g('materials.wastage.mode') === 'cost') rows.push(['Wastage', `${num(g('materials.wastage.cost_pct'))}% of the box cost`, 'wastage']);
-  else if (g('materials.wastage.mode') === 'flat') rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% on every job`, 'wastage']);
+  if (fin.length) rows.push(['Finishing', fin.join(' · '), 'corr_finish']);
+  if (g('materials.wastage.mode') === 'stage') rows.push(['Wastage', 'A % for each stage', 'wastage_all']);
+  else if (g('materials.wastage.mode') === 'cost') rows.push(['Wastage', `${num(g('materials.wastage.cost_pct'))}% of the box cost`, 'wastage_all']);
+  else if (g('materials.wastage.mode') === 'flat') rows.push(['Wastage', `${num(g('materials.wastage_pct'))}% on every job`, 'wastage_all']);
   else {
     const pr = tab === 'carton' || tab === 'rigid' ? 'offset' : (cap.print_methods || []).includes('flexo') ? 'flexo' : 'plain';
     rows.push(['Wastage', pr === 'plain' ? `Plain run ${num(wastageVal('run_pct', 'plain'))}%`

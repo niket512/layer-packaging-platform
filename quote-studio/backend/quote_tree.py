@@ -81,7 +81,8 @@ TREE = [
       summary=[NEW("making.conversion_by_qty", "Conversion, all in", "₹/kg", qty=True, base="making.conversion_per_kg"),
                L("making.conversion_per_kg"),
                NEW("making.conversion_includes_cutting", "Punching is inside my conversion rate", "bool"),
-               NEW("making.conversion_includes_joining", "Joining is inside my conversion rate", "bool")],
+               NEW("making.conversion_includes_joining", "Joining is inside my conversion rate", "bool"),
+               NEW("making.conversion_includes_packing", "Packing is inside my conversion rate", "bool")],
       detail=[
           G("corrugating", "Corrugating", "corrugated", [
               L("making.corrugation_by_qty", qty=True, unit="₹/kg", key="per_kg"), L("making.sheet_pasting_per_m2"), L("making.paster_sheets_hr"),
@@ -96,21 +97,6 @@ TREE = [
                 T("stitching", "Stitching", "corrugated", summary=[OPS("stitch", only=["per_box"], always=True)],
                   detail=[OPS("stitch", only=["gi_per_kg", "copper_per_kg", "nickel_per_kg", "pin_spacing_mm", "g_per_pin"])]),
             ]),
-      ]),
-
-    T("punching", "Punching and cutting", "corrugated",
-      summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True, when="need:die_cut"),
-               NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹", when="need:die_cut")],
-      detail=[
-          G("die_flat", "Die punching (flat die)", "corrugated", [
-              T("die_cost", "Die cost", "corrugated", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
-                detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
-              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
-              OPS("die_cut", only=["per_kg"]),
-              OPS("strip"),
-          ]),
-          G("rotary", "Rotary die-cutting", "corrugated", [OPS("rotary_die")]),
-          G("digital_cut", "Digital cutting", "corrugated", [OPS("digital_cut")]),
       ]),
 
     G("printing", "Printing", "corrugated", [
@@ -129,19 +115,70 @@ TREE = [
         ]),
     ]),
 
-    G("bought_inserts", "Bought inserts", "corrugated", [
-        L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
-        L("bought_inserts.pulp"), L("bought_inserts.honeycomb"),
-    ], also=["carton"], when="bought_inserts.foam|bought_inserts.epe|bought_inserts.eva|bought_inserts.pulp|bought_inserts.honeycomb"),
-    # 14 Dec: bought inserts (foam, pulp, honeycomb) are priced by size, density, cavities and moulds: not asked until we have a flow for them.
-    # The group shows only for a factory that already gave a rate, so nothing it set is hidden.
-
-    T("sheet_size", "Sheet and size", "corrugated", note="Our standard sizes", detail=[
-        L("geometry.sheet_trim_mm"), NEW("geometry.sheet_end_trim_mm", "Trim, each end of the length", "mm"), L("geometry.sheet_gap_mm"),
-        NEW("geometry.sheet_gripper_mm", "Gripper edge, on the sheet length", "mm"),
-        L("geometry.glue_flap_mm"), L("geometry.blank_allowance_by_ply"), L("geometry.max_ups"),
-        L("capability.split_big_boxes"),
+    G("corr_finish", "Surface finish", "corrugated", [
+        L("finishing.gloss_lam_per_m2"),
+        L("finishing.matte_lam_per_m2"),
+        L("finishing.soft_touch_per_m2"),
+        L("finishing.thermal_per_m2"),
+        L("finishing.pet_lam_per_m2"),
+        L("finishing.varnish_per_m2"),
+        L("finishing.uv_varnish_per_m2"),
+        L("finishing.drip_off_per_m2"),
+        L("finishing.uv_matte_per_m2"),
+        L("finishing.food_grade_per_m2"),
+        L("step_minimums.laminate"),
+        L("step_minimums.varnish"),
+        NEW("finishing.lam_setup", "Lamination set-up", "₹ a job"), NEW("finishing.coat_setup", "Coating set-up", "₹ a job"),
     ]),
+    G("corr_effects", "Effects", "corrugated", [
+        L("finishing.spot_uv_block"),
+        L("finishing.spot_uv_per_m2"),
+        L("finishing.cold_foil_block"),
+        L("finishing.cold_foil_per_1000"),
+        L("finishing.emboss_block"),
+        L("finishing.emboss_per_1000"),
+        L("finishing.deboss_block"),
+        L("finishing.deboss_per_1000"),
+        L("finishing.metallic_ink_setup"),
+        L("finishing.metallic_ink_per_1000"),
+        L("finishing.raised_uv_block"),
+        L("finishing.raised_uv_per_1000"),
+        L("finishing.textured_block"),
+        L("finishing.textured_per_1000"),
+        L("step_minimums.spot_uv"),
+        L("step_minimums.foil"),
+        L("step_minimums.emboss"),
+        L("step_minimums.metallic_ink"),
+        T("hot_foil", "Hot foil", "corrugated", when="capability.extras~foil",
+          summary=[NEW("finishing.foil_per_1000", "Hot foil run", "₹/1,000"), NEW("finishing.foil_block", "Foil block", "₹")],
+          detail=[L("finishing.foil_per_sq_in"), L("finishing.foil_block_per_sq_in"), L("finishing.foil_min_block")]),
+    ]),
+    T("punching", "Punching and cutting", "corrugated",
+      summary=[NEW("operations.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹/sheet", qty=True, when="need:die_cut"),
+               NEW("operations.die_cut.simple_die", "Die, one-time (blank: inside the sheet rate)", "₹", when="need:die_cut")],
+      detail=[
+          G("die_flat", "Die punching (flat die)", "corrugated", [
+              T("die_cost", "Die cost", "corrugated", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
+                detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
+              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
+              OPS("die_cut", only=["per_kg"]),
+              OPS("strip"),
+          ]),
+          G("rotary", "Rotary die-cutting", "corrugated", [OPS("rotary_die")]),
+          G("digital_cut", "Digital cutting", "corrugated", [OPS("digital_cut")]),
+      ]),
+
+    # 15 Dec (panel matrix M2): Inserts, a rate table by kind. Bought kinds at your price; kinds made here (partition, die-cut insert,
+    # paperboard) are priced from your board and Cutting. Mono carton shows the bought rows inside its own Inserts card.
+    G("corr_inserts", "Inserts", "corrugated", [
+        L("bought_inserts.unit"), L("bought_inserts.foam"), L("bought_inserts.epe"), L("bought_inserts.eva"),
+        L("bought_inserts.pulp"), L("bought_inserts.honeycomb"), OPS("hand_assembly"),
+    ], also=["carton"], when="capability.inserts", pointer="Bought insert prices: under Corrugated → Inserts"),
+    T("corr_packing", "Packing", "corrugated",
+      summary=[L("making.packing_per_box")],
+      detail=[NEW("making.packing.labour_per_box", "Packing labour", "₹ a box"),
+              NEW("making.packing.shrink_per_bundle", "Shrink-wrap, a bundle", "₹"), NEW("making.packing.per_bundle", "Boxes in a bundle", "boxes"),
+              NEW("making.packing.shipper_inr", "Shipper carton", "₹"), NEW("making.packing.per_shipper", "Boxes in a shipper", "boxes")]),
 
     # ===== Mono carton =========================================================================================
     # 15 Dec (mono v3, research/factory-feedback/BUILD_MONO_CARTON_V3.md): shop-floor order. The set-once settings (sheet sizes, press and
@@ -149,12 +186,14 @@ TREE = [
     # 15 Dec (mono v4, AUDIT_MONO_CARTON_PANEL.md): every component is the carton's own card, in shop-floor order. A blank carton rate keeps
     # the shared one (a saved card prices as it did); "Same as Corrugated" copies them in.
     # 15 Dec (mono v5, the aligned model): every component card is one Quick/Full tick. Quick = the owner's rates; "In detail" adds the parts.
-    T("carton_board", "Board", "carton",
-      summary=[L("carton.boards", always=True)],
-      detail=[NEW("carton.board_freight_pct", "Inward freight on board", "%"), NEW("carton.sheeting_per_kg", "Sheeting reels into sheets", "₹/kg"),
-              T("metallic", "Metallic board", "carton", note="Not offered", detail=[
-                  L("capability.extras_metallic"), L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
-              ])]),
+    # 15 Dec (panel matrix, PANEL_MATRIX.md): Board is a price list (R2); freight and sheeting are rows, as Corrugated's inward freight
+    G("carton_board", "Board", "carton", [
+        L("carton.boards"),
+        NEW("carton.board_freight_pct", "Inward freight on board", "%"), NEW("carton.sheeting_per_kg", "Sheeting reels into sheets", "₹/kg"),
+        T("metallic", "Metallic board", "carton", note="Not offered", detail=[
+            L("capability.extras_metallic"), L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
+        ]),
+    ]),
 
     # 15 Dec (mono v5): Printing reads as Corrugated's: one table, a row a method (plate, make-ready, run, minimum, other), no Quick/Full;
     # the offset extras that don't fit a column are rows under it (maker.js cartonPrintSheet)
@@ -177,46 +216,43 @@ TREE = [
         NEW("printing.proof_inr", "Proof, on a new design", "₹", when="capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~digital|capability.print_methods_by_type.carton~screen"),
     ]),
 
-    T("carton_finish", "Surface finish", "carton",
-      summary=[
-            NEW("carton.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", always=True, when="capability.finishes~gloss_lam"),
-            NEW("carton.finish.matte_lam_per_m2", "Matte lamination", "₹/m²", always=True, when="capability.finishes~matte_lam"),
-            NEW("carton.finish.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", always=True, when="capability.finishes~soft_touch"),
-            NEW("carton.finish.thermal_per_m2", "Thermal lamination", "₹/m²", always=True, when="capability.finishes~thermal"),
-            NEW("carton.finish.pet_lam_per_m2", "PET lamination", "₹/m²", always=True, when="capability.finishes~pet_lam"),
-            NEW("carton.finish.varnish_per_m2", "Water-based coating", "₹/m²", always=True, when="capability.finishes~varnish"),
-            NEW("carton.finish.uv_varnish_per_m2", "UV varnish", "₹/m²", always=True, when="capability.finishes~uv_varnish"),
-            NEW("carton.finish.drip_off_per_m2", "Drip-off UV", "₹/m²", always=True, when="capability.finishes~drip_off"),
-            NEW("carton.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", always=True, when="capability.finishes~uv_matte"),
-            NEW("carton.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", always=True, when="capability.finishes~food_grade"),
-      ],
-      detail=[NEW("carton.finish.lam_setup", "Lamination set-up", "₹ a job"), NEW("carton.finish.coat_setup", "Coating set-up", "₹ a job"),
-              NEW("carton.minimums.laminate", "Lamination minimum", "₹/job"), NEW("carton.minimums.varnish", "Coating minimum", "₹/job")]),
+    G("carton_finish", "Surface finish", "carton", [
+        NEW("carton.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", when="capability.finishes~gloss_lam"),
+        NEW("carton.finish.matte_lam_per_m2", "Matte lamination", "₹/m²", when="capability.finishes~matte_lam"),
+        NEW("carton.finish.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", when="capability.finishes~soft_touch"),
+        NEW("carton.finish.thermal_per_m2", "Thermal lamination", "₹/m²", when="capability.finishes~thermal"),
+        NEW("carton.finish.pet_lam_per_m2", "PET lamination", "₹/m²", when="capability.finishes~pet_lam"),
+        NEW("carton.finish.varnish_per_m2", "Water-based coating", "₹/m²", when="capability.finishes~varnish"),
+        NEW("carton.finish.uv_varnish_per_m2", "UV varnish", "₹/m²", when="capability.finishes~uv_varnish"),
+        NEW("carton.finish.drip_off_per_m2", "Drip-off UV", "₹/m²", when="capability.finishes~drip_off"),
+        NEW("carton.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", when="capability.finishes~uv_matte"),
+        NEW("carton.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", when="capability.finishes~food_grade"),
+        NEW("carton.minimums.laminate", "Lamination minimum", "₹/job"), NEW("carton.minimums.varnish", "Coating minimum", "₹/job"),
+        NEW("carton.finish.lam_setup", "Lamination set-up", "₹ a job"), NEW("carton.finish.coat_setup", "Coating set-up", "₹ a job"),
+    ]),
 
-    T("carton_effects", "Effects", "carton",
-      summary=[
-            NEW("carton.finish.spot_uv_block", "Spot UV screen", "₹", always=True, when="capability.extras~spot_uv"),
-            NEW("carton.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", always=True, when="capability.extras~spot_uv"),
-            NEW("carton.finish.cold_foil_block", "Cold foil plate", "₹", always=True, when="capability.extras~cold_foil"),
-            NEW("carton.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", always=True, when="capability.extras~cold_foil"),
-            NEW("carton.finish.emboss_block", "Emboss block", "₹", always=True, when="capability.extras~emboss"),
-            NEW("carton.finish.emboss_per_1000", "Embossing run", "₹/1,000", always=True, when="capability.extras~emboss"),
-            NEW("carton.finish.deboss_block", "Deboss block", "₹", always=True, when="capability.extras~deboss"),
-            NEW("carton.finish.deboss_per_1000", "Debossing run", "₹/1,000", always=True, when="capability.extras~deboss"),
-            NEW("carton.finish.metallic_ink_setup", "Metallic ink set-up", "₹/job", always=True, when="capability.extras~metallic_ink"),
-            NEW("carton.finish.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", always=True, when="capability.extras~metallic_ink"),
-            NEW("carton.finish.raised_uv_block", "Raised UV screen", "₹", always=True, when="capability.extras~raised_uv"),
-            NEW("carton.finish.raised_uv_per_1000", "Raised UV run", "₹/1,000", always=True, when="capability.extras~raised_uv"),
-            NEW("carton.finish.textured_block", "Texture plate", "₹", always=True, when="capability.extras~textured"),
-            NEW("carton.finish.textured_per_1000", "Textured effect run", "₹/1,000", always=True, when="capability.extras~textured"),
-            NEW("carton.finish.foil_per_1000", "Hot foil run", "₹/1,000", when="capability.extras~foil"),
-            NEW("carton.finish.foil_block", "Foil block", "₹", when="capability.extras~foil"),
-      ],
-      detail=[NEW("carton.finish.foil_per_sq_in", "Hot foil by area (instead of the run)", "₹/sq in", when="capability.extras~foil"),
-              NEW("carton.finish.foil_block_per_sq_in", "Foil block by area", "₹/sq in", when="capability.extras~foil"),
-              NEW("carton.finish.foil_min_block", "Foil block minimum", "₹", when="capability.extras~foil"),
-              NEW("carton.minimums.spot_uv", "Spot UV minimum", "₹/job"), NEW("carton.minimums.foil", "Foil minimum", "₹/job"),
-              NEW("carton.minimums.emboss", "Emboss minimum", "₹/job"), NEW("carton.minimums.metallic_ink", "Metallic ink minimum", "₹/job")]),
+    G("carton_effects", "Effects", "carton", [
+        NEW("carton.finish.spot_uv_block", "Spot UV screen", "₹", when="capability.extras~spot_uv"),
+        NEW("carton.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", when="capability.extras~spot_uv"),
+        NEW("carton.finish.cold_foil_block", "Cold foil plate", "₹", when="capability.extras~cold_foil"),
+        NEW("carton.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", when="capability.extras~cold_foil"),
+        NEW("carton.finish.emboss_block", "Emboss block", "₹", when="capability.extras~emboss"),
+        NEW("carton.finish.emboss_per_1000", "Embossing run", "₹/1,000", when="capability.extras~emboss"),
+        NEW("carton.finish.deboss_block", "Deboss block", "₹", when="capability.extras~deboss"),
+        NEW("carton.finish.deboss_per_1000", "Debossing run", "₹/1,000", when="capability.extras~deboss"),
+        NEW("carton.finish.metallic_ink_setup", "Metallic ink set-up", "₹/job", when="capability.extras~metallic_ink"),
+        NEW("carton.finish.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", when="capability.extras~metallic_ink"),
+        NEW("carton.finish.raised_uv_block", "Raised UV screen", "₹", when="capability.extras~raised_uv"),
+        NEW("carton.finish.raised_uv_per_1000", "Raised UV run", "₹/1,000", when="capability.extras~raised_uv"),
+        NEW("carton.finish.textured_block", "Texture plate", "₹", when="capability.extras~textured"),
+        NEW("carton.finish.textured_per_1000", "Textured effect run", "₹/1,000", when="capability.extras~textured"),
+        NEW("carton.minimums.spot_uv", "Spot UV minimum", "₹/job"), NEW("carton.minimums.foil", "Foil minimum", "₹/job"),
+        NEW("carton.minimums.emboss", "Emboss minimum", "₹/job"), NEW("carton.minimums.metallic_ink", "Metallic ink minimum", "₹/job"),
+        T("carton_foil", "Hot foil", "carton", when="capability.extras~foil",
+          summary=[NEW("carton.finish.foil_per_1000", "Hot foil run", "₹/1,000"), NEW("carton.finish.foil_block", "Foil block", "₹")],
+          detail=[NEW("carton.finish.foil_per_sq_in", "Hot foil by area", "₹/sq in"), NEW("carton.finish.foil_block_per_sq_in", "Foil block by area", "₹/sq in"),
+                  NEW("carton.finish.foil_min_block", "Foil block minimum", "₹")]),
+    ]),
 
     T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton. A rigid box takes one wrap die for each wrapped part",
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
@@ -246,9 +282,11 @@ TREE = [
               NEW("carton.folder_gluer.corner6_per_1000", "6-corner gluing (hexagon), extra", "₹/1,000 cartons"),
               NEW("carton.hang_tab_per_1000", "Hang-tab hole punching", "₹/1,000 cartons")]),
 
-    T("carton_inserts", "Inserts", "carton", when="capability.inserts",
-      summary=[NEW("carton.insert_per_piece", "Insert, made and fitted", "₹ a piece")],
-      detail=[NEW("carton.insert_fit_per_box", "Fitting an insert", "₹ a carton")]),     # made here: your board, Cutting and this; bought: Bought inserts
+    # Inserts (M2): a rate table by kind. The carton's own fitting; the bought kinds are Corrugated's rows (drawn inside this card, or a
+    # pointer line when the factory makes corrugated). Kinds made here are priced from the board and Cutting.
+    G("carton_inserts", "Inserts", "carton", [
+        NEW("carton.insert_fit_per_box", "Fitting an insert", "₹ a carton"),
+    ], when="capability.inserts"),
 
     T("carton_packing", "Packing", "carton",
       summary=[NEW("carton.packing_per_box", "Packing, per carton", "₹ a carton")],
@@ -256,76 +294,62 @@ TREE = [
               NEW("carton.packing.shrink_per_bundle", "Shrink-wrap, a bundle", "₹"), NEW("carton.packing.per_bundle", "Cartons in a bundle", "cartons"),
               NEW("carton.packing.shipper_inr", "Shipper carton", "₹"), NEW("carton.packing.per_shipper", "Cartons in a shipper", "cartons")]),
 
-    G("carton_other", "Other charges", "carton", [
-        NEW("carton.other_charges", "Other charges on cartons", "table:other"),
-    ]),
-
-    T("carton_wastage", "Wastage", "carton",
-      mode={"path": "carton.wastage.mode", "simple": None, "detail": "sheets"},
-      summary=[NEW("carton.wastage.cost_pct", "Wastage + rejection", "%"), NEW("carton.wastage.cost_base", "Applies to", "cost_base"),
-               NEW("carton.wastage.job_sheets", "Set-up sheets a job", "sheets")],
-      detail=[NEW("carton.wastage.offset_per_colour", "Make-ready sheets, per colour", "sheets"), NEW("carton.wastage.lamination", "Lamination set-up sheets", "sheets"),
-              NEW("carton.wastage.die_cut", "Die-cutting set-up sheets", "sheets"), NEW("carton.wastage.gluing", "Gluing set-up sheets", "sheets"),
-              NEW("carton.wastage.run_pct", "Running wastage", "%")]),
-
-    # ===== Rigid ===============================================================================================
     # ===== Rigid (15 Dec, rigid v1) ===========================================================================
     # Shop-floor order. Printing, Surface finish, Effects, Lining, Closures, Inserts and Packing are rigid's own cards: a blank rate
     # uses the shared one (a saved card prices as it did); "Same as Corrugated / Mono carton" copies them in. Cutting is the carton's
     # (a pointer when the factory makes cartons). Set-once rows are under Factory → Rigid boxes.
-    G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa")]),
+    G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa"), NEW("rigid.board_freight_pct", "Inward freight on board", "%")]),
     G("rigid_wrap", "Wrap paper", "rigid", [L("rigid.wraps"), L("rigid.printed_wrap_per_sheet")]),
-    # 15 Dec: the wrap's own printing, the same rows as Mono carton with its own numbers (a blank one keeps the shared rate)
+    # 15 Dec (panel matrix M5): the wrap's own printing, one rate table as Corrugated and Mono carton (maker.js rigidPrintSheet)
     G("rigid_print", "Printing", "rigid", [
-        T("rigid_offset", "Offset printing", "rigid", when="capability.print_methods_by_type.rigid~offset",
-          summary=[NEW("rigid.print.offset_quick_per_sheet", "Printing, per colour", "₹ a sheet"), NEW("rigid.print.offset_plate", "Plate, per colour", "₹", always=True),
-                   NEW("rigid.print.offset_min_1000", "Charge at least 1,000 sheets", "bool")],
-          detail=[NEW("rigid.print.offset_makeready", "Make-ready, per colour", "₹"), NEW("rigid.print.offset_per_1000", "Run, per colour", "₹/1,000 sheets"),
-                  NEW("rigid.print.pantone_setup", "Pantone ink, each", "₹ a job"), NEW("rigid.print.offset_extra_pass", "Second pass on the press", "₹ a job")]),
+        G("rigid_offset", "Offset printing", "rigid", [
+            NEW("rigid.print.offset_plate", "Plate, per colour", "₹"), NEW("rigid.print.offset_makeready", "Make-ready, per colour", "₹"),
+            NEW("rigid.print.offset_per_1000", "Run, per colour", "₹/1,000 sheets"), NEW("rigid.minimums.offset", "Offset minimum", "₹/job"),
+            NEW("rigid.print.pantone_setup", "Pantone ink, each", "₹ a job", when="capability.pantone"),
+            NEW("rigid.print.offset_extra_pass", "Second pass on the press", "₹ a job"),
+        ], when="capability.print_methods_by_type.rigid~offset"),
         G("rigid_digital", "Digital printing", "rigid", [L("rigid.print.digital_card_per_m2"), L("rigid.print.digital_card_setup")],
           when="capability.print_methods_by_type.rigid~digital"),
-        G("rigid_screen", "Screen printing", "rigid", [L("rigid.print.screen_card_setup"), L("rigid.print.screen_card_per_1000")],
+        G("rigid_screen", "Screen printing", "rigid", [L("rigid.print.screen_card_setup"), L("rigid.print.screen_card_per_1000"),
+                                                       NEW("rigid.minimums.screen_card", "Screen minimum", "₹/job")],
           when="capability.print_methods_by_type.rigid~screen"),
     ]),
-    T("rigid_finish", "Surface finish", "rigid",
-      summary=[
-        NEW("rigid.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", always=True, when="capability.finishes~gloss_lam"),
-        NEW("rigid.finish.matte_lam_per_m2", "Matte lamination", "₹/m²", always=True, when="capability.finishes~matte_lam"),
-        NEW("rigid.finish.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", always=True, when="capability.finishes~soft_touch"),
-        NEW("rigid.finish.thermal_per_m2", "Thermal lamination", "₹/m²", always=True, when="capability.finishes~thermal"),
-        NEW("rigid.finish.pet_lam_per_m2", "PET lamination", "₹/m²", always=True, when="capability.finishes~pet_lam"),
-        NEW("rigid.finish.varnish_per_m2", "Water-based coating", "₹/m²", always=True, when="capability.finishes~varnish"),
-        NEW("rigid.finish.uv_varnish_per_m2", "UV varnish", "₹/m²", always=True, when="capability.finishes~uv_varnish"),
-        NEW("rigid.finish.drip_off_per_m2", "Drip-off UV", "₹/m²", always=True, when="capability.finishes~drip_off"),
-        NEW("rigid.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", always=True, when="capability.finishes~uv_matte"),
-        NEW("rigid.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", always=True, when="capability.finishes~food_grade"),
-      ],
-      detail=[NEW("rigid.finish.lam_setup", "Lamination set-up", "₹ a job"), NEW("rigid.finish.coat_setup", "Coating set-up", "₹ a job"),
-              NEW("rigid.minimums.laminate", "Lamination minimum", "₹/job"), NEW("rigid.minimums.varnish", "Coating minimum", "₹/job")]),
-    T("rigid_effects", "Effects", "rigid",
-      summary=[
-        NEW("rigid.finish.spot_uv_block", "Spot UV screen", "₹", always=True, when="capability.extras~spot_uv"),
-        NEW("rigid.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", always=True, when="capability.extras~spot_uv"),
-        NEW("rigid.finish.cold_foil_block", "Cold foil plate", "₹", always=True, when="capability.extras~cold_foil"),
-        NEW("rigid.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", always=True, when="capability.extras~cold_foil"),
-        NEW("rigid.finish.emboss_block", "Emboss block", "₹", always=True, when="capability.extras~emboss"),
-        NEW("rigid.finish.emboss_per_1000", "Embossing run", "₹/1,000", always=True, when="capability.extras~emboss"),
-        NEW("rigid.finish.deboss_block", "Deboss block", "₹", always=True, when="capability.extras~deboss"),
-        NEW("rigid.finish.deboss_per_1000", "Debossing run", "₹/1,000", always=True, when="capability.extras~deboss"),
-        NEW("rigid.finish.metallic_ink_setup", "Metallic ink set-up", "₹/job", always=True, when="capability.extras~metallic_ink"),
-        NEW("rigid.finish.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", always=True, when="capability.extras~metallic_ink"),
-        NEW("rigid.finish.raised_uv_block", "Raised UV screen", "₹", always=True, when="capability.extras~raised_uv"),
-        NEW("rigid.finish.raised_uv_per_1000", "Raised UV run", "₹/1,000", always=True, when="capability.extras~raised_uv"),
-        NEW("rigid.finish.textured_block", "Texture plate", "₹", always=True, when="capability.extras~textured"),
-        NEW("rigid.finish.textured_per_1000", "Textured effect run", "₹/1,000", always=True, when="capability.extras~textured"),
-            NEW("rigid.finish.foil_per_1000", "Hot foil run", "₹/1,000", when="capability.extras~foil"),
-            NEW("rigid.finish.foil_block", "Foil block", "₹", when="capability.extras~foil"),
-      ],
-      detail=[NEW("rigid.finish.foil_per_sq_in", "Hot foil by area (instead of the run)", "₹/sq in", when="capability.extras~foil"),
-              NEW("rigid.finish.foil_block_per_sq_in", "Foil block by area", "₹/sq in", when="capability.extras~foil"),
-              NEW("rigid.finish.foil_min_block", "Foil block minimum", "₹", when="capability.extras~foil"),
-              NEW("rigid.minimums.spot_uv", "Spot UV minimum", "₹/job"), NEW("rigid.minimums.foil", "Foil minimum", "₹/job"),
-              NEW("rigid.minimums.emboss", "Emboss minimum", "₹/job"), NEW("rigid.minimums.metallic_ink", "Metallic ink minimum", "₹/job")]),
+    G("rigid_finish", "Surface finish", "rigid", [
+        NEW("rigid.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", when="capability.finishes~gloss_lam"),
+        NEW("rigid.finish.matte_lam_per_m2", "Matte lamination", "₹/m²", when="capability.finishes~matte_lam"),
+        NEW("rigid.finish.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", when="capability.finishes~soft_touch"),
+        NEW("rigid.finish.thermal_per_m2", "Thermal lamination", "₹/m²", when="capability.finishes~thermal"),
+        NEW("rigid.finish.pet_lam_per_m2", "PET lamination", "₹/m²", when="capability.finishes~pet_lam"),
+        NEW("rigid.finish.varnish_per_m2", "Water-based coating", "₹/m²", when="capability.finishes~varnish"),
+        NEW("rigid.finish.uv_varnish_per_m2", "UV varnish", "₹/m²", when="capability.finishes~uv_varnish"),
+        NEW("rigid.finish.drip_off_per_m2", "Drip-off UV", "₹/m²", when="capability.finishes~drip_off"),
+        NEW("rigid.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", when="capability.finishes~uv_matte"),
+        NEW("rigid.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", when="capability.finishes~food_grade"),
+        NEW("rigid.minimums.laminate", "Lamination minimum", "₹/job"), NEW("rigid.minimums.varnish", "Coating minimum", "₹/job"),
+        NEW("rigid.finish.lam_setup", "Lamination set-up", "₹ a job"), NEW("rigid.finish.coat_setup", "Coating set-up", "₹ a job"),
+    ]),
+    G("rigid_effects", "Effects", "rigid", [
+        NEW("rigid.finish.spot_uv_block", "Spot UV screen", "₹", when="capability.extras~spot_uv"),
+        NEW("rigid.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", when="capability.extras~spot_uv"),
+        NEW("rigid.finish.cold_foil_block", "Cold foil plate", "₹", when="capability.extras~cold_foil"),
+        NEW("rigid.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", when="capability.extras~cold_foil"),
+        NEW("rigid.finish.emboss_block", "Emboss block", "₹", when="capability.extras~emboss"),
+        NEW("rigid.finish.emboss_per_1000", "Embossing run", "₹/1,000", when="capability.extras~emboss"),
+        NEW("rigid.finish.deboss_block", "Deboss block", "₹", when="capability.extras~deboss"),
+        NEW("rigid.finish.deboss_per_1000", "Debossing run", "₹/1,000", when="capability.extras~deboss"),
+        NEW("rigid.finish.metallic_ink_setup", "Metallic ink set-up", "₹/job", when="capability.extras~metallic_ink"),
+        NEW("rigid.finish.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", when="capability.extras~metallic_ink"),
+        NEW("rigid.finish.raised_uv_block", "Raised UV screen", "₹", when="capability.extras~raised_uv"),
+        NEW("rigid.finish.raised_uv_per_1000", "Raised UV run", "₹/1,000", when="capability.extras~raised_uv"),
+        NEW("rigid.finish.textured_block", "Texture plate", "₹", when="capability.extras~textured"),
+        NEW("rigid.finish.textured_per_1000", "Textured effect run", "₹/1,000", when="capability.extras~textured"),
+        NEW("rigid.minimums.spot_uv", "Spot UV minimum", "₹/job"), NEW("rigid.minimums.foil", "Foil minimum", "₹/job"),
+        NEW("rigid.minimums.emboss", "Emboss minimum", "₹/job"), NEW("rigid.minimums.metallic_ink", "Metallic ink minimum", "₹/job"),
+        T("rigid_foil", "Hot foil", "rigid", when="capability.extras~foil",
+          summary=[NEW("rigid.finish.foil_per_1000", "Hot foil run", "₹/1,000"), NEW("rigid.finish.foil_block", "Foil block", "₹")],
+          detail=[NEW("rigid.finish.foil_per_sq_in", "Hot foil by area", "₹/sq in"), NEW("rigid.finish.foil_block_per_sq_in", "Foil block by area", "₹/sq in"),
+                  NEW("rigid.finish.foil_min_block", "Foil block minimum", "₹")]),
+    ]),
     T("rigid_making", "Making", "rigid",
       summary=[NEW("rigid.make_per_box_by_design", "Making, ₹ a box", "table:rigid_make_by_design")],
       detail=[
@@ -352,38 +376,17 @@ TREE = [
         L("rigid.inserts.eva_per_m2"), L("rigid.inserts.foam_per_m2"), L("rigid.inserts.satin_per_box"), L("rigid.inserts.velvet_per_box"),
         NEW("rigid.inserts.paperboard_make", "Paperboard insert, making", "₹ an insert", when="capability.rigid.inserts~paperboard"),
     ]),
-    G("rigid_packing", "Packing", "rigid", [
-        NEW("rigid.packing_per_box", "Packing, per box", "₹ a box"),
-    ]),
+    T("rigid_packing", "Packing", "rigid",
+      summary=[NEW("rigid.packing_per_box", "Packing, per box", "₹ a box")],
+      detail=[NEW("rigid.packing.labour_per_box", "Packing labour", "₹ a box"),
+              NEW("rigid.packing.shrink_per_bundle", "Shrink-wrap, a bundle", "₹"), NEW("rigid.packing.per_bundle", "Boxes in a bundle", "boxes"),
+              NEW("rigid.packing.shipper_inr", "Shipper carton", "₹"), NEW("rigid.packing.per_shipper", "Boxes in a shipper", "boxes")]),
 
     # ===== For every box type ==================================================================================
-    G("extra_work", "Extra work", "common", [OPS("hand_assembly")]),
-
-    T("packing", "Packing", "common", note="Inside conversion", detail=[L("making.packing_per_box")]),
-
-    G("finishing", "Finishing", "common", [
-        L("finishing.gloss_lam_per_m2"), L("finishing.matte_lam_per_m2"), L("finishing.soft_touch_per_m2"), L("finishing.thermal_per_m2"),
-        L("finishing.pet_lam_per_m2"), L("finishing.varnish_per_m2"), L("finishing.uv_varnish_per_m2"), L("finishing.drip_off_per_m2"),
-        L("finishing.uv_matte_per_m2"), L("finishing.food_grade_per_m2"),
-        T("finish_minimums", "Finishing minimums", "common", note="No minimum", detail=[
-            L("step_minimums.laminate"), L("step_minimums.varnish"), L("step_minimums.spot_uv"), L("step_minimums.foil"),
-            L("step_minimums.emboss"), L("step_minimums.metallic_ink"),
-        ]),
-        G("effects", "Special effects", "common", [
-            L("finishing.spot_uv_block"), L("finishing.spot_uv_per_m2"),
-            T("hot_foil", "Hot foil", "common",
-              summary=[NEW("finishing.foil_per_1000", "Hot foil run", "₹/1,000"), NEW("finishing.foil_block", "Foil block", "₹")],
-              detail=[L("finishing.foil_per_sq_in"), L("finishing.foil_block_per_sq_in"), L("finishing.foil_min_block")]),
-            L("finishing.cold_foil_block"), L("finishing.cold_foil_per_1000"),
-            L("finishing.emboss_block"), L("finishing.emboss_per_1000"),
-            L("finishing.deboss_block"), L("finishing.deboss_per_1000"),
-            L("finishing.metallic_ink_setup"), L("finishing.metallic_ink_per_1000"),
-            L("finishing.raised_uv_block"), L("finishing.raised_uv_per_1000"),
-            L("finishing.textured_block"), L("finishing.textured_per_1000"),
-        ]),
-    ]),
-
-    T("wastage", "Wastage", "common",
+    # 15 Dec (panel matrix): the shared band holds overlays only (Wastage, Profit and terms, Other charges, Delivery). Finishing, Effects,
+    # Packing and insert fitting are each box type's own cards.
+    G("wastage_all", "Wastage", "common", [
+    T("wastage", "All box types", "common",
       mode={"path": "materials.wastage.mode", "simple": "cost", "detail": "stage"},
       summary=[NEW("materials.wastage.cost_by_qty", "Wastage + rejection", "%", qty=True, key="pct", base="materials.wastage.cost_pct"),
                L("materials.wastage.cost_pct", label="Wastage + rejection (from 1 box)", unit="%"),
@@ -414,6 +417,15 @@ TREE = [
               ]),
           ], when="materials.wastage.mode=dynamic|materials.wastage.mode=flat"),
       ]),
+
+        # M3: Mono carton, if different: its own % (blank = the % above), or counted in sheets (D2)
+        T("carton_wastage", "Mono carton, if different", "common", when="capability.materials~carton&capability.carton_backings~card",
+          mode={"path": "carton.wastage.mode", "simple": None, "detail": "sheets"},
+          summary=[NEW("carton.wastage.cost_pct", "Wastage + rejection, mono cartons", "%")],
+          detail=[NEW("carton.wastage.offset_per_colour", "Make-ready sheets, per colour", "sheets"), NEW("carton.wastage.lamination", "Lamination set-up sheets", "sheets"),
+                  NEW("carton.wastage.die_cut", "Die-cutting set-up sheets", "sheets"), NEW("carton.wastage.gluing", "Gluing set-up sheets", "sheets"),
+                  NEW("carton.wastage.run_pct", "Running wastage", "%")]),
+    ]),
 
     G("profit_terms", "Profit and terms", "common", [
         L("commercial.margin_pct"), L("commercial.margin_by_qty", qty=True, unit="%", key="margin_pct", base="commercial.margin_pct"),

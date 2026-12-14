@@ -2776,8 +2776,8 @@
  },
  {
   "key": "carton.wastage.cost_pct",
-  "label": "Wastage + rejection, cartons",
-  "text": "Your wastage on cartons as % of the board (or the whole cost). Blank: your % for every box type."
+  "label": "Wastage + rejection, mono cartons",
+  "text": "Your wastage on mono cartons, if it differs, as % of the cost. Blank: the % above."
  },
  {
   "key": "carton.wastage.cost_base",
@@ -2793,5 +2793,90 @@
   "key": "carton.max_colours",
   "label": "Colours on cartons, at most",
   "text": "The most colours you print on a mono carton. Blank: your press."
+ },
+ {
+  "key": "making.conversion_includes_packing",
+  "label": "Packing is inside my conversion rate",
+  "text": "Tick if your conversion rate already covers packing. Packing then prices nothing on corrugated boxes."
+ },
+ {
+  "key": "making.packing.labour_per_box",
+  "label": "Packing labour",
+  "text": "Counting and packing finished boxes, ₹ a box."
+ },
+ {
+  "key": "making.packing.shrink_per_bundle",
+  "label": "Shrink-wrap, a bundle",
+  "text": "Shrink-wrapping one bundle of boxes, ₹ a bundle."
+ },
+ {
+  "key": "making.packing.per_bundle",
+  "label": "Boxes in a bundle",
+  "text": "How many boxes you bundle together."
+ },
+ {
+  "key": "making.packing.shipper_inr",
+  "label": "Shipper carton",
+  "text": "One outer carton the boxes are packed in, ₹ each."
+ },
+ {
+  "key": "making.packing.per_shipper",
+  "label": "Boxes in a shipper",
+  "text": "How many boxes go in one outer carton."
+ },
+ {
+  "key": "rigid.packing.labour_per_box",
+  "label": "Packing labour",
+  "text": "Wrapping and packing finished rigid boxes, ₹ a box."
+ },
+ {
+  "key": "rigid.packing.shrink_per_bundle",
+  "label": "Shrink-wrap, a bundle",
+  "text": "Shrink-wrapping one bundle of boxes, ₹ a bundle."
+ },
+ {
+  "key": "rigid.packing.per_bundle",
+  "label": "Boxes in a bundle",
+  "text": "How many rigid boxes you bundle together."
+ },
+ {
+  "key": "rigid.packing.shipper_inr",
+  "label": "Shipper carton",
+  "text": "One outer carton the boxes are packed in, ₹ each."
+ },
+ {
+  "key": "rigid.packing.per_shipper",
+  "label": "Boxes in a shipper",
+  "text": "How many rigid boxes go in one outer carton."
+ },
+ {
+  "key": "rigid.board_freight_pct",
+  "label": "Inward freight on board",
+  "text": "What bringing greyboard to your factory adds, as % of its price. Blank: none."
+ },
+ {
+  "key": "rigid.minimums.offset",
+  "label": "Offset minimum, wraps",
+  "text": "Lowest charge for printing a wrap job. Blank: your Mono carton offset minimum."
+ },
+ {
+  "key": "rigid.minimums.screen_card",
+  "label": "Screen minimum, wraps",
+  "text": "Lowest charge for screen printing a wrap job. Blank: no minimum."
+ },
+ {
+  "key": "finishing.lam_setup",
+  "label": "Lamination set-up",
+  "text": "Setting up the laminator, once a job. Blank: none."
+ },
+ {
+  "key": "finishing.coat_setup",
+  "label": "Coating set-up",
+  "text": "Setting up the coater, once a job. Blank: none."
+ },
+ {
+  "key": "other_charges[].applies",
+  "label": "Applies to",
+  "text": "Which box types this charge is added to. Every box type, or one."
  }
 ]

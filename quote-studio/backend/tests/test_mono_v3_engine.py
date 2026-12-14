@@ -286,13 +286,13 @@ class OffsetQuickOnRigidWraps(unittest.TestCase):
         self.assertTrue(q["can_make"], q.get("cannot"))
         return q["selected"]["per_box"]
 
-    def test_the_quick_rate_prices_the_wrap_print(self):
-        self.assertGreater(self.price(print_={"offset_quick_per_sheet": 10.0}), self.price(print_={"offset_quick_per_sheet": 5.0}))
+    # 15 Dec (panel matrix M5): the wrap's printing is one rate table, as on Corrugated and Mono carton (no Quick form)
+    def test_the_wraps_own_run_prices_the_wrap_print(self):
+        self.assertGreater(self.price(print_={"offset_per_1000": 900}), self.price(print_={"offset_per_1000": 300}))
 
-    def test_the_greyed_detail_never_prices_it(self):
-        a = self.price(print_={"offset_quick_per_sheet": 5.0})
-        b = self.price(print_={"offset_quick_per_sheet": 5.0, "offset_makeready": 99999, "offset_per_1000": 99999}, offset_makeready=99999)
-        self.assertEqual(a, b)
+    def test_a_blank_own_rate_uses_the_shared_one(self):
+        self.assertGreater(self.price(offset_per_1000=900), self.price(offset_per_1000=300))
+        self.assertEqual(self.price(print_={"offset_per_1000": 300}, offset_per_1000=900), self.price(print_={"offset_per_1000": 300}, offset_per_1000=300))
 
     def test_the_cartons_quick_form_does_not_price_a_wrap(self):
         a = self.price(mode="detail")

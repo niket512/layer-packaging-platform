@@ -1,0 +1,113 @@
+"""The Quotation panels follow research/factory-feedback/PANEL_MATRIX.md (approved 15 Dec 2026). Any difference fails here.
+
+Patterns (R2): list and table = a group (table: drawn as one rate table, maker.js SHEET_NODES); qf = a Quick/Full tick; pointer = a node
+another tab owns. Order (R1) is shop-floor order; a node another tab owns sits where maker.js ALSO_AFTER puts it."""
+import re
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import quote_tree  # noqa: E402
+
+JS = (Path(__file__).resolve().parents[2] / "web" / "maker" / "maker.js").read_text()
+
+MATRIX = {
+    "corrugated": [("board", "list"), ("conversion", "qf"), ("printing", "table"), ("corr_finish", "table"), ("corr_effects", "table"),
+                   ("punching", "qf"), ("carton_window", "pointer"), ("corr_inserts", "table"), ("corr_packing", "qf")],
+    "carton": [("carton_board", "list"), ("carton_print", "table"), ("carton_finish", "table"), ("carton_effects", "table"), ("carton_die", "qf"),
+               ("carton_window", "qf"), ("carton_glue", "qf"), ("carton_inserts", "table"), ("carton_packing", "qf")],
+    "rigid": [("rigid_board", "list"), ("rigid_wrap", "list"), ("rigid_print", "table"), ("rigid_finish", "table"), ("rigid_effects", "table"),
+              ("carton_die", "pointer"), ("rigid_making", "qf"), ("rigid_lining", "list"), ("rigid_closures", "qf"), ("rigid_inserts", "table"),
+              ("rigid_packing", "qf")],
+    "common": [("wastage_all", "overlay"), ("profit_terms", "overlay"), ("delivery", "overlay")],
+}
+COMPONENT = {   # the same component on every tab has the same pattern (R6)
+    "Printing": ["printing", "carton_print", "rigid_print"], "Surface finish": ["corr_finish", "carton_finish", "rigid_finish"],
+    "Effects": ["corr_effects", "carton_effects", "rigid_effects"], "Inserts": ["corr_inserts", "carton_inserts", "rigid_inserts"],
+    "Packing": ["corr_packing", "carton_packing", "rigid_packing"], "Board": ["board", "carton_board", "rigid_board"],
+    "Cutting": ["punching", "carton_die"],
+}
+SET_ONCE = ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "geometry.glue_flap_mm", "geometry.max_ups", "geometry.blank_allowance_by_ply",
+            "capability.split_big_boxes", "rigid.board_sheet_mm", "rigid.turn_in_mm", "rigid.lid_clear_mm", "rigid.wrap_printed",
+            "carton.layout.trim_mm", "carton.folder_gluer.min_mm", "rigid.machine.min_mm"]
+HOT_FOIL = {"corr_effects": "hot_foil", "carton_effects": "carton_foil", "rigid_effects": "rigid_foil"}
+
+
+def js_dict_keys(name):
+    m = re.search(r"const " + name + r" = \{(.*?)\n\};", JS, re.S)
+    return set(re.findall(r"^\s+(\w+):", m.group(1), re.M)) if m else set()
+
+
+def also_after():
+    m = re.search(r"const ALSO_AFTER = (\{.*?\});", JS)
+    out = {}
+    for tab, body in re.findall(r"(\w+): \{([^}]*)\}", m.group(1)):
+        out[tab] = dict(re.findall(r"(\w+): '(\w+)'", body))
+    return out
+
+
+def pattern(n, tab):
+    if n["tab"] != tab:
+        return "pointer"
+    if n["tab"] == "common":
+        return "overlay"
+    if n["kind"] == "tick":
+        return "qf"
+    return "table" if n["id"] in SHEETS else "list"
+
+
+SHEETS = js_dict_keys("SHEET_NODES")
+NODES = {n["id"]: n for n in quote_tree.TREE}
+
+
+class Matrix(unittest.TestCase):
+    def tab_order(self, tab):
+        own = [n["id"] for n in quote_tree.TREE if n["tab"] == tab and not n.get("hidden")]
+        after = also_after().get(tab, {})
+        for n in quote_tree.TREE:
+            if tab in (n.get("also") or []) and n["id"] in after:
+                own.insert(own.index(after[n["id"]]) + 1, n["id"])
+        return own
+
+    def test_each_tab_reads_as_the_matrix(self):
+        for tab, rows in MATRIX.items():
+            want = [r[0] for r in rows if not (tab == "common" and NODES[r[0]].get("hidden"))]
+            self.assertEqual(self.tab_order(tab), want, tab)
+
+    def test_each_card_has_its_pattern(self):
+        for tab, rows in MATRIX.items():
+            for nid, pat in rows:
+                self.assertEqual(pattern(NODES[nid], tab), pat, f"{tab}: {nid}")
+
+    def test_the_same_component_has_the_same_pattern_everywhere(self):
+        for comp, ids in COMPONENT.items():
+            pats = {pattern(NODES[i], NODES[i]["tab"]) for i in ids}
+            self.assertEqual(len(pats), 1, f"{comp}: {pats}")
+
+    def test_hot_foil_is_the_one_row_tick_on_effects(self):
+        for eff, foil in HOT_FOIL.items():
+            ticks = [c["id"] for c in NODES[eff]["children"] if c.get("kind") == "tick"]
+            self.assertEqual(ticks, [foil], eff)
+
+    def test_tables_have_no_quick_full(self):
+        for tab, rows in MATRIX.items():
+            for nid, pat in rows:
+                if pat == "table":
+                    inner = [c["id"] for c in quote_tree.nodes([NODES[nid]]) if c["kind"] == "tick"]
+                    self.assertTrue(set(inner) <= set(HOT_FOIL.values()), f"{nid}: {inner}")
+
+    def test_every_input_is_asked_once(self):
+        paths = [l["path"] for l in quote_tree.leaves(quote_tree.TREE) if l.get("path")]
+        self.assertEqual(sorted({p for p in paths if paths.count(p) > 1}), [])
+
+    def test_the_shared_band_holds_overlays_only(self):
+        self.assertEqual([n["id"] for n in quote_tree.TREE if n["tab"] == "common"], [r[0] for r in MATRIX["common"]])
+
+    def test_no_set_once_setting_in_quotation(self):
+        paths = {l["path"] for l in quote_tree.leaves(quote_tree.TREE) if l.get("path")}
+        self.assertEqual(sorted(paths & set(SET_ONCE)), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

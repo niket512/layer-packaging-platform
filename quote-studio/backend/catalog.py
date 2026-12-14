@@ -296,7 +296,8 @@ RATE_SECTIONS = [
      "intro": "How the price of the sample box falls as the order grows. Check it against how you really quote.",
      "fields": []},
 
-    {"id": "geometry", "view": "quote", "tab": "corrugated", "line": "flute", "collapsed": True, "title": "Set once: board and sheet",
+    # 15 Dec (panel matrix M6): set-once settings live in Factory, never in Quotation (R5)
+    {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "title": "Board and sheet settings",
      "intro": "How the blank is sized from the inside measurements, and how blanks are laid on a sheet. Set them to match your own costing.",
      "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm"],
      "fields": [
@@ -307,6 +308,8 @@ RATE_SECTIONS = [
          ("geometry.glue_flap_mm", "Glue flap", "mm", "Slotted boxes only. Tuck-end and die-cut styles size their own flap"),
          ("geometry.sheet_trim_mm", "Sheet trim, each side", "mm", "Trimmed off each side of the sheet width, and each end of its length unless you set an end trim"),
          ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
+         ("geometry.sheet_end_trim_mm", "Trim, each end of the length", "mm", "Blank: the side trim"),
+         ("geometry.sheet_gripper_mm", "Gripper edge, on the sheet length", "mm", "Blank: none"),
          ("geometry.max_ups", "Most blanks on one sheet (ups)", "ups", "The most boxes you cut from one corrugated sheet; we pick the cheapest ups up to this for each quantity"),
      ]},
 
@@ -1186,7 +1189,7 @@ START_NEEDED = {
     # 15 Dec: each box type's own printing rates (needed only for a method that type runs)
     "printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000",
     "rigid.make_per_box_by_design",      # 15 Dec (rigid v1): making ₹ a box for each design made, while the Making Quick prices
-    "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_quick_per_sheet",
+    "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_per_1000",
     # mill prices (founder, 13 Dec: needed)
     "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
@@ -1295,6 +1298,8 @@ def _met(path, raw):
         return isinstance(v, list) and bool(v)
     if path in ("capability.inserts", "carton.charges_tools"):
         return isinstance(v, bool)
+    if path == "rigid.print.offset_per_1000":                # 15 Dec (panel matrix R4): blank uses the Mono carton run when the factory makes cartons
+        return _num(v) or ("carton" in pricing.materials_offered(raw) and _num(_raw_get(raw, "printing.offset_per_1000")))
     if path == "printing.offset_quick_per_sheet":              # 15 Dec: needed only while the offset Quick form prices; on its detail the old rows answer it
         return _num(v) or (_raw_get(raw, "modes.carton_offset") == "detail")
     if path == "capability.carton_backings":                # also the optional litho-lam tick under Corrugated board: needed only with mono carton
@@ -1313,7 +1318,30 @@ def onboarding_needed(raw):
     """[(path, label)] of the needed fields this factory shows and has not answered (empty = ready to publish)."""
     shown_paths = set(visible_fields(raw, "quote")) | set(visible_fields(raw, "factory"))
     labels = {**{l["path"]: l["label"] for l in quote_tree.leaves(QUOTE_TREE)}, **{f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}}
-    return [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
+    out = [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
+    return out + [(p, labels.get(p, p)) for p in own_rates_needed(raw)]
+
+
+EFFECT_KEYS = {"spot_uv": ("spot_uv_block", "spot_uv_per_m2"), "cold_foil": ("cold_foil_block", "cold_foil_per_1000"), "emboss": ("emboss_block", "emboss_per_1000"),
+               "deboss": ("deboss_block", "deboss_per_1000"), "metallic_ink": ("metallic_ink_setup", "metallic_ink_per_1000"), "raised_uv": ("raised_uv_block", "raised_uv_per_1000"),
+               "textured": ("textured_block", "textured_per_1000"), "foil": ("foil_per_1000", "foil_block")}
+
+
+def own_rates_needed(raw):
+    """15 Dec (panel matrix R4): a box type's own Surface finish, Effects and Packing rate falls back to Corrugated's. A factory that makes no
+    corrugated can't see those, so each own rate it offers is needed (never a hidden value). [path], sorted."""
+    made = pricing.materials_offered(raw)
+    if "corrugated" in made:
+        return []
+    cap = (raw or {}).get("capability") or {}
+    fins = [f for f in (cap.get("finishes") or []) if f in pricing.LAMINATIONS + pricing.COATINGS]
+    exts = [x for x in (cap.get("extras") or []) if x in EFFECT_KEYS]
+    out = []
+    for typ, pre in (("carton", "carton"), ("rigid", "rigid")):
+        if typ not in made or (typ == "carton" and "card" not in (cap.get("carton_backings") or [])):
+            continue
+        out += [f"{pre}.finish.{f}_per_m2" for f in fins] + [f"{pre}.finish.{k}" for x in exts for k in EFFECT_KEYS[x]] + [f"{pre}.packing_per_box"]
+    return sorted(p for p in out if not _num(_raw_get(raw, p)))
 
 
 def onboarding_status(raw):

@@ -97,7 +97,7 @@ class QuickSides(unittest.TestCase):                            # RE2
         rc["modes"]["carton_offset"] = "simple"
         rc["printing"]["offset_quick_per_sheet"] = 9
         self.assertEqual(price(BOOK, rc)["per_box"], a)
-        rc["modes"]["rigid_offset"] = "simple"
+        rc["rigid"]["print"] = {"offset_per_1000": 2000}                    # 15 Dec: the wrap's own rate table
         self.assertNotEqual(price(BOOK, rc)["per_box"], a)
 
 

@@ -161,7 +161,9 @@ DEFAULT_RATE_CARD = {
         "corrugation_by_qty": [],         # the one corrugation input: [{min_qty (boxes), per_kg}], first row from 1 box
         "conversion_mode": "pieces",      # 13 Dec: "pieces" = corrugation + each machine from the dieline (as before) | "constant"
         "conversion_by_qty": None,        # 13 Dec: constant mode by quantity: [{min_qty (boxes), value ₹/kg}]; blank = conversion_per_kg
-        "conversion_includes_joining": True,    # False: joining (glue, stitch, tape, lock-bottom) is priced on its own, not inside the one rate
+        "conversion_includes_joining": True,
+        "conversion_includes_packing": None,    # 15 Dec (panel matrix M-decisions): packing inside the one conversion rate (a tick on Conversion's Quick side)
+        "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},   # Packing Full    # False: joining (glue, stitch, tape, lock-bottom) is priced on its own, not inside the one rate
         "conversion_includes_cutting": True,   # False: die punching is priced on its own (the Punching summary), not inside the one rate
         "joint_per_box": None,            # 13 Dec: Joining summary, any joint: [{min_qty, value ₹/box}]; used with the Joining node on summary
         "conversion_per_kg": None,        # constant mode: one conversion rate, ₹ per kg of board run (corrugation, slotting,
@@ -358,7 +360,6 @@ DEFAULT_RATE_CARD = {
         "packing_per_box": None,
         # 15 Dec (mono v5): the Full sides the model agreed. All blank = as before (saved cards don't move)
         "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},
-        "insert_per_piece": None,         # Inserts Quick: an insert made (or bought) and fitted, ₹ a piece
         "board_freight_pct": None, "sheeting_per_kg": None,     # Board Full: inward freight on board, sheeting reels into sheets
         "hang_tab_per_1000": None,        # Gluing Full: punching the hang-tab hole, ₹ per 1,000 cartons
         "max_colours": None,              # Carton line: colours on cartons, at most; blank = the press's
@@ -379,6 +380,8 @@ DEFAULT_RATE_CARD = {
     },
     "rigid": {                            # rigid (set-up) boxes: used only when capability.materials has rigid. Rates to
         "finish": {}, "minimums": {}, "packing_per_box": None,     # 15 Dec (rigid v1): its own finishing, effects, minimums and packing; blank = shared
+        "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},   # Packing Full
+        "board_freight_pct": None,        # 15 Dec (panel matrix R6): inward freight on greyboard, % of its price
         "make_per_box_by_design": None,   # 15 Dec (R-D3): the Making Quick, ₹ a box for each design made {design: ₹}, a medium box
         "wrap_gap_mm": None,              # 15 Dec (R-D6): gap between wraps on the press sheet; blank = geometry.press_gap_mm
         "print": {},                      # 15 Dec: the wrap's own printing rates, the same keys as "printing" (offset_quick_per_sheet, offset_plate, digital_card_per_m2, screen_card_setup ...); blank = the shared rate
@@ -777,10 +780,16 @@ def validate_rate_card(rc):
     # 15 Dec (mono v5): the new Full-side numbers, each blank or 0 and up
     def neg_(x):
         return x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0)
-    cpk = full["carton"].get("packing")
-    if cpk is not None and (not isinstance(cpk, dict) or any(neg_(v) for v in cpk.values())):
-        bad.append("carton.packing")
-    for k_ in ("insert_per_piece", "board_freight_pct", "sheeting_per_kg", "hang_tab_per_1000", "max_colours"):
+    for root_ in ("carton", "making", "rigid"):          # Packing Full on every type
+        cpk = (full.get(root_) or {}).get("packing")
+        if cpk is not None and (not isinstance(cpk, dict) or any(neg_(v) for v in cpk.values())):
+            bad.append(f"{root_}.packing")
+    if full["making"].get("conversion_includes_packing") not in (None, True, False):
+        bad.append("making.conversion_includes_packing")
+    for k_ in ("lam_setup", "coat_setup"):
+        if neg_(full["finishing"].get(k_)):
+            bad.append(f"finishing.{k_}")
+    for k_ in ("board_freight_pct", "sheeting_per_kg", "hang_tab_per_1000", "max_colours"):
         if neg_(full["carton"].get(k_)):
             bad.append(f"carton.{k_}")
     for k_ in ("corner4_per_1000", "corner6_per_1000"):
@@ -843,7 +852,7 @@ def validate_rate_card(rc):
     else:
         for i, c in enumerate(oc):
             x = c.get("inr") if isinstance(c, dict) else None
-            if not isinstance(c, dict) or c.get("basis") not in OTHER_BASIS \
+            if not isinstance(c, dict) or c.get("basis") not in OTHER_BASIS or c.get("applies") not in (None, "all", "corrugated", "carton", "rigid") \
                     or isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0:
                 bad.append(f"other_charges.{i}")
     mats = full["capability"].get("materials")
@@ -953,7 +962,7 @@ def _rigid_problems(full):
         u_ = (r.get("finish") or {}).get(k_) if isinstance(r.get("finish"), dict) else None
         if u_ is not None and u_ not in LAM_UNITS:
             bad.append(f"rigid.finish.{k_}")
-    for k_ in ("packing_per_box", "wrap_gap_mm"):
+    for k_ in ("packing_per_box", "wrap_gap_mm", "board_freight_pct"):
         if neg(r.get(k_)):
             bad.append(f"rigid.{k_}")
     byd = r.get("make_per_box_by_design")
@@ -1086,6 +1095,10 @@ def full_rate_card(rc):
         for k_, v_ in LAM_M2_DEFAULTS.items():       # a rate the card left out: the per-m² default it had then
             if k_ not in old_fn:
                 full["finishing"][k_] = v_
+    coc = (rc.get("carton") or {}).get("other_charges")
+    if isinstance(coc, list) and coc:                 # 15 Dec (panel matrix M4): the carton's own list joins the one list, "applies to: mono carton"
+        full["other_charges"] = list(full.get("other_charges") or []) + [{**c, "applies": "carton"} for c in coc if isinstance(c, dict)]
+        full["carton"]["other_charges"] = []
     old_mk, old_mat = rc.get("making") or {}, rc.get("materials") or {}
     if "operations" not in rc:
         styles = (rc.get("capability") or {}).get("styles") or full["capability"]["styles"]
@@ -1236,6 +1249,15 @@ def _t_delivery(c):                      # ex-works: freight at actuals; no pric
     c["commercial"]["sample_inr"] = None
 
 
+def _t_packing_retired(c):               # "Packing: inside conversion" (retired): packing 0, and the tick now sits on Conversion
+    c["making"]["packing_per_box"] = 0
+    if c["making"].get("conversion_mode") == "constant":
+        c["making"]["conversion_includes_packing"] = True
+
+
+# 15 Dec (panel matrix): ticks no longer on the page. A card saved on their simple side keeps that meaning, so its prices don't move.
+RETIRED_TICKS = {"sheet_size": _t_sheet_size, "finish_minimums": _t_finish_minimums, "packing": _t_packing_retired}
+
 STATIC_SIMPLE = {"paper_extras": _t_paper_extras, "slotting": _t_slotting, "stitching": _t_stitching, "sheet_size": _t_sheet_size,
                  "print_waste": _t_print_waste, "packing": _t_packing, "finish_minimums": _t_finish_minimums, "hot_foil": _t_hot_foil,
                  "other_charges": _t_other_charges, "delivery": _t_delivery}
@@ -1246,11 +1268,15 @@ def effective_card(rate_card):
     with no node on summary comes back unchanged (today's prices)."""
     full = full_rate_card(rate_card)
     on = [k for k in STATIC_SIMPLE if full["modes"].get(k) == "simple"]
-    if not on:
+    saved = (rate_card or {}).get("modes") if isinstance((rate_card or {}).get("modes"), dict) else {}
+    retired = [k for k in RETIRED_TICKS if saved.get(k) == "simple" and k not in on]
+    if not on and not retired:
         return full
     full = copy.deepcopy(full)
     for k in on:
         STATIC_SIMPLE[k](full)
+    for k in retired:                     # 15 Dec (panel matrix): a tick that left the page keeps what its saved side meant
+        RETIRED_TICKS[k](full)
     return full
 
 
@@ -1274,16 +1300,11 @@ def _with_own(rc, c, prefix):
     modes = rc.get("modes") or {}
     fin = {k: v for k, v in (c.get("finish") or {}).items() if v is not None}
     mins = {k: v for k, v in (c.get("minimums") or {}).items() if v is not None}
-    eff, fin_m = modes.get(f"{prefix}_effects"), modes.get(f"{prefix}_finish")      # 15 Dec (mono v5): one Quick/Full tick a card
-    if eff == "simple" and (_isnum(fin.get("foil_per_1000")) or c.get("finish")):
+    foil_m = modes.get(f"{prefix}_foil")          # 15 Dec (panel matrix): Hot foil is the one row with a tick (run + block, or by area)
+    if foil_m == "simple" and (_isnum(fin.get("foil_per_1000")) or c.get("finish")):
         fin.update(foil_per_sq_in=None, foil_block_per_sq_in=None)          # run and block, not by area (own or shared)
-    elif eff == "detail":
+    elif foil_m == "detail":
         fin.pop("foil_per_1000", None); fin.pop("foil_block", None)
-    if fin_m == "simple" and c.get("finish"):
-        mins.update(laminate=0, varnish=0)                                    # Quick: no minimum, no set-up
-        fin.update(lam_setup=None, coat_setup=None)
-    if eff == "simple" and c.get("finish"):
-        mins.update(spot_uv=0, foil=0, emboss=0, metallic_ink=0)
     pack, strip, fit = c.get("packing_per_box"), c.get("strip_per_1000"), c.get("insert_fit_per_box")
     if not (fin or mins or _isnum(pack) or _isnum(strip) or _isnum(fit)):
         return rc
@@ -3033,8 +3054,7 @@ def check(s, rc, geo):
     for x in s["extras"]:
         if x not in cap["extras"] or rules.get("extras", True):
             review.append(f"{extra_name(x)} requested")
-    iq_ = route == "card" and (rc.get("modes") or {}).get("carton_inserts") == "simple" and _isnum((rc.get("carton") or {}).get("insert_per_piece"))
-    if s["insert"] in INSERT_BOUGHT and bought_insert_rate(rc, s["insert"]) is None and not iq_:     # 15 Dec: the carton's ₹ a piece covers any kind
+    if s["insert"] in INSERT_BOUGHT and bought_insert_rate(rc, s["insert"]) is None:
         review.append(f"{INSERT_BOUGHT[s['insert']]} insert: priced as a board insert until the factory confirms")
     elif s["insert"] != "none" and (not cap["inserts"] or rules.get("insert")):
         review.append("Insert requested")
@@ -3803,7 +3823,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
             board_sheets += n
             board_m2 += n * lay["board"]["sheet_m2"]
     board_kg = board_m2 * gb["kg_m2"]
-    greyboard = board_kg * gb["per_kg"] * bwaste
+    greyboard = board_kg * gb["per_kg"] * bwaste * (1 + _num(r.get("board_freight_pct")) / 100)
     box += greyboard
     add("greyboard", greyboard)
     op("Cut greyboard", "guillotine", tot["board_pieces"] * q, 0, greyboard,
@@ -3892,7 +3912,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
             tool("plates", pj["plate_label"], pj["plates"])
         op(pj["label"] + " wrap", pm, psheets, pj["setup"], pj["run"], pj["note"])
     for it in _rigid_foil_area(s, fn, q * (1 + wpct), _finish_jobs(s, fn, psheets, parea, q * (1 + wpct), psheets, parea)):
-        if modes.get("rigid_finish") != "simple" and it["machine"] in ("laminate", "varnish"):      # 15 Dec: Surface finish in detail: a set-up
+        if it["machine"] in ("laminate", "varnish"):      # 15 Dec: the lamination / coating set-up, a job
             it["setup"] += _num(fn.get("lam_setup" if it["machine"] == "laminate" else "coat_setup"))
         it["run"] = floor(it["machine"], it["setup"], it["run"])
         finish += it["run"]
@@ -4008,10 +4028,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         box += rej
         add("rejection", rej)
         op("Rejected at QC", "fitting", q, 0, rej, f"{rej_pct:g}%")
-    box += q * mk["packing_per_box"]
-    add("packing", q * mk["packing_per_box"])
-    if mk["packing_per_box"]:
-        op("Pack", "fitting", q, 0, q * mk["packing_per_box"])
+    pk_amt, pk_note = carton_packing_cost(q, r.get("packing"), mk["packing_per_box"]) if modes.get("rigid_packing") != "simple" \
+        else (q * mk["packing_per_box"], None)        # 15 Dec: Packing Q/F, as every type
+    box += pk_amt
+    add("packing", pk_amt)
+    if pk_amt:
+        op("Pack", "fitting", q, 0, pk_amt, pk_note or "")
     add("print", printing)
     add("finishing", finish)
     other_rows, wastage_post, net_rm = [], [], papers
@@ -4024,7 +4046,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     units = {"box": q, "sheet": psheets, "kg": board_kg, "m2": parea, "job": 1,
              "pct": (box + printing + finish + insert) / 100}
     for c in rc.get("other_charges") or []:
-        if not isinstance(c, dict) or c.get("basis") not in units:
+        if not isinstance(c, dict) or c.get("basis") not in units or c.get("applies") not in (None, "all", "rigid"):   # 15 Dec: "applies to"
             continue
         amt = float(c.get("inr") or 0) * units[c["basis"]]
         if amt:
@@ -4761,7 +4783,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                                      "offset_plate": pr["board_offset_plate"] if _isnum(pr.get("board_offset_plate")) else pr["offset_plate"],
                                      **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {})}
         pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
-        if carton and pm == "offset" and md.get("carton_offset") != "simple":     # 15 Dec (mono v5): offset in detail: heavy coverage, UV inks
+        if carton and pm == "offset":                                         # 15 Dec (mono v5): heavy coverage, UV inks
             sur = (_num(pr.get("heavy_coverage_pct")) if s.get("coverage") == "full" else 0) \
                 + (_num(pr.get("uv_offset_pct")) if "metallic_paper" in s["extras"] else 0)
             if sur:
@@ -4807,13 +4829,12 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     lsheets = fsheets if lw is None else math.ceil(q / ups * (1 + lw / 100)) + ws.get("lamination", 0)
     larea = farea if lw is None else lsheets * sheet_m2
     jobs = _finish_jobs(s, fn, fsheets, farea, fsheets * ups, lsheets, larea)
-    if carton:                                        # 15 Dec (mono v5): coating on the press (offset in detail), set-ups (Surface finish in detail)
-        inline = _num(pr.get("inline_coat_per_1000")) if pm == "offset" and md.get("carton_offset") != "simple" else 0
-        for it in jobs:
-            if it["machine"] == "varnish" and inline:
-                it.update(label=it["label"] + " on the press (inline)", machine="offset", run=psheets * inline / 1000)
-            elif md.get("carton_finish") != "simple" and it["machine"] in ("laminate", "varnish"):
-                it["setup"] += _num(fn.get("lam_setup" if it["machine"] == "laminate" else "coat_setup"))
+    inline = _num(pr.get("inline_coat_per_1000")) if carton and pm == "offset" else 0     # 15 Dec: coating on the press (cartons)
+    for it in jobs:                                   # and the lamination / coating set-up, a job, on every box type
+        if it["machine"] == "varnish" and inline:
+            it.update(label=it["label"] + " on the press (inline)", machine="offset", run=psheets * inline / 1000)
+        elif it["machine"] in ("laminate", "varnish"):
+            it["setup"] += _num(fn.get("lam_setup" if it["machine"] == "laminate" else "coat_setup"))
     for it in (_carton_foil_area(s, fn, fsheets * ups, jobs) if carton else jobs):
         it["run"] = floor(it["machine"], it["setup"], it["run"])
         finish += it["run"]
@@ -4938,8 +4959,9 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         op(OP_LABEL[j], {"side_glue": "glue", "stitch": "stitch", "tape_joint": "tape", "lock_bottom": "lockbottom"}[j],
            q, 0, jc, f"{sw['pins']} {STITCH_WIRES[sw['wire']].lower()}s a joint" if sw and sw["wire"] else "")
     if not by_weight:
-        pk_amt, pk_note = carton_packing_cost(q, cb.get("packing"), mk["packing_per_box"]) if carton and md.get("carton_packing") != "simple" \
-            else (q * mk["packing_per_box"], None)                  # 15 Dec (mono v5): Packing in detail: labour, shrink-wrap, shippers
+        inside = not carton and mk.get("conversion_includes_packing") is True and mk.get("conversion_mode") == "constant"
+        pk_amt, pk_note = (0.0, None) if inside else carton_packing_cost(q, (cb if carton else mk).get("packing"), mk["packing_per_box"]) \
+            if md.get("carton_packing" if carton else "corr_packing") != "simple" else (q * mk["packing_per_box"], None)   # 15 Dec: Packing Q/F on every type
         box += pk_amt
         add("packing", pk_amt)
         if pk_amt:
@@ -4964,11 +4986,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         op("Window patching", "window", q, wsu, w - wsu)
 
     # inserts
-    iq = cb.get("insert_per_piece") if carton and md.get("carton_inserts") == "simple" else None
-    if s["insert"] != "none" and _isnum(iq):          # 15 Dec (mono v5): the Inserts Quick: ₹ a piece, made (or bought) and fitted
-        insert += q * iq
-        op("Inserts (your rate)", "partition", q, 0, q * iq, f"₹{iq:g} a piece, fitted")
-    elif s["insert"] != "none":
+    if s["insert"] != "none":
         L, W, H = sorted(s["inner_dims"][:2], reverse=True) + [s["inner_dims"][2]]
         n = max(1, int(s.get("items_per_box") or 1))
         kind = s["insert"]
@@ -5025,8 +5043,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     units = {"box": q, "sheet": sheets, "kg": board_kg, "m2": area, "job": 1,
              "pct": (box + printing + finish + feats + insert) / 100}     # % of the job's cost before margin
     other_rows = []
-    for c in (rc.get("other_charges") or []) + (list(cb.get("other_charges") or []) if carton else []):     # 15 Dec: + the carton's own
-        if not isinstance(c, dict) or c.get("basis") not in units:
+    for c in rc.get("other_charges") or []:
+        if not isinstance(c, dict) or c.get("basis") not in units or c.get("applies") not in (None, "all", "carton" if carton else "corrugated"):   # 15 Dec: "applies to"
             continue
         amt = float(c.get("inr") or 0) * units[c["basis"]]
         if amt:

@@ -166,7 +166,7 @@ class Allocation(unittest.TestCase):
                                                              "profile.certifications",
                                                              "profile.testing_lab", "profile.samples"])   # + phase 5 (13 Dec)
         self.assertEqual({s["id"]: s["tab"] for s in fac[2:]},
-                         {"corrugated": "corrugated", "designs": "corrugated", "carton_line": "carton",
+                         {"corrugated": "corrugated", "designs": "corrugated", "geometry": "corrugated", "carton_line": "carton",
                           "designs_carton": "carton", "rigid_make": "rigid", "designs_rigid": "rigid",
                           "minimum_order": "common", "capability": "common",
                           "machines_corrugated": "corrugated", "machines_common": "common"})   # dies section removed (founder, 6 Dec); V5: the machines you run (13 Dec)
@@ -279,16 +279,16 @@ class TabRule(unittest.TestCase):
         rc = copy.deepcopy(MAKERS["MK-KAVERI"])
         homes = lambda r: {s["id"]: catalog.section_home(s, r) for s in QUOTE}     # noqa: E731
         h = homes(rc)
-        self.assertEqual([h[i] for i in ("board", "joints", "geometry", "flexo")], ["corrugated"] * 4)
+        self.assertEqual([h[i] for i in ("board", "joints", "flexo")], ["corrugated"] * 3)      # 15 Dec (M6): geometry is a Factory section
         self.assertEqual([h[i] for i in ("carton", "offset")], ["carton"] * 2)
         self.assertEqual(h["litholam"], "corrugated")                  # T5: litho-lam sits with the corrugated printing step
         rc["capability"].update(materials=["carton"], carton_backings=["flute"])
         h = homes(rc)
-        self.assertEqual([h[i] for i in ("board", "joints", "geometry", "litholam")], ["carton"] * 4)
+        self.assertEqual([h[i] for i in ("board", "joints", "litholam")], ["carton"] * 3)
         self.assertIsNone(h["flexo"])                                  # litho-lam prints offset, never flexo
         rc["capability"]["carton_backings"] = ["card"]
         h = homes(rc)
-        self.assertEqual([h[i] for i in ("board", "joints", "geometry", "flexo")], [None] * 4)
+        self.assertEqual([h[i] for i in ("board", "joints", "flexo")], [None] * 3)
         self.assertTrue(all(h[s["id"]] == "common" for s in QUOTE if s["tab"] == "common"))
         fh = {s["id"]: catalog.section_home(s, rc) for s in FACTORY}          # card only
         self.assertEqual((fh["make"], fh["corrugated"], fh["carton_line"], fh["profile"]),
@@ -296,7 +296,7 @@ class TabRule(unittest.TestCase):
         rc["capability"]["carton_backings"] = ["flute"]
         fh = {s["id"]: catalog.section_home(s, rc) for s in FACTORY}
         self.assertEqual(fh["corrugated"], "carton")
-        geo = next(s for s in QUOTE if s["id"] == "geometry")
+        geo = next(s for s in catalog.RATE_SECTIONS if s["id"] == "geometry")      # 15 Dec (M6): a Factory section
         self.assertEqual(set(geo["corrugated_only"]) - {f[0] for f in geo["fields"]}, set())
 
     def test_payload_carries_tabs(self):

@@ -73,7 +73,7 @@ class PrintingPerBoxType(unittest.TestCase):
     def test_each_type_has_its_own_screen_and_digital_rows(self):
         paths = [l["path"] for l in quote_tree.leaves(catalog.QUOTE_TREE)]
         for p in ("printing.screen_card_setup", "printing.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.digital_card_per_m2",
-                  "rigid.print.offset_quick_per_sheet", "printing.screen_setup", "printing.digital_per_m2"):
+                  "rigid.print.offset_per_1000", "printing.screen_setup", "printing.digital_per_m2"):
             self.assertEqual(paths.count(p), 1, p)
 
     def test_a_methods_rows_follow_that_types_tick_not_the_other_types(self):
@@ -101,7 +101,7 @@ class Placement(unittest.TestCase):
     def test_the_carton_tab_reads_in_shop_floor_order(self):
         ids = [n["id"] for n in quote_tree.TREE if n["tab"] == "carton"]
         self.assertEqual(ids, ["carton_board", "carton_print", "carton_finish", "carton_effects", "carton_die", "carton_window", "carton_glue",
-                               "carton_inserts", "carton_packing", "carton_other", "carton_wastage"])
+                               "carton_inserts", "carton_packing"])          # 15 Dec (panel matrix): Wastage and Other charges are overlays
 
     def test_set_once_settings_are_in_factory_not_quotation(self):
         where = {f[0]: s["view"] for s in catalog.RATE_SECTIONS for f in s["fields"]}

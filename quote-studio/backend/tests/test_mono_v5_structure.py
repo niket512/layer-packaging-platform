@@ -27,23 +27,12 @@ def ops(s):
     return {r["op"]: r for r in s["routing"]}
 
 
-class EveryCardIsATick(unittest.TestCase):
-    def test_component_cards(self):
-        kinds = {n["id"]: n["kind"] for n in quote_tree.TREE if n["tab"] == "carton"}
-        for nid in ("carton_board", "carton_finish", "carton_effects", "carton_die", "carton_window", "carton_glue", "carton_inserts",
-                    "carton_packing", "carton_wastage"):
-            self.assertEqual(kinds[nid], "tick", nid)
-        self.assertEqual(kinds["carton_other"], "group")
-
-
 class BoardFull(unittest.TestCase):
-    def test_freight_and_sheeting_on_full_only(self):
+    def test_freight_and_sheeting(self):                   # rows of the Board price list
         rc = kaveri()
         a = sel(TUCK, rc)["per_box"]
         rc["carton"].update(board_freight_pct=10, sheeting_per_kg=5)
         self.assertGreater(sel(TUCK, rc)["per_box"], a)
-        rc["modes"]["carton_board"] = "simple"
-        self.assertEqual(sel(TUCK, rc)["per_box"], a)
 
 
 class PrintingFull(unittest.TestCase):
@@ -60,14 +49,11 @@ class PrintingFull(unittest.TestCase):
 
 
 class FinishAndWindow(unittest.TestCase):
-    def test_setup_on_full(self):
+    def test_setup(self):                                  # a row under the Surface finish table, on every type
         rc = kaveri()
         rc["carton"]["finish"] = {"coat_setup": 900}
         varnish = next(r for r in sel(TUCK, rc)["routing"] if r["machine"] == "varnish")
         self.assertEqual(varnish["setup_inr"], 900)
-        rc["modes"]["carton_finish"] = "simple"
-        varnish = next(r for r in sel(TUCK, rc)["routing"] if r["machine"] == "varnish")
-        self.assertEqual(varnish["setup_inr"], 0)
 
 
 class GluingFull(unittest.TestCase):
@@ -81,12 +67,6 @@ class GluingFull(unittest.TestCase):
 
 
 class InsertsPackingOther(unittest.TestCase):
-    def test_insert_quick(self):
-        rc = kaveri()
-        rc["modes"]["carton_inserts"] = "simple"
-        rc["carton"]["insert_per_piece"] = 3
-        self.assertIn("Inserts (your rate)", ops(sel({**TUCK, "insert": "insert"}, rc)))
-
     def test_packing_detail(self):
         rc = kaveri()
         rc["carton"]["packing"] = {"labour_per_box": 0.05, "shipper_inr": 40, "per_shipper": 200}
@@ -96,12 +76,14 @@ class InsertsPackingOther(unittest.TestCase):
     def test_carton_other_charges(self):
         rc = kaveri()
         a = sel(TUCK, rc)["per_box"]
-        rc["carton"]["other_charges"] = [{"name": "Testing", "basis": "job", "inr": 2000}]
+        rc["other_charges"] = [{"name": "Testing", "basis": "job", "inr": 2000, "applies": "carton"}]     # M4: one list, "applies to"
         self.assertGreater(sel(TUCK, rc)["per_box"], a)
+        rc["other_charges"][0]["applies"] = "rigid"
+        self.assertEqual(sel(TUCK, rc)["per_box"], a)
 
 
 class WastageAndLimits(unittest.TestCase):
-    def test_carton_own_quick_pct(self):
+    def test_carton_if_different_pct(self):
         rc = kaveri()
         rc["carton"]["wastage"].update(cost_pct=12, cost_base="board")
         w = sel(TUCK, rc)["wastage"]
@@ -113,7 +95,7 @@ class WastageAndLimits(unittest.TestCase):
         self.assertIn("Prints up to 2 colours", pricing.quote(TUCK, rc)["cannot"])
 
     def test_validation(self):
-        for path, bad in (("carton.packing.labour_per_box", -1), ("carton.insert_per_piece", "abc"), ("printing.proof_inr", -5),
+        for path, bad in (("carton.packing.labour_per_box", -1), ("making.packing.shipper_inr", "abc"), ("printing.proof_inr", -5),
                           ("carton.folder_gluer.corner6_per_1000", -2), ("carton.wastage.cost_base", "x")):
             rc = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
             c = rc

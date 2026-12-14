@@ -50,7 +50,7 @@ class Debug(unittest.TestCase):
         self.assertTrue(v["Qty"][3].startswith("The job"))
         self.assertTrue(v["Trim %"][3].startswith("Your input"))
         self.assertTrue(v["Gap"][3].startswith("Our typical value"))
-        self.assertIn("Quotation › ", v["Gap"][3])
+        self.assertIn("Factory & capability › ", v["Gap"][3])         # 15 Dec (panel matrix M6): set once, in Factory
 
     def test_brand_view_has_no_working(self):
         self.assertNotIn("debug", pricing.quote({"design": "0201", "inner_dims": [300, 200, 150], "quantity": 1000},
