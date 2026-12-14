@@ -1790,11 +1790,11 @@ function gradesEditor(path) {
   const hasPaper = c => c.layer === 'top' || c.layer === 'inner';
   const gthead = el('thead', {},
     el('tr', {}, el('th', { rowspan: 2, class: 'gnm' }, 'Grade'),
-      ...layerCols.map(c => el('th', { colspan: hasPaper(c) ? 3 : 2, class: 'gl' }, c.title, c.mid ? el('span', { class: 'gmidfor' }, ` ${midFor}`) : null, infoBtn(`${path}.standard.${c.layer}_gsm`, `${c.title} GSM and BF`))),
+      ...layerCols.map(c => el('th', { colspan: hasPaper(c) ? 3 : 2, class: 'gl' }, el('span', { class: 'glt' }, c.title, infoBtn(`${path}.standard.${c.layer}_gsm`, `${c.title} GSM and BF`)), c.mid ? el('span', { class: 'gmidfor' }, midFor) : null)),
       bsPlies.length ? el('th', { colspan: bsPlies.length, class: 'gl' }, 'BS kg/cm²', infoBtn(`${path}.standard.bs`, 'Bursting strength')) : null,
       el('th', { rowspan: 2 }, 'Offered', infoBtn(`${path}.standard.offered`, 'Offered')), el('th', { rowspan: 2, class: 'gact' })),
     el('tr', {}, ...layerCols.flatMap(c => [hasPaper(c) ? el('th', { class: 'gs gpl' }, 'Paper') : null, el('th', { class: 'gs' }, 'GSM'), el('th', { class: 'gs' }, 'BF')]), ...bsPlies.map(p => el('th', { class: 'gs' }, `${p}-ply`))));
-  const colw = [150, ...layerCols.flatMap(c => [...(hasPaper(c) ? [150] : []), 56, 46]), ...bsPlies.map(() => 56), 64, 96];
+  const colw = [150, ...layerCols.flatMap(c => [...(hasPaper(c) ? [150] : []), hasPaper(c) ? 56 : 68, hasPaper(c) ? 46 : 56]), ...bsPlies.map(() => 56), 64, 96];
   const rows = el('div', { class: 'gtablewrap' }, el('table', { class: 'gtable', style: `--gw:${colw.reduce((x, y) => x + y, 0)}px;width:${colw.reduce((x, y) => x + y, 0)}px` },
     el('colgroup', {}, colw.map(w => el('col', { style: { width: `${w}px` } }))), gthead, keys.map(gradeBody)));
   const paintGradeDots = () => keys.forEach(k => rows.querySelector(`tbody.grade[data-key="${k}"]`)?.classList.toggle('edited',
