@@ -112,8 +112,8 @@ class Fields(unittest.TestCase):
         self.assertEqual(where["capability.diecut_max_mm"], ("corrugated", "corrugated", "factory"))
         self.assertEqual(where["carton.folder_gluer.min_mm"], ("carton_line", "carton", "factory"))     # 15 Dec: a set-once limit, in Factory
         self.assertEqual(where["carton.folder_gluer.max_mm"], ("carton_line", "carton", "factory"))
-        self.assertEqual(where["rigid.machine.min_mm"], ("rigid_machine", "rigid", "quote"))
-        self.assertEqual(where["rigid.machine.max_mm"], ("rigid_machine", "rigid", "quote"))
+        self.assertEqual(where["rigid.machine.min_mm"], ("rigid_make", "rigid", "factory"))      # 15 Dec (rigid v1): set once, in Factory → Rigid boxes
+        self.assertEqual(where["rigid.machine.max_mm"], ("rigid_make", "rigid", "factory"))
         for k in NEW:
             self.assertIn(k, INFO, k)
             self.assertLessEqual(len(INFO[k]["text"].split()), 35, k)
@@ -126,7 +126,7 @@ class Fields(unittest.TestCase):
     def test_machine_limits_show_only_with_their_machine(self):
         kav = pricing.full_rate_card(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])        # card cartons; rigid boxes by hand
         self.assertEqual(kav["capability"]["rigid"]["make"], "hand")
-        shown = catalog.visible_fields(kav, "quote")
+        shown = catalog.visible_fields(kav, "factory")
         for k in ("carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm"):
             self.assertIn(k, catalog.visible_fields(kav, "factory"), k)
         for k in ("rigid.machine.min_mm", "rigid.machine.max_mm"):                  # no machine line: no limits asked
@@ -134,7 +134,7 @@ class Fields(unittest.TestCase):
         for make in ("machine", "both"):
             line = copy.deepcopy(kav)
             line["capability"]["rigid"]["make"] = make
-            shown = catalog.visible_fields(line, "quote")
+            shown = catalog.visible_fields(line, "factory")
             for k in ("rigid.machine.min_mm", "rigid.machine.max_mm"):
                 self.assertIn(k, shown, (make, k))
         flexo = pricing.full_rate_card(dict(catalog.DEMO_MAKERS)["MK-NANDI"])        # corrugated only

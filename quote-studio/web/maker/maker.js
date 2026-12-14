@@ -3360,7 +3360,7 @@ function duplexRate() {
 const PHONE = window.matchMedia ? window.matchMedia('(max-width: 760px)') : { matches: false };
 const SCOPE_TAG = { corrugated: 'Corrugated', carton: 'Mono carton', rigid: 'Rigid', common: 'All types' };
 const GROUP_TITLE = { top: 'Your factory', common: 'For every box type' };
-const PRINT_ORDER = { corrugated: ['flexo', 'board_offset', 'digital', 'screen', 'litholam', 'offset'], carton: ['offset', 'digital_card', 'screen', 'digital'], rigid: ['rigid_wrapprint', 'offset', 'digital_card', 'digital'] };
+const PRINT_ORDER = { corrugated: ['flexo', 'board_offset', 'digital', 'screen', 'litholam', 'offset'], carton: ['offset', 'digital_card', 'screen', 'digital'], rigid: ['offset', 'digital_card', 'digital'] };
 const MAKE_BORROW = { rigid: ['carton_cutter'], carton: ['bought_inserts'] };
 const PRINT_BORROW = { corrugated: [], carton: ['screen'], rigid: ['offset', 'digital_card'] };
 const ALSO_CORRUGATED = { offset: { title: 'Offset printing for litho-lam', intro: 'Prints your litho-lam sheets. Set-up is paid once per order; run cost is per 1,000 sheets.' } };

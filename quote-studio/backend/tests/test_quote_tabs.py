@@ -308,9 +308,10 @@ class AtLeastOneType(unittest.TestCase):
         for mid, rc in catalog.DEMO_MAKERS:
             self.assertEqual(pricing.validate_rate_card(rc), [], mid)
         rc = copy.deepcopy(MAKERS["MK-KAVERI"])
-        for mats in ([], ["rigid"]):
-            rc["capability"]["materials"] = mats
-            self.assertIn("capability.materials", pricing.validate_rate_card(rc), mats)
+        rc["capability"]["materials"] = []
+        self.assertIn("capability.materials", pricing.validate_rate_card(rc))
+        rc["capability"]["materials"] = ["rigid"]                                      # 15 Dec (R-D7): a rigid-only shop is allowed
+        self.assertNotIn("capability.materials", pricing.validate_rate_card(rc))
         rc["capability"].update(materials=["carton"], carton_backings=[])
         self.assertIn("capability.carton_backings", pricing.validate_rate_card(rc))
         rc["capability"].update(materials=["corrugated"], carton_backings=[])      # no cartons: no way needed

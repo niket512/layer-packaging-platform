@@ -30,7 +30,7 @@ BOOK = {"design": "R-BOOK", "material": "rigid", "inner_dims": [200, 150, 75], "
 ORDER = {
     "corrugated": ["board", "board_build", "conversion", "sheet_pasting", "joints", "bought_inserts", "board_offset", "flexo", "digital", "screen", "litholam", "wastage_corrugated", "curve_corrugated", "geometry"],
     "carton": ["carton", "carton_cutter", "folder", "offset", "digital_card", "screen_card", "wastage_carton", "curve_carton"],
-    "rigid": ["rigid_board", "rigid_wrap", "rigid_print", "rigid_extras", "rigid_wrapprint", "rigid_hand", "rigid_machine", "wastage_rigid", "curve_rigid", "rigid_setonce"],
+    "rigid": ["rigid_board", "rigid_wrap", "rigid_print", "rigid_extras", "rigid_hand", "rigid_machine", "wastage_rigid", "curve_rigid"],
 }
 
 
@@ -55,7 +55,7 @@ class SectionOrder(unittest.TestCase):
     def test_mill_prices_come_first_and_set_once_comes_last(self):
         for tab, ids in ORDER.items():
             secs = {s["id"]: s for s in catalog.RATE_SECTIONS if s["view"] == "quote" and s.get("tab") == tab}
-            if tab != "carton":                                                          # 15 Dec: the carton's set-once rows moved to Factory → Carton line
+            if tab == "corrugated":                                                      # 15 Dec: the carton's and rigid's set-once rows moved to Factory
                 self.assertTrue(secs[ids[-1]].get("collapsed"), tab)                    # set once, collapsed
                 self.assertEqual([i for i in ids if secs[i].get("collapsed")], [ids[-1]], tab)
             self.assertLess(ids.index("wastage_" + tab), ids.index("curve_" + tab))      # wastage, then quantity

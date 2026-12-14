@@ -2643,5 +2643,30 @@
   "key": "carton.wastage.run_pct",
   "label": "Running wastage",
   "text": "The share of sheets lost while running, on top of the set-up sheets."
+ },
+ {
+  "key": "rigid.make_per_box_by_design",
+  "label": "Making, ₹ a box",
+  "text": "What one box of this design costs you to make, for a medium box: cutting the board, staying, wrapping, glue and assembly. Lining, closures and inserts are separate. Small boxes take × 0.85, large × 1.25."
+ },
+ {
+  "key": "rigid.packing_per_box",
+  "label": "Packing, per box",
+  "text": "Packing finished rigid boxes for dispatch, per box. Blank: your packing rate for every box type."
+ },
+ {
+  "key": "rigid.inserts.paperboard_make",
+  "label": "Paperboard insert, making",
+  "text": "Cutting, creasing and assembling one paperboard insert, per insert. The board itself is priced from your 1.5 mm greyboard."
+ },
+ {
+  "key": "materials.wastage.stage_making_by_qty",
+  "label": "Making and QC (rigid boxes)",
+  "text": "Rigid boxes spoiled while wrapping and assembling, or rejected at QC, as % of the box cost."
+ },
+ {
+  "key": "rigid.wrap_gap_mm",
+  "label": "Gap between wraps",
+  "text": "The space you leave between wrap blanks on the press sheet. Wraps are cut one-up, so they need a gap. Blank: your litho-lam gap."
  }
 ]

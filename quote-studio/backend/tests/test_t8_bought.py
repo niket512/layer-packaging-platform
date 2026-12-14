@@ -131,9 +131,9 @@ class BoughtInserts(unittest.TestCase):
 
 class Page(unittest.TestCase):
     def test_sections_and_markers(self):
-        self.assertEqual(SEC["rigid_wrapprint"]["tab"], "rigid")
+        self.assertIn("rigid.wrap_printed", [f[0] for f in SEC["rigid_make"]["fields"]])      # 15 Dec (rigid v1): set once, in Factory → Rigid boxes
         self.assertEqual((SEC["bought_inserts"]["tab"], SEC["bought_inserts"]["also"]), ("corrugated", "carton"))
-        for needle in ("const MAKE_BORROW", "'rigid_wrapprint', 'offset'", "bought printed wraps skip our press rates", "makeBorrowed"):
+        for needle in ("const MAKE_BORROW", "bought printed wraps skip our press rates", "makeBorrowed"):
             self.assertIn(needle, JS.replace("T8: bought printed wraps skip our press rates", "bought printed wraps skip our press rates"))
 
 

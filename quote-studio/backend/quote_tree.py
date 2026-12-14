@@ -251,10 +251,12 @@ TREE = [
               NEW("carton.wastage.run_pct", "Running wastage", "%")]),
 
     # ===== Rigid ===============================================================================================
+    # ===== Rigid (15 Dec, rigid v1) ===========================================================================
+    # Shop-floor order. Printing, Surface finish, Effects, Lining, Closures, Inserts and Packing are rigid's own cards: a blank rate
+    # uses the shared one (a saved card prices as it did); "Same as Corrugated / Mono carton" copies them in. Cutting is the carton's
+    # (a pointer when the factory makes cartons). Set-once rows are under Factory → Rigid boxes.
     G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa")]),
-    G("rigid_wrap", "Wrap paper", "rigid", [
-        L("rigid.wraps"), L("rigid.inside.paper_per_m2"), L("rigid.extras.liner_per_m2"), L("rigid.inside.gold_per_m2"), L("rigid.glue_per_m2"),
-    ]),
+    G("rigid_wrap", "Wrap paper", "rigid", [L("rigid.wraps"), L("rigid.printed_wrap_per_sheet")]),
     # 15 Dec: the wrap's own printing, the same rows as Mono carton with its own numbers (a blank one keeps the shared rate)
     G("rigid_print", "Printing", "rigid", [
         T("rigid_offset", "Offset printing", "rigid", when="capability.print_methods_by_type.rigid~offset",
@@ -267,32 +269,74 @@ TREE = [
         G("rigid_screen", "Screen printing", "rigid", [L("rigid.print.screen_card_setup"), L("rigid.print.screen_card_per_1000")],
           when="capability.print_methods_by_type.rigid~screen"),
     ]),
-    T("rigid_wrapprint", "Wrap printing", "rigid", note="Printed here (see Printing on card)", detail=[
-        L("rigid.wrap_printed"), L("rigid.printed_wrap_per_sheet"),
+    G("rigid_finish", "Surface finish", "rigid", [
+        NEW("rigid.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", when="capability.finishes~gloss_lam"),
+        NEW("rigid.finish.matte_lam_per_m2", "Matte lamination", "₹/m²", when="capability.finishes~matte_lam"),
+        NEW("rigid.finish.soft_touch_per_m2", "Soft-touch lamination", "₹/m²", when="capability.finishes~soft_touch"),
+        NEW("rigid.finish.thermal_per_m2", "Thermal lamination", "₹/m²", when="capability.finishes~thermal"),
+        NEW("rigid.finish.pet_lam_per_m2", "PET lamination", "₹/m²", when="capability.finishes~pet_lam"),
+        NEW("rigid.finish.varnish_per_m2", "Water-based coating", "₹/m²", when="capability.finishes~varnish"),
+        NEW("rigid.finish.uv_varnish_per_m2", "UV varnish", "₹/m²", when="capability.finishes~uv_varnish"),
+        NEW("rigid.finish.drip_off_per_m2", "Drip-off UV", "₹/m²", when="capability.finishes~drip_off"),
+        NEW("rigid.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", when="capability.finishes~uv_matte"),
+        NEW("rigid.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", when="capability.finishes~food_grade"),
+        T("rigid_finish_min", "Finishing minimums", "rigid", note="No minimum", detail=[
+            NEW("rigid.minimums.laminate", "Lamination minimum", "₹/job"), NEW("rigid.minimums.varnish", "Coating minimum", "₹/job"),
+        ]),
+    ]),
+    G("rigid_effects", "Effects", "rigid", [
+        NEW("rigid.finish.spot_uv_block", "Spot UV screen", "₹", when="capability.extras~spot_uv"),
+        NEW("rigid.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", when="capability.extras~spot_uv"),
+        NEW("rigid.finish.cold_foil_block", "Cold foil plate", "₹", when="capability.extras~cold_foil"),
+        NEW("rigid.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", when="capability.extras~cold_foil"),
+        NEW("rigid.finish.emboss_block", "Emboss block", "₹", when="capability.extras~emboss"),
+        NEW("rigid.finish.emboss_per_1000", "Embossing run", "₹/1,000", when="capability.extras~emboss"),
+        NEW("rigid.finish.deboss_block", "Deboss block", "₹", when="capability.extras~deboss"),
+        NEW("rigid.finish.deboss_per_1000", "Debossing run", "₹/1,000", when="capability.extras~deboss"),
+        NEW("rigid.finish.metallic_ink_setup", "Metallic ink set-up", "₹/job", when="capability.extras~metallic_ink"),
+        NEW("rigid.finish.metallic_ink_per_1000", "Metallic ink run", "₹/1,000", when="capability.extras~metallic_ink"),
+        NEW("rigid.finish.raised_uv_block", "Raised UV screen", "₹", when="capability.extras~raised_uv"),
+        NEW("rigid.finish.raised_uv_per_1000", "Raised UV run", "₹/1,000", when="capability.extras~raised_uv"),
+        NEW("rigid.finish.textured_block", "Texture plate", "₹", when="capability.extras~textured"),
+        NEW("rigid.finish.textured_per_1000", "Textured effect run", "₹/1,000", when="capability.extras~textured"),
+        T("rigid_foil", "Hot foil", "rigid", when="capability.extras~foil",
+          summary=[NEW("rigid.finish.foil_per_1000", "Hot foil run", "₹/1,000"), NEW("rigid.finish.foil_block", "Foil block", "₹")],
+          detail=[NEW("rigid.finish.foil_per_sq_in", "Hot foil by area", "₹/sq in"), NEW("rigid.finish.foil_block_per_sq_in", "Foil block by area", "₹/sq in"),
+                  NEW("rigid.finish.foil_min_block", "Foil block minimum", "₹")]),
+        T("rigid_effects_min", "Effect minimums", "rigid", note="No minimum", detail=[
+            NEW("rigid.minimums.spot_uv", "Spot UV minimum", "₹/job"), NEW("rigid.minimums.foil", "Foil minimum", "₹/job"),
+            NEW("rigid.minimums.emboss", "Emboss minimum", "₹/job"), NEW("rigid.minimums.metallic_ink", "Metallic ink minimum", "₹/job"),
+        ]),
     ]),
     T("rigid_making", "Making", "rigid",
-      summary=[NEW("rigid.make_per_box_by_qty", "Making, all in", "₹/box", qty=True)],
+      summary=[NEW("rigid.make_per_box_by_design", "Making, ₹ a box", "table:rigid_make_by_design")],
       detail=[
           T("rigid_hand", "Hand work", "rigid",
             summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"), L("rigid.hand.board_cut_setup", always=True),
-                     L("rigid.hand.board_cut_per_piece", always=True), L("rigid.hand.assembly_per_box"), L("rigid.inside.fit_per_shell", always=True)],       # labour time replaces wrapping, corners and assembly only
+                     L("rigid.hand.board_cut_per_piece", always=True), L("rigid.hand.assembly_per_box")],       # labour time replaces wrapping, corners and assembly only
             detail=[L("rigid.hand.labour_day_inr"), L("rigid.hand.minutes")]),
+          L("rigid.glue_per_m2"),
           G("rigid_machine", "Machine line", "rigid", [
-              L("rigid.machine.setup"), L("rigid.machine.per_shell"), L("rigid.machine.min_mm"), L("rigid.machine.max_mm"),
-              L("step_minimums.rigid_machine"),
-          ]),
+              L("rigid.machine.setup"), L("rigid.machine.per_shell"), L("step_minimums.rigid_machine"),
+          ], when="capability.rigid.make=machine|capability.rigid.make=both"),
       ]),
-    G("rigid_extras", "Closures, linings and inserts", "rigid", [
-        L("rigid.extras.magnet_pair"), L("rigid.extras.ribbon"), L("rigid.extras.rope_handle_pair"),
+    G("rigid_lining", "Lining", "rigid", [
+        L("rigid.extras.liner_per_m2"), L("rigid.inside.paper_per_m2"), L("rigid.inside.gold_per_m2"), L("rigid.inside.fit_per_shell"),
+    ]),
+    T("rigid_closures", "Closures", "rigid",
+      summary=[L("rigid.extras.magnet_pair"), L("rigid.extras.ribbon"), L("rigid.extras.rope_handle_pair", always=True)],
+      detail=[NEW("rigid.extras.magnet_each", "Magnet, each", "₹", when="capability.rigid.closures~magnet"),
+              NEW("rigid.extras.magnet_fit", "Fitting a magnet pair", "₹ a pair", when="capability.rigid.closures~magnet"),
+              NEW("rigid.extras.ribbon_per_m", "Ribbon", "₹/m", when="capability.rigid.closures~ribbon"),
+              NEW("rigid.extras.ribbon_fit", "Fitting a ribbon", "₹ a box", when="capability.rigid.closures~ribbon"),
+              NEW("rigid.extras.handle_fit", "Fitting rope handles", "₹ a pair", when="capability.rigid.closures~handles")]),
+    G("rigid_inserts", "Inserts", "rigid", [
         L("rigid.inserts.eva_per_m2"), L("rigid.inserts.foam_per_m2"), L("rigid.inserts.satin_per_box"), L("rigid.inserts.velvet_per_box"),
+        NEW("rigid.inserts.paperboard_make", "Paperboard insert, making", "₹ an insert", when="capability.rigid.inserts~paperboard"),
     ]),
-    T("rigid_wastage", "Rigid wastage", "rigid", note="Uses the wastage % of cost", detail=[
-        L("rigid.board_waste_pct"), L("rigid.wrap_waste_pct"), L("rigid.reject_pct"),
+    G("rigid_packing", "Packing", "rigid", [
+        NEW("rigid.packing_per_box", "Packing, per box", "₹ a box"),
     ]),
-    T("rigid_setonce", "Set once: rigid", "rigid", note="Our standard sizes", detail=[
-        L("rigid.board_sheet_mm"), L("rigid.turn_in_mm"), L("rigid.lid_clear_mm"),
-    ]),
-    G("rigid_terms", "Rigid terms", "rigid", [L("rigid.margin_pct"), L("rigid.lead_days")]),
 
     # ===== For every box type ==================================================================================
     G("extra_work", "Extra work", "common", [OPS("hand_assembly")]),
@@ -338,10 +382,13 @@ TREE = [
           NEW("materials.wastage.stage_punching_by_qty", "Punching and die-cutting", "%", qty=True, key="pct", base="materials.wastage.stage_punching_pct", when="need:die_cut"),
           NEW("materials.wastage.stage_finishing_by_qty", "Lamination and finishing", "%", qty=True, key="pct", base="materials.wastage.stage_finishing_pct"),
           NEW("materials.wastage.stage_gluing_by_qty", "Gluing and stitching", "%", qty=True, key="pct", base="materials.wastage.stage_gluing_pct"),
+          NEW("materials.wastage.stage_making_by_qty", "Making and QC (rigid boxes)", "%", qty=True, key="pct", base="materials.wastage.stage_making_pct",
+              when="capability.materials~rigid"),
           G("wastage_sheets", "Sheet-based wastage (your earlier setting)", "common", [
               L("materials.wastage.setup_sheets", label="Set-up sheets, per machine", unit="sheets"),
               L("materials.wastage.run_pct", label="Running wastage, by process", unit="%"),
               L("materials.trim_pct"), L("materials.startup_m"), L("materials.pasting_waste_pct"),
+              L("rigid.board_waste_pct"), L("rigid.wrap_waste_pct"), L("rigid.reject_pct"),
               T("print_waste", "Print and finishing waste", "common", note="Same sheets as the board", detail=[
                   L("materials.print_wastage_pct", label="Wastage on print and finishing", unit="%"),
                   L("materials.finish_wastage_pct", label="Wastage on finishing", unit="%"),
@@ -352,13 +399,14 @@ TREE = [
 
     G("profit_terms", "Profit and terms", "common", [
         L("commercial.margin_pct"), L("commercial.margin_by_qty", qty=True, unit="%", key="margin_pct", base="commercial.margin_pct"),
+        L("rigid.margin_pct", label="Rigid boxes, if different"),
         T("tooling", "Die and plates", "common", note="Separate one-time lines",
           mode={"path": "commercial.tooling", "simple": "separate", "detail": "spread"},
           detail=[L("commercial.tooling_spread"), L("commercial.tooling_spread_boxes"), L("commercial.tooling_margin")]),
         L("commercial.gst_pct"), L("commercial.payment"),
         NEW("commercial.credit_days", "Credit you give", "days"), NEW("commercial.interest_pct_year", "Interest on credit", "% a year"),
         L("commercial.validity_days"),
-        L("commercial.lead.plain"), L("commercial.lead.printed"), L("commercial.lead.new_die"),
+        L("commercial.lead.plain"), L("commercial.lead.printed"), L("commercial.lead.new_die"), L("rigid.lead_days", label="Rigid boxes, working days"),
         T("other_charges", "Other charges", "common", note="None", detail=[L("other_charges")]),
     ]),
 
@@ -375,6 +423,7 @@ RETIRED = [
     "making.litholam_setup_sheets", "capability.litholam_seam", "capability.litholam_make",
     "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it
     "capability.white_inside", "materials.inside_paper",             # 14 Dec: replaced by the inside papers a factory offers (capability.inside_faces)
+    "rigid.make_per_box_by_qty",      # 15 Dec (rigid v1): the Making Quick is by design now; a saved by-quantity rate still prices a design with none
 ]
 
 # The tabs Quotation draws from the tree (all of them since P5).

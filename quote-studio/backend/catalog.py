@@ -21,6 +21,7 @@ SHEETS = "board_source=sheets|board_source=both"
 CARD = "capability.materials~carton&capability.carton_backings~card"
 LITHO = "capability.print_methods~offset&capability.carton_backings~flute"
 RIGID = "capability.materials~rigid"
+CARD_OR_RIGID = "capability.materials~carton|capability.materials~rigid&capability.carton_backings~card|capability.materials~rigid"   # 15 Dec: wraps use the carton press
 RIGID_MACHINE = "capability.rigid.make=machine|capability.rigid.make=both"
 RATE_SECTIONS = [
     # ---- Factory & capability: slow-changing, set once. Factory profile and What you make on top, then one tab per
@@ -81,21 +82,22 @@ RATE_SECTIONS = [
          ("carton.cut_methods", "Cutting methods you run", "multi:cut_method",
           "Flat die, rotary die, or digital cutting with no die. We price the cheapest you run at each quantity", CARD),
          ("capability.press_sheets_in", "Sheet sizes you buy", "sizes_in",
-          "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD),
+          "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD_OR_RIGID),
          ("capability.press_max_mm", "Largest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press",
           "capability.print_methods~offset"),
          ("capability.press_min_mm", "Smallest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 508 × 381 (20 × 15 in)",
           "capability.print_methods~offset"),
          ("capability.press_units", "Colours in one pass", "press_units", "4 on a 4-colour press. A job with more colours takes a second pass",
           "capability.print_methods~offset"),
-         ("carton.layout.trim_mm", "Trim, each side", "mm", "Paper trimmed off each edge of the sheet. Blank: your litho-lam press margin", CARD),
+         ("carton.layout.trim_mm", "Trim, each side", "mm", "Paper trimmed off each edge of the sheet. Blank: your litho-lam press margin", CARD_OR_RIGID),
          ("carton.layout.gap_mm", "Gap between cartons", "mm", "Usually 0: neighbouring cartons share a cut line. Blank: your litho-lam press margin", CARD),
-         ("carton.layout.gripper_mm", "Gripper", "mm", "The edge the press holds, left unprinted. Blank: your litho-lam press margin", CARD),
+         ("carton.layout.gripper_mm", "Gripper", "mm", "The edge the press holds, left unprinted. Blank: your litho-lam press margin", CARD_OR_RIGID),
+         ("rigid.wrap_gap_mm", "Gap between wraps", "mm", "Rigid wraps are cut one-up, so they need a gap. Blank: your litho-lam gap", RIGID),
          ("carton.glue_flap_mm", "Carton glue flap", "mm", "", CARD),
          ("carton.folder_gluer.min_mm", "Folder-gluer: smallest blank", "mm×mm", "Smallest flat blank your folder-gluer runs. A blank outside it is pasted by hand, or sent for review", CARD),
          ("carton.folder_gluer.max_mm", "Folder-gluer: largest blank", "mm×mm", "Largest flat blank your folder-gluer runs", CARD),
          ("carton.charges_tools", "On a new design, do you charge plates and a die?", "yes_no",
-          "No: new designs are priced with no plate or die cost. Yes: give your plate and die prices under Quotation", CARD),
+          "No: new designs are priced with no plate or die cost. Yes: give your plate and die prices under Quotation", CARD_OR_RIGID),
          ("geometry.press_trim_mm", "Litho-lam press trim", "mm", "Top sheet on flute board, each edge", "capability.carton_backings~flute"),
          ("geometry.press_gap_mm", "Litho-lam gap between blanks", "mm", "", "capability.carton_backings~flute"),
          ("geometry.press_gripper_mm", "Litho-lam gripper", "mm", "", "capability.carton_backings~flute"),
@@ -115,6 +117,12 @@ RATE_SECTIONS = [
          ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
          ("capability.rigid.closures", "Closures and add-ons you fit", "groups:rigid_closure", "Magnets go in the book, double-door and collapsible boxes; ribbon ties and rope handles on any", RIGID),
          ("capability.rigid.inserts", "Inserts and linings for rigid boxes", "groups:rigid_insert", "Paperboard inserts are cut from 1.5 mm greyboard; a lining covers the inside", RIGID),
+         ("rigid.wrap_printed", "Wraps are", "wrap_printed", "Printed here uses your printing rates under Quotation → Rigid. Bought printed uses your price for a printed sheet", RIGID),
+         ("rigid.board_sheet_mm", "Greyboard sheet you buy", "mm×mm", "Width × length in mm, e.g. 1016 × 762 (40 × 30 in)", RIGID),
+         ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
+         ("rigid.lid_clear_mm", "Lid clearance, each side", "mm", "Gap each side between base and lid", RIGID),
+         ("rigid.machine.min_mm", "Machine line: smallest box", "mm×mm", "Smallest box your wrapping line takes. A smaller box is made by hand", RIGID + "&" + RIGID_MACHINE),
+         ("rigid.machine.max_mm", "Machine line: largest box", "mm×mm", "Largest box your wrapping line takes. A larger box is made by hand", RIGID + "&" + RIGID_MACHINE),
      ]},
     {"id": "designs_rigid", "view": "factory", "tab": "rigid", "title": "Rigid designs you make", "special": "designs",
      "material": "rigid",
@@ -388,6 +396,7 @@ RATE_SECTIONS = [
          ("rigid.extras.liner_per_m2", "Book-box cover liner", "₹/m²", "Paper lining a book box's cover", RIGID),
          ("rigid.inside.gold_per_m2", "Gold inside paper", "₹/m²", "Optional. Blank = you don't offer a gold inside", RIGID),
          ("rigid.glue_per_m2", "Glue", "₹/m²", "Optional. Per m² of paper wrapped or lined", RIGID),
+         ("rigid.printed_wrap_per_sheet", "Printed wrap, per sheet", "₹/sheet", "What your supplier charges for one printed sheet, cut to size. Lamination and foil are still added", RIGID + "&rigid.wrap_printed=bought"),
      ]},
     # ---- Quotation, Rigid tab: the wrap's own printing (15 Dec): the same rows as Mono carton, its own numbers
     {"id": "rigid_print", "view": "quote", "tab": "rigid", "title": "Printing on wraps",
@@ -409,12 +418,6 @@ RATE_SECTIONS = [
          ("rigid.inserts.satin_per_box", "Satin lining", "₹/box", "", RIGID + "&capability.rigid.inserts~satin"),
          ("rigid.inserts.velvet_per_box", "Velvet lining", "₹/box", "Blank: you don't offer it", RIGID + "&capability.rigid.inserts~velvet"),
      ]},
-    {"id": "rigid_wrapprint", "view": "quote", "tab": "rigid", "title": "Wrap printing",
-     "intro": "Print your wraps on your own press, or buy them printed. Bought printed wraps skip your offset and digital rates.",
-     "fields": [
-         ("rigid.wrap_printed", "Wraps are", "wrap_printed", "Printed here uses your offset and digital rates in this tab. Bought printed uses the sheet price below", RIGID),
-         ("rigid.printed_wrap_per_sheet", "Printed wrap, per sheet", "₹/sheet", "What your supplier charges for one printed sheet, cut to size. Lamination and foil are still added", RIGID + "&rigid.wrap_printed=bought"),
-     ]},
     {"id": "rigid_hand", "view": "quote", "tab": "rigid", "title": "Hand work",
      "intro": "Per piece and per box, by hand. A lid-and-base box is two wrapped pieces; a book box adds its cover.",
      "fields": [
@@ -434,8 +437,6 @@ RATE_SECTIONS = [
          ("rigid.machine.setup", "Machine set-up", "₹/job", "", RIGID + "&" + RIGID_MACHINE),
          ("rigid.machine.per_shell", "Machine run", "₹/piece", "Per wrapped piece", RIGID + "&" + RIGID_MACHINE),
          ("step_minimums.rigid_machine", "Machine line minimum", "₹/job", "Lowest charge for a job on the wrapping line: set-up and run together. Blank: no minimum", RIGID + "&" + RIGID_MACHINE),
-         ("rigid.machine.min_mm", "Smallest box on the line", "mm×mm", "Smallest piece your wrapping line takes. Optional; not used in prices yet", RIGID + "&" + RIGID_MACHINE),
-         ("rigid.machine.max_mm", "Largest box on the line", "mm×mm", "Largest piece your wrapping line takes. Optional; not used in prices yet", RIGID + "&" + RIGID_MACHINE),
      ]},
     {"id": "wastage_rigid", "view": "quote", "tab": "rigid", "rows": "carton", "title": "Wastage",
      "intro": "Board and wrap lost, and boxes thrown away at QC. Set-up sheets for each machine are in Wastage under For every box type.",
@@ -447,14 +448,6 @@ RATE_SECTIONS = [
     {"id": "curve_rigid", "view": "quote", "tab": "rigid", "title": "Price by quantity", "special": "curve",
      "intro": "How the price of the sample box falls as the order grows. Check it against how you really quote.",
      "fields": []},
-
-    {"id": "rigid_setonce", "view": "quote", "tab": "rigid", "collapsed": True, "title": "Set once: rigid",
-     "intro": "Your greyboard sheet, wastage, the wrap turn-in and lid clearance, and the rigid lead time.",
-     "fields": [
-         ("rigid.board_sheet_mm", "Greyboard sheet", "mm×mm", "The sheet you buy, width × length in mm, e.g. 1016 × 762 (40 × 30 in)", RIGID),
-         ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
-         ("rigid.lid_clear_mm", "Lid clearance", "mm", "Gap each side between base and lid", RIGID),
-     ]},
 
     # ---- Quotation, For every box type (below the tabs)
     {"id": "cutting", "view": "quote", "tab": "common", "title": "Die-cutting and extras", "ops": "rates",
@@ -509,7 +502,7 @@ RATE_SECTIONS = [
          ("commercial.margin_pct", "Margin", "%", "Added on top of your costs"),
          ("commercial.margin_by_qty", "Margin by quantity", "table:margin_slabs",
           "Optional. A different margin from a quantity up, e.g. 10% from 5,000 boxes. Empty: your one margin"),
-         ("rigid.margin_pct", "Rigid margin", "%", "Optional. Blank uses your margin for every box type", RIGID),
+         ("rigid.margin_pct", "Rigid boxes, if different", "%", "Optional. Blank uses your margin for every box type", RIGID),
          ("making.packing_per_box", "Packing", "₹/box", ""),
          ("commercial.gst_pct", "GST", "%", "5% for corrugated boxes (HSN 4819) since 22 Sep 2025"),
          ("commercial.tooling", "Die and plates", "tooling", "Separate lines (recommended) or spread into the box price"),
@@ -1190,6 +1183,7 @@ START_NEEDED = {
     # 15 Dec: each box type's own printing rates (needed only for a method that type runs)
     "printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000",
     "printing.digital_card_quick_per_sheet", "printing.screen_card_quick_per_sheet",
+    "rigid.make_per_box_by_design",      # 15 Dec (rigid v1): making ₹ a box for each design made, while the Making Quick prices
     "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_quick_per_sheet",
     # mill prices (founder, 13 Dec: needed)
     "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",
@@ -1289,6 +1283,9 @@ def _met(path, raw):
         key = "per_kg" if path == "rigid.greyboard" else "rate"
         ticks = _ticked(raw, cap, [])
         return bool(ticks) and isinstance(v, dict) and all(isinstance(v.get(str(t)), dict) and _num(v[str(t)].get(key)) for t in ticks)
+    if path == "rigid.make_per_box_by_design":                # a rate for each rigid design made; on the detail side the hand rows answer it
+        made = _ticked(raw, "capability.rigid.designs", None) or [d for d in pricing.rigid_designs(pricing.full_rate_card(raw))]
+        return _raw_get(raw, "modes.rigid_making") == "detail" or (isinstance(v, dict) and all(_num(v.get(d)) for d in made))
     if path == "capability.press_max_mm":
         return isinstance(v, list) and len(v) == 2 and all(_num(x) and x > 0 for x in v)
     if path.startswith("capability.print_methods_by_type."):      # 15 Dec: a card with only the one list has it on every type
