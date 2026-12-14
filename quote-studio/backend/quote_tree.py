@@ -163,10 +163,8 @@ TREE = [
       detail=[
           # 15 Dec (panel matrix R6): the same groups as Mono carton's Cutting: Flat die, Rotary die, Digital cutting, then stripping (every method)
           G("die_flat", "Flat die", "corrugated", when="need:die_cut&operations.die_cut.offered", children=[
-              T("die_cost", "Die cost", "corrugated", summary=[NEW("operations.die_cut.die_flat", "Die, one-time", "₹")],
-                detail=[OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch"])]),
-              OPS("die_cut", only=["setup", "per_1000", "segregation_per_1000"]),
-              OPS("die_cut", only=["per_kg"]),
+              OPS("die_cut", only=["die_base", "cut_per_inch", "crease_per_inch", "perf_per_inch", "setup", "per_1000", "segregation_per_1000"]),
+              OPS("die_cut", only=["per_kg"]),        # corrugated only: a run per kg of board (cartons run per sheet)
           ]),
           G("rotary", "Rotary die", "corrugated", [OPS("rotary_die")], when="need:rotary_die&operations.rotary_die.offered"),      # each method: only
           G("digital_cut", "Digital cutting", "corrugated", [OPS("digital_cut")], when="need:digital_cut&operations.digital_cut.offered"),  # when it is run
@@ -461,6 +459,7 @@ RETIRED = [
     "making.litholam_setup_sheets", "capability.litholam_seam", "capability.litholam_make",
     "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it
     "capability.white_inside", "materials.inside_paper",             # 14 Dec: replaced by the inside papers a factory offers (capability.inside_faces)
+    "operations.die_cut.die_flat",    # 15 Dec (panel matrix): the "Die cost: one price" tick left the page; a saved one is written out as the die price
     "rigid.make_per_box_by_qty",      # 15 Dec (rigid v1): the Making Quick is by design now; a saved by-quantity rate still prices a design with none
 ]
 

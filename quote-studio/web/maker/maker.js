@@ -2918,6 +2918,21 @@ function effectsTable(n, pre, mins, foilId, depth, anc) {
   const rest = restRows({ kind: 'group', children: n.children.filter(c => !c.kind) }, new Set([...cellPaths(defs), ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(k => `${mins}.${k}`)]));
   return [sheet, rest, foil];
 }
+// 15 Dec (panel matrix R6): Mono carton's cutting methods drawn as Corrugated's machine table (one row a method, the same columns)
+const CUT_TABLE = {
+  carton_flat: { label: 'Flat die', run: 'run', per: '1,000 sheets', min: 'step_minimums.carton_die_cut',
+    cells: { die: ['carton.die_cut.die_base'], cutr: ['carton.die_cut.cut_per_inch'], crease: ['carton.die_cut.crease_per_inch'], perf: ['carton.die_cut.perf_per_inch'],
+      setup: ['carton.die_cut.setup'], run: ['carton.die_cut.per_1000'], seg: ['carton.die_cut.segregation_per_1000'] } },
+  carton_rotary: { label: 'Rotary die', run: 'run', per: '1,000 sheets',
+    cells: { die: ['carton.rotary_die.die_base'], cutr: ['carton.rotary_die.rule_per_inch'], setup: ['carton.rotary_die.setup'], run: ['carton.rotary_die.per_1000'] } },
+  carton_digital_cut: { label: 'Digital cutting', run: 'run', per: 'sheet',
+    cells: { setup: ['carton.digital_cut.setup'], run: ['carton.digital_cut.per_sheet'] } },
+};
+function cutTable(n) {
+  const d = CUT_TABLE[n.id];
+  const sheet = cfgSheet(OP_ORDER.map(k => ({ k, title: OP_COLS[k] })), [d], { first: 'Machine' });
+  return [sheet, restRows(n, cellPaths([d]))];
+}
 // Inserts (M2): a rate table by kind. On Mono carton the bought kinds are Corrugated's rows: drawn inside the card, or one line when the
 // factory makes corrugated (they are asked there)
 function insertsTable(n, depth) {
@@ -3231,6 +3246,9 @@ const SHEET_NODES = {                 // 15 Dec (panel matrix R2): the component
   corr_effects: (n, d, a) => effectsTable(n, 'finishing', 'step_minimums', 'hot_foil', d, a),
   carton_effects: (n, d, a) => effectsTable(n, 'carton.finish', 'carton.minimums', 'carton_foil', d, a),
   rigid_effects: (n, d, a) => effectsTable(n, 'rigid.finish', 'rigid.minimums', 'rigid_foil', d, a),
+  carton_flat: n => cutTable(n),
+  carton_rotary: n => cutTable(n),
+  carton_digital_cut: n => cutTable(n),
   corr_inserts: (n, d) => insertsTable(n, d || 0),
   carton_inserts: (n, d) => insertsTable(n, d || 0),
   rigid_inserts: (n, d) => insertsTable(n, d || 0),

@@ -109,6 +109,19 @@ class Matrix(unittest.TestCase):
         self.assertEqual(titles("punching"), ["Flat die", "Rotary die", "Digital cutting"])
         self.assertEqual(titles("carton_die"), titles("punching"))
 
+    def test_cutting_methods_are_drawn_the_same_way(self):       # R6 inside a group: a machine table, one row a method, on both tabs
+        def drawn(g):
+            if g["id"] in SHEETS:
+                return "machine table"
+            kids = g["children"]
+            if kids and all(c.get("ops") for c in kids):
+                return "machine table"                  # operations rows draw as maker.js opSheet
+            return "rows" if not any(c.get("kind") == "tick" for c in kids) else "rows + tick"
+        corr = {c["title"]: c for c in NODES["punching"]["detail"] if c.get("kind") == "group"}
+        cart = {c["title"]: c for c in NODES["carton_die"]["detail"] if c.get("kind") == "group"}
+        for title in corr:
+            self.assertEqual((drawn(corr[title]), drawn(cart[title])), ("machine table", "machine table"), title)
+
     def test_each_cutting_method_shows_only_when_ticked(self):     # the Factory ticks are what the page shows and the engine prices
         import catalog
         import pricing

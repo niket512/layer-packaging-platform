@@ -1255,8 +1255,14 @@ def _t_packing_retired(c):               # "Packing: inside conversion" (retired
         c["making"]["conversion_includes_packing"] = True
 
 
+def _t_die_cost_retired(c):              # "Die cost: one price" (retired): that price is the die, with no rule rates
+    dc = c["operations"].get("die_cut")
+    if isinstance(dc, dict) and _isnum(dc.get("die_flat")):
+        dc.update(die_base=dc["die_flat"], cut_per_inch=0, crease_per_inch=0, perf_per_inch=0)
+
+
 # 15 Dec (panel matrix): ticks no longer on the page. A card saved on their simple side keeps that meaning, so its prices don't move.
-RETIRED_TICKS = {"sheet_size": _t_sheet_size, "finish_minimums": _t_finish_minimums, "packing": _t_packing_retired}
+RETIRED_TICKS = {"sheet_size": _t_sheet_size, "finish_minimums": _t_finish_minimums, "packing": _t_packing_retired, "die_cost": _t_die_cost_retired}
 
 STATIC_SIMPLE = {"paper_extras": _t_paper_extras, "slotting": _t_slotting, "stitching": _t_stitching, "sheet_size": _t_sheet_size,
                  "print_waste": _t_print_waste, "packing": _t_packing, "finish_minimums": _t_finish_minimums, "hot_foil": _t_hot_foil,
@@ -2612,6 +2618,9 @@ def card_for_form(rc):
         full["capability"]["flute_combos"] = derived_combos(full)
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
+    if ((rc or {}).get("modes") or {}).get("die_cost") == "simple":     # 15 Dec: the retired "Die cost" tick, written out as the die it priced
+        _t_die_cost_retired(full)
+        full["modes"].pop("die_cost", None)
     if full["carton"].get("cut_methods") is None:        # 15 Dec: a card that never answered "Cutting methods you run": the methods it prices
         full["carton"]["cut_methods"] = [m for m, r in CUT_METHOD_ROUTE.items() if route_offered(full["operations"], r)]
     return full
@@ -4857,7 +4866,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     rule_in = {k: geo[k + "_m"] * INCH for k in ("cut", "crease", "perf")}
     o = ops[route]
     basis = o.get("basis")                             # per sheets or per kg; None (saved before the choice) = both
-    per_kg = 0 if basis == "sheets" else board_kg * (o.get("per_kg") or 0)
+    per_kg = 0 if basis == "sheets" or carton else board_kg * (o.get("per_kg") or 0)     # 15 Dec: cartons run per sheet, never per kg
     cut_sheets = 0 if basis == "kg" else sheets                  # sheets the per-sheet rate charges
     if route == "slot_crease" and slot_lines(ops) != [["slot_crease"]]:
         # C8: the factory's own machines, pass by pass; the cheapest line it ticked at this quantity
