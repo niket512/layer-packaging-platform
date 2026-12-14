@@ -20,7 +20,10 @@ def fn(name):
 class Grades(unittest.TestCase):
     def test_one_table_with_two_header_rows_and_fixed_columns(self):
         g = fn("gradesEditor")
-        self.assertIn("el('div', { class: 'gtable2'", g)                   # 14 Dec: grades as columns, layers as rows, one grid
+        self.assertIn("el('table', { class: 'gtable'", g)                  # 14 Dec: a grade is a row again; a new grade is a new row
+        self.assertIn("paperSel(layer, 'o')", g)    # a paper on the top and the inner liner
+        self.assertIn("paperSel(layer, 'i')", g)
+        self.assertIn("copyGrade", g)
         self.assertIn("'gtablewrap'", g)                                   # scrolls inside its own box on a phone
         self.assertIn("const GNAME =", g)
 
@@ -31,12 +34,12 @@ class Grades(unittest.TestCase):
             self.assertIn(needle, g, needle)
 
     def test_each_grade_is_tracked_for_the_edit_dot(self):
-        self.assertIn("'data-gkey': P[i].key", fn("gradesEditor"))
-        self.assertIn(".gtable2 .gc2.ghead.edited::before", CSS)
+        self.assertIn("tbody.grade[data-key=", fn("gradesEditor"))
+        self.assertIn(".gtable tbody.edited td.gnm::before", CSS)
 
     def test_middle_liner_columns_only_when_made(self):
         g = fn("gradesEditor")
-        self.assertIn("...mids.map(([layer, title]) => ({ layer, title: midTitle(layer, title), legacy: null, mid: true }))", g)
+        self.assertIn("...mids.map(([layer, title]) => [layer, { layer, title: midTitle(layer, title), legacy: null, mid: true }])", g)
 
 
 class Shades(unittest.TestCase):

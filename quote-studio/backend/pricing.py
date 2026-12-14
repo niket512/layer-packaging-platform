@@ -1173,7 +1173,9 @@ FREIGHT_ZONES = ("local", "state", "national")
 FREIGHT_ZONE_LABEL = {"local": "local", "state": "in state", "national": "out of state"}
 SAMPLE_UNITS = {"box": "per box", "set": "per set"}
 COURIER = {"divisor": 5000, "slab_g": 500}       # platform setting, not a factory field: L×W×H cm ÷ divisor; 0.5 kg slabs
-TOP_PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex": "Duplex"}
+TOP_PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex": "Duplex",          # "duplex" = the card's one duplex back (old cards)
+              "golden": "Golden kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}   # 14 Dec: per grade
+INNER_PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}
 GRADE_KEY = re.compile(r"[a-z0-9_]{1,40}")
 GSM_RANGE, BF_RANGE = (60, 500), (10, 45)
 KRAFT_SHADES = {"natural": "Natural brown", "golden": "Golden yellow"}   # natural = the BF price; others add an extra
@@ -1284,6 +1286,8 @@ def norm_grade(raw, base):
     g.pop("liner_bf", None)
     if g.get("top_paper") not in TOP_PAPERS:
         g["top_paper"] = "kraft"
+    if g.get("inner_paper") not in INNER_PAPERS:                 # 14 Dec: the paper on the inner liner of a grade
+        g["inner_paper"] = "kraft"
     return g
 
 
@@ -1357,6 +1361,8 @@ def grade_label(rc, key, ply=3):
         return key.replace("_", " ").capitalize()
     g = grade_at(g, ply)
     paper = "" if g.get("top_paper", "kraft") == "kraft" else TOP_PAPERS.get(g["top_paper"], g["top_paper"]) + " top "
+    if g.get("inner_paper", "kraft") != "kraft":
+        paper += INNER_PAPERS.get(g["inner_paper"], g["inner_paper"]) + " inside "
     bs = grade_bs(g, ply)
     paper = (f"BS {bs:g} kg/cm² · " if bs is not None else "") + paper      # C5: named by the factory's BS when set
     if int(ply or 3) > 3:
@@ -1487,6 +1493,8 @@ def grade_text(g, ply=3):
         bf = f"BF {g['top_bf']:g}/{g['medium_bf']:g}/{g['inner_bf']:g}" if len({g['top_bf'], g['medium_bf'], g['inner_bf']}) > 1 \
             else f"BF {g['top_bf']:g}"
     paper = "" if g.get("top_paper", "kraft") == "kraft" else TOP_PAPERS[g["top_paper"]] + " top · "
+    if g.get("inner_paper", "kraft") != "kraft":
+        paper += INNER_PAPERS[g["inner_paper"]] + " inside · "
     return paper + gs + " · " + bf
 
 
@@ -1502,10 +1510,12 @@ def _grade_papers(g, plies, white):
     runs = ([(3, "")] if made3 else []) + ([(ply, " (5-ply)" if made3 else "")] if ply >= 5 and (not made3 or isinstance(g.get("ply5"), dict)) else [])
     for at, tag in runs:
         h = grade_at(g, at)
-        rows = [("duplex" if top == "duplex" else "white_top" if top == "white_top" else "kraft", h["top_bf"], h["top_gsm"], "Top liner")]
+        inner = g.get("inner_paper", "kraft")
+        rows = [("duplex" if top.startswith("duplex") else "white_top" if top == "white_top" else "kraft", h["top_bf"], h["top_gsm"], "Top liner")]
         if white and top == "kraft":
             rows.append(("white_top", h["top_bf"], h["top_gsm"], "Top liner (white board)"))
-        rows += [("kraft", h["medium_bf"], h["medium_gsm"], "Flute paper"), ("kraft", h["inner_bf"], h["inner_gsm"], "Inner liner")]
+        rows += [("kraft", h["medium_bf"], h["medium_gsm"], "Flute paper"),
+                 ("duplex" if inner.startswith("duplex") else "white_top" if inner == "white_top" else "kraft", h["inner_bf"], h["inner_gsm"], "Inner liner")]
         have = {r[:3] for r in out}
         out += [(pp, bf, gsm, layer + tag) for pp, bf, gsm, layer in rows if (pp, bf, gsm) not in have]
     names = ["Middle liner", "2nd middle liner"]
@@ -1888,34 +1898,61 @@ FACE_KIND = {"kraft": "kraft", "golden": "kraft", "white_top": "white_top", "dup
 FACE_BACK = {"duplex_grey": "grey", "duplex_white": "white"}
 
 
+def grade_faces(g, m):
+    """(outside, inside) face keys of a grade. An old card's top_paper "duplex" is the card's one duplex back."""
+    t, i = (g or {}).get("top_paper", "kraft"), (g or {}).get("inner_paper", "kraft")
+    if t == "duplex":
+        t = "duplex_white" if (m or {}).get("duplex_back") == "white" else "duplex_grey"
+    return (t if t in OUTSIDE_FACES else "kraft", i if i in INSIDE_FACES else "kraft")
+
+
+def pick_grade(rc, strength, ply, ofc, ifc):
+    """14 Dec: the grade to build from. The one asked for, unless the brief names a paper it doesn't have and the
+    factory has an offered grade that does: then the closest such grade that is at least as strong (by its papers'
+    total GSM). With no such grade the asked-for grade is used and the paper is swapped onto it."""
+    g = grade_of(rc, strength)
+    if not (ofc or ifc):
+        return g
+    m = rc["materials"]
+    want = (ofc or grade_faces(g, m)[0], ifc or grade_faces(g, m)[1])
+    if grade_faces(g, m) == want:
+        return g
+    weight = lambda x: sum(a for a, _ in grade_layers(x, ply))
+    ok = [x for x in m["grades"].values() if isinstance(x, dict) and x.get("offered", True) is not False
+          and x.get("top_gsm") is not None and grade_faces(x, m) == want and weight(x) >= weight(g)]
+    return min(ok, key=weight) if ok else g
+
+
 def outside_faces(rc):
     """The outside papers a factory offers: its own list (capability.outside_faces), else worked out from its old settings
     (shades, board colours, a grade on duplex) so an old card offers exactly what it did."""
     cap, m = (rc or {}).get("capability") or {}, (rc or {}).get("materials") or {}
     own = cap.get("outside_faces")
-    if isinstance(own, list):
-        return [f for f in OUTSIDE_FACES if f in own] or ["kraft"]
-    out = ["kraft"]
+    used = {grade_faces(g, m)[0] for g in (m.get("grades") or {}).values() if isinstance(g, dict) and g.get("offered", True) is not False}
+    if isinstance(own, list):                        # 14 Dec: a paper a grade uses is offered too; a stored one stays until removed
+        return [f for f in OUTSIDE_FACES if f in own or f in used] or ["kraft"]
+    out = ["kraft"] + [f for f in OUTSIDE_FACES if f in used and f != "kraft"]
     if "golden" in (m.get("kraft_shades") or []):
         out.append("golden")
     if "white" in (cap.get("board_colours") or []):
         out.append("white_top")
     if any((g or {}).get("top_paper") == "duplex" for g in (m.get("grades") or {}).values()):
         out.append("duplex_white" if m.get("duplex_back") == "white" else "duplex_grey")
-    return out
+    return [f for f in OUTSIDE_FACES if f in out]
 
 
 def inside_faces(rc):
     cap, m = (rc or {}).get("capability") or {}, (rc or {}).get("materials") or {}
     own = cap.get("inside_faces")
+    used = {grade_faces(g, m)[1] for g in (m.get("grades") or {}).values() if isinstance(g, dict) and g.get("offered", True) is not False}
     if isinstance(own, list):
-        return [f for f in INSIDE_FACES if f in own] or ["kraft"]
-    out = ["kraft"]
+        return [f for f in INSIDE_FACES if f in own or f in used] or ["kraft"]
+    out = ["kraft"] + [f for f in INSIDE_FACES if f in used and f != "kraft"]
     if cap.get("white_inside") is True:
         out.append(m.get("inside_paper") if m.get("inside_paper") in INSIDE_PAPERS else "white_top")
         if out[-1] == "duplex":
             out[-1] = "duplex_white" if m.get("duplex_back") == "white" else "duplex_grey"
-    return out
+    return [f for f in INSIDE_FACES if f in out]
 
 
 INSIDE_PAPERS = {"white_top": "White-top kraft", "duplex": "Duplex"}
@@ -2014,7 +2051,10 @@ def board_build(s, rc):
         return carton_board(s, rc)
     m = rc["materials"]
     ply, flute = s["ply"], s["flute"]
-    grade = grade_at(grade_of(rc, s["strength"]), ply)
+    ofc, ifc = s.get("outside_face"), s.get("inside_face")           # 14 Dec: the faces a brief names (Quote a job)
+    ofc = ofc if ofc in OUTSIDE_FACES else None
+    ifc = ifc if ifc in INSIDE_FACES else None
+    grade = grade_at(pick_grade(rc, s["strength"], ply, ofc, ifc), ply)
     litholam = s["print_method"] == "offset"
     flutes = _flutes(ply, flute)
     paper = grade.get("top_paper", "kraft")
@@ -2028,16 +2068,15 @@ def board_build(s, rc):
     layers = []
     liners = grade_layers(grade, ply)
     n_liners = len(liners)
-    ofc, ifc = s.get("outside_face"), s.get("inside_face")           # 14 Dec: the faces a brief names (Quote a job)
-    ofc = ofc if ofc in OUTSIDE_FACES else None
-    ifc = ifc if ifc in INSIDE_FACES else None
     own_faces = (rc.get("capability") or {}).get("outside_faces")
-    top_kind = FACE_KIND[ofc] if ofc else ("duplex" if paper == "duplex" else "white_top" if (s["board_colour"] == "white" or paper == "white_top") else "kraft")
-    if not ofc and top_kind == "white_top" and isinstance(own_faces, list) and "white_top" not in own_faces and any(f.startswith("duplex") for f in own_faces):
+    gface = paper if paper in FACE_KIND else None                    # the grade's own top paper: white-top, a duplex, golden
+    top_kind = FACE_KIND[ofc] if ofc else (FACE_KIND[gface] if gface and gface != "kraft" else "duplex" if paper == "duplex"
+                                           else "white_top" if (s["board_colour"] == "white" or paper == "white_top") else "kraft")
+    if not ofc and top_kind == "white_top" and gface != "white_top" and isinstance(own_faces, list) and "white_top" not in own_faces and any(f.startswith("duplex") for f in own_faces):
         top_kind = "duplex"                                          # a factory that offers duplex but no white-top: white means its duplex
         ofc = next(f for f in own_faces if f.startswith("duplex"))
-    obk = FACE_BACK.get(ofc)
-    shade = ("golden" if ofc == "golden" else None) if ofc else (s.get("kraft_shade") if s.get("board_colour") != "white" else None)
+    obk = FACE_BACK.get(ofc) if ofc else FACE_BACK.get(gface)
+    shade = ("golden" if ofc == "golden" else None) if ofc else ("golden" if gface == "golden" else s.get("kraft_shade") if s.get("board_colour") != "white" else None)
     tint = shade_extra(rc, shade)                            # visible kraft liners only (top and inner): stacks on
                                                              # the BF price + light-paper band, or on a chip price
     if s.get("route", "corrugated") != "corrugated":
@@ -2045,9 +2084,12 @@ def board_build(s, rc):
     elif ifc:
         inside = None if ifc == "kraft" else FACE_KIND[ifc]
         ibk = FACE_BACK.get(ifc)
-    else:
-        inside = white_inside(rc) if s.get("inside_colour") == "white" else None
-        ibk = None
+    elif s.get("inside_colour") == "white":
+        inside, ibk = white_inside(rc), None
+    else:                                                    # the grade's own inner paper (kraft unless the factory set it)
+        ip = grade.get("inner_paper", "kraft")
+        inside = None if ip == "kraft" or ip not in INSIDE_FACES else FACE_KIND[ip]
+        ibk = FACE_BACK.get(ip)
     for i, (gsm, bf) in enumerate(liners):
         if i == 0 and litholam:
             layers.append({"role": "Printed top sheet", "gsm": m["top_sheet_gsm"], "per_kg": m["top_sheet_per_kg"],
@@ -2067,7 +2109,7 @@ def board_build(s, rc):
                            "paper": "white_top", "inside": True})
         else:
             per_kg = own("kraft", bf, gsm, _bf_rate(m["paper_bf"], bf) + light(gsm))
-            if shade and shade != "natural" and (i == 0 or i == n_liners - 1):
+            if shade and shade != "natural" and (i == 0 or (i == n_liners - 1 and not (gface == "golden" and not ofc))):
                 layers.append({"role": f"Kraft liner {bf} BF, {KRAFT_SHADES.get(shade, shade).lower()}", "gsm": gsm,
                                "bf": bf, "per_kg": per_kg + tint, "corrugated": True, "shade": shade})
             else:
