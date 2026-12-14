@@ -90,5 +90,35 @@ class GradePapers(unittest.TestCase):
         self.assertEqual(pricing.outside_faces(rc), ["kraft", "white_top"])
 
 
+class DuplexByBf(unittest.TestCase):
+    def test_duplex_price_follows_the_liner_bf(self):
+        base = {"top_paper": "duplex_grey", "top_bf": 18}
+        rc = pricing.full_rate_card({"capability": {"plies": [3], "board_colours": ["kraft"]},
+                                     "materials": {"duplex_grey_per_kg": 60, "duplex_grey_by_bf": {"18": 75}, "grades": {"standard": base}}})
+        flat = pricing.full_rate_card({"capability": {"plies": [3], "board_colours": ["kraft"]},
+                                       "materials": {"duplex_grey_per_kg": 60, "grades": {"standard": base}}})
+        self.assertGreater(inr(rc), inr(flat))
+        self.assertEqual(pricing.duplex_rate(rc["materials"], "grey", 18), 75)
+        self.assertEqual(pricing.duplex_rate(rc["materials"], "grey", 22), 60)         # a BF left blank: the flat price
+
+    def test_each_back_has_its_own_table(self):
+        m = pricing.full_rate_card({"materials": {"duplex_white_back_per_kg": 66, "duplex_white_by_bf": {"20": 80}, "duplex_grey_by_bf": {"20": 70}}})["materials"]
+        self.assertEqual((pricing.duplex_rate(m, "white", 20), pricing.duplex_rate(m, "grey", 20)), (80, 70))
+
+    def test_an_old_card_without_the_tables_prices_as_before(self):
+        m = pricing.full_rate_card({"materials": {"duplex_per_kg": 55}})["materials"]
+        self.assertEqual(pricing.duplex_rate(m, None, 18), pricing.duplex_rate(m, None))
+
+    def test_a_negative_price_is_refused(self):
+        rc = pricing.full_rate_card({"materials": {"duplex_grey_by_bf": {"18": -5}}})
+        self.assertIn("materials.duplex_grey_by_bf.18", pricing.validate_rate_card(rc))
+
+    def test_summary_side_does_not_price_by_bf(self):
+        full = pricing.full_rate_card({"materials": {"duplex_grey_by_bf": {"18": 75}, "white_top_by_bf": {"18": 60}}, "modes": {"paper_extras": "simple"}})
+        eff = pricing.effective_card(full) if hasattr(pricing, "effective_card") else full
+        self.assertEqual(eff["materials"]["duplex_grey_by_bf"], {})
+        self.assertEqual(eff["materials"]["white_top_by_bf"], {})
+
+
 if __name__ == "__main__":
     unittest.main()

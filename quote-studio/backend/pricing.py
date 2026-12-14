@@ -92,6 +92,8 @@ DEFAULT_RATE_CARD = {
         "kraft_shades": None,             # kraft shades stocked besides natural (always stocked); None = natural only
         "white_top_per_kg": 52,
         "white_top_by_bf": {},            # C3: white-top ₹/kg by BF ({bf: ₹}); a blank or missing row = white_top_per_kg
+        "duplex_grey_by_bf": {},          # 14 Dec: grey-back duplex ₹/kg by BF ({bf: ₹}); a blank or missing row = the flat grey-back price
+        "duplex_white_by_bf": {},         # the same for white-back duplex
         "duplex_grey_per_kg": None,       # 14 Dec: grey-back duplex ₹/kg; None = duplex_per_kg
         "duplex_per_kg": None,            # C3: duplex liner ₹/kg (grey back); None = top_sheet_per_kg, as before
         "duplex_back": "grey",            # C3: the duplex stocked: grey back | white back
@@ -861,6 +863,12 @@ def _paper_problems(full):
     elif isinstance(wt, dict):
         bad += [f"materials.white_top_by_bf.{k}" for k, v in wt.items()
                 if not str(k).isdigit() or (v is not None and (not _isnum(v) or v < 0))]
+    for f in ("duplex_grey_by_bf", "duplex_white_by_bf"):
+        t = m.get(f)
+        if t is not None and not isinstance(t, dict):
+            bad.append(f"materials.{f}")
+        elif isinstance(t, dict):
+            bad += [f"materials.{f}.{k}" for k, v in t.items() if not str(k).isdigit() or (v is not None and (isinstance(v, bool) or not _isnum(v) or v < 0))]
     for f in ("duplex_per_kg", "duplex_white_back_per_kg"):
         x = m.get(f)
         if x is not None and (not _isnum(x) or x < 0):
@@ -986,6 +994,8 @@ def _t_paper_extras(c):                  # kraft only: our take-up; starch is in
         if k in d:
             m[k] = copy.deepcopy(d[k])
     m["starch_gsm"] = 0
+    for k in ("white_top_by_bf", "duplex_grey_by_bf", "duplex_white_by_bf"):         # prices by BF are the detail side
+        m[k] = {}
 
 
 def _t_slotting(c):                      # one combined slotting-and-creasing pass
@@ -1879,9 +1889,17 @@ def white_top_rate(m, bf):
     return v if _isnum(v) else m["white_top_per_kg"]
 
 
-def duplex_rate(m, back=None):
+def duplex_rate(m, back=None, bf=None):
     """C3: duplex ₹/kg: white back (when stocked and priced) → duplex_per_kg → the top sheet price (old cards).
-    back ("grey" | "white", 14 Dec): the back a brief names, priced on its own; None = the card's one back, as before."""
+    back ("grey" | "white", 14 Dec): the back a brief names, priced on its own; None = the card's one back, as before.
+    bf (14 Dec): the liner's BF; a price for that BF in the back's table (duplex_grey_by_bf / duplex_white_by_bf) wins, blank = the flat price."""
+    tab = m.get("duplex_white_by_bf" if (back or m.get("duplex_back")) == "white" else "duplex_grey_by_bf")
+    try:
+        v = tab.get(str(int(bf))) if isinstance(tab, dict) and bf is not None else None
+    except (TypeError, ValueError):
+        v = None
+    if _isnum(v):
+        return v
     if back == "white" and _isnum(m.get("duplex_white_back_per_kg")):
         return m["duplex_white_back_per_kg"]
     if back == "grey" and _isnum(m.get("duplex_grey_per_kg")):
@@ -2095,13 +2113,13 @@ def board_build(s, rc):
             layers.append({"role": "Printed top sheet", "gsm": m["top_sheet_gsm"], "per_kg": m["top_sheet_per_kg"],
                            "corrugated": False})
         elif i == 0 and top_kind == "duplex":
-            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, obk)),
+            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, obk, bf)),
                            "corrugated": True, "paper": "duplex"})
         elif i == 0 and top_kind == "white_top":
             layers.append({"role": "White-top liner", "gsm": gsm, "bf": bf, "per_kg": own("white_top", bf, gsm, white_top_rate(m, bf)),
                            "corrugated": True, "paper": "white_top"})
         elif i == n_liners - 1 and i and inside == "duplex":           # C2: white inside, priced at that paper's rate
-            layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, ibk)),
+            layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, ibk, bf)),
                            "corrugated": True, "paper": "duplex", "inside": True})
         elif i == n_liners - 1 and i and inside == "white_top":
             layers.append({"role": "White-top inner liner", "gsm": gsm, "bf": bf,

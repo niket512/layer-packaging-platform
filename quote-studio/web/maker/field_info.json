@@ -1600,6 +1600,16 @@
   "text": "Per kg of white-top paper you buy, for each BF. Leave a BF blank to use your one white-top price. Example: 18 BF ₹52, 22 BF ₹56."
  },
  {
+  "key": "materials.duplex_grey_by_bf",
+  "label": "Duplex, grey back, price by BF",
+  "text": "Per kg of grey-back duplex you buy, for each BF. Leave a BF blank to use your one grey-back duplex price. Example: 16 BF ₹40, 18 BF ₹42."
+ },
+ {
+  "key": "materials.duplex_white_by_bf",
+  "label": "Duplex, white back, price by BF",
+  "text": "Per kg of white-back duplex you buy, for each BF. Leave a BF blank to use your one white-back duplex price."
+ },
+ {
   "key": "materials.duplex_per_kg",
   "label": "Duplex liner",
   "text": "Per kg of duplex paper you buy for a duplex liner. Blank uses your litho-lam top sheet price, as before. Example: ₹45/kg."

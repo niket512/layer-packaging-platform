@@ -61,7 +61,7 @@ TREE = [
             NEW("materials.duplex_grey_per_kg", "Duplex, grey back", "₹/kg"),
             NEW("board_rates.white_top_pct", "White board bought as sheets, extra", "%", when=WHITE + "&board_source=sheets"),
             T("paper_extras", "Paper extras", "corrugated", note="Kraft only; take-up and starch GSM are set once under Factory & capability", when=REELS, detail=[
-                L("materials.paper_gsm_extra"), L("materials.white_top_by_bf"),
+                L("materials.paper_gsm_extra"), L("materials.white_top_by_bf"), L("materials.duplex_grey_by_bf"), L("materials.duplex_white_by_bf"),
                 L("materials.starch_per_kg"),
             ]),
         ]),

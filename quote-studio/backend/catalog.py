@@ -141,6 +141,10 @@ RATE_SECTIONS = [
          ("materials.kraft_shade_extra", "Kraft shade premium", "table:shade_extra",
           "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", REELS),
          ("materials.white_top_by_bf", "White-top price by BF", "table:white_top_bf", "Blank BF = your white-top liner price", REELS),
+         ("materials.duplex_grey_by_bf", "Duplex, grey back, price by BF", "table:duplex_grey_bf", "Blank BF = your flat grey-back duplex price",
+          REELS + "&capability.outside_faces~duplex_grey|capability.inside_faces~duplex_grey"),
+         ("materials.duplex_white_by_bf", "Duplex, white back, price by BF", "table:duplex_white_bf", "Blank BF = your flat white-back duplex price",
+          REELS + "&capability.outside_faces~duplex_white|capability.inside_faces~duplex_white"),
          ("materials.top_sheet_per_kg", "Litho-lam top sheet price", "₹/kg", "Your offset top sheet, delivered. Also prices a duplex liner when you leave that blank", LITHO),
          ("materials.duplex_per_kg", "Duplex liner", "₹/kg", "Blank = your litho-lam top sheet price", REELS),
          ("materials.duplex_back", "Duplex you stock", "duplex_back", "", REELS),
@@ -540,7 +544,7 @@ ESSENTIALS = [
 MONTHLY = [        # Q7: every mill price (what is bought by the kg, m² or sheet and moves with the market); a mirror, never a move
     # corrugated
     "materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shades", "materials.kraft_shade_extra",
-    "materials.white_top_by_bf", "materials.duplex_per_kg", "materials.duplex_back", "materials.duplex_white_back_per_kg",
+    "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_per_kg", "materials.duplex_back", "materials.duplex_white_back_per_kg",
     "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "board_rates.inward_freight_pct",
     # mono carton
@@ -1155,7 +1159,7 @@ START_NEEDED = {
 START_OPTIONAL = {      # has a typical value, but leaving it alone is a valid answer
     "profile.testing_lab", "profile.certifications", "profile.samples", "capability.pantone", "capability.extras",
     "capability.litholam_seam", "capability.litholam_make", "capability.white_inside", "materials.inside_paper",
-    "materials.kraft_shade_extra", "materials.white_top_by_bf", "materials.duplex_back", "bought_inserts.unit",
+    "materials.kraft_shade_extra", "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_back", "bought_inserts.unit",
     "commercial.tooling_margin", "commercial.freight.unit", "commercial.sample_unit", "capability.extras_metallic",
     "finishing.metallic_paper_unit", "making.pasting_unit", "rigid.hand.minutes", "rigid.kappa",
 }

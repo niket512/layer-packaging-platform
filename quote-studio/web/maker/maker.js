@@ -791,13 +791,14 @@ function fieldInput(path, label, unit, help) {
       [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => el('option', { value: n, selected: val === n }, n)));
   } else if (unit === 'table:paper_bf') {          // C4: the factory's own BF list, saved whole (+ Add BF, × remove)
     input = paperBfEditor(path, val);
-  } else if (unit === 'table:white_top_bf') {      // C3: white-top ₹/kg by BF; blank = the flat white-top rate
-    const flat = get(S.draft, 'materials.white_top_per_kg');
+  } else if (BF_TABLES[unit]) {      // C3: a paper's ₹/kg by BF (white-top, duplex grey back, duplex white back); blank = that paper's flat rate
+    const [flatPath, what] = BF_TABLES[unit];
+    const flat = get(S.draft, flatPath) ?? (flatPath !== 'materials.white_top_per_kg' ? get(S.draft, 'materials.duplex_per_kg') : null);
     const bfs = Object.keys(get(S.draft, 'materials.paper_bf') || {}).sort((x, y) => x - y);
     input = el('div', {}, el('div', { class: 'bfgrid' }, bfs.map(bf => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), bf].join('|') },
       el('span', {}, `${bf} BF`),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[bf] ?? '', placeholder: flat ?? '', class: cellBad(`${path}.${bf}`),
-        'aria-label': `${bf} BF white-top, rupees per kg of paper`,
+        'aria-label': `${bf} BF ${what}, rupees per kg of paper`,
         oninput: e => { const v = numOrNull(e.target.value); const t = { ...(get(S.draft, path) || {}) };
           if (v == null) delete t[bf]; else t[bf] = v; setp(S.draft, path, t); saveDraft(); livePreview(); } }),
       el('em', {}, '₹/kg paper'))))));
@@ -2511,7 +2512,9 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
   g.querySelector(':scope > .field.row')?.before(sheetHeadRow(rowsHeadCols()));        // right above its first row (a table or a switch may come before it)
   return g;
 }
-const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
+const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
+  'table:duplex_white_bf': ['materials.duplex_white_back_per_kg', 'duplex, white back'] };
+const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
   'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
