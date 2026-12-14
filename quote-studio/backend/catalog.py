@@ -276,7 +276,7 @@ RATE_SECTIONS = [
          ("capability.split_big_boxes", "Make long boxes in pieces", "bool",
           "A regular slotted box longer than your largest sheet is made in 2 or 4 pieces joined at the factory"),
          ("geometry.glue_flap_mm", "Glue flap", "mm", "Slotted boxes only. Tuck-end and die-cut styles size their own flap"),
-         ("geometry.sheet_trim_mm", "Sheet trim, each edge", "mm", "Trimmed off every edge of the corrugated sheet"),
+         ("geometry.sheet_trim_mm", "Sheet trim, each side", "mm", "Trimmed off each side of the sheet width, and each end of its length unless you set an end trim"),
          ("geometry.sheet_gap_mm", "Gap between blanks", "mm", "When more than one blank fits on a sheet"),
          ("geometry.max_ups", "Most blanks on one sheet (ups)", "ups", "The most boxes you cut from one corrugated sheet; we pick the cheapest ups up to this for each quantity"),
      ]},

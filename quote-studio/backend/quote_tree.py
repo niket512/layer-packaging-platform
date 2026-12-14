@@ -135,7 +135,7 @@ TREE = [
     # The group shows only for a factory that already gave a rate, so nothing it set is hidden.
 
     T("sheet_size", "Sheet and size", "corrugated", note="Our standard sizes", detail=[
-        L("geometry.sheet_trim_mm"), L("geometry.sheet_gap_mm"),
+        L("geometry.sheet_trim_mm"), NEW("geometry.sheet_end_trim_mm", "Trim, each end of the length", "mm"), L("geometry.sheet_gap_mm"),
         NEW("geometry.sheet_gripper_mm", "Gripper edge, on the sheet length", "mm"),
         L("geometry.glue_flap_mm"), L("geometry.blank_allowance_by_ply"), L("geometry.max_ups"),
         L("capability.split_big_boxes"),

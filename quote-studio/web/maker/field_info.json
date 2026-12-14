@@ -2305,6 +2305,11 @@
   "text": "One ₹ for the flat die, instead of pricing it by the inch of rule."
  },
  {
+  "key": "geometry.sheet_end_trim_mm",
+  "label": "Trim, each end of the length",
+  "text": "Trimmed off each end of the sheet length. Blank means the same as your sheet trim. Set it to 0 if your machine only needs the gripper edge on the length."
+ },
+ {
   "key": "geometry.sheet_gripper_mm",
   "label": "Gripper edge, on the sheet length",
   "text": "The strip of board your machine's grippers hold. It is added once to the length of every sheet. Blank or 0 means none."

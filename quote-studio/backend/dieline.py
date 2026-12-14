@@ -583,20 +583,22 @@ def _generate(style, inner_mm, flute, caliper, features, form, design):
 
 # ---------------------------------------------------------------- Sheet layout
 
-def layouts(blank_w, blank_h, max_w, max_h, min_w=0, min_h=0, gap=6.0, trim=8.0, gripper=0.0, max_ups=24):
+def layouts(blank_w, blank_h, max_w, max_h, min_w=0, min_h=0, gap=6.0, trim=8.0, gripper=0.0, max_ups=24, end_trim=None):
     """Candidate sheet layouts within a max sheet, both orientations: for each number of ups, the one
-    using the least sheet. The sheet is cut to the layout but is at least the minimum size."""
+    using the least sheet. The sheet is cut to the layout but is at least the minimum size. `trim` is taken off each side of the
+    width; `end_trim` (default: the same) off each end of the length, with the gripper added once to the length."""
     best = {}
+    et = trim if end_trim is None else end_trim
     for bw, bh, rotated in ((blank_w, blank_h, False), (blank_h, blank_w, True)):
         nx = int((max_w - 2 * trim + gap) // (bw + gap))
-        ny = int((max_h - 2 * trim - gripper + gap) // (bh + gap))
+        ny = int((max_h - 2 * et - gripper + gap) // (bh + gap))
         for cx in range(1, max(0, nx) + 1):
             for cy in range(1, max(0, ny) + 1):
                 ups = cx * cy
                 if ups > max_ups:
                     continue
                 sw = max(cx * bw + (cx - 1) * gap + 2 * trim, min_w)
-                sh = max(cy * bh + (cy - 1) * gap + 2 * trim + gripper, min_h)
+                sh = max(cy * bh + (cy - 1) * gap + 2 * et + gripper, min_h)
                 cand = {"ups": ups, "cols": cx, "rows": cy, "rotated": rotated,
                         "sheet_mm": [round(sw, 1), round(sh, 1)], "sheet_m2": round(sw * sh / 1e6, 4),
                         "m2_per_box": round(sw * sh / ups / 1e6, 5),

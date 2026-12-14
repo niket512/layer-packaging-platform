@@ -288,6 +288,7 @@ DEFAULT_RATE_CARD = {
         "glue_flap_mm": 35,
         "sheet_trim_mm": 10,              # corrugated sheet: trim on every edge
         "sheet_gap_mm": 4,                # corrugated sheet: gap between blanks
+        "sheet_end_trim_mm": None,        # 14 Dec: trim off each end of the sheet length; None = the same as sheet_trim_mm
         "sheet_gripper_mm": 0,            # 13 Dec: the machine's gripper edge, added once to the sheet length; 0 = none
         "max_ups": 24,                    # 13 Dec: most blanks on one corrugated sheet (ups) the factory runs
         "min_sheet_mm": None,             # 13 Dec: smallest corrugated sheet its machines take [w, l]; None = no minimum
@@ -879,6 +880,10 @@ def _paper_problems(full):
         v = full["capability"].get(key)
         if v is not None and (not isinstance(v, list) or any(x not in allowed for x in v)):
             bad.append(f"capability.{key}")
+    for k in ("sheet_trim_mm", "sheet_end_trim_mm", "sheet_gap_mm", "sheet_gripper_mm"):          # 14 Dec: a sheet margin is 0 to 200 mm
+        v = full["geometry"].get(k)
+        if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= 200):
+            bad.append(f"geometry.{k}")
     dg = full["materials"].get("duplex_grey_per_kg")
     if dg is not None and (isinstance(dg, bool) or not isinstance(dg, (int, float)) or dg < 0):
         bad.append("materials.duplex_grey_per_kg")
@@ -1011,7 +1016,7 @@ def _t_stitching(c):                     # a rate a joint; no wire by the kilo
 
 def _t_sheet_size(c):                    # our standard sheet settings
     g, d = c["geometry"], DEFAULT_RATE_CARD["geometry"]
-    for k in ("sheet_trim_mm", "sheet_gap_mm", "sheet_gripper_mm", "glue_flap_mm", "blank_allowance_by_ply", "allowance_by_family",
+    for k in ("sheet_trim_mm", "sheet_end_trim_mm", "sheet_gap_mm", "sheet_gripper_mm", "glue_flap_mm", "blank_allowance_by_ply", "allowance_by_family",
               "max_ups", "min_sheet_mm"):
         if k in d:
             g[k] = copy.deepcopy(d[k])
@@ -2904,6 +2909,7 @@ def layout_options(s, rc, geo, route=None):
     mn = mn if isinstance(mn, (list, tuple)) and len(mn) == 2 and all(_isnum(x) for x in mn) else (0, 0)
     mu = _geo(rc, "max_ups")
     return dieline.layouts(bw, bh, *mx, *mn, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"),
+                           gripper=_num(_geo(rc, "sheet_gripper_mm")), end_trim=_geo(rc, "sheet_end_trim_mm"),      # 14 Dec: the gripper was never applied here
                            max_ups=max(1, int(mu)) if _isnum(mu) else 24)
 
 
@@ -2911,7 +2917,8 @@ def _override_layout(s, rc, bw, bh, ov):
     """The sheet and ups the factory typed for this quote. The price follows it whatever our dieline says; `fits` records whether our
     blank for the design really holds that many on that sheet (when it does not, the quote is flagged for review)."""
     w, l = float(ov["sheet_mm"][0]), float(ov["sheet_mm"][1])
-    fit = dieline.layouts(bw, bh, w, l, w, l, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"), gripper=_num(_geo(rc, "sheet_gripper_mm")))
+    fit = dieline.layouts(bw, bh, w, l, w, l, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"), gripper=_num(_geo(rc, "sheet_gripper_mm")),
+                          end_trim=_geo(rc, "sheet_end_trim_mm"))
     n = int(ov["ups"]) if _isnum(ov.get("ups")) and ov["ups"] >= 1 else max((x["ups"] for x in fit), default=1)
     area = w * l / 1e6
     return {"ups": n, "cols": n, "rows": 1, "rotated": False, "sheet_mm": [w, l], "sheet_m2": round(area, 4), "m2_per_box": round(area / n, 5),
