@@ -614,7 +614,7 @@ function cartonMargins() {
     return el('label', { class: 'marg1' }, el('span', {}, label), el('input', { type: 'number', min: 0, step: 'any', value: v ?? '', placeholder: lit(k) != null ? String(lit(k)) : '',
       'aria-label': `${label}, mm`, 'data-path': path, oninput: e => set(path, numOrNull(e.target.value)) })); };
   return el('div', { class: 'field row marginsrow', 'data-path': 'carton.layout.trim_mm' },
-    el('div', { class: 'lrow' }, el('label', {}, 'Sheet margins for cartons'), infoBtn('carton.layout.gap_mm', 'the gap between cartons')),
+    el('div', { class: 'lrow' }, el('label', {}, quoteTabs().includes('carton') ? 'Sheet margins for cartons' : 'Sheet margins'), infoBtn('carton.layout.gap_mm', 'the gap between cartons')),
     el('div', { class: 'marg' }, cell('trim', 'Trim'), cell('gap', 'Gap'), cell('gripper', 'Gripper'), el('em', {}, 'mm')),
     el('div', { class: 'help equiv' }, 'Carton dies share cut lines, so the gap is usually 0. Blank: your litho-lam press margin.'));
 }
@@ -623,15 +623,22 @@ const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', cr
 function blankMeans(path) {
   const m = path.match(/^carton\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/);
   if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `uses ${num(v)}`; }
-  const own = path.match(/^carton\.(finish|minimums)\.(\w+)$/);           // 15 Dec (mono v4): a blank carton rate prices on the shared one
-  const shared = own ? (own[1] === 'finish' ? `finishing.${own[2]}` : `step_minimums.${own[2]}`)
-    : { 'carton.packing_per_box': 'making.packing_per_box', 'carton.insert_fit_per_box': 'operations.hand_assembly.per_box', 'carton.strip_per_1000': 'operations.strip.per_1000',
+  const own = path.match(/^(?:carton|rigid)\.(finish|minimums)\.(\w+)$/);    // 15 Dec (mono v4, rigid v1): a blank own rate prices on the shared one
+  const rp = path.match(/^rigid\.print\.(\w+)$/);
+  const shared = own ? (own[1] === 'finish' ? `finishing.${own[2]}` : `step_minimums.${own[2]}`) : rp ? `printing.${rp[1]}`
+    : { 'carton.packing_per_box': 'making.packing_per_box', 'rigid.packing_per_box': 'making.packing_per_box', 'carton.insert_fit_per_box': 'operations.hand_assembly.per_box', 'carton.strip_per_1000': 'operations.strip.per_1000',
       'carton.die_cut.perf_per_inch': 'operations.die_cut.perf_per_inch', 'carton.die_cut.segregation_per_1000': 'operations.die_cut.segregation_per_1000',
       'printing.digital_card_white_per_m2': 'printing.digital_white_per_m2' }[path];
   if (shared) { const v = get(S.draft, shared); return typeof v === 'number' && v > 0 ? `uses ${num(v)}` : null; }
   const fb = { 'printing.digital_card_per_m2': 'printing.digital_per_m2', 'printing.digital_card_setup': 'printing.digital_setup', 'printing.screen_card_setup': 'printing.screen_setup',
     'printing.screen_card_per_1000': 'printing.screen_per_1000' }[path];        // a card carton's own printing rate: blank prices on the corrugated one until it is typed
   if (fb) { const v = quoteTabs().includes('corrugated') ? get(S.draft, fb) : null; return typeof v === 'number' ? `uses ${num(v)}` : null; }
+  const cl = { 'rigid.extras.magnet_each': ['magnet', 'rigid.extras.magnet_pair'], 'rigid.extras.magnet_fit': ['magnet', 'rigid.extras.magnet_pair'],
+    'rigid.extras.ribbon_per_m': ['ribbon', 'rigid.extras.ribbon'], 'rigid.extras.ribbon_fit': ['ribbon', 'rigid.extras.ribbon'] }[path];
+  if (cl) {                                 // 15 Dec (rigid v1): both Full rows blank: the fitted rate prices (a saved card's rule)
+    const [k, pair] = cl, both = ['each', 'fit', 'per_m'].map(x => get(S.draft, `rigid.extras.${k}_${x}`)).every(x => x == null), v = get(S.draft, pair);
+    if (both && typeof v === 'number') return `uses ${num(v)} fitted`;
+  }
   return BLANK_MEANS[path] || null;
 }
 // C6: what each ₹/kg is a kg of: paper bought, starch powder, board made, or finished boxes
@@ -648,8 +655,8 @@ function liveUnit(path, unit) {
   if (path === 'commercial.sample_inr') return get(S.draft, 'commercial.sample_unit') === 'set' ? '₹/set' : '₹/box';
   if (unit === '₹/board_unit') return { m2: '₹/m²', sqft: '₹/sq ft', kg: '₹/kg' }[get(S.draft, 'board_rates.unit') || 'm2'] || '₹/m²';
   if (path === 'finishing.metallic_paper_premium') return get(S.draft, 'finishing.metallic_paper_unit') === 'kg' ? '₹/kg' : '₹/m²';
-  const cf = path.match(/^carton\.finish\.(\w+)_per_m2$/);                    // 15 Dec: the carton's own lamination and coating rates, in its unit
-  if (cf && (FIN_LAM.includes(cf[1]) || FIN_COAT.includes(cf[1]))) { const u = finUnits('carton.finish'), x = FIN_LAM.includes(cf[1]) ? u.l : u.c;
+  const cf = path.match(/^(carton|rigid)\.finish\.(\w+)_per_m2$/);            // 15 Dec: a box type's own lamination and coating rates, in its unit
+  if (cf && (FIN_LAM.includes(cf[2]) || FIN_COAT.includes(cf[2]))) { const u = finUnits(`${cf[1]}.finish`), x = FIN_LAM.includes(cf[2]) ? u.l : u.c;
     return { sqin100: '₹/100 sq in', sqin: '₹/sq in', m2: '₹/m²' }[x] || '₹/m²'; }
   return unit;
 }
@@ -921,6 +928,8 @@ function fieldInput(path, label, unit, help) {
     input = rigidKappa(path);
   } else if (unit === 'table:rigid_minutes') {
     input = rigidMinutes(path);
+  } else if (unit === 'table:rigid_make_by_design') {      // 15 Dec (rigid v1): making ₹ a box, one row per design made
+    input = rigidMinutes(path, { unit: '₹ a box', aria: '₹ a box', ph: rigidMakeQtyRate() });
   } else if (unit === 'table:rigid_bands') {           // wrapping per piece by size band: three cells, ₹/piece
     const ch = S.cat.choices.rigid_band || { s: 'Small piece', m: 'Medium piece', l: 'Large piece' };
     input = el('div', { class: 'bfgrid bands' }, Object.entries(ch).map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
@@ -1284,7 +1293,13 @@ function rigidKappa(path) {
     ths.map(k => el('div', { class: 'rrow', 'data-rk': [...path.split('.'), Object.keys(table).find(x => sameKey(x, k)) ?? k].join('|') }, el('b', {}, lab(k)), cell(k, lab(k), 'gsm', 'GSM', 'GSM'), cell(k, lab(k), 'per_kg', '₹/kg', 'rupees per kg'))));
 }
 // labour minutes a box by rigid design (R7.2): one cell per rigid design the factory makes; blank = per-piece rates
-function rigidMinutes(path) {
+// 15 Dec (rigid v1): a saved "Making, all in" rate by quantity: the grey placeholder of a design with no rate of its own
+function rigidMakeQtyRate() {
+  const sl = get(S.draft, 'rigid.make_per_box_by_qty');
+  const v = Array.isArray(sl) && sl.length ? sl[0]?.value : null;
+  return typeof v === 'number' ? `uses ${num(v)}` : '';
+}
+function rigidMinutes(path, o = { unit: 'min', aria: 'minutes a box', ph: '' }) {
   const made = [...selectedDesigns('rigid')];
   const ds = S.cat.designs.filter(d => isRigid(d) && made.includes(d.code));
   if (!ds.length) return el('p', { class: 'muted small' }, 'Pick your rigid designs under Factory & capability first.');
@@ -1292,11 +1307,11 @@ function rigidMinutes(path) {
   return el('div', { class: 'bfgrid bands' }, ds.map(d => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), d.code].join('|') },
     el('span', {}, d.name.replace(/^Rigid /, '')),
     el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val[d.code] ?? '', class: cellBad(`${path}.${d.code}`),
-      'aria-label': `${d.name}, minutes a box`,
+      'aria-label': `${d.name}, ${o.aria}`, placeholder: o.ph || '',
       oninput: e => { const v = numOrNull(e.target.value); const cur = { ...(get(S.draft, path) || {}) };
         if (v === null) delete cur[d.code]; else cur[d.code] = v;
         setp(S.draft, path, cur); saveDraft(); livePreview(); } }),
-      el('em', {}, 'min')))));
+      el('em', {}, o.unit)))));
 }
 function rigidWraps(path) {
   const host = el('div', { class: 'rtable rwr' });
@@ -2569,7 +2584,7 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
   'table:duplex_white_bf': ['materials.duplex_white_back_per_kg', 'duplex, white back'] };
 const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
-  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'] };
+  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();
@@ -2666,7 +2681,7 @@ function moqOf() {
 // 15 Dec (mono v3): a node another tab of this factory already draws shows one grey line instead (asked once); the Corrugated printing
 // sheet already holds the screen rows, so the Screen printing node is drawn for Mono carton only
 const SHEET_DRAWN = new Set(['screen']);
-const ALSO_AFTER = { carton: { bought_inserts: 'carton_inserts' } };         // a node another tab owns sits after this one of the tab's own
+const ALSO_AFTER = { carton: { bought_inserts: 'carton_inserts' }, rigid: { carton_die: 'rigid_effects' } };         // a node another tab owns sits after this one of the tab's own
 // 15 Dec: the Mono carton tab reads as its ten components in order; a component whose rates are one shared set (finishing, packing, other
 // charges) shows a one-line pointer in its place, so each is still asked once
 const SHARED_POINTERS = { carton: [
@@ -3189,6 +3204,18 @@ const SAME_AS = {
       ['printing.screen_card_setup', 'rigid.print.screen_card_setup'], ['printing.screen_card_per_1000', 'rigid.print.screen_card_per_1000'],
       ['printing.digital_card_per_m2', 'rigid.print.digital_card_per_m2'], ['printing.digital_card_setup', 'rigid.print.digital_card_setup']] }],
 };
+// 15 Dec (rigid v1): rigid's own Surface finish, Effects and Packing copy from Corrugated (the shared rates) or from Mono carton (its own)
+const RIGID_FIN = ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam', 'varnish', 'uv_varnish', 'drip_off', 'uv_matte', 'food_grade'], RIGID_EFF = ['spot_uv_block', 'spot_uv_per_m2', 'cold_foil_block', 'cold_foil_per_1000', 'emboss_block', 'emboss_per_1000', 'deboss_block', 'deboss_per_1000', 'metallic_ink_setup', 'metallic_ink_per_1000', 'raised_uv_block', 'raised_uv_per_1000', 'textured_block', 'textured_per_1000', 'foil_per_1000', 'foil_block', 'foil_per_sq_in', 'foil_block_per_sq_in', 'foil_min_block'];
+const finPairs = (from, to) => [...RIGID_FIN.map(f => [`${from}.${f}_per_m2`, `${to}.finish.${f}_per_m2`]), [`${from}.lam_unit`, `${to}.finish.lam_unit`], [`${from}.coat_unit`, `${to}.finish.coat_unit`]];
+const minKey = (pre, k) => pre === 'shared' ? `step_minimums.${k}` : `${pre}.minimums.${k}`;
+Object.assign(SAME_AS, {
+  rigid_finish: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [...finPairs('finishing', 'rigid'), ...['laminate', 'varnish'].map(k => [minKey('shared', k), minKey('rigid', k)])] },
+    { from: 'carton', label: 'Same as Mono carton', pairs: [...finPairs('carton.finish', 'rigid'), ...['laminate', 'varnish'].map(k => [minKey('carton', k), minKey('rigid', k)])] }],
+  rigid_effects: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [...RIGID_EFF.map(f => [`finishing.${f}`, `rigid.finish.${f}`]), ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(k => [minKey('shared', k), minKey('rigid', k)])] },
+    { from: 'carton', label: 'Same as Mono carton', pairs: [...RIGID_EFF.map(f => [`carton.finish.${f}`, `rigid.finish.${f}`]), ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(k => [minKey('carton', k), minKey('rigid', k)])] }],
+  rigid_packing: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [['making.packing_per_box', 'rigid.packing_per_box']] },
+    { from: 'carton', label: 'Same as Mono carton', pairs: [['carton.packing_per_box', 'rigid.packing_per_box']] }],
+});
 function copyBar(n) {
   const defs = (SAME_AS[n.id] || []).filter(d => quoteTabs().includes(d.from));
   if (!defs.length) return null;
@@ -3209,6 +3236,7 @@ function treeSecBody(sec) {
   if (sec.pointer) return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' }, sec.pointer))];
   let kids = [].concat((SHEET_NODES[n.id] ? SHEET_NODES[n.id](n, 0, false) : n.kind === 'group' ? treeKids(n.children, 0, { anc: false, side: false }) : tickContent(n, 0, false)) || []).filter(Boolean);
   if (n.id === 'carton_finish' && kids.length) kids.unshift(finishUnitRow('carton.finish'));      // the carton's own unit for lamination and coating
+  if (n.id === 'rigid_finish' && kids.length) kids.unshift(finishUnitRow('rigid.finish'));        // and rigid's
   if (n.id === 'carton_die' && glueInside() && kids.length) {          // 15 Dec: Gluing covers punching: one line, and only the die stays
     const die = findIn(n, c => c.path === 'carton.die_cut.simple_die');
     kids = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
@@ -3522,7 +3550,7 @@ function buildSteps(view) {
       const body = secBody(sec);
       if (!body) continue;
       const { paths, vals } = sec.tree ? treePaths(sec) : finePaths(sec, sec.ess ? new Set() : S.essSkip);
-      const st = { id: sec.id, sec, group: g, title: sec.title, ess: !!sec.ess, printing: !!sec.printing, body, paths, vals,
+      const st = { id: sec.id, sec, group: g, title: sec.id === 'carton_line' && !quoteTabs().includes('carton') ? 'Press and sheets' : sec.title, ess: !!sec.ess, printing: !!sec.printing, body, paths, vals,
         // founder, 6 Dec: no closed "More rates" row; every section shows open after Essentials
         moved: TABBED(g) && !sec.ess && sec.tab !== g, more: false };
       lists[g].push(st);

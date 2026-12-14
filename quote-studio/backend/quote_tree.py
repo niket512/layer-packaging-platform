@@ -211,7 +211,7 @@ TREE = [
         ]),
     ]),
 
-    T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton",
+    T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton. A rigid box takes one wrap die for each wrapped part",
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
                NEW("carton.die_cut.simple_die", "Die, one-time", "₹")],
       detail=[L("carton.die_cut.die_base"), L("carton.die_cut.cut_per_inch"), L("carton.die_cut.crease_per_inch"),

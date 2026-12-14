@@ -1243,8 +1243,8 @@ def _with_own(rc, c, prefix):
     modes = rc.get("modes") or {}
     fin = {k: v for k, v in (c.get("finish") or {}).items() if v is not None}
     mins = {k: v for k, v in (c.get("minimums") or {}).items() if v is not None}
-    if modes.get(f"{prefix}_foil") == "simple" and _isnum(fin.get("foil_per_1000")):
-        fin.update(foil_per_sq_in=None, foil_block_per_sq_in=None)          # run and block, not by area
+    if modes.get(f"{prefix}_foil") == "simple" and (_isnum(fin.get("foil_per_1000")) or c.get("finish")):
+        fin.update(foil_per_sq_in=None, foil_block_per_sq_in=None)          # run and block, not by area (own or shared)
     elif modes.get(f"{prefix}_foil") == "detail":
         fin.pop("foil_per_1000", None); fin.pop("foil_block", None)
     if modes.get(f"{prefix}_finish_min") == "simple" and c.get("finish"):
@@ -3835,7 +3835,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         dr = byd.get(s["design"]) if isinstance(byd, dict) else None
         if _isnum(dr):
             mrate = dr * RIGID_MINUTE_BAND[band] * hf
-            mlabel = f"₹{dr:g} a box (your {d.get('name', 'design').lower()} rate)" + (f" × {RIGID_MINUTE_BAND[band]:g} {dict(s='small', l='large')[band]}" if band != "m" else "") \
+            mlabel = f"₹{dr:g} a box (your {d.get('name', 'design').replace('Rigid ', '').lower()} rate)" + (f" × {RIGID_MINUTE_BAND[band]:g} {dict(s='small', l='large')[band]}" if band != "m" else "") \
                 + (f" × {hf:g} for the paper" if hf != 1 else "")
         else:
             mrate = _slab_value(r.get("make_per_box_by_qty"), q, "value", None)
