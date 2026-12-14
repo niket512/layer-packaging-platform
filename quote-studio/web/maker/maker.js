@@ -602,14 +602,16 @@ function impliedOps(d = S.draft) {
 const listedOf = p => (p === 'capability.carton_backings' && !madeTypes().includes('carton') ? [] : (get(S.draft, p) || [])).map(String);
 function shown(when) {
   if (!when) return true;
-  return when.split('&').every(group => group.split('|').some(c => {
+  const one = c => {
+    if (c.startsWith('!')) return !one(c.slice(1));                // 15 Dec (R3): "!path" is true when the value is blank
     if (c.startsWith('need:')) return impliedOps().has(c.slice(5));
     if (c.includes('!~')) { const [p, v] = c.split('!~'); return !listedOf(p).includes(v); }
     if (c.includes('~')) { const [p, v] = c.split('~'); return listedOf(p).includes(v); }
     if (c.includes('!=')) { const [p, v] = c.split('!='); return String(get(S.draft, p)) !== v; }
     if (c.includes('=')) { const [p, v] = c.split('='); return String(get(S.draft, p)) === v; }
     return !!get(S.draft, c);
-  }));
+  };
+  return when.split('&').every(group => group.split('|').some(one));
 }
 
 const SELECTS = ['conversion_mode', 'duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
@@ -3407,6 +3409,9 @@ function treeSecBody(sec) {
     const die = findIn(n, c => c.path === 'carton.die_cut.simple_die');
     kids = [el('p', { class: 'tnote' }, 'Punching is inside your pasting rate (Gluing).'), die ? rowsGrid([treeField(die, false)].filter(Boolean)) : null].filter(Boolean);
   }
+  if (!kids.length && n.id === 'rigid_print' && get(S.draft, 'rigid.wrap_printed') === 'bought' && get(S.draft, 'rigid.printed_wrap_per_sheet'))   // 15 Dec (R3)
+    return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' },
+      'Your wraps are bought printed, so no printing rates apply. Your price for a printed sheet is under Wrap paper above.'))];
   if (!kids.length && PRINT_NODES[n.id]) {          // 15 Dec: a component never drops out of its place; no method ticked says so
     return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' },
       `No printing on ${PRINT_NODES[n.id]}. Tick the methods you run under Factory & capability → ${n.id === 'carton_print' ? 'Carton line' : 'Rigid boxes'}.`))];

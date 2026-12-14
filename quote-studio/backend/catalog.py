@@ -714,6 +714,8 @@ def shown(when, rc, need=None):
         return [str(x) for x in (_get(full, p) or [])]
 
     def one(c):
+        if c.startswith("!"):                              # 15 Dec (R3): "!path" is true when the value is blank
+            return not one(c[1:])
         if c.startswith("need:"):
             n = implied_ops(full) if need is None else need
             return c[5:] in n
@@ -1419,6 +1421,8 @@ def onboarding_needed(raw):
     out = [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
     out += [(p, labels.get(p, p)) for p in own_rates_needed(raw)]
     cap_ = (raw or {}).get("capability") or {}                # 15 Dec (R2): gold inside ticked but not priced: no hidden fallback
+    if "rigid" in pricing.materials_offered(raw) and _raw_get(raw, "rigid.wrap_printed") == "bought" and not _num(_raw_get(raw, "rigid.printed_wrap_per_sheet")):
+        out.append(("rigid.printed_wrap_per_sheet", labels.get("rigid.printed_wrap_per_sheet", "Printed wrap, per sheet")))     # 15 Dec (R3): else it prints in-house
     if "rigid" in pricing.materials_offered(raw) and "gold" in ((cap_.get("rigid") or {}).get("linings") or []) and not _num(_raw_get(raw, "rigid.inside.gold_per_m2")):
         out.append(("rigid.inside.gold_per_m2", labels.get("rigid.inside.gold_per_m2", "Gold inside paper")))
     return out

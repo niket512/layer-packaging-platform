@@ -451,3 +451,41 @@ class RigidStockAndOptions(unittest.TestCase):
         where = {f[0]: (s["id"], f[2]) for s in fsecs() for f in s["fields"]}
         self.assertEqual(where["capability.rigid.linings"], ("rigid_addons", "multi:rigid_lining"))
         self.assertEqual(set(catalog.CHOICES["rigid_lining"]), {"paper", "gold"})
+
+    # ---- R3: bought-printed wraps
+    PRINT_ROWS = lambda self, shown: {p for p in shown if p.startswith("rigid.print.") or p in ("rigid.minimums.offset", "rigid.minimums.screen_card")}   # noqa: E731
+    PRINTED = {"design": "R-LID", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "print_method": "offset",
+               "print_colours": 4, "quantity": 1000}
+
+    def test_r3_bought_printed_wraps_take_the_printing_rates_off_the_page(self):
+        rc = self.kaveri()
+        self.assertIn("rigid.print.offset_per_1000", visible_paths(rc))
+        self.assertTrue(self.PRINT_ROWS(visible_paths(rc)))
+        rc["rigid"].update(wrap_printed="bought", printed_wrap_per_sheet=40)
+        self.assertEqual(self.PRINT_ROWS(visible_paths(rc)), set())
+
+    def test_r3_bought_with_no_sheet_price_still_prints_in_house_so_the_rows_stay(self):
+        rc = self.kaveri()
+        rc["rigid"].update(wrap_printed="bought", printed_wrap_per_sheet=None)
+        self.assertIn("rigid.print.offset_per_1000", visible_paths(rc))          # the engine still uses them: not dead inputs
+
+    def test_r3_the_hidden_rates_really_do_not_price_a_bought_printed_wrap(self):
+        def price(card, run):
+            c = copy.deepcopy(card)
+            c["rigid"].setdefault("print", {})["offset_per_1000"] = run
+            return pricing.quote(self.PRINTED, c)["selected"]["landed_per_box"]
+        inhouse, bought = self.kaveri(), self.kaveri()
+        bought["rigid"].update(wrap_printed="bought", printed_wrap_per_sheet=40)
+        self.assertNotEqual(price(inhouse, 300), price(inhouse, 900))
+        self.assertEqual(price(bought, 300), price(bought, 900))
+
+    def test_r3_the_printed_sheet_price_is_needed_when_wraps_are_bought_printed(self):
+        raw = {"capability": {"materials": ["rigid"]}, "rigid": {"wrap_printed": "bought"}}
+        self.assertIn("rigid.printed_wrap_per_sheet", [p for p, _ in catalog.onboarding_needed(raw)])
+        raw["rigid"]["printed_wrap_per_sheet"] = 40
+        self.assertNotIn("rigid.printed_wrap_per_sheet", [p for p, _ in catalog.onboarding_needed(raw)])
+
+    def test_r3_the_card_stays_and_says_where_the_price_is(self):
+        self.assertIn("Your wraps are bought printed", JS)
+        self.assertEqual(catalog.shown("!rigid.printed_wrap_per_sheet", {"rigid": {"printed_wrap_per_sheet": None}}), True)      # the "is blank" token
+        self.assertEqual(catalog.shown("!rigid.printed_wrap_per_sheet", {"rigid": {"printed_wrap_per_sheet": 40}}), False)

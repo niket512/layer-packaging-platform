@@ -48,6 +48,9 @@ REELS = "board_source=reels|board_source=both"
 WHITE = "capability.board_colours~white"
 # 15 Dec: carton cutting methods (Factory → Carton line). None ticked = flat die (the engine's rule), so: flat ticked, or nothing ticked
 # The page's card always has the list written out (pricing.card_for_form), so each group follows its own tick: nothing ticked, nothing shows
+# 15 Dec (R3): Rigid's printing rates apply only when the wraps are printed here: not "bought printed", or bought with no sheet price yet
+# (the engine then still prints in-house, so those rows are not dead). "!path" = blank.
+RIGID_PRINTS_HERE = "rigid.wrap_printed!=bought|!rigid.printed_wrap_per_sheet"
 INSERTS_CORR = "capability.inserts_by_type.corrugated~partition|capability.inserts_by_type.corrugated~divider|capability.inserts_by_type.corrugated~insert|capability.inserts_by_type.corrugated~diecut_tray|capability.inserts_by_type.corrugated~paperboard|capability.inserts_by_type.corrugated~foam|capability.inserts_by_type.corrugated~epe|capability.inserts_by_type.corrugated~eva|capability.inserts_by_type.corrugated~pulp|capability.inserts_by_type.corrugated~honeycomb"     # 15 Dec (Factory matrix D1): any insert kind offered
 INSERTS_CARTON = "capability.inserts_by_type.carton~partition|capability.inserts_by_type.carton~divider|capability.inserts_by_type.carton~insert|capability.inserts_by_type.carton~diecut_tray|capability.inserts_by_type.carton~paperboard|capability.inserts_by_type.carton~foam|capability.inserts_by_type.carton~epe|capability.inserts_by_type.carton~eva|capability.inserts_by_type.carton~pulp|capability.inserts_by_type.carton~honeycomb"
 CUT_FLAT = "carton.cut_methods~flat"
@@ -337,14 +340,14 @@ TREE = [
             NEW("rigid.print.offset_extra_pass", "Second pass on the press", "₹ a job"),
             NEW("rigid.print.heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
             NEW("rigid.print.inline_coat_per_1000", "Coating on the press (inline), instead of a coating pass", "₹/1,000 sheets"),
-        ], when="capability.print_methods_by_type.rigid~offset"),
+        ], when="capability.print_methods_by_type.rigid~offset&" + RIGID_PRINTS_HERE),
         G("rigid_digital", "Digital printing", "rigid", [L("rigid.print.digital_card_per_m2"), L("rigid.print.digital_card_setup")],
-          when="capability.print_methods_by_type.rigid~digital"),
+          when="capability.print_methods_by_type.rigid~digital&" + RIGID_PRINTS_HERE),
         G("rigid_screen", "Screen printing", "rigid", [L("rigid.print.screen_card_setup"), L("rigid.print.screen_card_per_1000"),
                                                        NEW("rigid.minimums.screen_card", "Screen minimum", "₹/job")],
-          when="capability.print_methods_by_type.rigid~screen"),
+          when="capability.print_methods_by_type.rigid~screen&" + RIGID_PRINTS_HERE),
         NEW("rigid.print.proof_inr", "Proof, on a new design", "₹",
-            when="capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen"),
+            when="capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen&" + RIGID_PRINTS_HERE),
     ]),
     G("rigid_finish", "Surface finish", "rigid", [
         NEW("rigid.finish.gloss_lam_per_m2", "Gloss lamination", "₹/m²", when="capability.finishes_by_type.rigid~gloss_lam"),
