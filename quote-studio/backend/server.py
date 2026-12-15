@@ -107,27 +107,28 @@ def admin_ok(headers, query):
 
 
 def maker_scope(headers):
-    """The factory signed in on this browser (its workspace /f/<name>, maker_auth.py): its id, or None."""
-    return maker_auth.session_maker(track._cookie(headers.get("Cookie"), maker_auth.COOKIE))
+    """The factories signed in on this browser (their workspaces /f/<name>, maker_auth.py): a frozenset of ids, or None.
+    16 Dec: one browser may be signed in to several factories; each request is checked against the one it is for."""
+    return frozenset(maker_auth.sessions(track._cookie(headers.get("Cookie"), maker_auth.COOKIE))) or None
 
 
-def scope_allows(path, mid):
+def scope_allows(path, mids):
     """What a factory's own link may reach on admin routes: its own workspace routes, prices (h_price keeps it to
     its own rate card) and answers to its own quotes. Never another factory, the console, asks or analytics."""
     m = re.fullmatch(r"/api/makers/([\w-]+)(/.*)?", path)
     if m:
-        return m.group(1) == mid
+        return m.group(1) in mids
     if path == "/api/price":
         return True
     m = re.fullmatch(r"/api/quotes/([\w-]+)/action", path)
     if m:
         qrow = db.quote_get(m.group(1))
-        return bool(qrow) and qrow["maker_id"] == mid
+        return bool(qrow) and qrow["maker_id"] in mids
     return False
 
 
 def scoped_maker():
-    """The factory this request is limited to (a private link without the admin key), else None."""
+    """The factories this request is limited to (private links without the admin key): a frozenset, else None."""
     c = track.ctx() or {}
     return None if c.get("admin") else c.get("maker_scope")
 
@@ -1409,7 +1410,7 @@ def h_makers(_, __):
     if c.get("admin"):
         rows = db.makers()
     elif c.get("maker_scope"):
-        rows = [r for r in db.makers() if r["id"] == c["maker_scope"]]
+        rows = [r for r in db.makers() if r["id"] in c["maker_scope"]]
     else:                                           # brands: a factory shows once its rates are set
         rows = [r for r in db.makers() if r.get("rates_set_at")]
     return [{"id": r["id"], "active": r["active"], **maker_meta(r), "slug": r.get("slug"),
@@ -1975,7 +1976,7 @@ def h_maker_two_point(m, body):
 
 def h_price(_, body):
     own = scoped_maker()
-    if own and body.get("maker_id") not in (None, own):
+    if own and body.get("maker_id") is not None and body.get("maker_id") not in own:
         raise ApiError(403, "This link opens only your own factory")
     if body.get("maker_id"):
         r = get_maker(body["maker_id"])
@@ -2266,21 +2267,40 @@ def h_f_login(_, body):
         maker_auth.failed(key)
         raise ApiError(401, "That password is not right", {"field": "password"})
     maker_auth.cleared(key)
-    c = track.ctx()
-    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie(maker_auth.session_start(row["id"]), c.get("https"))}
+    c = track.ctx()                                 # 16 Dec: added to this browser's other factory sign-ins
+    value = maker_auth.cookie_value(c.get("maker_cookie"), row["id"], maker_auth.session_start(row["id"]))
+    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie(value, c.get("https"))}
     return {"ok": True}
 
 
-def h_f_logout(_, __):
-    c = track.ctx()
-    maker_auth.session_end(c.get("maker_cookie"))
-    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie("", c.get("https"), clear=True)}
+def _signed_in(c, body):
+    """The factory a workspace request names (body "maker"), among this browser's sign-ins; an old page that names none:
+    the only one."""
+    have = maker_auth.sessions(c.get("maker_cookie"))
+    mid = (body or {}).get("maker")
+    if mid:
+        return mid if mid in have else None, have
+    return (next(iter(have)) if len(have) == 1 else None), have
+
+
+def h_f_logout(_, body):
+    c = track.ctx()                                 # 16 Dec: signs out of this factory only; an old page (none named): all
+    mid, have = _signed_in(c, body)
+    if (body or {}).get("maker"):
+        if mid:
+            maker_auth.session_end(have[mid])
+        value = maker_auth.cookie_value(c.get("maker_cookie"), (body or {}).get("maker"))
+    else:
+        for t in maker_auth.cookie_tokens(c.get("maker_cookie")):
+            maker_auth.session_end(t)
+        value = ""
+    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie(value, c.get("https"))}
     return {"ok": True}
 
 
 def h_f_password(_, body):
     c = track.ctx()
-    mid = maker_auth.session_maker(c.get("maker_cookie"))
+    mid, _have = _signed_in(c, body)
     if not mid:
         raise ApiError(401, "Sign in again")
     row = db.maker_get(mid)
@@ -2290,7 +2310,8 @@ def h_f_password(_, body):
     if bad:
         raise ApiError(400, bad, {"field": "new"})
     maker_auth.set_password(mid, body["new"], by_factory=True)     # every other device is signed out
-    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie(maker_auth.session_start(mid), c.get("https"))}
+    value = maker_auth.cookie_value(c.get("maker_cookie"), mid, maker_auth.session_start(mid))     # this browser's other factories stay
+    c["reply_headers"] = {"Set-Cookie": maker_auth.cookie(value, c.get("https"))}
     return {"ok": True}
 
 
@@ -2806,7 +2827,7 @@ class Handler(BaseHTTPRequestHandler):
                     "No factory at this link. Ask Snaplogo for yours.</p>").encode()
             return self._send(404, page, "text/html; charset=utf-8", extra)
         name = maker_meta(row)["name"]
-        if maker_scope(self.headers) != row["id"]:
+        if row["id"] not in (maker_scope(self.headers) or ()):
             page = (WEB / "maker" / "signin.html").read_text()
             page = page.replace("{{NAME}}", html.escape(name)).replace("{{SLUG}}", html.escape(row["slug"]))
             return self._send(200, page.encode(), "text/html; charset=utf-8", extra, cache="no-store")

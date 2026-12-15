@@ -191,7 +191,7 @@ function changePassword() {
     if (nw.length < 8) { err.textContent = 'Use at least 8 characters'; $('pwNew').focus(); return; }
     if (nw !== nw2) { err.textContent = 'The two new passwords are not the same'; $('pwNew2').focus(); return; }
     try {
-      const r = await fetch('/api/f/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, new: nw }) });
+      const r = await fetch('/api/f/password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ current: cur, new: nw, maker: OWN?.id }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { err.textContent = d.error || 'Could not change the password'; return; }
       dlg.close(); toast('Password changed. Other devices are signed out.');
@@ -203,7 +203,7 @@ function changePassword() {
   $('pwCur').focus();
 }
 async function signOut() {
-  try { await fetch('/api/f/logout', { method: 'POST' }); } catch { /* the page reloads to sign-in anyway */ }
+  try { await fetch('/api/f/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ maker: OWN?.id }) }); } catch { /* the page reloads to sign-in anyway */ }      // this factory only (16 Dec)
   location.reload();
 }
 

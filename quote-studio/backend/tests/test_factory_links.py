@@ -107,6 +107,52 @@ class FactoryLinks(HttpCase):
             self.assertEqual(next(r for r in rows if r["id"] == f["id"])["password"], "changed by factory")
             self.assertEqual(self.jreq("POST", "/api/f/password", {"current": "x", "new": "yyyyyyyy"})[0], 401)
 
+    def test_one_browser_signed_in_to_two_factories(self):
+        """16 Dec (user): signing in to a second factory broke the first's open tab (403 "This link opens only your own
+        factory" on publish, sidebar stuck on Unpublished). Each factory's sign-in now stays."""
+        with Env(ADMIN_KEY=KEY):
+            a, b = self.make("Alpha Packers", "9000000001"), self.make("Beta Boxes", "9000000002")
+            jar = self.signin(a)
+            code, h, _ = self.req("POST", "/api/f/login", {"slug": b["slug"], "password": b["new_password"]}, jar)
+            self.assertEqual(code, 200)
+            jar = {"Cookie": h["Set-Cookie"].split(";", 1)[0]}
+            for f in (a, b):
+                code, cur = self.jreq("GET", f"/api/makers/{f['id']}", headers=jar)
+                self.assertEqual(code, 200)
+                self.assertEqual(self.jreq("PUT", f"/api/makers/{f['id']}", {"data": cur["data"]}, jar)[0], 200)
+                self.assertIn(b"window.QS_MAKER=", self.req("GET", f["workspace_link"], headers=jar)[2])
+            self.assertEqual(self.jreq("GET", "/api/makers/MK-KAVERI", headers=jar)[0], 403)        # still only its own factories
+            _, mine = self.jreq("GET", "/api/makers", headers=jar)
+            self.assertEqual(sorted(m["id"] for m in mine), sorted([a["id"], b["id"]]))
+            # signing in to A again replaces A's session, B's stays
+            code, h, _ = self.req("POST", "/api/f/login", {"slug": a["slug"], "password": a["new_password"]}, jar)
+            jar = {"Cookie": h["Set-Cookie"].split(";", 1)[0]}
+            self.assertEqual(len(jar["Cookie"].split("=", 1)[1].split(".")), 2)
+            # A changes its password: A stays signed in on this browser, and so does B
+            code, h, _ = self.req("POST", "/api/f/password", {"current": a["new_password"], "new": "alpha-new-pass", "maker": a["id"]}, jar)
+            self.assertEqual(code, 200)
+            jar = {"Cookie": h["Set-Cookie"].split(";", 1)[0]}
+            for f in (a, b):
+                self.assertEqual(self.jreq("GET", f"/api/makers/{f['id']}", headers=jar)[0], 200)
+            # A signs out: B stays
+            code, h, _ = self.req("POST", "/api/f/logout", {"maker": a["id"]}, jar)
+            jar = {"Cookie": h["Set-Cookie"].split(";", 1)[0]}
+            self.assertEqual(self.jreq("GET", f"/api/makers/{a['id']}", headers=jar)[0], 403)
+            self.assertEqual(self.jreq("GET", f"/api/makers/{b['id']}", headers=jar)[0], 200)
+            # an old page's sign-out (no factory named) signs out of all
+            code, h, _ = self.req("POST", "/api/f/logout", {}, jar)
+            self.assertIn("Max-Age=0", h["Set-Cookie"])
+            self.assertEqual(self.jreq("GET", f"/api/makers/{b['id']}", headers=jar)[0], 401)
+
+    def test_a_password_change_with_two_sign_ins_needs_the_factory_named(self):
+        with Env(ADMIN_KEY=KEY):
+            a, b = self.make("Alpha Packers", "9000000001"), self.make("Beta Boxes", "9000000002")
+            jar = self.signin(a)
+            _, h, _ = self.req("POST", "/api/f/login", {"slug": b["slug"], "password": b["new_password"]}, jar)
+            jar = {"Cookie": h["Set-Cookie"].split(";", 1)[0]}
+            self.assertEqual(self.jreq("POST", "/api/f/password", {"current": a["new_password"], "new": "alpha-new-pass"}, jar)[0], 401)
+            self.assertEqual(self.jreq("POST", "/api/f/password", {"current": a["new_password"], "new": "alpha-new-pass", "maker": "MK-KAVERI"}, jar)[0], 401)
+
     def test_admin_reset_and_pause(self):
         with Env(ADMIN_KEY=KEY):
             f = self.make()

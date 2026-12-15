@@ -80,6 +80,33 @@ def session_maker(token):
     return r["maker_id"]
 
 
+MAX_SESSIONS = 8                # 16 Dec (user: a second factory signed in on one browser broke the first's tab): one browser
+                                # keeps one session per factory, joined by "." in the one cookie (tokens are URL-safe base64)
+
+
+def cookie_tokens(value):
+    """The session tokens in a cookie value (old cookies hold one)."""
+    return [t for t in str(value or "").split(".") if t][:MAX_SESSIONS * 2]
+
+
+def sessions(value):
+    """{factory id: token} of the live sessions in a cookie value."""
+    out = {}
+    for t in cookie_tokens(value):
+        mid = session_maker(t)
+        if mid and mid not in out:
+            out[mid] = t
+    return out
+
+
+def cookie_value(value, mid, token=None):
+    """The cookie value with this factory's session replaced by token (None: removed); dead sessions are dropped."""
+    keep = {m: t for m, t in sessions(value).items() if m != mid}
+    if token:
+        keep[mid] = token
+    return ".".join(list(keep.values())[-MAX_SESSIONS:])
+
+
 def session_end(token):
     if token:
         db.ex("delete from maker_sessions where id=?", (_sid_hash(token),))
@@ -97,6 +124,7 @@ def set_password(mid, pw, by_factory):
 
 
 def cookie(token, https, clear=False):
+    clear = clear or not token
     age = 0 if clear else SESSION_DAYS * 86400
     return (f"{COOKIE}={'' if clear else token}; Path=/; Max-Age={age}; HttpOnly; SameSite=Lax"
             + ("; Secure" if https else ""))
