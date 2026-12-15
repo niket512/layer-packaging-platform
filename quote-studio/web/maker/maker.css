@@ -1562,3 +1562,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 /* 16 Dec (SHEETS_MATRIX S6): the Sheet sizes choice stays on one line, right-aligned in the answer column */
 .formgrid.rows .seg.sheetmode { white-space: nowrap; justify-self: end; width: max-content; }
 .formgrid.rows .seg.sheetmode button { white-space: nowrap; }
+
+/* SHEETS_MATRIX C2: the reels table has one size column */
+.sheetsz > .sheethead.reelhead, .sheetsz .szrow.reelrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px; }

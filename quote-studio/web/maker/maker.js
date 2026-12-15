@@ -992,6 +992,14 @@ function fieldInput(path, label, unit, help) {
     input = otherCharges(path);
   } else if (unit === 'table:grades') {
     input = gradesEditor(path);
+  } else if (unit === 'corr_sheet_mode' || unit === 'reel_choice') {      // 16 Dec (SHEETS_MATRIX C2): the corrugated three-way choice; rule or list of reels
+    const ch = (S.cat.choices || {})[unit] || {};
+    input = el('div', { class: 'seg sheetmode', role: 'group', 'aria-label': label },
+      Object.entries(ch).map(([k, tx]) => el('button', { type: 'button', class: (val || (unit === 'reel_choice' ? 'rule' : 'range')) === k ? 'on' : '',
+        'aria-pressed': String((val || (unit === 'reel_choice' ? 'rule' : 'range')) === k), onclick: () => change(k, true) }, tx)));
+    rowOK = true;
+  } else if (unit === 'table:reels_in') {
+    input = reelsTable(path, label, change);
   } else if (unit === 'sheet_mode') {                // 16 Dec (SHEETS_MATRIX S6): fixed sizes or any size between limits; the other choice's fields hide, their values stay
     const ch = S.cat.choices.sheet_mode || { fixed: 'Fixed sizes', range: 'Any size' };
     input = el('div', { class: 'seg sheetmode', role: 'group', 'aria-label': label },
@@ -1687,6 +1695,38 @@ function sheetSizesTable(path, label, unit, val, change) {
         const last = host.querySelectorAll('.szrow input[data-k=w]'); last[last.length - 1]?.focus();
       } }, '+ Add a size')].filter(Boolean));
     paint();
+  }
+  draw();
+  return host;
+}
+
+// SHEETS_MATRIX C2: the reel widths a corrugated factory stocks, one row each (inches), the same look as the sheet sizes table
+function reelsTable(path, label, change) {
+  const saved = () => (Array.isArray(get(S.draft, path)) ? get(S.draft, path) : []).filter(x => Number(x) > 0);
+  const key = JSON.stringify(saved());
+  let rows = SHEET_ROWS[path] && SHEET_ROWS[path].key === key ? SHEET_ROWS[path].rows : saved().map(w => ({ w }));
+  SHEET_ROWS[path] = { key, rows };
+  const host = el('div', { class: 'sheetsz' });
+  const ok = r => Number(r.w) > 0;
+  const persist = () => { const out = rows.filter(ok).map(r => Number(r.w)); SHEET_ROWS[path].key = JSON.stringify(out); change(out.length ? out : null); };
+  const dup = (r, i) => ok(r) && rows.some((o, j) => j !== i && ok(o) && Number(o.w) === Number(r.w));
+  function draw() {
+    host.replaceChildren(...[
+      rows.length ? sheetHeadRow(TABLE_HEADS['table:reels_in'], 'reelhead') : null,
+      ...rows.map((r, i) => {
+        const mmc = el('span', { class: 'muted szmm' }, ok(r) ? `${Math.round(r.w * 25.4).toLocaleString('en-IN')} mm` : '');
+        const note = el('div', { class: 'help onote sznote', hidden: !dup(r, i) }, 'Already listed');
+        const row = el('div', { class: 'szrow reelrow' + (ok(r) ? '' : ' partial'), 'data-rk': [...path.split('.'), String(i)].join('|') },
+          el('input', { type: 'number', step: 'any', min: 0, value: r.w ?? '', 'aria-label': `${label}, reel ${i + 1}, width in inches`, 'data-k': 'w',
+            oninput: e => { r.w = e.target.value === '' ? '' : Number(e.target.value); persist();
+              row.classList.toggle('partial', !ok(r)); mmc.textContent = ok(r) ? `${Math.round(r.w * 25.4).toLocaleString('en-IN')} mm` : ''; note.hidden = !dup(r, i); } }),
+          mmc,
+          el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove reel ${i + 1}`, onclick: () => { rows.splice(i, 1); persist(); draw(); } }, 'Remove'),
+          note);
+        return row;
+      }),
+      el('button', { type: 'button', class: 'btn line sm', onclick: () => {
+        rows.push({ w: '' }); draw(); const last = host.querySelectorAll('.reelrow input'); last[last.length - 1]?.focus(); } }, '+ Add a reel')].filter(Boolean));
   }
   draw();
   return host;
@@ -2755,7 +2795,7 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
   'table:duplex_white_bf': ['materials.duplex_white_back_per_kg', 'duplex, white back'] };
 const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
-  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
+  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:reels_in': ['Reel width (in)', 'In mm', ''], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();

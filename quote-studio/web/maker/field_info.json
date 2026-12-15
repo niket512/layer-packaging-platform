@@ -3287,7 +3287,7 @@
  {
   "key": "capability.corr_sheets_mode",
   "label": "Sheet sizes",
-  "text": "Any size between your smallest and largest corrugated sheet (cut to each job), or only the fixed sizes you buy."
+  "text": "Any size between your smallest and largest corrugated sheet, only the fixed sizes you buy, or made on your reels (the width rounds up to a reel)."
  },
  {
   "key": "capability.corr_sheets_in",
@@ -3333,5 +3333,40 @@
   "key": "rigid.board_range_max_mm",
   "label": "Largest greyboard sheet you can get",
   "text": "When any size can be had: the largest. Pieces are cut to their layout from it."
+ },
+ {
+  "key": "capability.reel_choice",
+  "label": "Reel width",
+  "text": "How the width of a corrugated sheet is set: a rule (round the deckle up to the next whole inch, plus a margin), or the reel widths you stock."
+ },
+ {
+  "key": "capability.reel_plus_in",
+  "label": "Rule: next whole inch, plus",
+  "text": "Inches added after rounding the deckle up to the next whole inch. Most factories use 1."
+ },
+ {
+  "key": "capability.reel_min_in",
+  "label": "Rule: smallest reel",
+  "text": "Your narrowest reel, e.g. 24 in. A smaller sheet still runs on it. Blank: no smallest."
+ },
+ {
+  "key": "capability.reel_max_in",
+  "label": "Rule: largest reel",
+  "text": "Your widest reel, e.g. 48 in. A wider sheet can't be made. Blank: your largest corrugated sheet."
+ },
+ {
+  "key": "capability.reels_in",
+  "label": "Reels you stock",
+  "text": "Each reel width you stock, in inches. Each sheet runs on the narrowest that fits; the strip left over is paid as board."
+ },
+ {
+  "key": "capability.cutoff_min_mm",
+  "label": "Corrugator: shortest cut-off",
+  "text": "The shortest sheet length your corrugator cuts. A shorter sheet is cut at this length. Blank: no limit."
+ },
+ {
+  "key": "capability.cutoff_max_mm",
+  "label": "Corrugator: longest cut-off",
+  "text": "The longest sheet length your corrugator cuts. Blank: your largest corrugated sheet."
  }
 ]

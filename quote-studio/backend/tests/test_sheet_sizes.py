@@ -109,6 +109,51 @@ class M5DieCutter(unittest.TestCase):
         self.assertEqual(L["min_src"], "your die-cutter's smallest sheet")
 
 
+class C2Reels(unittest.TestCase):                       # phase (b)
+    MAILER = {"design": "0427", "material": "corrugated", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "flexo", "print_colours": 1}
+
+    def test_rule_next_inch_plus(self):
+        rc = kav()
+        rc["capability"].update(corr_sheets_mode="reels", reel_choice="rule", reel_plus_in=1, reel_min_in=24, reel_max_in=48)
+        L, q = lay(self.MAILER, rc)
+        self.assertAlmostEqual(L["reel_mm"], 25 * 25.4, delta=0.1)                     # 604 mm = 23.78 in -> 24 + 1 = 25 in
+        self.assertAlmostEqual(q["selected"]["calc"]["board"]["trim"], 25 * 25.4 / L["sheet_mm"][0], places=4)   # replaces the flat trim %
+        rc["capability"]["reel_max_in"] = 20                                            # no reel fits: that layout is not offered
+        self.assertFalse(pricing.quote(self.MAILER, rc)["can_make"])
+
+    def test_list_narrowest_that_fits(self):
+        rc = kav()
+        rc["capability"].update(corr_sheets_mode="reels", reel_choice="list", reels_in=[40, 24, 28])
+        L, _ = lay(self.MAILER, rc)
+        self.assertAlmostEqual(L["reel_mm"], 24 * 25.4, delta=0.1)
+        self.assertIn("24 in", L["reel_how"])
+
+    def test_bought_sheets_never_pay_a_reel(self):
+        rc = kav()
+        rc["board_source"] = "sheets"
+        rc.setdefault("board_rates", {}).update(unit="kg", ply_3=45)
+        a = pricing.quote(self.MAILER, rc)["selected"]["per_box"]
+        rc["capability"].update(corr_sheets_mode="reels", reel_choice="rule", reel_plus_in=1, reel_min_in=24)
+        self.assertEqual(pricing.quote(self.MAILER, rc)["selected"]["per_box"], a)
+
+    def test_the_working_shows_the_reel(self):
+        rc = kav()
+        rc["capability"].update(corr_sheets_mode="reels", reel_choice="rule", reel_plus_in=1)
+        L, q = lay(self.MAILER, rc)
+        drc = pricing.with_carton_die(pricing.effective_card(rc), q["spec"])
+        w = {s["title"]: s for s in pricing.debug_trace(q, q["spec"], drc)}
+        reel = next(r for r in w["2 · Sheet and ups"]["rows"] if r and r[0] == "Reel")
+        self.assertIn("→ 25 in reel", reel[1])
+        self.assertTrue(any("reel (section 2)" in r[1] for r in w["5 · Material cost"]["rows"]))
+
+    def test_cut_off_limits(self):
+        rc = kav()
+        rc["capability"].update(corr_sheets_mode="reels", reel_choice="rule", reel_plus_in=1, cutoff_min_mm=900)
+        L, _ = lay(self.MAILER, rc)
+        self.assertGreaterEqual(L["sheet_mm"][1], 900 - 0.05)
+        self.assertEqual(L["min_src"], "your corrugator's shortest cut-off")
+
+
 class S5Working(unittest.TestCase):
     def test_the_arrow_names_the_limit_and_its_place(self):
         rc = kav()

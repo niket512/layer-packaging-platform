@@ -87,8 +87,15 @@ RATE_SECTIONS = [
     {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "capability.max_sheet_mm"], "title": "Sheets and settings",
      "intro": "How the blank is sized and laid on a sheet, the sheets your machines take, and your corrugator's settings. Set once.",
      "fields": [
-         ("capability.corr_sheets_mode", "Sheet sizes", "sheet_mode", "Any size between your smallest and largest sheet, or only the sizes you buy"),        # SHEETS_MATRIX S6
+         ("capability.corr_sheets_mode", "Sheet sizes", "corr_sheet_mode", "Any size between your smallest and largest sheet, only the sizes you buy, or made on your reels"),        # SHEETS_MATRIX S6, C2
          ("capability.corr_sheets_in", "Sheet sizes you buy", "table:sheet_sizes_in", "Each box goes on the size with the least board a box", "capability.corr_sheets_mode=fixed"),
+         ("capability.reel_choice", "Reel width", "reel_choice", "A rule (how most factories price), or the reel widths you stock", "capability.corr_sheets_mode=reels"),
+         ("capability.reel_plus_in", "Rule: next whole inch, plus", "in", "Added to the deckle rounded up to the next whole inch. 1 is typical", "capability.corr_sheets_mode=reels&capability.reel_choice!=list"),
+         ("capability.reel_min_in", "Rule: smallest reel", "in", "e.g. 24. Blank: no smallest", "capability.corr_sheets_mode=reels&capability.reel_choice!=list"),
+         ("capability.reel_max_in", "Rule: largest reel", "in", "e.g. 48. Blank: your largest corrugated sheet", "capability.corr_sheets_mode=reels&capability.reel_choice!=list"),
+         ("capability.reels_in", "Reels you stock", "table:reels_in", "Each sheet runs on the narrowest reel that fits", "capability.corr_sheets_mode=reels&capability.reel_choice=list"),
+         ("capability.cutoff_min_mm", "Corrugator: shortest cut-off", "mm", "Blank: no limit", "capability.corr_sheets_mode=reels"),
+         ("capability.cutoff_max_mm", "Corrugator: longest cut-off", "mm", "Blank: your largest corrugated sheet", "capability.corr_sheets_mode=reels"),
          ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take. Needed before you publish"),
          ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "The smallest sheet your machines can feed. Blank: no limit"),
          ("geometry.blank_allowance_by_ply", "Blank allowance, slotted boxes", "table:allowance_ply", "Regular slotted boxes (RSC, full-overlap, telescope): what the blank grows by on length and on width. Leave blank for 4 × board thickness"),
@@ -1008,7 +1015,9 @@ CHOICE_GROUPS = {
 }
 
 CHOICES = {
-    "sheet_mode": {"fixed": "Fixed sizes", "range": "Any size"},      # SHEETS_MATRIX S6 (help: only the sizes you buy, or any size between limits)
+    "sheet_mode": {"fixed": "Fixed sizes", "range": "Any size"},
+    "corr_sheet_mode": {"range": "Any size", "fixed": "Fixed sizes", "reels": "From reels"},       # C2 (phase b)
+    "reel_choice": {"rule": "Rule", "list": "Reels you stock"},      # SHEETS_MATRIX S6 (help: only the sizes you buy, or any size between limits)
     "style": spec.ENUMS["style"],
     "ply": {3: "3-ply", 5: "5-ply", 7: "7-ply", 9: "9-ply"},
     "use": {"courier": "Courier and e-commerce", "retail": "Retail shelf", "gift": "Gifting", "bulk": "Bulk and industrial"},

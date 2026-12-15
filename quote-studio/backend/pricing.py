@@ -63,6 +63,10 @@ DEFAULT_RATE_CARD = {
         "press_sheets_mode": None,        # S6: "fixed" (the sizes bought) | "range" (any size between limits); None = fixed when sizes are saved
         "corr_sheets_mode": None,         # S6 for corrugated: None / "range" = cut to size between the corrugated sheet limits | "fixed"
         "corr_sheets_in": None,           # S6: corrugated sheet sizes bought, [[w, l] inches]
+        "reel_choice": None,              # C2 (phase b): "rule" | "list" when corr_sheets_mode is "reels"
+        "reel_plus_in": None, "reel_min_in": None, "reel_max_in": None,     # C2 rule: next whole inch + plus; min / max reel (blank: none)
+        "reels_in": None,                 # C2 list: the reel widths stocked, [inches]
+        "cutoff_min_mm": None, "cutoff_max_mm": None,                        # C3: the corrugator's shortest / longest cut-off (blank: none)
         "min_qty": 500,
         "monthly_capacity": 100000,
         "uses": ["courier", "retail", "gift", "bulk"],            # brand use cases served (spec usage keys)
@@ -764,8 +768,17 @@ def validate_rate_card(rc):
     for p_, v in (("capability.press_sheets_mode", full["capability"].get("press_sheets_mode")),
                   ("capability.corr_sheets_mode", full["capability"].get("corr_sheets_mode")),
                   ("rigid.board_sheets_mode", _rigid_rc(full).get("board_sheets_mode"))):
-        if v not in (None, "fixed", "range"):
+        if v not in (None, "fixed", "range") and not (p_ == "capability.corr_sheets_mode" and v == "reels"):
             bad.append(p_)
+    if full["capability"].get("reel_choice") not in (None, "rule", "list"):
+        bad.append("capability.reel_choice")
+    for k_ in ("reel_plus_in", "reel_min_in", "reel_max_in", "cutoff_min_mm", "cutoff_max_mm"):
+        v_ = full["capability"].get(k_)
+        if v_ is not None and (isinstance(v_, bool) or not isinstance(v_, (int, float)) or v_ < 0):
+            bad.append(f"capability.{k_}")
+    rl = full["capability"].get("reels_in")
+    if rl is not None and (not isinstance(rl, list) or any(isinstance(x, bool) or not isinstance(x, (int, float)) or x <= 0 for x in rl)):
+        bad.append("capability.reels_in")
     sl = full["printing"].get("offset_slabs")                  # offset run by sheet slab (NEO M5)
     if sl is not None and (not isinstance(sl, dict) or any(k not in ("1000", "3000", "5000") or (v is not None and (
             isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)) for k, v in sl.items())):
@@ -2253,9 +2266,40 @@ def sheets_mode(rc, kind):
         return m if m in ("fixed", "range") else ("fixed" if cap.get("press_sheets_in") else "range")
     if kind == "corrugated":
         m = cap.get("corr_sheets_mode")
+        if m == "reels" and (cap.get("reel_choice") != "list" or [x for x in cap.get("reels_in") or [] if _isnum(x) and x > 0]):
+            return "reels"
         return "fixed" if m == "fixed" and cap.get("corr_sheets_in") else "range"
     m = _rigid_rc(rc).get("board_sheets_mode")
     return "range" if m == "range" and _pair(_rigid_rc(rc).get("board_range_max_mm")) else "fixed"
+
+
+def reel_for(rc, deckle_mm):
+    """SHEETS_MATRIX C2: the reel a corrugated sheet of this deckle (width across the machine) runs on, (reel mm, how), or None
+    when none fits. Rule: the next whole inch + the factory's plus, inside its min and max. List: the narrowest reel stocked that fits."""
+    cap = rc["capability"]
+    d_in = deckle_mm / MM_PER_IN
+    if cap.get("reel_choice") == "list":
+        fit = sorted(x for x in cap.get("reels_in") or [] if _isnum(x) and x > 0 and x * MM_PER_IN >= deckle_mm - 0.05)
+        return (fit[0] * MM_PER_IN, f"the narrowest reel you stock that fits: {fit[0]:g} in") if fit else None
+    plus = _num(cap.get("reel_plus_in"))
+    r_in = math.ceil(d_in - 1e-9) + plus
+    if _isnum(cap.get("reel_min_in")) and r_in < cap["reel_min_in"]:
+        r_in = cap["reel_min_in"]
+    if _isnum(cap.get("reel_max_in")) and r_in > cap["reel_max_in"]:
+        return None
+    at_min = _isnum(cap.get("reel_min_in")) and r_in == cap["reel_min_in"] and math.ceil(d_in - 1e-9) + plus < cap["reel_min_in"]
+    return r_in * MM_PER_IN, f"next whole inch + {plus:g} in" + (f", raised to your smallest reel {cap['reel_min_in']:g} in" if at_min else "")
+
+
+def _on_reels(lays, rc):
+    """C2: each corrugated layout on its reel; a layout no reel fits is dropped. The board is paid at the reel's width (the strip beyond
+    the sheet is material, not wastage), so reel_factor replaces the flat Corrugator trim % for this factory."""
+    out = []
+    for lay in lays:
+        r = reel_for(rc, lay["sheet_mm"][0])
+        if r:
+            out.append({**lay, "reel_mm": round(r[0], 1), "reel_how": r[1], "reel_factor": r[0] / lay["sheet_mm"][0]})
+    return out
 
 
 def greyboard_sheets(rc):
@@ -3653,8 +3697,9 @@ def layout_options(s, rc, geo, route=None):
         lo = [max((cmn or [0, 0])[0], (pmn or [0, 0])[0]), max((cmn or [0, 0])[1], (pmn or [0, 0])[1])]
         lo_src = ("your offset press's smallest sheet" if pmn and (not cmn or pmn[0] > cmn[0] or pmn[1] > cmn[1])
                   else "your smallest corrugated sheet")
-        return _limited(dieline.layouts(bw, bh, top[0], top[1], lo[0], lo[1], gap=corr_m["gap"], trim=corr_m["trim"], gripper=grip,
+        lays = _limited(dieline.layouts(bw, bh, top[0], top[1], lo[0], lo[1], gap=corr_m["gap"], trim=corr_m["trim"], gripper=grip,
                                         end_trim=corr_m["end_trim"], max_ups=mu), mg_, lo if any(lo) else None, lo_src)
+        return _on_reels(_cut_off(lays, rc), rc) if sheets_mode(rc, "corrugated") == "reels" else lays
     if (s["print_method"] == "offset" and not geo.get("litho_seam")) or _card(s):   # carton board (any print), an on-flute sheet, or a rigid wrap
         card = _card(s) or s.get("route") == "rigid"     # 15 Dec (R-D6): a rigid wrap uses the Carton line's margins too
         ov = s.get("sheet_override")
@@ -3710,8 +3755,19 @@ def layout_options(s, rc, geo, route=None):
                                               end_trim=corr_g["end_trim"], max_ups=mu), w_in, h_in, corr_g, "corrugated sheet you buy")
         return out
     mn = cmn or (0, 0)
-    return _limited(dieline.layouts(bw, bh, *mx, *mn, gap=corr_g["gap"], trim=corr_g["trim"], gripper=corr_g["gripper"],
+    lays = _limited(dieline.layouts(bw, bh, *mx, *mn, gap=corr_g["gap"], trim=corr_g["trim"], gripper=corr_g["gripper"],
                                     end_trim=corr_g["end_trim"], max_ups=mu), corr_g, cmn, "your smallest corrugated sheet")
+    return _on_reels(_cut_off(lays, rc), rc) if sheets_mode(rc, "corrugated") == "reels" else lays
+
+
+def _cut_off(lays, rc):
+    """C3: the corrugator cuts the length anywhere inside its shortest and longest cut-off (blank: no limit)."""
+    cap = rc["capability"]
+    lo, hi = cap.get("cutoff_min_mm"), cap.get("cutoff_max_mm")
+    return [l_ for l_ in lays if not (_isnum(hi) and l_["sheet_mm"][1] > hi + 0.05)] if not _isnum(lo) else \
+        [l_ if l_["sheet_mm"][1] >= lo - 0.05 else {**l_, "sheet_mm": [l_["sheet_mm"][0], float(lo)], "sheet_m2": round(l_["sheet_mm"][0] * lo / 1e6, 4),
+                                                     "m2_per_box": round(l_["sheet_mm"][0] * lo / 1e6 / l_["ups"], 5), "min_src": "your corrugator's shortest cut-off"}
+         for l_ in lays if not (_isnum(hi) and l_["sheet_mm"][1] > hi + 0.05)]
 
 
 def own_ups(ov):
@@ -5548,7 +5604,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         add("bought", material)
         op("Buy corrugated sheets", "corrugator", sheets, 0, material, board["label"])
     else:
-        trim = 1 if cmode else 1 + m.get("trim_pct", 0) / 100
+        trim = layout["reel_factor"] if layout.get("reel_factor") else (1 if cmode else 1 + m.get("trim_pct", 0) / 100)   # C2: the reel strip
         startup = startup_m2(rc, layout)              # corrugator start-up board, once per order (per-job wastage)
         area_r = area + startup
         lines = paste_lines(s, rc)                    # single facer: pasted layers (3-ply 1, 5-ply 2, 7-ply 3)
@@ -6467,6 +6523,8 @@ def _debug_trace(out, s, rc):
              + up_to(sh, lay["sheet_mm"][1])],
             ["Your sheet", f"{mm(lay['typed_sheet_mm'][0])} × {mm(lay['typed_sheet_mm'][1])} mm typed, smaller than the blanks need",
              f"priced on {mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} mm"] if mine and lay.get("typed_sheet_mm") and not lay.get("fits") else None,
+            ["Reel", f"deckle {mm(lay['sheet_mm'][0])} mm ({lay['sheet_mm'][0] / MM_PER_IN:.2f} in) → {lay['reel_mm'] / MM_PER_IN:g} in reel: {lay['reel_how']}",
+             f"{mm(lay['reel_mm'])} mm; strip {mm(lay['reel_mm'] - lay['sheet_mm'][0])} mm paid as board (× {lay['reel_factor']:.3f})"] if lay.get("reel_mm") else None,
             ["Sheet area", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} ÷ 1,000,000", f"{f(lay['sheet_m2'], 4)} m²"],
             None if ovr else _ups_tried(out, s, rc, sel)])
     if not card and board.get("layers"):
@@ -6515,7 +6573,7 @@ def _debug_trace(out, s, rc):
     if b.get("kind") == "reels":
         sec("5 · Material cost", [
             ["Area run", f"{f(b['area'], 1)} + {f(b['startup'], 1)} start-up" + (f" × (1 + {b['paste_pct']:g}% pasting)" if b.get("paste_pct") else ""), f"{f(b['area_r'], 1)} m²"],
-            ["Paper + starch", f"{f(b['area_r'], 1)} m² × ₹{f(b['inr_m2'], 3)} × {f(b['trim'], 3)} trim", rs(b["material"], 0)],
+            ["Paper + starch", f"{f(b['area_r'], 1)} m² × ₹{f(b['inr_m2'], 3)} × {f(b['trim'], 3)} " + ("reel (section 2)" if lay and lay.get("reel_mm") else "trim"), rs(b["material"], 0)],
             ["Corrugation" + (" (replaced)" if const else ""), f"{f(b['area_r'], 1)} m² × {f(b['corr_kg_m2'], 3)} kg/m² × ₹{b['corr_rate']:g}/kg × {f(b['trim'], 3)}", rs(b["corr"], 0)],
             ["Conversion (one rate)", f"{f(c.get('board_kg', 0), 1)} kg × ₹{mk['conversion_per_kg']:g}/kg", rs(c.get("board_kg", 0) * mk["conversion_per_kg"], 0)] if const else None])
     elif b.get("kind") == "carton":                  # 16 Dec: at the ₹/m² worked out in section 3
