@@ -5663,7 +5663,8 @@ function buildDetails(q) {
               el('td', { class: 'vsym' }, r[0]), el('td', {}, r[1]), el('td', { class: 'vval' }, r[2]), el('td', { class: 'vsrc' }, r[3]))))));
         work.replaceChildren(...secs.map(x => x.vars ? varsOf(x) : el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),
           el('table', { class: 'eqtab' }, el('tbody', {}, (x.rows || []).map(r => Array.isArray(r)
-            ? el('tr', {}, el('th', {}, r[0]), el('td', { class: 'eqx' }, r[1] ? `= ${r[1]}` : ''), el('td', { class: 'eqr' }, `= ${r[2]}`))
+            ? el('tr', {}, el('th', {}, r[0]), el('td', { class: 'eqx' }, ...(r[1] ? String(r[1]).split(' · ').map((x, i) => el('div', {}, (i ? '' : '= ') + x)) : [''])),     // 16 Dec: one sum a line
+                el('td', { class: 'eqr' }, `= ${r[2]}`))
             : el('tr', {}, el('td', { colspan: 3 }, r))))))));
         tg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.q) === n)));
       };

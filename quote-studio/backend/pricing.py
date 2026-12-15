@@ -3474,10 +3474,12 @@ def layout_options(s, rc, geo, route=None):
                 continue
             for lay in dieline.layouts(bw, bh, w, h, w, h, **press):
                 lay["standard_sheet_in"] = [w_in, h_in]
+                lay["margins"] = dict(press)              # 16 Dec (PRICE_WORKING_MATRIX §7): the working shows the sheet sum
                 out.append(lay)
         if out:
             return out
-        return dieline.layouts(bw, bh, *cap["press_max_mm"], *cap["press_min_mm"], **press)
+        return [{**lay, "margins": dict(press), "press_min_mm": list(cap["press_min_mm"]), "press_max_mm": list(cap["press_max_mm"])}
+                for lay in dieline.layouts(bw, bh, *cap["press_max_mm"], *cap["press_min_mm"], **press)]
     ov = s.get("sheet_override")
     if isinstance(ov, dict) and isinstance(ov.get("sheet_mm"), (list, tuple)) and len(ov["sheet_mm"]) == 2:
         return [_override_layout(s, rc, bw, bh, ov)]          # 13 Dec (P3): the factory typed its own sheet and ups for this quote
@@ -4443,9 +4445,16 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         "parts": [{"name": p["name"], "count": p["count"], "kind": p.get("kind"), "outside_mm": p.get("outside_mm"), "board_mm": p.get("board_mm"),
                    "board_pieces": p.get("board_pieces"), "wrap_mm": p.get("wrap_mm"), "wrap_band": p.get("wrap_band"),
                    "board": ({"ups": lay["board"]["ups"], "sheet_mm": lay["board"]["sheet_mm"], "sheet_m2": lay["board"]["sheet_m2"],
-                              "sheets": math.ceil(q * p["count"] / lay["board"]["ups"])} if lay["board"] else None),
+                              "sheets": math.ceil(q * p["count"] / lay["board"]["ups"]), "cols": lay["board"]["cols"], "rows": lay["board"]["rows"],
+                              "rotated": lay["board"]["rotated"], "margins": {"gap": RIGID_BOARD_GAP_MM, "trim": RIGID_BOARD_TRIM_MM, "gripper": 0}}
+                             if lay["board"] else None),
                    "wrap": ({"ups": lay["wrap"]["ups"], "sheet_mm": lay["wrap"]["sheet_mm"], "sheet_m2": lay["wrap"]["sheet_m2"],
-                             "net": q * p["count"] / lay["wrap"]["ups"]} if lay["wrap"] else None)} for p, lay in zip(rg["parts"], lays)],
+                             "net": q * p["count"] / lay["wrap"]["ups"], "cols": lay["wrap"].get("cols"), "rows": lay["wrap"].get("rows"),
+                             "rotated": lay["wrap"].get("rotated"), "margins": lay["wrap"].get("margins"), "standard_sheet_in": lay["wrap"].get("standard_sheet_in"),
+                             "press_min_mm": lay["wrap"].get("press_min_mm"), "press_max_mm": lay["wrap"].get("press_max_mm"),
+                             "override": lay["wrap"].get("override")} if lay["wrap"] else None),
+                   "how": p.get("how") or []} for p, lay in zip(rg["parts"], lays)],
+        "t": rg.get("greyboard_mm"), "turn_in": rg.get("turn_in_mm"), "clear": rg.get("lid_clear_mm"), "design": rg.get("design"),
         "gb_label": gb["grade_label"], "gb_kg_m2": gb["kg_m2"], "gb_per_kg": gb["per_kg"], "board_m2": board_m2, "board_kg": board_kg,
         "board_sheets": board_sheets, "bwaste": bwaste, "board_freight_pct": _num(r.get("board_freight_pct")), "greyboard": greyboard,
         "net_sheets": net_sheets, "setup_parts": sparts, "setup_sheets": setup_sheets, "wpct": wpct, "psheets": psheets, "avg_m2": avg_m2,
@@ -6424,19 +6433,42 @@ def _debug_trace_rigid(out, s, rc):
     secs.append({"title": "Variables used", "vars": _debug_vars_rigid(out, s, rc)})
     secs.append({"title": "Costing by node", "rows": _debug_nodes(rc, "rigid")})
     parts = c["parts"]
-    sec("1 · Box size", [["Inside", "your brief", mm(s["inner_dims"])]] + [
-        [f"{p['name']}" + (f" × {p['count']}" if p["count"] > 1 else ""),
-         "; ".join(x for x in ((f"outside {mm(p['outside_mm'])}" if p.get("outside_mm") else ""),
-                               (f"board {mm(p['board_mm'])}" + (f" ({p['board_pieces']} pieces)" if (p.get("board_pieces") or 1) > 1 else "") if p.get("board_mm") else ""),
-                               (f"wrap blank {mm(p['wrap_mm'])}" if p.get("wrap_mm") else "")) if x),
-         (p.get("kind") or "").replace("_", " ")] for p in parts])
-    rows = [["Greyboard sheet", "your sheet", mm((_rigid_rc(rc).get("board_sheet_mm") or [])[:2])]]
+    # 16 Dec (PRICE_WORKING_MATRIX §7): every size with the rule that made it, written by the geometry as it applied the rule
+    g1 = lambda v: f"{round(v, 1):g}"                                                     # noqa: E731
+    rows = [["Your settings", f"greyboard {g1(c['t'])} mm · turn-in {g1(c['turn_in'])} mm · lid clearance {g1(c['clear'])} mm each side (Factory → Rigid)",
+             f"inside {mm(s['inner_dims'])}"]]
     for p in parts:
-        if p["board"]:
-            rows.append([f"{p['name']}: board", f"{mm(p['board_mm'])} pieces on the {mm(p['board']['sheet_mm'])} sheet", f"{p['board']['ups']} up"])
-    for p in parts:
-        if p["wrap"]:
-            rows.append([f"{p['name']}: wrap", f"{mm(p['wrap_mm'])} blanks on the {mm(p['wrap']['sheet_mm'])} press sheet", f"{p['wrap']['ups']} up"])
+        rows += [list(h) for h in p.get("how") or []]
+    sec("1 · Box size", rows)
+
+    def sheet_row(name, piece_mm, lay, bought):
+        m_ = lay.get("margins") or {}
+        if lay.get("override") or lay.get("cols") is None:
+            return [name, "the sheet and ups typed for this quote", f"{lay['ups']} up on {mm(lay['sheet_mm'])}"]
+        gap, trim, grip = m_.get("gap", 0), m_.get("trim", 0), m_.get("gripper", 0) or 0
+        a, b = (piece_mm[1], piece_mm[0]) if lay.get("rotated") else (piece_mm[0], piece_mm[1])
+        cols, rws = lay["cols"], lay["rows"]
+        wid = cols * a + (cols - 1) * gap + 2 * trim
+        lng = rws * b + (rws - 1) * gap + 2 * trim + grip
+        expr = (f"{cols} across × {rws} along" + (" (piece turned)" if lay.get("rotated") else "") + " · "
+                f"width {cols} × {g1(a)} + {cols - 1} × {g1(gap)} gap + 2 × {g1(trim)} trim = {g1(wid)} · "
+                f"length {rws} × {g1(b)} + {rws - 1} × {g1(gap)} gap + 2 × {g1(trim)} trim" + (f" + {g1(grip)} gripper" if grip else "") + f" = {g1(lng)}")
+        sw, sh = lay["sheet_mm"]
+        if lay.get("standard_sheet_in"):
+            si = lay["standard_sheet_in"]
+            expr += f" · fits your {si[0]:g} × {si[1]:g} in sheet"
+        elif abs(sw - wid) > 0.6 or abs(sh - lng) > 0.6:
+            expr += f" · your press's smallest sheet is {mm(lay.get('press_min_mm') or [sw, sh])}"
+        elif bought:
+            expr += f" · cut from your {mm(bought)} sheet"
+        elif lay.get("press_max_mm"):
+            expr += f" · the sheet is cut to this size (your press takes up to {mm(lay['press_max_mm'])})"
+        return [name, expr, f"{lay['ups']} up on {mm(lay['sheet_mm'])}"]
+    bought = (_rigid_rc(rc).get("board_sheet_mm") or [])[:2]
+    rows = [["Greyboard sheet you buy", "Factory → Rigid → Sheets and settings", mm(bought)]]
+    rows += [sheet_row(f"{p['name']}: board", p["board_mm"], p["board"], bought) for p in parts if p["board"]]
+    rows += [sheet_row(f"{p['name']}: wrap", p["wrap_mm"], p["wrap"], None) for p in parts if p["wrap"]]
+    rows.append("Each piece uses the layout with the least sheet a box among those that fit.")
     sec("2 · Sheet and ups", rows)
     gsm = c["gb_kg_m2"] * 1000
     wr = c["wrap"]

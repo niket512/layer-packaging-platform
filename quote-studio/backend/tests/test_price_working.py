@@ -139,6 +139,58 @@ class Rigid(unittest.TestCase):
         own = {n["title"] for n in quote_tree.TREE if n["tab"] == "rigid"}
         self.assertTrue(titles and set(titles) <= own, titles)
 
+    def test_every_size_shows_its_sum_on_every_design(self):          # §7: each part's outside, board and wrap rows add up to its size
+        from dielines import rigid as rgeo
+        rc = kaveri()
+        for d in rgeo.DESIGNS:
+            sp = {**SPECS["rigid"], "design": d, "inner_dims": [200, 150, 60], "closure": "magnet" if d in rgeo.FLAP_DESIGNS else "none"}
+            out = pricing.quote({**sp, "quantity": 1000}, rc)
+            self.assertTrue(out["can_make"], (d, out.get("cannot")))
+            drc = pricing.with_carton_die(pricing.effective_card(rc), out["spec"])
+            rows = {r[0]: r for r in next(x for x in pricing.debug_trace(out, out["spec"], drc) if x["title"] == "1 · Box size")["rows"]}
+            for p in out["selected"]["calc"]["parts"]:
+                self.assertTrue(p["how"], (d, p["name"]))
+                for r in p["how"]:
+                    self.assertIn(r[0], rows, (d, r[0]))
+                    for part_sum in r[1].split(" · "):      # every "a + b − c × d = e" in the row recomputes
+                        if "=" not in part_sum or "max(" in part_sum or "÷" in part_sum:
+                            continue
+                        lhs, res = part_sum.rsplit("=", 1)
+                        toks = re.findall(r"\d+(?:\.\d+)?|[+−×]", lhs.split(":")[-1])
+                        if len(toks) < 3 or not re.match(r"^\s*\d", res):
+                            continue
+                        terms, sign, prod, op = [], 1, None, None      # + − × with × first
+                        for t_ in toks:
+                            if t_ in "+−×":
+                                if t_ == "×":
+                                    op = "×"
+                                else:
+                                    terms.append(sign * prod); prod, sign, op = None, (1 if t_ == "+" else -1), None
+                            else:
+                                prod = float(t_) if prod is None or op != "×" else prod * float(t_)
+                        terms.append(sign * prod)
+                        self.assertAlmostEqual(sum(terms), float(re.match(r"\s*([\d.]+)", res).group(1)), delta=0.11, msg=(d, part_sum))
+                sizes = {"outside": p.get("outside_mm"), "board": p.get("board_mm"), "wrap blank": p.get("wrap_mm")}
+                for key, val in sizes.items():
+                    hit = [r for r in p["how"] if r[0].endswith(key)]
+                    if hit and val:
+                        self.assertTrue(hit[0][2].startswith(" × ".join(f"{round(v, 1):g}" for v in val[:2])), (d, p["name"], key, hit[0][2], val))
+
+    def test_every_sheet_row_adds_up_to_the_sheet_it_used(self):
+        rc = kaveri()
+        out, w, _rc = working("rigid", rc=rc)
+        for r in w["2 · Sheet and ups"]["rows"]:
+            if not isinstance(r, list) or "across" not in r[1]:
+                continue
+            wid = float(re.search(r"width [^=]+= ([\d.]+)", r[1]).group(1))
+            lng = float(re.search(r"length [^=]+= ([\d.]+)", r[1]).group(1))
+            sw, sh = [float(x.replace(",", "")) for x in re.search(r"on ([\d,.]+) × ([\d,.]+) mm", r[2]).groups()]
+            self.assertLessEqual(wid, sw + 0.6, r)
+            self.assertLessEqual(lng, sh + 0.6, r)
+            if "fits your" not in r[1]:                     # cut to the layout: the sums are the sheet
+                self.assertAlmostEqual(wid, sw, delta=0.6, msg=r)
+                self.assertAlmostEqual(lng, sh, delta=0.6, msg=r)
+
     def test_the_working_never_changes_a_price(self):
         rc = kaveri()
         a = pricing.quote({**SPECS["rigid"], "quantity": 1000}, rc)["selected"]["per_box"]
