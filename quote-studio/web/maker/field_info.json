@@ -3158,5 +3158,100 @@
   "key": "rigid.digital_cut.max_mm",
   "label": "Digital cutter: longest sheet",
   "text": "The longest press sheet your digital cutter takes, in mm. A longer sheet is cut on another machine you tick. Blank means no limit."
+ },
+ {
+  "key": "rigid.wastage.cost_by_qty",
+  "label": "Wastage + rejection, rigid boxes",
+  "text": "Your wastage and rejection % on rigid boxes, by order size. Blank uses the shared wastage with its ranges."
+ },
+ {
+  "key": "rigid.wastage.cost_pct",
+  "label": "Wastage + rejection, rigid boxes (from 1 box)",
+  "text": "Your wastage and rejection % on rigid boxes from the smallest order. Blank uses the shared wastage."
+ },
+ {
+  "key": "rigid.wastage.offset_per_colour",
+  "label": "Make-ready sheets, per colour (rigid wraps)",
+  "text": "Wrap sheets spoilt setting up the press, for each colour printed. Added to every rigid job you print."
+ },
+ {
+  "key": "rigid.wastage.lamination",
+  "label": "Lamination set-up sheets (rigid wraps)",
+  "text": "Wrap sheets spoilt setting up lamination or coating, a job."
+ },
+ {
+  "key": "rigid.wastage.die_cut",
+  "label": "Die-cutting set-up sheets (rigid wraps)",
+  "text": "Wrap sheets spoilt setting up the wrap die, a job. Counted only when the wraps are die-cut."
+ },
+ {
+  "key": "rigid.wastage.run_pct",
+  "label": "Running wastage (rigid)",
+  "text": "Sheets lost while running, as a % of the wrap and greyboard sheets."
+ },
+ {
+  "key": "carton.wastage.cost_by_qty",
+  "label": "Wastage + rejection, mono cartons",
+  "text": "Your wastage and rejection % on mono cartons, by order size. Blank uses the shared wastage with its ranges."
+ },
+ {
+  "key": "printing.flexo_min_sheets",
+  "label": "Bill at least, flexo",
+  "text": "Short runs are billed as this many sheets a colour, as job printers do (often 1,000). Blank means no such rule."
+ },
+ {
+  "key": "printing.board_offset_min_sheets",
+  "label": "Bill at least, offset on board",
+  "text": "Short runs are billed as this many sheets a colour, as job printers do (often 1,000). Blank means no such rule. Blank uses your offset press's."
+ },
+ {
+  "key": "printing.offset_min_sheets",
+  "label": "Bill at least, offset",
+  "text": "Short runs are billed as this many sheets a colour, as job printers do (often 1,000). Blank means no such rule."
+ },
+ {
+  "key": "printing.screen_min_sheets",
+  "label": "Bill at least, screen",
+  "text": "Short runs are billed as this many sheets a colour, as job printers do (often 1,000). Blank means no such rule."
+ },
+ {
+  "key": "printing.screen_card_min_sheets",
+  "label": "Bill at least, screen on cartons",
+  "text": "Short runs are billed as this many sheets a colour, as job printers do (often 1,000). Blank means no such rule."
+ },
+ {
+  "key": "rigid.print.offset_min_sheets",
+  "label": "Bill at least, offset (wraps)",
+  "text": "Short runs are billed as this many sheets a colour, as job printers do (often 1,000). Blank means no such rule. Blank uses your Mono carton's."
+ },
+ {
+  "key": "rigid.print.screen_card_min_sheets",
+  "label": "Bill at least, screen (wraps)",
+  "text": "Short runs are billed as this many sheets a colour, as job printers do (often 1,000). Blank means no such rule. Blank uses your Mono carton's."
+ },
+ {
+  "key": "carton.margin_pct",
+  "label": "Mono carton margin (from 1 box)",
+  "text": "Your margin on mono cartons from the smallest order. Blank uses your margin with its ranges."
+ },
+ {
+  "key": "carton.margin_by_qty",
+  "label": "Mono carton margin, by order size",
+  "text": "Your margin on mono cartons by order size. Blank uses your margin with its ranges."
+ },
+ {
+  "key": "rigid.margin_by_qty",
+  "label": "Rigid margin, by order size",
+  "text": "Your margin on rigid boxes by order size. Blank uses your rigid margin, else your margin with its ranges."
+ },
+ {
+  "key": "carton.min_job_value",
+  "label": "Mono carton minimum job value",
+  "text": "Small mono carton orders are topped up to this. Blank uses your minimum job value."
+ },
+ {
+  "key": "rigid.min_job_value",
+  "label": "Rigid minimum job value",
+  "text": "Small rigid orders are topped up to this. Blank uses your minimum job value."
  }
 ]

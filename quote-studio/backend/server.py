@@ -1556,7 +1556,7 @@ def test_options(rc):
               for k in pricing.grades_offered(rc)]
     colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
     out = {"types": [], "max_colours": cap.get("max_colours") or 4, "finishes": finishes, "extras": extras,
-           "factor": pricing.calib_factor(rc)}
+           "factor": pricing.calib_factor(rc), "factors": {t_: pricing.calib_factor(rc, t_) for t_ in ("corrugated", "carton", "rigid")}}     # 8.4: each type's
     for mat in pricing.materials_offered(rc):
         codes = [c for c in makes if design_in_material(c, rc, mat)]
         t = {"designs": [{"code": c, "name": designs.get(c)["name"], "family": designs.get(c)["family"],
@@ -1693,8 +1693,12 @@ def _test_brief_outside(fields, rc):
     return sp, assumed
 
 
-def _with_factor(rc, f):
-    return pricing.deep_merge(pricing.full_rate_card(rc), {"calibration": {"factor": f}})
+def _with_factor(rc, f, typ=None):
+    """The card with a calibration factor: a box type's own (15 Dec, PANEL_MATRIX 8.4 O3), or with typ None every factor set to f."""
+    full = pricing.full_rate_card(rc)
+    if typ:
+        return pricing.deep_merge(full, {"calibration": {"by_type": {typ: f}}})
+    return pricing.deep_merge(full, {"calibration": {"factor": f, "by_type": {k: f for k in (full["calibration"].get("by_type") or {})}}})
 
 
 def h_maker_test_options(m, body):
@@ -1777,14 +1781,15 @@ def h_maker_test(m, body):
         q = pricing.quote(sp, rc, maker_meta(r))
     except (ValueError, KeyError, TypeError) as e:
         raise ApiError(400, f"Cannot price this: {e}")
-    f = pricing.calib_factor(pricing.full_rate_card(rc))
+    f = pricing.calib_factor(pricing.full_rate_card(rc), pricing.box_type(q["spec"]) if q.get("spec") else None)     # 8.4: this box type's
     if q.get("can_make") and q.get("selected") and (q.get("spec") or {}).get("route") != "rigid":     # 13 Dec: the full working, factory side only
         drc = pricing.with_carton_die(pricing.effective_card(rc), q["spec"])      # the card the engine priced from (summary rows standing in)
         q["debug"] = pricing.debug_trace(q, q["spec"], drc)
         q["debug_by_qty"] = {str(b["qty"]): pricing.debug_trace(q, q["spec"], drc, b) for b in q.get("breaks") or []}   # one working per quantity
         for secs in [q["debug"], *q["debug_by_qty"].values()]:
             _debug_sources(secs, rc)
-    q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None}
+    q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None,
+                 "box_type": pricing.box_type(q["spec"]) if q.get("spec") else None}
     flds = body.get("fields") if isinstance(body.get("fields"), dict) else {}
     q["test"]["order"] = {k: flds[k] for k in ("needed_in_days", "sample", "artwork") if flds.get(k) not in (None, "")}   # words only, never priced
     if q["can_make"]:
@@ -1844,14 +1849,15 @@ def h_maker_calibrate(m, body):
     if res.get("ok"):
         qty = body.get("qty") or sp.get("quantity") or 1000
         sp_q = {**sp, "quantity": qty}
-        cur = pricing.calib_factor(pricing.full_rate_card(rc))
+        typ = res["box_type"]                          # 15 Dec (PANEL_MATRIX 8.4, O3): calibrating sets this box type's factor only
+        cur = pricing.calib_factor(pricing.full_rate_card(rc), typ)
         now = pricing.quote(sp_q, rc, breaks=[qty])["selected"]
-        after = pricing.quote(sp_q, _with_factor(rc, res["factor"]), breaks=[qty])["selected"]
+        after = pricing.quote(sp_q, _with_factor(rc, res["factor"], typ), breaks=[qty])["selected"]
         res.update(current_factor=cur, current_per_box=now["per_box"], after_per_box=after["per_box"],
                    after_cost_split=after.get("cost_split"), qty=qty)
     if res.get("ok") and body.get("save"):
         d = r["data"]
-        d.setdefault("calibration", {})["factor"] = res["factor"]
+        d.setdefault("calibration", {}).setdefault("by_type", {})[pricing.box_type(res["spec"])] = res["factor"]
         d["calibration"].setdefault("references", []).append(
             {"spec": sp, "actual_per_box": body["actual_per_box"], "model_per_box": res["model_per_box"],
              "at": db.now()})

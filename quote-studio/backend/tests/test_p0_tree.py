@@ -99,7 +99,8 @@ class Structure(unittest.TestCase):
     def test_modes_point_at_existing_keys(self):
         want = {"making.conversion_mode": ({"constant", "pieces"}, "conversion_mode"),
                 "materials.wastage.mode": ({"cost", "stage"}, None), "commercial.tooling": ({"separate", "spread"}, "tooling"),
-                "carton.wastage.mode": ({None, "sheets"}, None)}          # 15 Dec: the carton's wastage in sheets (blank = the shared %)
+                "carton.wastage.mode": ({None, "sheets"}, None),          # 15 Dec: the carton's wastage in sheets (blank = the shared %)
+                "rigid.wastage.mode": ({None, "sheets"}, None)}           # 15 Dec (PANEL_MATRIX 8.2): the same for rigid boxes
         for n in quote_tree.nodes(TREE):
             if n.get("mode"):
                 vals, choice = want[n["mode"]["path"]]

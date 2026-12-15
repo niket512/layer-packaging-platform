@@ -110,9 +110,11 @@ TREE = [
         G("flexo", "Flexo printing", "corrugated", [
             L("printing.flexo_per_1000"), L("printing.flexo_makeready"), L("printing.flexo_plate_per_cm2"),
             L("step_minimums.flexo"), L("printing.flexo_pantone_setup"),
+            NEW("printing.flexo_min_sheets", "Bill at least, sheets a colour", "sheets"),          # 15 Dec (PANEL_MATRIX 8.3): blank = off
         ]),
         G("board_offset", "Offset printing on board", "corrugated", [
             L("printing.board_offset_per_1000"), L("printing.board_offset_setup"), L("printing.board_offset_plate"),
+            NEW("printing.board_offset_min_sheets", "Bill at least, sheets a colour", "sheets"),      # 8.3: blank = the offset press's
             # 15 Dec: its own plate unit and second pass (blank = the offset press's), heavy coverage
             NEW("printing.board_offset_plate_unit", "Offset plate priced", "plate_unit"),
             NEW("printing.board_offset_extra_pass", "Second pass on the press", "₹/job"),
@@ -123,7 +125,7 @@ TREE = [
             L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
         ]),
         G("screen", "Screen printing", "corrugated", [
-            L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"),
+            L("printing.screen_per_1000"), L("printing.screen_setup"), L("step_minimums.screen"), NEW("printing.screen_min_sheets", "Bill at least, sheets a colour", "sheets"),
         ]),
         NEW("printing.corr_proof_inr", "Proof, on a new design", "₹",
             when="capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset|capability.print_methods_by_type.corrugated~digital|capability.print_methods_by_type.corrugated~screen"),
@@ -215,7 +217,7 @@ TREE = [
         G("carton_offset", "Offset printing", "carton", [
             L("printing.offset_plate", label="Plate, per colour"), L("printing.offset_makeready"), L("printing.offset_per_1000"),
             L("step_minimums.offset"), L("printing.pantone_setup"), L("printing.offset_slabs"), L("printing.offset_plate_unit"),
-            L("printing.offset_extra_pass"),
+            L("printing.offset_extra_pass"), NEW("printing.offset_min_sheets", "Bill at least, sheets a colour", "sheets"),
             NEW("printing.heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
             NEW("printing.uv_offset_pct", "UV inks on metallic board, extra", "% of the run"),
             NEW("printing.inline_coat_per_1000", "Coating on the press (inline), instead of a coating pass", "₹/1,000 sheets"),
@@ -225,7 +227,7 @@ TREE = [
             NEW("printing.digital_card_white_per_m2", "White under colour on kraft board", "₹/m²"),
         ], when="capability.print_methods_by_type.carton~digital"),
         G("carton_screen", "Screen printing", "carton", [
-            L("printing.screen_card_setup"), L("printing.screen_card_per_1000"), L("step_minimums.screen_card"),
+            L("printing.screen_card_setup"), L("printing.screen_card_per_1000"), L("step_minimums.screen_card"), NEW("printing.screen_card_min_sheets", "Bill at least, sheets a colour", "sheets"),
         ], when="capability.print_methods_by_type.carton~screen"),
         NEW("printing.proof_inr", "Proof, on a new design", "₹", when="capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~digital|capability.print_methods_by_type.carton~screen"),
     ]),
@@ -336,6 +338,7 @@ TREE = [
         G("rigid_offset", "Offset printing", "rigid", [
             NEW("rigid.print.offset_plate", "Plate, per colour", "₹"), NEW("rigid.print.offset_makeready", "Make-ready, per colour", "₹"),
             NEW("rigid.print.offset_per_1000", "Run, per colour", "₹/1,000 sheets"), NEW("rigid.minimums.offset", "Offset minimum", "₹/job"),
+            NEW("rigid.print.offset_min_sheets", "Bill at least, sheets a colour", "sheets"),          # 8.3: blank = Mono carton's (shown grey)
             NEW("rigid.print.pantone_setup", "Pantone ink, each", "₹ a job", when="capability.pantone"),
             NEW("rigid.print.offset_plate_unit", "Offset plate priced", "plate_unit"),
             NEW("rigid.print.offset_extra_pass", "Second pass on the press", "₹ a job"),
@@ -345,7 +348,8 @@ TREE = [
         G("rigid_digital", "Digital printing", "rigid", [L("rigid.print.digital_card_per_m2"), L("rigid.print.digital_card_setup")],
           when="capability.print_methods_by_type.rigid~digital&" + RIGID_PRINTS_HERE),
         G("rigid_screen", "Screen printing", "rigid", [L("rigid.print.screen_card_setup"), L("rigid.print.screen_card_per_1000"),
-                                                       NEW("rigid.minimums.screen_card", "Screen minimum", "₹/job")],
+                                                       NEW("rigid.minimums.screen_card", "Screen minimum", "₹/job"),
+                                                       NEW("rigid.print.screen_card_min_sheets", "Bill at least, sheets a colour", "sheets")],
           when="capability.print_methods_by_type.rigid~screen&" + RIGID_PRINTS_HERE),
         NEW("rigid.print.proof_inr", "Proof, on a new design", "₹",
             when="capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen&" + RIGID_PRINTS_HERE),
@@ -452,7 +456,7 @@ TREE = [
       summary=[NEW("materials.wastage.cost_by_qty", "Wastage + rejection", "%", qty=True, key="pct", base="materials.wastage.cost_pct"),
                L("materials.wastage.cost_pct", label="Wastage + rejection (from 1 box)", unit="%"),
                NEW("materials.wastage.cost_base", "Applies to", "cost_base"),
-               NEW("materials.wastage.job_sheets", "Set-up sheets a job", "sheets"),
+               NEW("materials.wastage.job_sheets", "Set-up sheets a job", "sheets", always=True),     # 15 Dec (PANEL_MATRIX 8.1): priced and shown on both sides
                NEW("materials.scrap_per_kg", "Scrap sold", "₹/kg"),
                NEW("materials.scrap_recovery_pct", "Scrap recovered", "%")],
       detail=[
@@ -482,15 +486,29 @@ TREE = [
         # M3: Mono carton, if different: its own % (blank = the % above), or counted in sheets (D2)
         T("carton_wastage", "Mono carton, if different", "common", when="capability.materials~carton&capability.carton_backings~card",
           mode={"path": "carton.wastage.mode", "simple": None, "detail": "sheets"},
-          summary=[NEW("carton.wastage.cost_pct", "Wastage + rejection, mono cartons", "%")],
+          summary=[NEW("carton.wastage.cost_by_qty", "Wastage + rejection, mono cartons", "%", qty=True, key="pct", base="carton.wastage.cost_pct"),   # 8.4 (O2): ranges
+                   NEW("carton.wastage.cost_pct", "Wastage + rejection, mono cartons (from 1 box)", "%")],
           detail=[NEW("carton.wastage.offset_per_colour", "Make-ready sheets, per colour", "sheets"), NEW("carton.wastage.lamination", "Lamination set-up sheets", "sheets"),
                   NEW("carton.wastage.die_cut", "Die-cutting set-up sheets", "sheets"), NEW("carton.wastage.gluing", "Gluing set-up sheets", "sheets"),
                   NEW("carton.wastage.run_pct", "Running wastage", "%")]),
+
+        # 15 Dec (PANEL_MATRIX 8.2): Rigid boxes, if different: the same shape as Mono carton's (no gluing: rigid has no folder-gluer)
+        T("rigid_wastage", "Rigid boxes, if different", "common", when="capability.materials~rigid",
+          mode={"path": "rigid.wastage.mode", "simple": None, "detail": "sheets"},
+          summary=[NEW("rigid.wastage.cost_by_qty", "Wastage + rejection, rigid boxes", "%", qty=True, key="pct", base="rigid.wastage.cost_pct"),
+                   NEW("rigid.wastage.cost_pct", "Wastage + rejection, rigid boxes (from 1 box)", "%")],
+          detail=[NEW("rigid.wastage.offset_per_colour", "Make-ready sheets, per colour", "sheets"), NEW("rigid.wastage.lamination", "Lamination set-up sheets", "sheets"),
+                  NEW("rigid.wastage.die_cut", "Die-cutting set-up sheets", "sheets"), NEW("rigid.wastage.run_pct", "Running wastage", "%")]),
     ]),
 
     G("profit_terms", "Profit and terms", "common", [
         L("commercial.margin_pct"), L("commercial.margin_by_qty", qty=True, unit="%", key="margin_pct", base="commercial.margin_pct"),
-        L("rigid.margin_pct", label="Rigid boxes, if different"),
+        # 15 Dec (PANEL_MATRIX 8.4, O1/O2): a box type's own margin, with its own ranges; blank = the shared margin and its ranges
+        NEW("carton.margin_by_qty", "Mono carton, if different", "%", qty=True, key="margin_pct", base="carton.margin_pct",
+            when="capability.materials~carton&capability.carton_backings~card"),
+        NEW("carton.margin_pct", "Mono carton, if different (from 1 box)", "%", when="capability.materials~carton&capability.carton_backings~card"),
+        NEW("rigid.margin_by_qty", "Rigid boxes, if different", "%", qty=True, key="margin_pct", base="rigid.margin_pct", when="capability.materials~rigid"),
+        L("rigid.margin_pct", label="Rigid boxes, if different (from 1 box)"),
         L("commercial.charges_tools"),          # 15 Dec (Factory matrix D3): on a new design, do you charge plates and a die? Every box type
         T("tooling", "Die and plates", "common", note="Separate one-time lines",
           mode={"path": "commercial.tooling", "simple": "separate", "detail": "spread"},

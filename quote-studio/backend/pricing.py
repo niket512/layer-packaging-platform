@@ -227,6 +227,8 @@ DEFAULT_RATE_CARD = {
         "offset_per_1000": 300,           # per colour per 1,000 sheets
         "board_offset_setup": None,       # offset straight on corrugated board: set-up per colour; blank = offset_makeready
         "board_offset_per_1000": None,    # its run per 1,000 sheets a colour; blank = the offset run (and its slabs)
+        # 15 Dec (PANEL_MATRIX 8.3): "Bill at least [ ] sheets a colour" a print method; blank = off. A card's (card_) blank = the shared one
+        "flexo_min_sheets": None, "board_offset_min_sheets": None, "offset_min_sheets": None, "screen_min_sheets": None, "screen_card_min_sheets": None,
         "board_offset_plate": None,       # its plate per colour; blank = offset_plate
         # 15 Dec: offset on board's own plate unit and second pass (blank = the offset press's), its heavy-coverage extra (% of the run)
         # and Corrugated's proof on a new design (any print method); blank = none
@@ -384,8 +386,10 @@ DEFAULT_RATE_CARD = {
         "window_per_box_by_qty": None,    # 15 Dec: the Window Quick form: one ₹ a carton, film and patching in it
         # 15 Dec (D2): wastage counted in sheets for cartons: make-ready sheets per colour and per process, plus a running %
         "wastage": {"mode": None, "offset_per_colour": None, "lamination": None, "die_cut": None, "gluing": None, "run_pct": None,
-                    "cost_pct": None, "cost_base": None, "job_sheets": None},   # 15 Dec (mono v5): the carton's own Quick %; blank = the shared one
+                    "cost_pct": None, "cost_by_qty": None, "cost_base": None, "job_sheets": None},   # 15 Dec (mono v5): the carton's own Quick %; blank = the shared one
         "min_qty": 1000,                  # carton MOQ: smaller orders come for review
+        # 15 Dec (PANEL_MATRIX 8.4): "Mono carton, if different" on every overlay: margin % with ranges, minimum job value; blank = the shared one
+        "margin_pct": None, "margin_by_qty": None, "min_job_value": None,
         # 15 Dec (mono v3): the carton's own sheet margins on the press sheet; blank = the geometry.press_* ones (a card saved before
         # this prices as it did). New factories are seeded 3 / 0 / 10: carton dies share cut lines, so the gap is 0.
         "layout": {"trim_mm": None, "gap_mm": None, "gripper_mm": None},
@@ -420,6 +424,8 @@ DEFAULT_RATE_CARD = {
             "leather": {"gsm": 300, "unit": "m2", "rate": 90},                               # faux leather, linen, cloth
         },
         "margin_pct": None,               # rigid margin %; blank = the factory's margin (premium runs 20-25%, X1)
+        "margin_by_qty": None,            # 15 Dec (PANEL_MATRIX 8.4, O2): its own ranges [{min_qty, margin_pct}]; blank = the one % (flat, as before)
+        "min_job_value": None,            # 15 Dec (8.4): its own minimum job value; blank = making.min_job_value
         "reject_pct": None,               # boxes rejected at QC, % of the box cost; blank = 0
         "glue_per_m2": None,              # glue, ₹ per m² of paper wrapped or lined; blank = 0
         "inside": {"paper_per_m2": None, "gold_per_m2": None, "fit_per_shell": None},   # inside lining (R4): paper
@@ -465,12 +471,15 @@ DEFAULT_RATE_CARD = {
         "board_cutter_max_mm": None,      # longest board piece the board cutter takes; blank = no limit
         "cut_per_blank_by_qty": None,     # the Cutting Quick: ₹ a wrap blank [{min_qty, value}]; blank = the carton Quick, as before
         "cut_die": None,                  # the Cutting Quick: a wrap die, one-time ₹ each; blank = the carton Quick die
+        # 15 Dec (PANEL_MATRIX 8.2): "Rigid boxes, if different" in Wastage. Quick: its own % with ranges (blank = the shared card).
+        # In detail (mode "sheets"): make-ready sheets a colour, lamination and wrap die-cutting set-up sheets, a running % on wrap and board sheets
+        "wastage": {"mode": None, "cost_pct": None, "cost_by_qty": None, "offset_per_colour": None, "lamination": None, "die_cut": None, "run_pct": None},
         "lead_days": 15,                  # working days from artwork approval (+ new-die days)
     },
     # T8: inserts bought in for folded boxes (foam, EPE, EVA, moulded pulp, honeycomb): each a ₹ rate, per piece or per m² of the
     # box's floor ("unit"). Blank = priced as a die-cut board insert, as before.
     "bought_inserts": {"unit": "piece", "foam": None, "epe": None, "eva": None, "pulp": None, "honeycomb": None},
-    "calibration": {"factor": 1.0, "references": []},
+    "calibration": {"factor": 1.0, "references": [], "by_type": {}},     # 15 Dec (8.4, O3): {corrugated|carton|rigid: factor}; a type without one uses "factor"
     # Q4 (13 Dec 2026): a factory's own tiers on any run rate below, and a minimum ₹ for a step. Both blank = today's maths.
     # qty_rates: {"<rate path>": [{"min_qty": 1, "rate": x}, {"min_qty": 5000, "rate": y}]}; the quantity is boxes, or the
     # sheets the machine runs where the rate is per 1,000 sheets (QTY_RATE_PATHS). step_minimums: {"<step>": ₹ a job}.
@@ -807,7 +816,8 @@ def validate_rate_card(rc):
             bad.append(p_)
     cwst = full["carton"].get("wastage") or {}
     if cwst.get("mode") not in (None, "sheets") or cwst.get("cost_base") not in (None, "cost", "board") \
-            or any(v is not None and k not in ("mode", "cost_base") and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in cwst.items()):
+            or any(v is not None and k not in ("mode", "cost_base", "cost_by_qty") and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for k, v in cwst.items()) \
+            or not _pct_ladder_ok(cwst.get("cost_by_qty")):                    # 8.4 (O2): its own ranges
         bad.append("carton.wastage")
     # 15 Dec (mono v5): the new Full-side numbers, each blank or 0 and up
     def neg_(x):
@@ -876,6 +886,12 @@ def validate_rate_card(rc):
         v_ = rr_.get(key_)
         if v_ is not None and (isinstance(v_, bool) or not isinstance(v_, (int, float)) or v_ < 0):
             bad.append(f"rigid.{key_}")
+    rwst = rr_.get("wastage")                                                   # 15 Dec (PANEL_MATRIX 8.2)
+    if rwst is not None and (not isinstance(rwst, dict) or rwst.get("mode") not in (None, "sheets")
+                             or any(rwst.get(k) is not None and (isinstance(rwst.get(k), bool) or not isinstance(rwst.get(k), (int, float)) or rwst[k] < 0)
+                                    for k in ("cost_pct", "offset_per_colour", "lamination", "die_cut", "run_pct"))
+                             or not _pct_ladder_ok(rwst.get("cost_by_qty"))):
+        bad.append("rigid.wastage")
     cpb = rr_.get("cut_per_blank_by_qty")
     if cpb is not None and (not isinstance(cpb, list) or not all(isinstance(r_, dict) and _isnum(r_.get("min_qty")) and r_["min_qty"] >= 1 and _isnum(r_.get("value")) and r_["value"] >= 0 for r_ in cpb)):
         bad.append("rigid.cut_per_blank_by_qty")
@@ -1013,6 +1029,19 @@ def _rigid_problems(full):
         if key is None or not rigid_geo.BOARD_MM[0] <= float(key) <= rigid_geo.BOARD_MM[1] or not isinstance(v, dict) \
                 or not (_isnum(v.get("gsm")) and v["gsm"] > 0) or not (_isnum(v.get("per_kg")) and v["per_kg"] >= 0):
             bad.append(f"rigid.kappa.{k}")
+    for typ_ in ("carton", "rigid"):                   # 15 Dec (8.4): each type's own margin ranges and minimum job value
+        o_ = full.get(typ_) if isinstance(full.get(typ_), dict) else {}
+        sl_ = o_.get("margin_by_qty")
+        if sl_ is not None and (not isinstance(sl_, list) or not all(isinstance(x, dict) and _isnum(x.get("min_qty")) and x["min_qty"] >= 1
+                                                                       and _isnum(x.get("margin_pct")) and 0 <= x["margin_pct"] <= 60 for x in sl_)):
+            bad.append(f"{typ_}.margin_by_qty")
+        for k_ in ("margin_pct", "min_job_value"):
+            v_ = o_.get(k_)
+            if v_ is not None and not (_isnum(v_) and v_ >= 0 and (k_ != "margin_pct" or v_ <= 60)):
+                bad.append(f"{typ_}.{k_}")
+    bt_ = (full.get("calibration") or {}).get("by_type")
+    if bt_ is not None and (not isinstance(bt_, dict) or any(k not in ("corrugated", "carton", "rigid") or not (_isnum(v) and 0 < v <= 5) for k, v in bt_.items())):
+        bad.append("calibration.by_type")
     for path in ("margin_pct", "reject_pct", "glue_per_m2"):
         v = r.get(path)
         if v is not None and not (_isnum(v) and 0 <= v <= (60 if path != "glue_per_m2" else 1000)):
@@ -3804,6 +3833,12 @@ def rigid_board(s, rc):
             "label": f"{float(key):g} mm greyboard, {WRAP_LABEL.get(wrap, wrap)} wrap"}
 
 
+def _pct_ladder_ok(rows):
+    """A % ladder by quantity: None, or [{min_qty ≥ 1, pct ≥ 0}]."""
+    return rows is None or isinstance(rows, list) and all(isinstance(r_, dict) and _isnum(r_.get("min_qty")) and r_["min_qty"] >= 1
+                                                          and _isnum(r_.get("pct")) and r_["pct"] >= 0 for r_ in rows)
+
+
 RIGID_CUT_MACHINES = ("board", "vgroove", "flat", "digital", "guillotine")     # 15 Dec (rigid cutting): rigid.cut_methods members
 RIGID_WRAP_CUTTERS = ("flat", "digital", "guillotine")
 
@@ -4106,8 +4141,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
             return mn - setup
         return run
     w = m.get("wastage") or {}
-    cmode = w.get("mode") in ("cost", "stage")         # 15 Dec (R-D1): the shared wastage %; rigid's own board, wrap and reject % then don't apply
+    rw = r.get("wastage") or {}                        # 15 Dec (PANEL_MATRIX 8.2): "Rigid boxes, if different"
+    smode = rw.get("mode") == "sheets"                 # its In detail: counted in sheets
+    own_pct = _isnum(rw.get("cost_pct")) or bool(rw.get("cost_by_qty"))
+    cmode = not smode and (w.get("mode") in ("cost", "stage") or own_pct)     # 15 Dec (R-D1): a % (shared, or rigid's own); the old % then don't apply
     wp = wastage_plan(s, rc, None, "rigid", q) if cmode else None
+    srun = _num(rw.get("run_pct")) / 100 if smode else 0.0
     hand_r, mach_r = r.get("hand") or {}, r.get("machine") or {}
     pm, cols = s["print_method"], s["print_colours"]
     repeat = s["design_status"] == "repeat"
@@ -4132,7 +4171,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
 
     # greyboard: each part's pieces on the board sheet, by weight, + board waste
     gb = rigid_board(s, rc)
-    bwaste = 1 if cmode else 1 + _num(r.get("board_waste_pct")) / 100
+    bwaste = 1 if cmode else 1 + srun if smode else 1 + _num(r.get("board_waste_pct")) / 100
     board_sheets, board_m2 = 0, 0.0
     for p, lay in zip(rg["parts"], lays):
         if lay["board"]:
@@ -4147,8 +4186,16 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
        f"{gb['grade_label']}, {board_sheets:,} sheets")
 
     # wrap: blanks on the press sheet (every wrap of the box ganged on one print job), paper, print, finish, die
-    wpct = 0.0 if cmode else _num(r.get("wrap_waste_pct")) / 100
-    ss = (w.get("setup_sheets") or {}) if w.get("mode") not in ("flat", "cost", "stage") else {}
+    wpct = 0.0 if cmode else srun if smode else _num(r.get("wrap_waste_pct")) / 100
+    ss = (w.get("setup_sheets") or {}) if w.get("mode") not in ("flat", "cost", "stage") and not smode else {}
+    # 15 Dec (rigid cutting, FACTORY_MATRIX §9): the wraps are cut by the cheapest ticked method at this quantity (rigid_wrap_cuts). Chosen
+    # here, before the sheets are counted: the die-cutting set-up sheets (8.2) count only when the wraps are die-cut
+    wrap_parts = [(p, lay) for p, lay in zip(rg["parts"], lays) if lay["wrap"]]
+    cut = None
+    if wrap_parts:
+        cands = rigid_wrap_cuts(q, rc, r, wrap_parts, rg, wpct, modes, floor)
+        free_die = repeat or no_tools
+        cut = min(cands, key=lambda c_: c_["setup"] + c_["run"] + (0 if free_die else c_["die"] or 0)) if cands else None
     net_sheets, net_area, big = 0.0, 0.0, None
     for p, lay in zip(rg["parts"], lays):
         if lay["wrap"]:
@@ -4167,6 +4214,13 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     if s["finish"] in LAMINATIONS:
         setup_sheets += _num(ss.get("lamination"))
     setup_sheets += _num(ss.get("die_cut"))
+    if smode:                                          # 8.2: make-ready a colour (printed here), lamination or coating, wrap die-cutting
+        if pm in ("offset", "screen") and not bought_wrap:
+            setup_sheets += _num(rw.get("offset_per_colour")) * cols
+        if s["finish"] in LAMINATIONS + COATINGS:
+            setup_sheets += _num(rw.get("lamination"))
+        if cut and cut["method"] == "flat":
+            setup_sheets += _num(rw.get("die_cut"))
     setup_sheets = int(round(setup_sheets)) + (int(wp["setup_sheets"]) if cmode else 0)      # cost / stage: set-up sheets a job
     psheets = math.ceil(net_sheets * (1 + wpct)) + setup_sheets if big else 0
     avg_m2 = net_area / net_sheets if net_sheets else 0.0
@@ -4247,18 +4301,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         if it["tool"]:
             tool(*it["tool"])
         op(it["label"], it["machine"], it["units"], it["setup"], it["run"])
-    # 15 Dec (rigid cutting, FACTORY_MATRIX §9): the wraps are cut by the cheapest ticked method at this quantity (rigid_wrap_cuts)
-    wrap_parts = [(p, lay) for p, lay in zip(rg["parts"], lays) if lay["wrap"]]
-    if wrap_parts:
-        cands = rigid_wrap_cuts(q, rc, r, wrap_parts, rg, wpct, modes, floor)
-        free_die = repeat or no_tools
-        c = min(cands, key=lambda c_: c_["setup"] + c_["run"] + (0 if free_die else c_["die"] or 0)) if cands else None
-        if c:
-            if c["die"] is not None:
-                tool("die", c["die_label"], c["die"])
-            box += c["setup"] + c["run"]
-            add("cutting", c["setup"] + c["run"])
-            op(c["label"], c["machine"], c["units"], c["setup"], c["run"], c["note"])
+    if cut:                                            # the wrap cutting chosen above
+        if cut["die"] is not None:
+            tool("die", cut["die_label"], cut["die"])
+        box += cut["setup"] + cut["run"]
+        add("cutting", cut["setup"] + cut["run"])
+        op(cut["label"], cut["machine"], cut["units"], cut["setup"], cut["run"], cut["note"])
 
     # hand work: wrapping and corner staying per piece (or the machine line), board cutting, assembly
     factor = _num(((d.get("materials") or {}).get("rigid") or {}).get("assembly"))
@@ -4346,7 +4394,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         op("Fit " + {"magnet": "magnets", "handles": "rope handles"}.get(s["closure"], "ribbon"), "fitting", q, 0, clos)
     if kind != "none" and kind in RIGID_INSERTS:
         op("Make inserts", "fitting", q, 0, insert - clos, {"eva": "EVA", "paperboard": "1.5 mm greyboard"}.get(kind, kind))
-    rej_pct = 0 if cmode else _num(r.get("reject_pct"))
+    rej_pct = 0 if cmode or smode else _num(r.get("reject_pct"))
     if rej_pct:                                    # boxes rejected at QC: their whole cost, spread over the good ones
         rej = (box + printing + finish + insert) * rej_pct / 100
         box += rej
@@ -4376,9 +4424,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         if amt:
             other += amt
             other_rows.append({"key": "other", "label": str(c.get("name") or "Other").strip()[:40] or "Other", "inr": amt})
-    rc_e = rc if not _isnum(r.get("margin_pct")) else \
-        {**rc, "commercial": {**rc["commercial"], "margin_pct": r["margin_pct"], "margin_by_qty": None}}   # rigid margin
-    lines, per_box, split, one_time_total = _economics(q, s, rc_e, [
+    lines, per_box, split, one_time_total = _economics(q, s, rc, [      # rigid's own margin: margin_for_type (8.4)
         ("box", "Box (greyboard, wrap, hand work)", box), ("printing", "Printing", printing),
         ("finish", "Lamination and finish", finish), ("insert", "Closures and inserts", insert),
         ("other", "Other charges", other)], cost, other_rows, one_time, post=wastage_post)
@@ -4390,9 +4436,9 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         "weight_kg_box": round(weight, 3), "weight_kg_total": round(weight * q, 1),
         "routing": routing, "machine_hours": round(sum(x["hours"] for x in routing), 1),
         "wastage": {**wp, "net_sheets": math.ceil(net_sheets)} if cmode else {"mode": "rigid", "setup_sheets": setup_sheets, "run_pct": round(wpct * 100, 2),
-                    "board_pct": _num(r.get("board_waste_pct")), "net_sheets": math.ceil(net_sheets),
+                    "board_pct": srun * 100 if smode else _num(r.get("board_waste_pct")), "net_sheets": math.ceil(net_sheets),
                     "text": f"Wrap wastage: {setup_sheets} set-up sheets + {wpct * 100:g}% running; "
-                            f"board {_num(r.get('board_waste_pct')):g}% beyond the sheet fit", "detail": ""},
+                            f"board {srun * 100 if smode else _num(r.get('board_waste_pct')):g}% beyond the sheet fit", "detail": ""},
         "die_reuse": None,
         "rigid": {"make": use, "hand_inr": round(hand_total), "machine_inr": round(mach_total) if make != "hand" else None,
                   "board_sheets": board_sheets, "board_kg": round(board_kg, 2), "wrap_sheets": psheets,
@@ -4476,9 +4522,9 @@ def _explain_rigid(s, rg, board, sel, rc, route_options):
         + sel["wastage"]["text"] + ".",
         ("Hand-made" if rr["make"] == "hand" else "Wrapped on the machine line")
         + (f", the cheaper at {sel['qty']:,} boxes ({'; '.join(others)})." if others else "."),
-        (f"Margin {_rigid_rc(rc)['margin_pct']:g}% (rigid)" if _isnum(_rigid_rc(rc).get("margin_pct"))      # the rate the price used
-         else f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
-         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
+        f"Margin {margin_for_type(rc, s, s['quantity']):g}%"      # 15 Dec (8.4): the rate the price used, named "(rigid)" when it is rigid's own
+        + (" (rigid)" if _isnum(_rigid_rc(rc).get("margin_pct")) or _rigid_rc(rc).get("margin_by_qty") else "") + f" at {s['quantity']:,} boxes"
+        + (f", calibration × {calib_factor(rc, 'rigid'):.2f}" if abs(calib_factor(rc, 'rigid') - 1) > 0.005 else "")
         + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else "spread into the box price."),
         "Prices are ex-works; freight at actuals, confirmed at dispatch. Ships in an outer carton by courier.",
     ]
@@ -4803,8 +4849,12 @@ def wastage_plan(s, rc, geo, route, q=None):
         run = _num(cw.get("run_pct"))
         return {"mode": "dynamic", "setup_sheets": setup, "parts": parts, "run_pct": round(run, 2), "die": None,
                 "text": f"Wastage: {setup} set-up sheets + {run:g}% running", "detail": ", ".join(f"{WASTE_LABEL.get(p_['key'], p_['key'])} {p_['sheets']}" for p_ in parts)}
-    if _card(s) and cw.get("mode") != "sheets" and _isnum(cw.get("cost_pct")):    # 15 Dec (mono v5): the carton's own Quick %
-        w = {**w, "mode": "cost", "cost_pct": cw["cost_pct"], "cost_by_qty": None,
+    if s.get("route") == "rigid":                     # 15 Dec (PANEL_MATRIX 8.2): a rigid box reads its own Quick % (never the carton's)
+        cw = (rc.get("rigid") or {}).get("wastage") or {}
+    if (_card(s) or s.get("route") == "rigid") and cw.get("mode") != "sheets" and (_isnum(cw.get("cost_pct")) or cw.get("cost_by_qty")):
+        # 15 Dec (mono v5): the carton's own Quick %; (8.4, O2) with its own ranges: one % alone stays flat, as before
+        w = {**w, "mode": "cost", "cost_pct": cw["cost_pct"] if _isnum(cw.get("cost_pct")) else w.get("cost_pct"),
+             "cost_by_qty": cw.get("cost_by_qty") or None,
              **({"cost_base": cw["cost_base"]} if cw.get("cost_base") in ("cost", "board") else {}),
              **({"job_sheets": cw["job_sheets"]} if _isnum(cw.get("job_sheets")) else {})}
     if w.get("mode") == "cost":                   # 13 Dec: no wastage sheets at all; the % is added to the cost at the end
@@ -5180,7 +5230,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups   # per sheet (Kasif, 12 Dec)
         fpass = psheets
         mr = cols * sides * pr["flexo_makeready"] + (_num(pr.get("flexo_pantone_setup")) if s.get("pantone") else 0)
-        run = floor("flexo", mr, fpass * cols * sides * pr["flexo_per_1000"] / 1000)
+        run = floor("flexo", mr, max(fpass, _num(pr.get("flexo_min_sheets"))) * cols * sides * pr["flexo_per_1000"] / 1000)   # 8.3: billed at least
         printing += mr + run
         tool("plates", f"Flexo plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else ""),
              cols * sides * print_area_cm2 * pr["flexo_plate_per_cm2"])
@@ -5193,7 +5243,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                                      **({"offset_plate_unit": pr["board_offset_plate_unit"]} if pr.get("board_offset_plate_unit") in ("plate", "m2") else {}),
                                      **({"offset_extra_pass": pr["board_offset_extra_pass"]} if _isnum(pr.get("board_offset_extra_pass")) else {}),
                                      **({"pantone_setup": pr["board_offset_pantone_setup"]} if _isnum(pr.get("board_offset_pantone_setup")) else {}),
-                                     **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {})}
+                                     **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {}),
+                                     **({"offset_min_sheets": pr["board_offset_min_sheets"]} if _isnum(pr.get("board_offset_min_sheets")) else {})}
         pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
         if direct and s.get("coverage") == "full" and _num(pr.get("board_heavy_coverage_pct")):      # 15 Dec: heavy coverage on board offset
             pj["run"] *= 1 + _num(pr["board_heavy_coverage_pct"]) / 100
@@ -5230,7 +5281,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                "per press sheet" if mk.get("pasting_unit") == "sheet" else "", "litholam")
             if inside:
                 print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups
-                mr, run = pr["flexo_makeready"], psheets * pr["flexo_per_1000"] / 1000
+                mr, run = pr["flexo_makeready"], max(psheets, _num(pr.get("flexo_min_sheets"))) * pr["flexo_per_1000"] / 1000
                 printing += mr + run
                 tool("plates", "Flexo plate, inside, 1 colour", print_area_cm2 * pr["flexo_plate_per_cm2"])
                 op("Flexo print inside", "flexo", psheets, mr, run, "1 colour, inner liner", "flexo")
@@ -5581,15 +5632,15 @@ def _economics(q, s, rc, amounts, cost, other_rows, one_time, post=()):
     or spread), then the cost split. amounts: [(line key, label, ₹ before margin)]. Marks spread tooling `included`
     in one_time. Returns (lines, per_box, cost split, one-time total). Shared by every route."""
     cm, mk = rc["commercial"], rc["making"]
-    margin = 1 + margin_for(cm, q) / 100
-    calib = calib_factor(rc)
+    margin = 1 + margin_for_type(rc, s, q) / 100        # 15 Dec (8.4): the box type's own margin, calibration and minimum job, else the shared
+    calib = calib_factor(rc, box_type(s))
     disc = 1 - (cm.get("repeat_discount_pct", 0) / 100 if REPEAT_DISCOUNT_ON and s["design_status"] == "repeat" else 0)
     k = margin * calib * disc
     lines = [{"key": key, "label": label, "per_box": inr * k / q} for key, label, inr in amounts]
     lines += [{"key": key, "label": label, "per_box": inr * calib * disc / q} for key, label, inr in post]    # not scaled by margin (13 Dec)
     lines = [l for l in lines if l["per_box"] > 0.0005]
     per_box = sum(l["per_box"] for l in lines)
-    min_job = mk.get("min_job_value") or 0
+    min_job = min_job_for_type(rc, s)
     if per_box * q < min_job:
         top = (min_job - per_box * q) / q
         lines.append({"key": "min_job", "label": "Minimum job top-up", "per_box": top})
@@ -5678,14 +5729,18 @@ def _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr, card=False, panton
         passes = press_passes(cols, units)                    # more colours than the press has units: a second pass
         extra = (_num(pr.get("pantone_setup")) if pantone else 0) + (passes - 1) * _num(pr.get("offset_extra_pass"))
         return {"label": "Offset print", "setup": cols * sides * pr["offset_makeready"] + extra,
-                "run": offset_run(pr, psheets) * cols * sides / 1000, "note": f"{cols} colour" + (f", {passes} passes" if passes > 1 else ""),
+                "run": offset_run(pr, max(psheets, _num(pr.get("offset_min_sheets")))) * cols * sides / 1000,     # 15 Dec (8.3): billed at least
+                "note": f"{cols} colour" + (f", {passes} passes" if passes > 1 else "")
+                        + (f", billed as {_num(pr['offset_min_sheets']):,.0f} sheets" if psheets < _num(pr.get("offset_min_sheets")) else ""),
                 "plates": cols * sides * pr["offset_plate"] * (sheet_m2 if per_m2 else 1),
                 "plate_label": f"Offset plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else "")}
     if pm == "screen":                                 # set-up per colour (screens and ink), run per 1,000 impressions
         su = pr.get("screen_card_setup") if card and _isnum(pr.get("screen_card_setup")) else pr.get("screen_setup")           # 15 Dec: a card carton's or
         rn = pr.get("screen_card_per_1000") if card and _isnum(pr.get("screen_card_per_1000")) else pr.get("screen_per_1000")   # rigid wrap's own screen rates
+        ms = pr.get("screen_card_min_sheets") if card and _isnum(pr.get("screen_card_min_sheets")) else pr.get("screen_min_sheets")   # 8.3
         return {"label": "Screen print", "setup": cols * sides * _num(su),
-                "run": psheets * cols * sides * _num(rn) / 1000, "note": f"{cols} colour",
+                "run": max(psheets, _num(ms)) * cols * sides * _num(rn) / 1000,
+                "note": f"{cols} colour" + (f", billed as {_num(ms):,.0f} sheets" if psheets < _num(ms) else ""),
                 "plates": None, "plate_label": None}
     if card and _isnum(pr.get("_digital_sheet")):       # 15 Dec: the Digital Quick form: ₹ a printed sheet (a side)
         return {"label": "Digital print", "setup": 0, "run": psheets * pr["_digital_sheet"] * sides, "note": "your rate a sheet", "plates": None, "plate_label": None}
@@ -5820,6 +5875,30 @@ def two_point_hint(spec, rate_card, p1, p2):
             "message": f"A margin break can't close this gap. Look at {label}: your price falls faster with quantity than ours, so give it a lower rate from a larger quantity (By quantity)."}
 
 
+def box_type(s):
+    """15 Dec (PANEL_MATRIX 8.4): the box type a spec is priced as: rigid, carton (a card carton) or corrugated (litho-lam included)."""
+    return "rigid" if s.get("route") == "rigid" else "carton" if _card(s) else "corrugated"
+
+
+def margin_for_type(rc, s, q):
+    """15 Dec (8.4, O1/O2): the margin % for this box type at q. A type's own ranges, else its own one % (flat, as before), else the
+    shared margin with its ranges."""
+    typ = box_type(s)
+    own = rc.get(typ) if typ != "corrugated" and isinstance(rc.get(typ), dict) else {}
+    if own.get("margin_by_qty"):
+        return _slab_value(own["margin_by_qty"], q, "margin_pct", own["margin_pct"] if _isnum(own.get("margin_pct")) else margin_for(rc["commercial"], q))
+    if _isnum(own.get("margin_pct")):
+        return own["margin_pct"]
+    return margin_for(rc["commercial"], q)
+
+
+def min_job_for_type(rc, s):
+    """15 Dec (8.4): the minimum job value for this box type: its own, else the shared one."""
+    typ = box_type(s)
+    own = (rc.get(typ) or {}).get("min_job_value") if typ != "corrugated" else None
+    return own if _isnum(own) else (rc["making"].get("min_job_value") or 0)
+
+
 def margin_for(cm, q):
     """The margin % at a quantity: the MOQ-wise slab with the largest minimum at or below q
     (commercial.margin_by_qty), else the single margin. No slabs = the single margin, as before."""
@@ -5862,9 +5941,8 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
         + f"; about {sel['machine_hours']} machine hours."
         + (f" Print and finishing run on {sel['print_sheets']:,} sheets ({rc['materials']['print_wastage_pct']:g}% running)."
            if sel.get("print_sheets") else ""),
-        (f"Margin {margin_for(rc['commercial'], s['quantity']):g}% at {s['quantity']:,} boxes (by quantity)"
-         if rc["commercial"].get("margin_by_qty") else f"Margin {rc['commercial']['margin_pct']}%")
-        + (f", calibration × {calib_factor(rc):.2f}" if abs(calib_factor(rc) - 1) > 0.005 else "")
+        f"Margin {margin_for_type(rc, s, s['quantity']):g}% at {s['quantity']:,} boxes"      # 15 Dec (8.4): the box type's own, else the shared
+        + (f", calibration × {calib_factor(rc, box_type(s)):.2f}" if abs(calib_factor(rc, box_type(s)) - 1) > 0.005 else "")
         + "; tooling " + ("on its own lines." if rc["commercial"]["tooling"] == "separate" else
                           "spread into the box price"
                           + (f" over {rc['commercial']['tooling_spread_boxes']:,.0f} boxes"
@@ -5883,9 +5961,13 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
 CALIBRATION_ON = True    # Quote a job can calibrate the factory's prices to a real quote (12 Dec, Kasif's workspace)
 
 
-def calib_factor(rc):
-    """The calibration factor prices use: 1 while calibration is off."""
-    return float(rc["calibration"].get("factor") or 1.0) if CALIBRATION_ON else 1.0
+def calib_factor(rc, typ=None):
+    """The calibration factor prices use: 1 while calibration is off. 15 Dec (8.4, O3): a box type's own factor, else the one saved
+    for the whole factory (a card calibrated before keeps pricing as it did)."""
+    if not CALIBRATION_ON:
+        return 1.0
+    own = (rc["calibration"].get("by_type") or {}).get(typ) if typ else None
+    return float(own) if _isnum(own) and own > 0 else float(rc["calibration"].get("factor") or 1.0)
 
 
 def calibrate(spec, rate_card, actual_per_box, qty=None):
@@ -5893,6 +5975,7 @@ def calibrate(spec, rate_card, actual_per_box, qty=None):
     Only the lines the factor scales are used; the minimum-job top-up and spread tooling are not scaled."""
     rc = full_rate_card(rate_card)
     rc["calibration"]["factor"] = 1.0
+    rc["calibration"]["by_type"] = {}                  # 15 Dec (8.4): the model's own price, no factor of any type
     sp = dict(spec)
     if qty:
         sp["quantity"] = qty
@@ -5908,7 +5991,7 @@ def calibrate(spec, rate_card, actual_per_box, qty=None):
         note = "Your minimum job value sets the price at this quantity, so calibration has little effect. Test a larger order."
     factor = round(max(0.2, (actual_per_box - fixed) / scaled), 3) if scaled > 0 else 1.0
     return {"ok": True, "model_per_box": model, "actual_per_box": actual_per_box, "factor": factor, "note": note,
-            "cost_split": sel.get("cost_split")}
+            "cost_split": sel.get("cost_split"), "spec": q["spec"], "box_type": box_type(q["spec"])}
 
 
 # ---------------------------------------------------------------- debug formula (13 Dec)
@@ -6034,7 +6117,7 @@ def _debug_trace(out, s, rc):
     steps.append([tl, " + ".join(rs(x[2].replace("₹", "").replace(",", "") and float(x[2].replace("₹", "").replace(",", "")), 0) for x in steps), rs(tot, 0)])
     steps.append([tl.replace("Total cost", "Cost a box") if not wrow else "Basic a box", f"{rs(tot, 0)} ÷ {q:,} boxes", rs(tot / q)])
     sec("6 · Cost of each step", steps)
-    mpct, cal = margin_for(cm, q), calib_factor(rc)
+    mpct, cal = margin_for_type(rc, s, q), calib_factor(rc, box_type(s))
     disc = cm.get("repeat_discount_pct", 0) if REPEAT_DISCOUNT_ON and s["design_status"] == "repeat" else 0
     k = (1 + mpct / 100) * cal * (1 - disc / 100)
     pre = tot / q
@@ -6047,7 +6130,7 @@ def _debug_trace(out, s, rc):
         rows = [["Wastage", f"{rs(pre)} × {wpct:g}%", rs(pre * wpct / 100)],
                 ["Profit", f"{rs(pre)} × {mpct:g}%", rs(pre * mpct / 100)],
                 ["Price a box", f"{rs(pre)} × {mult}" + "".join(f" + {rs(l_['per_box'])} {l_['label'].lower()}" for l_ in extra), rs(sel["per_box"])]]
-    mj = mk.get("min_job_value") or 0
+    mj = min_job_for_type(rc, s)
     if mj:
         rows.append(["Minimum job check", f"{rs(sel['per_box'] if wrow else pre * k)} × {q:,} = {rs((sel['per_box'] if wrow else pre * k) * q, 0)} vs {rs(mj, 0)}", "top-up added" if any(l_["key"] == "min_job" for l_ in extra) else "no top-up"])
     sec("7 · Margin and price", rows)

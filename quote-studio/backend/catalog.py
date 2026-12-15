@@ -222,6 +222,8 @@ RATE_SECTIONS = [
          ("carton.min_qty", "Mono carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", CARD),
          ("rigid.min_qty", "Rigid minimum order", "boxes", "Smaller rigid orders still reach you, marked Below your rigid MOQ", RIGID),
          ("making.min_job_value", "Minimum job value", "₹", "Small orders are topped up to this, for every box type"),
+         ("carton.min_job_value", "Mono carton minimum job value", "₹", "Blank: the minimum job value above", CARD),        # 15 Dec (PANEL_MATRIX 8.4)
+         ("rigid.min_job_value", "Rigid minimum job value", "₹", "Blank: the minimum job value above", RIGID),
      ]},
     # "Dies you already hold" removed from Factory & capability (founder, 6 Dec). Saved dies still price (pricing.match_die);
     # the upload API stays (maker_api /dies/import).

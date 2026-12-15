@@ -654,9 +654,14 @@ function blankMeans(path) {
   if (shared && /^(carton|rigid)\.(finish|minimums|packing_per_box)/.test(path) && !quoteTabs().includes('corrugated')) return null;
   if (shared) { const v = get(S.draft, shared); return typeof v === 'number' && v > 0 ? `uses ${num(v)}` : null; }
   const fb = { 'printing.digital_card_per_m2': 'printing.digital_per_m2', 'printing.digital_card_setup': 'printing.digital_setup', 'printing.screen_card_setup': 'printing.screen_setup',
-    'printing.screen_card_per_1000': 'printing.screen_per_1000' }[path];        // a card carton's own printing rate: blank prices on the corrugated one until it is typed
+    'printing.screen_card_per_1000': 'printing.screen_per_1000', 'printing.screen_card_min_sheets': 'printing.screen_min_sheets' }[path];        // a card carton's own printing rate: blank prices on the corrugated one until it is typed
   if (fb) { const v = quoteTabs().includes('corrugated') ? get(S.draft, fb) : null; return typeof v === 'number' ? `uses ${num(v)}` : null; }
-  if (path === 'carton.wastage.cost_pct') { const v = get(S.draft, 'materials.wastage.cost_pct'); return typeof v === 'number' ? `uses ${num(v)}` : null; }
+  if (path === 'carton.wastage.cost_pct' || path === 'rigid.wastage.cost_pct') { const v = get(S.draft, 'materials.wastage.cost_pct'); return typeof v === 'number' ? `uses ${num(v)}` : null; }
+  // 15 Dec (PANEL_MATRIX 8.4, O2): a blank box-type overlay row uses the shared one, with its ranges
+  const ov = { 'carton.margin_pct': 'commercial.margin_pct', 'rigid.margin_pct': 'commercial.margin_pct',
+    'carton.min_job_value': 'making.min_job_value', 'rigid.min_job_value': 'making.min_job_value' }[path];
+  if (ov) { const v = get(S.draft, ov), lad = ov === 'commercial.margin_pct' && (get(S.draft, 'commercial.margin_by_qty') || []).length;
+    return typeof v === 'number' ? `uses ${num(v)}${lad ? ' + its ranges' : ''}` : null; }
   if (path.startsWith('carton.packing.') && ['labour_per_box', 'shrink_per_bundle', 'shipper_inr'].every(k => get(S.draft, `carton.packing.${k}`) == null)) {
     const v = get(S.draft, 'carton.packing_per_box') ?? get(S.draft, 'making.packing_per_box');       // all blank: the Quick rate prices
     if (path === 'carton.packing.labour_per_box' && typeof v === 'number') return `uses ${num(v)}`;
@@ -665,7 +670,7 @@ function blankMeans(path) {
   if (ci && ci[1] !== 'unit') { const v = quoteTabs().includes('corrugated') ? get(S.draft, `bought_inserts.${ci[1]}`) : null; return typeof v === 'number' ? `uses ${num(v)}` : null; }
   const bo = { 'printing.board_offset_setup': 'printing.offset_makeready', 'printing.board_offset_per_1000': 'printing.offset_per_1000',
     'printing.board_offset_plate': 'printing.offset_plate', 'printing.board_offset_extra_pass': 'printing.offset_extra_pass',
-    'printing.board_offset_pantone_setup': 'printing.pantone_setup' }[path];
+    'printing.board_offset_pantone_setup': 'printing.pantone_setup', 'printing.board_offset_min_sheets': 'printing.offset_min_sheets' }[path];
   if (bo) { const v = get(S.draft, bo); return typeof v === 'number' ? `uses ${num(v)}` : null; }
   const cl = { 'rigid.extras.magnet_each': ['magnet', 'rigid.extras.magnet_pair'], 'rigid.extras.magnet_fit': ['magnet', 'rigid.extras.magnet_pair'],
     'rigid.extras.ribbon_per_m': ['ribbon', 'rigid.extras.ribbon'], 'rigid.extras.ribbon_fit': ['ribbon', 'rigid.extras.ribbon'] }[path];
@@ -2117,7 +2122,7 @@ function twoPointBlock() {
     two.res = null; Q.cmpOpen = true; draw();
   };
   const useFactor = r => {
-    if (!window.confirm(`This changes every price brands see from you. Apply calibration ×${r.factor.toFixed(3)}?`)) return;
+    if (!window.confirm(`This changes the ${TAB_LABEL[S.testType].toLowerCase()} prices brands see from you. Apply calibration ×${r.factor.toFixed(3)}?`)) return;
     const a = r.points[0];
     Q.adjust = 0; Q.applied = { prev: testFactor(), factor: r.factor };
     setFactor(r.factor, { qty: a.qty, actual_per_box: a.yours, model_per_box: a.ours });
@@ -2923,18 +2928,20 @@ function cfgSheet(cols, defs, { first = 'Item', minOnce = new Set() } = {}) {
   const used = new Set(rows.flatMap(r => Object.keys(r.cells)));
   return sheetTable(cols.filter(c => used.has(c.k)), rows, { first });
 }
-const PRINT_COLS = [{ k: 'plate', title: 'Plate ₹' }, { k: 'ready', title: 'Make-ready ₹' }, { k: 'run', title: 'Run ₹' }, { k: 'per', title: 'per' }, { k: 'min', title: 'Minimum ₹/job' }, { k: 'other', title: 'Other ₹' }];
+// 15 Dec (PANEL_MATRIX 8.3): "Bill at least" a print method: short runs are billed as this many sheets a colour (blank = off)
+const PRINT_COLS = [{ k: 'plate', title: 'Plate ₹' }, { k: 'ready', title: 'Make-ready ₹' }, { k: 'run', title: 'Run ₹' }, { k: 'per', title: 'per' },
+  { k: 'billmin', title: 'Bill at least, sheets a colour' }, { k: 'min', title: 'Minimum ₹/job' }, { k: 'other', title: 'Other ₹' }];
 function printSheet() {
   return cfgSheet(PRINT_COLS, [
     { label: 'Flexo', when: 'capability.print_methods~flexo', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
-      cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹/colour'], run: ['printing.flexo_per_1000'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
+      cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹/colour'], run: ['printing.flexo_per_1000'], billmin: ['printing.flexo_min_sheets', 'sheets'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Offset on board', when: 'capability.offset_on_board', run: 'run', per: '1,000 sheets, a colour',
-      cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹/colour'], run: ['printing.board_offset_per_1000'],
+      cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹/colour'], run: ['printing.board_offset_per_1000'], billmin: ['printing.board_offset_min_sheets', 'sheets'],
         other: ['printing.board_offset_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Digital', when: 'capability.print_methods~digital', run: 'run', per: 'm² of sheet',
       cells: { ready: ['printing.digital_setup', '₹/job'], run: ['printing.digital_per_m2'], other: ['printing.digital_white_per_m2', 'white ₹/m²'] } },
     { label: 'Screen', when: 'capability.print_methods~screen', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.screen',
-      cells: { ready: ['printing.screen_setup', '₹/colour'], run: ['printing.screen_per_1000'] } },
+      cells: { ready: ['printing.screen_setup', '₹/colour'], run: ['printing.screen_per_1000'], billmin: ['printing.screen_min_sheets', 'sheets'] } },
   ], { first: 'Method' });
 }
 // 15 Dec (mono v5): Mono carton printing reads as Corrugated's: one table, a row a method, the carton's own keys. The offset extras that
@@ -2950,12 +2957,12 @@ function printTable(n, type, pr, mins) {
   const here = type === 'rigid' ? '&rigid.wrap_printed!=bought|!rigid.printed_wrap_per_sheet' : '';      // 15 Dec (R3): same condition as quote_tree.RIGID_PRINTS_HERE
   const defs = [
     { label: 'Offset', when: CT + 'offset' + here, run: 'run', per: '1,000 sheets, a colour', min: `${mins}.offset`,
-      cells: { plate: [`${pr}.offset_plate`, '₹/colour'], ready: [`${pr}.offset_makeready`, '₹/colour'], run: [`${pr}.offset_per_1000`],
+      cells: { plate: [`${pr}.offset_plate`, '₹/colour'], ready: [`${pr}.offset_makeready`, '₹/colour'], run: [`${pr}.offset_per_1000`], billmin: [`${pr}.offset_min_sheets`, 'sheets'],
         other: [`${pr}.pantone_setup`, 'Pantone ₹/job', `capability.pantone_by_type.${type}`] } },
     { label: 'Digital', when: CT + 'digital' + here, run: 'run', per: 'm² of sheet',
       cells: { ready: [`${pr}.digital_card_setup`, '₹/job'], run: [`${pr}.digital_card_per_m2`], ...(type === 'carton' ? { other: [`${pr}.digital_card_white_per_m2`, 'white ₹/m²'] } : {}) } },
     { label: 'Screen', when: CT + 'screen' + here, run: 'run', per: '1,000 sheets, a colour', min: `${mins}.screen_card`,
-      cells: { ready: [`${pr}.screen_card_setup`, '₹/colour'], run: [`${pr}.screen_card_per_1000`] } },
+      cells: { ready: [`${pr}.screen_card_setup`, '₹/colour'], run: [`${pr}.screen_card_per_1000`], billmin: [`${pr}.screen_card_min_sheets`, 'sheets'] } },
   ];
   const sheet = cfgSheet(PRINT_COLS, defs, { first: 'Method' });
   if (!sheet) return [];
@@ -3020,7 +3027,7 @@ function insertsTable(n, depth) {
 }
 const CORR_PRINT_CELLS = new Set(['printing.flexo_plate_per_cm2', 'printing.flexo_makeready', 'printing.flexo_per_1000', 'printing.flexo_pantone_setup', 'step_minimums.flexo',
   'printing.board_offset_plate', 'printing.board_offset_setup', 'printing.board_offset_per_1000', 'printing.board_offset_pantone_setup', 'printing.digital_setup', 'printing.digital_per_m2', 'printing.digital_white_per_m2',
-  'printing.screen_setup', 'printing.screen_per_1000', 'step_minimums.screen']);
+  'printing.screen_setup', 'printing.screen_per_1000', 'step_minimums.screen', 'printing.flexo_min_sheets', 'printing.board_offset_min_sheets', 'printing.screen_min_sheets']);
 // 15 Dec (mono v3): lamination and coating rates are quoted per 100 sq in, per sq in or per m² of sheet: one choice, written to both units
 const SQIN_PER_M2 = 1e6 / 645.16;
 const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 100], ['sqin', 'sq in', 'Run ₹/sq in', SQIN_PER_M2], ['m2', 'm²', 'Run ₹/m²', 1]];
@@ -4308,9 +4315,10 @@ function alsoCard(tab) {
     rows.push(['Wastage', pr === 'plain' ? `Plain run ${num(wastageVal('run_pct', 'plain'))}%`
       : `${pr === 'offset' ? 'Offset' : 'Flexo'} ${num(wastageVal('setup_sheets', `${pr}_per_colour`))} sheets/colour + ${num(wastageVal('run_pct', pr))}% run`, 'wastage']);
   }
-  const f = Number(g('calibration.factor') ?? 1);
-  rows.push(['Margin', `${num(g('commercial.margin_pct'))}%${f !== 1 ? ` · calibration ×${f}` : ''}`, 'commercial']);
-  rows.push(['Minimum job', r(g('making.min_job_value')), 'commercial']);
+  const own = k => (tab === 'carton' || tab === 'rigid') && g(`${tab}.${k}`) != null ? g(`${tab}.${k}`) : null;     // 15 Dec (8.4): the tab's own, else shared
+  const f = Number(g(`calibration.by_type.${tab}`) ?? g('calibration.factor') ?? 1);
+  rows.push(['Margin', `${num(own('margin_pct') ?? g('commercial.margin_pct'))}%${f !== 1 ? ` · calibration ×${f}` : ''}`, 'commercial']);
+  rows.push(['Minimum job', r(own('min_job_value') ?? g('making.min_job_value')), 'commercial']);
   if (Number(g('making.packing_per_box'))) rows.push(['Packing', `${r(g('making.packing_per_box'), 2)}/box`, 'commercial']);
   const oc = (d.other_charges || []).filter(c => c && c.name);
   if (oc.length) rows.push(['Other charges', oc.map(c => c.name).join(', '), 'other']);
@@ -4649,7 +4657,7 @@ function saveDieButton(q) {
 // draft rates, exactly as a brand's instant quote. The right panel fills in order: 3D (as soon as there is a size),
 // dieline and sheet, price and breaks, cost split, quote text. Outputs and My jobs come from jobs.js (agent J).
 // "Compare with your quote" sits under the price: "This quote only" (adjust_pct, outputs only, never rates) or
-// "Apply as calibration" (the single calibration.factor, every box type, with a confirm). The form is kept per
+// "Apply as calibration" (this box type's calibration.by_type factor, with a confirm; 15 Dec, PANEL_MATRIX 8.4). The form is kept per
 // factory in this browser; the lead text and photos stay in memory only.
 const TEST_SIZE = { corrugated: [250, 180, 80, 1000], carton: [60, 60, 150, 2000], rigid: [200, 150, 60, 500] };
 const MAGNET_BOXES = new Set(['R-BOOK', 'R-FOLD', 'R-DOOR']);      // rigid boxes with a hinged flap or doors for magnets
@@ -4658,7 +4666,8 @@ const TEST_STYLES = { corrugated: ['mailer', 'rsc', 'tuck_end', 'crash_lock', 'h
   carton: ['tuck_end', 'crash_lock', 'sleeve', 'tray', 'mailer', 'telescope'] };
 const testKey = () => `snaplogo.maker.test.${S.id}`;
 const saveTests = () => store(testKey(), S.tests);
-const testFactor = () => { const f = Number(get(S.draft, 'calibration.factor') ?? 1); return Number.isFinite(f) && f > 0 ? f : 1; };
+// 15 Dec (PANEL_MATRIX 8.4, O3): calibration is a factor per box type; a type without its own uses the one saved for the whole factory
+const testFactor = () => { const f = Number(get(S.draft, `calibration.by_type.${S.testType}`) ?? get(S.draft, 'calibration.factor') ?? 1); return Number.isFinite(f) && f > 0 ? f : 1; };
 const gapPct = (a, b) => (a - b) / b * 100;
 const signed = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}%`;
 const MM_IN = 25.4;
@@ -5438,7 +5447,7 @@ function compareBox(q) {
       el('div', { class: 'qjacts' },
         el('span', { class: 'qjact' }, onlyBtn, infoBtn('test.adjust_pct', 'This quote only')),
         el('span', { class: 'qjact' }, calBtn, infoBtn('calibration.factor', 'Apply as calibration'))),
-      el('p', { class: 'muted small' }, `"This quote only" changes this quote's price. "Apply as calibration" changes all your prices${types.length > 1 ? ', every box type' : ''}.`),
+      el('p', { class: 'muted small' }, `"This quote only" changes this quote's price. "Apply as calibration" calibrates ${TAB_LABEL[S.testType].toLowerCase()} prices only.`),
       twoPointBlock(),
       ...status,
       f !== 1 ? el('div', { class: 'muted small' }, `Calibration now ×${f.toFixed(3)}. `, el('button', { type: 'button', class: 'linkish small', onclick: () => resetFactor() }, 'Reset to ×1')) : null,
@@ -5458,9 +5467,7 @@ function thisQuoteOnly(q) {
 async function applyCalibration(q) {
   const t = S.tests[S.testType], a = Number(t.actual);
   if (!(a > 0)) return;
-  const types = S.testOpts.types.map(x => TAB_LABEL[x].toLowerCase());
-  const list = types.length > 1 ? `${types.slice(0, -1).join(', ')} and ${types[types.length - 1]}` : types[0];
-  if (!window.confirm(`This changes every price brands see from you: ${list}. Apply?`)) return;
+  if (!window.confirm(`This changes the ${TAB_LABEL[S.testType].toLowerCase()} prices brands see from you. Apply?`)) return;
   try {
     const r = await req('POST', `/api/makers/${S.id}/calibrate`, { fields: testFields(), actual_per_box: a, data: S.draft });
     if (!r.ok) { toast((r.cannot || []).join(', ') || 'Cannot calibrate this box'); return; }
@@ -5471,7 +5478,7 @@ async function applyCalibration(q) {
 }
 
 function setFactor(f, r) {
-  setp(S.draft, 'calibration.factor', f);
+  setp(S.draft, `calibration.by_type.${S.testType}`, f);           // 8.4 (O3): this box type only
   if (r) {
     const s = S.testResult?.spec || {}, d = (S.cat.designs || []).find(x => x.code === s.design);
     const refs = (get(S.draft, 'calibration.references') || []).slice(-9);

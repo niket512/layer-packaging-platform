@@ -204,7 +204,7 @@ class TestCalibrate(unittest.TestCase):
         mid, fields = CASES[0]
         r = server.h_maker_calibrate([mid], {"fields": fields, "actual_per_box": 15, "save": True})
         saved = db.maker_get(mid)["data"]["calibration"]
-        self.assertEqual(saved["factor"], r["factor"])
+        self.assertEqual(saved["by_type"][r["box_type"]], r["factor"])      # 15 Dec (PANEL_MATRIX 8.4, O3): this box type's factor
         self.assertEqual(saved["references"][-1]["actual_per_box"], 15)
 
     def test_real_quotes_unchanged(self):
