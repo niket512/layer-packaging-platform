@@ -261,12 +261,16 @@ function readHash() {
   return hash;
 }
 
+// 17 Dec (user: "make the scroll of screens separate"): each screen keeps its own scroll place, for each factory, for this visit
+const scrollPos = new Map();
+const scrollKey = v => `${S.id}|${v}`;
 function go(view, jump) {
+  if (S.view && S.view !== view) scrollPos.set(scrollKey(S.view), window.scrollY);
   S.view = view; S.open = null; S.jump = jump || null;
   store('snaplogo.maker.view', view === 'designs' ? 'factory' : view);
   try { history.replaceState(null, '', `#view=${view}${jump ? '&sec=' + jump : ''}`); } catch { /* file:// */ }
   render();
-  if (!jump) window.scrollTo(0, 0);
+  if (!jump) { const y = scrollPos.get(scrollKey(view)) || 0; window.scrollTo(0, y); requestAnimationFrame(() => window.scrollTo(0, y)); }
 }
 
 async function loadMaker(id) {
@@ -449,13 +453,19 @@ function onbBar() {
     typ ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { go('quote'); setTimeout(() => jumpTo('ess-' + (curTab() || 'common')), 60); } }, 'Check typical rates') : null));
   return box;
 }
+// the section holding a path: on the page asked for first (Factory stock and Quotation prices share carton.boards, rigid.boards)
+function secOfPath(path, view) {
+  const has = sc => secPaths(sc).some(p => hit(p, path) || path === p || path.startsWith(p + '.'));
+  const want = view === 'factory' ? ['factory'] : ['quote', 'monthly'];
+  return S.cat.rate_sections.find(sc => want.includes(sc.view) && has(sc)) || S.cat.rate_sections.find(has);
+}
 function goNextNeeded() {
   // 17 Dec (F10): the next needed answer on this page; the other page only when this one has none left, and it says so
   const items = S.onb?.needed || [], here = items.find(n => (n.view || 'quote') === viewPart());
   const first = here || items[0];
   if (!first) return;
   if (!here && (S.view === 'factory' || S.view === 'quote')) toast(`All done here: next is on ${first.view === 'factory' ? 'Factory & capability' : 'Quotation'}.`);
-  const sec = S.cat.rate_sections.find(sc => secPaths(sc).some(p => hit(p, first.path)));
+  const sec = secOfPath(first.path, first.view || viewPart());      // 17 Dec (user): carton / rigid boards sit on both pages: the needed one's page
   S.flashPath = first.path;
   if (sec && sec.view !== S.view) go(sec.view, sec.id); else jumpToPath(first.path, true);
 }
@@ -519,7 +529,7 @@ async function publish() {
     toast(e.message);
     S.errPaths = e.data?.fields || [];
     const bad = S.errPaths[0];
-    const sec = bad && S.cat.rate_sections.find(sc => secPaths(sc).some(p => bad === p || bad.startsWith(p + '.')));
+    const sec = bad && secOfPath(bad, S.view);          // a refused field on this page first (a path on both pages)
     if (bad && monthlyOn() && monthlyPaths().some(p => hit(p, bad))) openMonthly();
     else if (sec) { S.view = sec.view; S.focusErr = true; }
   }
