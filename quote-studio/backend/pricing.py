@@ -1205,6 +1205,15 @@ def _paper_problems(full):
             bad.append(f"materials.{f}")
     if m.get("duplex_back") not in ("grey", "white"):
         bad.append("materials.duplex_back")
+    for key_ in ("max_colours_by_method", "pantone_by_method"):          # 17 Dec (F3): {box type: {method: value}}
+        v_ = ((full or {}).get("capability") or {}).get(key_)
+        if v_ is None:
+            continue
+        ok_ = isinstance(v_, dict) and all(t in ("corrugated", "carton", "rigid") and isinstance(m, dict) and all(
+            k in PRINT_RULE_METHODS and (x is None or (isinstance(x, bool) if key_ == "pantone_by_method" else (_isnum(x) and 0 < x <= 12)))
+            for k, x in m.items()) for t, m in v_.items())
+        if not ok_:
+            bad.append(f"capability.{key_}")
     for key, allowed in (("outside_faces", OUTSIDE_FACES), ("inside_faces", INSIDE_FACES)):          # 14 Dec
         v = full["capability"].get(key)
         if v is not None and (not isinstance(v, list) or any(x not in allowed for x in v)):
@@ -1319,6 +1328,8 @@ def full_rate_card(rc):
     made_ = materials_offered(full)
     if isinstance(full.get("rigid"), dict) and "rigid" in made_ and ("carton" in made_ or "corrugated" in made_):
         rigid_cut_written_out(full, rc)          # with neither, there is no rate it could have seen: its own are asked before publishing
+    if cap.get("flute_combos") == []:                    # 17 Dec (FACTORY_SCREEN_MATRIX F5): walls left blank: assumed, shown in Quote a job
+        cap["flute_combos"], cap["flutes"], cap["plies"] = list(ASSUMED_COMBOS), ["B", "C"], [3, 5]
     if cap.get("outside_faces") is None:                 # 14 Dec: the faces written out, worked out from the old settings (same offer)
         cap["outside_faces"] = outside_faces(full)
     if cap.get("inside_faces") is None:
@@ -1436,10 +1447,52 @@ STATIC_SIMPLE = {"paper_extras": _t_paper_extras, "slotting": _t_slotting, "stit
                  "other_charges": _t_other_charges, "delivery": _t_delivery}
 
 
+ASSUMED_COMBOS = ("B", "BC")
+CORR_CUT_OPS = ("slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "die_cut", "rotary_die", "digital_cut")
+CORR_JOIN_OPS = ("side_glue", "stitch", "tape_joint", "lock_bottom")
+
+
+def machines_assumed(full):
+    """17 Dec (FACTORY_SCREEN_MATRIX F4, F8): the box types whose machines the factory left unticked, so the pricing copy assumes them:
+    corrugated: cutting and joining inside the conversion rate; mono carton: a flat die; rigid: board cutter + flat die (as before)."""
+    out = []
+    made = materials_offered(full)
+    ops = full.get("operations") or {}
+    if "corrugated" in made and not any((ops.get(k) or {}).get("offered") for k in CORR_CUT_OPS + CORR_JOIN_OPS):
+        out.append("corrugated")
+    if "carton" in made and (full.get("carton") or {}).get("cut_methods") == []:      # never answered (None) already prices a flat die
+        out.append("carton")
+    if "carton" in made and "corrugated" not in made and "flute" in (_backings(full.get("capability") or {}) or []) \
+            and not any((ops.get(k) or {}).get("offered") for k in CORR_CUT_OPS):      # cartons on flute: Die punching (flat die) unticked
+        out.append("flute_carton")
+    if "rigid" in made and (full.get("rigid") or {}).get("cut_methods") == []:        # every rigid cutter unticked: board cutter + flat die
+        out.append("rigid")
+    return out
+
+
+def _assume_machines(full):
+    """The pricing copy only: never written to the card, so the Factory page shows nothing ticked."""
+    a = machines_assumed(full)
+    if not a:
+        return full
+    full = copy.deepcopy(full)
+    if "corrugated" in a:
+        for k in ("slot_crease", "die_cut", "side_glue", "stitch", "tape_joint", "lock_bottom"):
+            full["operations"].setdefault(k, {})["offered"] = True
+        full["making"]["conversion_includes_cutting"] = full["making"]["conversion_includes_joining"] = True
+    if "carton" in a:
+        full.setdefault("carton", {})["cut_methods"] = ["flat"]
+    if "flute_carton" in a:
+        full["operations"].setdefault("die_cut", {})["offered"] = True
+    if "rigid" in a:
+        full["rigid"]["cut_methods"] = ["board", "flat"]
+    return full
+
+
 def effective_card(rate_card):
     """The card the engine prices from: full_rate_card, with every node on its summary standing in for its detail. A card
-    with no node on summary comes back unchanged (today's prices)."""
-    full = full_rate_card(rate_card)
+    with no node on summary comes back unchanged (today's prices). 17 Dec: machines left unticked are assumed (_assume_machines)."""
+    full = _assume_machines(full_rate_card(rate_card))
     on = [k for k in STATIC_SIMPLE if full["modes"].get(k) == "simple"]
     saved = (rate_card or {}).get("modes") if isinstance((rate_card or {}).get("modes"), dict) else {}
     retired = [k for k in RETIRED_TICKS if saved.get(k) == "simple" and k not in on]
@@ -1663,6 +1716,27 @@ def extras_for(rc, route):
 def pantone_for(rc, route):
     v = _by_type(rc, "pantone", route)
     return v if v is not None else rc["capability"].get("pantone")
+
+
+PRINT_RULE_METHODS = ("flexo", "offset", "screen")       # 17 Dec (F3): digital prints full colour, a close match: no limit, no Pantone question
+
+
+def _rule_type(route):
+    return "rigid" if route == "rigid" else "carton" if route in ("card", "litholam") else "corrugated"
+
+
+def max_colours_for(rc, route, method, fallback):
+    """17 Dec (FACTORY_SCREEN_MATRIX F3): colours at most for this print method on this box type; blank = the box type's one value (fallback)."""
+    bm = rc["capability"].get("max_colours_by_method")
+    v = ((bm.get(_rule_type(route)) or {}).get(method)) if isinstance(bm, dict) else None
+    return v if _isnum(v) and v > 0 else fallback
+
+
+def pantone_for_method(rc, route, method):
+    """F3: Pantone yes / no for this print method on this box type; blank = the box type's one answer (pantone_for)."""
+    pb = rc["capability"].get("pantone_by_method")
+    v = ((pb.get(_rule_type(route)) or {}).get(method)) if isinstance(pb, dict) else None
+    return v if isinstance(v, bool) else pantone_for(rc, route)
 
 
 def inserts_for(rc, route):
@@ -2951,6 +3025,19 @@ def card_for_form(rc):
     and its paper stock derived from the grades. Its BF list is written out whole (same rows, same prices), so a
     BF the factory removes stays removed (C4)."""
     full = full_rate_card(rc)
+    rc_cap = (rc or {}).get("capability") if isinstance((rc or {}).get("capability"), dict) else {}
+    if rc_cap.get("flute_combos") == []:                    # 17 Dec (F5): blank walls stay blank on the form (priced as B / BC, listed as assumed)
+        full["capability"]["flute_combos"] = []
+        for k_ in ("flutes", "plies"):
+            if k_ in rc_cap:
+                full["capability"][k_] = copy.deepcopy(rc_cap[k_])
+    if isinstance((rc or {}).get("published_parts"), dict):      # 17 Dec (F8): a factory set up with the split publish: never answered stays blank on the
+        rc_rg = rc.get("rigid") if isinstance(rc.get("rigid"), dict) else {}      # form (priced as board cutter + flat die and by hand, listed as assumed).
+        if isinstance(full.get("rigid"), dict) and rc_rg.get("cut_methods") is None:      # Older cards keep what they price written out (15 Dec)
+            full["rigid"]["cut_methods"] = None
+        rc_cr = rc_cap.get("rigid") if isinstance(rc_cap.get("rigid"), dict) else {}
+        if isinstance(full["capability"].get("rigid"), dict) and rc_cr.get("make") is None:
+            full["capability"]["rigid"]["make"] = None
     full["materials"]["paper_bf_whole"] = True
     # SHEETS_MATRIX S6: the "Sheet sizes" choice written out as it prices today, so the page shows the right fields and a save keeps prices
     full["capability"]["press_sheets_mode"] = sheets_mode(full, "carton")
@@ -3426,7 +3513,7 @@ def check(s, rc, geo):
                        "digital": "No digital printing", "screen": "No screen printing"}[pm])
     elif pm == "offset" and route == "corrugated" and not offset_on_board(rc):     # 16 Dec: no litho-lam: offset on board, or not at all
         cannot.append("No offset printing on corrugated board")
-    mxc = (rc.get("carton") or {}).get("max_colours") if carton and _isnum((rc.get("carton") or {}).get("max_colours")) else cap["max_colours"]
+    mxc = max_colours_for(rc, route, pm, (rc.get("carton") or {}).get("max_colours") if carton and _isnum((rc.get("carton") or {}).get("max_colours")) else cap["max_colours"])
     if (pm in ("flexo", "screen") or pm == "offset" and pm in mine) and s["print_colours"] > mxc:     # 15 Dec: cartons may have their own limit
         cannot.append(f"Prints up to {mxc:g} colours")
     if _litho_inside(s) and "flexo" not in mine:
@@ -3462,7 +3549,7 @@ def check(s, rc, geo):
     rules = rc["commercial"]["review_rules"]
     # one minimum per box type: a mono carton must also clear its own minimum (FLOW_V2 change 3)
     cmoq = (rc.get("carton") or {}).get("min_qty") or 0
-    if s.get("pantone") and pantone_for(rc, route) is False and rules.get("pantone", True):
+    if s.get("pantone") and pantone_for_method(rc, route, pm) is False and rules.get("pantone", True):
         review.append("Exact brand colour requested: you don't print Pantone")
     _moq_review(review, s["quantity"], cap["min_qty"], rules)
     if carton and s["quantity"] >= cap["min_qty"]:
@@ -4419,8 +4506,8 @@ def check_rigid(s, rc, rg_err=None):
         elif pm not in print_methods_for(rc, "rigid"):
             cannot.append({"offset": "No offset printing", "digital": "No digital printing",
                            "screen": "No screen printing"}.get(pm, f"No {pm} printing"))
-        elif pm in ("offset", "screen") and s["print_colours"] > (_rigid_rc(rc).get("max_colours") if _isnum(_rigid_rc(rc).get("max_colours")) else cap["max_colours"]):
-            mx_ = _rigid_rc(rc).get("max_colours") if _isnum(_rigid_rc(rc).get("max_colours")) else cap["max_colours"]
+        elif pm in ("offset", "screen") and s["print_colours"] > max_colours_for(rc, "rigid", pm, _rigid_rc(rc).get("max_colours") if _isnum(_rigid_rc(rc).get("max_colours")) else cap["max_colours"]):
+            mx_ = max_colours_for(rc, "rigid", pm, _rigid_rc(rc).get("max_colours") if _isnum(_rigid_rc(rc).get("max_colours")) else cap["max_colours"])
             cannot.append(f"Prints up to {mx_:g} colours")
     if s["finish"] != "none":
         if plain:
@@ -4452,7 +4539,7 @@ def check_rigid(s, rc, rg_err=None):
             cannot.append("No rate for a velvet lining")
         elif rules.get("insert"):
             review.append("Insert requested")
-    if s.get("pantone") and pantone_for(rc, "rigid") is False and rules.get("pantone", True):
+    if s.get("pantone") and pantone_for_method(rc, "rigid", s.get("print_method")) is False and rules.get("pantone", True):
         review.append("Exact brand colour requested: you don't print Pantone")
     _moq_review(review, s["quantity"], _rigid_rc(rc).get("min_qty") or 0, rules, "rigid ")
     r_ = _rigid_rc(rc)

@@ -139,7 +139,8 @@ class Matrix(unittest.TestCase):
             self.assertEqual({gid for gid, g in groups.items() if catalog.shown(g["when"], form)}, want, ticked)
             self.assertEqual(catalog.shown(die["when"], form), bool(want - {"carton_digital_cut"}), ticked)      # digital cutting needs no die
         tuck = {"design": "TUCK", "material": "carton", "backing": "card", "inner_dims": [60, 60, 150], "quantity": 5000}
-        self.assertIn("No cutting method for mono cartons", pricing.quote(tuck, {**rc, "carton": {"cut_methods": []}})["cannot"])
+        self.assertNotIn("No cutting method for mono cartons", pricing.quote(tuck, {**rc, "carton": {"cut_methods": []}})["cannot"])   # 17 Dec (F8): none ticked = a flat die assumed
+        self.assertEqual(pricing.machines_assumed(pricing.full_rate_card({**rc, "carton": {"cut_methods": []}})), ["carton"])
 
     def test_a_corrugated_cutting_group_follows_its_machine(self):
         import catalog

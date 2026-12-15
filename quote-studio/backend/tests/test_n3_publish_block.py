@@ -37,7 +37,8 @@ def answered(raw):
                          "finishes": ["none"], "inserts": True, "max_colours": 2,
                          "finishes_by_type": {"corrugated": ["none"]}, "inserts_by_type": {"corrugated": ["partition"]},   # D1: per box type
                          "max_sheet_mm": [1600, 1200],                 # 16 Dec (SHEETS_MATRIX decision 2): the largest sheet is the factory's own
-                         "outside_faces": ["kraft"], "inside_faces": ["kraft"]}     # 16 Dec (DUPLEX_KINDS): a new factory's papers start as brown kraft
+                         "outside_faces": ["kraft"], "inside_faces": ["kraft"], "corr_sheets_mode": "range"}     # 16 Dec (DUPLEX_KINDS): a new factory's papers start as brown kraft; 17 Dec: sheets
+    raw.setdefault("geometry", {})["min_sheet_mm"] = [300, 200]
     raw["board_source"] = "reels"
     return raw
 
@@ -58,9 +59,11 @@ class Rules(unittest.TestCase):
 
     def test_the_needed_list_for_a_fresh_card(self):
         need = {p for p, _ in catalog.onboarding_needed(new_raw())}
-        for p in ("profile.contact", "profile.city", "profile.pincode", "materials.paper_bf", "materials.starch_per_kg",
-                  "making.corrugation_by_qty", "commercial.margin_pct", "capability.materials", "capability.flute_combos"):
+        for p in ("profile.contact", "profile.city", "profile.pincode", "materials.paper_bf", "commercial.margin_pct",
+                  "capability.max_sheet_mm", "geometry.min_sheet_mm", "capability.corr_sheets_mode"):      # 17 Dec: the sheets are needed
             self.assertIn(p, need, p)
+        for p in ("materials.starch_per_kg", "making.corrugation_by_qty", "capability.flute_combos", "board_source"):     # assumed when blank
+            self.assertNotIn(p, need, p)
         self.assertNotIn("board_rates.ply_3", need)                      # only when it buys sheets
         self.assertNotIn("carton.boards", need)                          # only when it makes mono cartons on card
 
@@ -68,8 +71,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(catalog.onboarding_needed(answered(new_raw())), [])
 
     def test_each_answer_is_checked(self):
-        for path, bad in (("materials.starch_per_kg", None), ("commercial.margin_pct", None), ("profile.city", " "),
-                          ("making.corrugation_by_qty", [{"min_qty": 1, "per_kg": None}]), ("materials.paper_bf", {"16": 36, "18": None})):
+        for path, bad in (("commercial.margin_pct", None), ("profile.city", " "), ("materials.paper_bf", {"16": 36, "18": None})):
             raw = answered(new_raw())
             d = raw
             ks = path.split(".")
@@ -154,7 +156,7 @@ class Server(HttpCase):
 
 class Page(unittest.TestCase):
     def test_markers(self):
-        for needle in ("function blankifyNewCard", "function publishPayload", "const hasBlankLeaf", "api.makerSave(S.id, publishPayload(), !everPublished())",
+        for needle in ("function blankifyNewCard", "function publishPayload", "const hasBlankLeaf", "{ data: publishPayload(), part, first_publish: !everPublished() }",
                        "o.textContent = 'Choose…'", "setp(S.draft, p, get(S.cat.rate_card_defaults, p)); confirmPath(p);"):
             self.assertIn(needle, JS)
 

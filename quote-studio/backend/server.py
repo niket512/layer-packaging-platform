@@ -1473,7 +1473,20 @@ def h_maker_get(m, _):
            "brand_link": f"/b/{r['slug']}" if r.get("rates_set_at") and r.get("slug") else None}
     if not r.get("rates_set_at"):                   # N3: a new factory's unanswered numbers (the page shows them blank)
         out["blank"] = catalog.blank_paths(r["data"])
+    out["published_parts"] = (r["data"] or {}).get("published_parts") or {}        # 17 Dec (F11): when each page was last published
+    d_ = db.draft_get(r["id"])                       # 17 Dec (F1): a saved draft newer than what's published: the page carries on from it
+    if d_ and (d_["saved_at"] or 0) >= (r["updated"] or 0):
+        out["draft"] = d_
     return out
+
+
+def h_maker_draft(m, body):
+    """17 Dec (FACTORY_SCREEN_MATRIX F1): Save draft: what the factory typed, kept on Snaplogo without publishing (brands see nothing)."""
+    get_maker(m[0])
+    data = (body or {}).get("data")
+    if not isinstance(data, dict):
+        raise ApiError(400, "data must be an object")
+    return {"saved_at": db.draft_put(m[0], data)}
 
 
 def h_maker_onboarding(m, body):
@@ -1489,16 +1502,28 @@ def h_maker_put(m, body):
     data = body.get("data")
     if not isinstance(data, dict):
         raise ApiError(400, "data must be an object")
-    if body.get("first_publish") and not cur.get("rates_set_at"):      # N3: the page's first publish: the needed fields must be answered
+    part = body.get("part") if body.get("part") in ("factory", "quote") else None      # 17 Dec (F11): a page's own publish
+    parts = dict((cur["data"] or {}).get("published_parts") or {})
+    if part:
+        data = catalog.merge_part(cur["data"], data, part)
+        if part == "quote" and not cur.get("rates_set_at") and not parts.get("factory"):
+            raise ApiError(400, "Publish Factory & capability first: your prices need to know what you make")
+    if part == "factory" and not cur.get("rates_set_at"):
+        need = catalog.needed_for_part(data, "factory")
+        if need:
+            raise ApiError(400, "Fill these in before you publish: " + ", ".join(lbl for _p, lbl in need[:8]) + (f" and {len(need) - 8} more" if len(need) > 8 else ""),
+                           {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})
+    elif (body.get("first_publish") or part == "quote") and not cur.get("rates_set_at"):      # N3: the first prices publish: every needed answer
         need = catalog.onboarding_needed(data)
         if need:
             raise ApiError(400, "Fill these in before you publish: " + ", ".join(lbl for _p, lbl in need[:8]) + (f" and {len(need) - 8} more" if len(need) > 8 else ""),
                            {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})
+    catalog.keep_unmade_prices(data, cur["data"] or {})     # 17 Dec (F11): a hidden blank price for a box type not made keeps its saved value
     mk_ = data.get("making") if isinstance(data.get("making"), dict) else {}      # 16 Dec (Risali): a corrugation row left blank (hidden while
     if isinstance(mk_.get("corrugation_by_qty"), list):                           # conversion is "all in") prices on the default: drop it, never refuse
         kept = [r for r in mk_["corrugation_by_qty"] if not (isinstance(r, dict) and r.get("per_kg") is None)]
         mk_["corrugation_by_qty"] = kept or None
-    if cur.get("rates_set_at"):                      # 16 Dec (DUPLEX_KINDS_MATRIX K5): checked on every publish, not just the first
+    if cur.get("rates_set_at") and part != "factory":     # 16 Dec (K5): every prices publish (a new paper ticked in Factory waits for its price)
         need = catalog.paper_prices_needed(data)
         if need:
             raise ApiError(400, "Price these papers before you publish: " + ", ".join(lbl for _p, lbl in need),
@@ -1528,8 +1553,13 @@ def h_maker_put(m, body):
     data.pop("listing", None)                        # the Google rating is set by admin, never by the factory's own save
     if (cur["data"] or {}).get("listing"):
         data["listing"] = cur["data"]["listing"]
+    parts[part or "quote"] = db.now()                # 17 Dec (F11): when each page was last published
+    if not part:
+        parts["factory"] = parts["quote"]
+    data["published_parts"] = parts
     db.maker_put(m[0], data, 1 if body.get("active", True) else 0)
-    db.maker_mark_rates_set(m[0])                   # first save: its brand link opens and is shown in the workspace
+    if part != "factory":
+        db.maker_mark_rates_set(m[0])               # the first prices publish: its brand link opens and is shown in the workspace
     return h_maker_get(m, None)
 
 
@@ -1872,6 +1902,10 @@ def h_maker_test(m, body):
             _debug_sources(secs, rc)
     q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None,
                  "box_type": pricing.box_type(q["spec"]) if q.get("spec") else None}
+    try:                                              # 17 Dec (FACTORY_SCREEN_MATRIX N2): what this price rests on that the factory hasn't said
+        q["test"]["factory_assumed"] = catalog.assumptions(rc, q["test"]["box_type"]) if q["test"]["box_type"] else []
+    except Exception:
+        q["test"]["factory_assumed"] = []
     if q.get("can_make") and (q.get("board") or {}).get("layers") and q.get("geometry") and (q.get("spec") or {}).get("route") in ("corrugated", "litholam"):
         q["test"]["holds_kg"] = pricing.board_metrics(q["board"], q["geometry"], 1.0)["holds_kg"]      # Q10: the brand Board step's "Up to N kg"
     flds = body.get("fields") if isinstance(body.get("fields"), dict) else {}
@@ -2643,6 +2677,7 @@ ROUTES = [
     ("GET", r"/api/health", h_health), ("GET", r"/api/catalog", h_catalog),
     ("GET", r"/api/makers", h_makers), ("POST", r"/api/makers", h_maker_create),
     ("POST", r"/api/makers/([\w-]+)/onboarding", h_maker_onboarding), ("GET", r"/api/makers/([\w-]+)", h_maker_get), ("PUT", r"/api/makers/([\w-]+)", h_maker_put),
+    ("POST", r"/api/makers/([\w-]+)/draft", h_maker_draft),
     ("POST", r"/api/makers/([\w-]+)/calibrate", h_maker_calibrate),
     ("POST", r"/api/makers/([\w-]+)/two-point", h_maker_two_point),
     ("POST", r"/api/makers/([\w-]+)/test", h_maker_test),

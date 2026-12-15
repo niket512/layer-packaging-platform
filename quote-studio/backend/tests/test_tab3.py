@@ -139,7 +139,7 @@ class NewFieldsDefaultAndZero(unittest.TestCase):
                "materials.papers_stocked": {"kraft": {"18": [900]}}}
         for p, v in bad.items():
             self.assertTrue(pricing.validate_rate_card(with_(MAKERS["MK-NANDI"], **{p: v})), p)
-        self.assertIn("capability.flute_combos", pricing.validate_rate_card(with_(MAKERS["MK-NANDI"], **{"capability.flute_combos": []})))
+        self.assertEqual(pricing.full_rate_card(with_(MAKERS["MK-NANDI"], **{"capability.flute_combos": []}))["capability"]["flute_combos"], ["B", "BC"])   # 17 Dec (F5): walls left blank are assumed
 
 
 class WallConstruction(unittest.TestCase):

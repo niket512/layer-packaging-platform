@@ -25,7 +25,8 @@ class StartsBlank(unittest.TestCase):
         b = blanked({"profile": {"name": "New"}})          # nothing chosen yet: a type ticked later must start blank too
         for p in LISTS:
             self.assertIn(p, b, p)
-            self.assertIsNone(b[p], p)
+            want = [] if p in ("capability.rigid.closures", "capability.rigid.inserts") else None     # 17 Dec (F7): untouched = None
+            self.assertEqual(b[p], want, p)
 
     def test_a_list_the_factory_saved_is_kept(self):
         raw = {"capability": {"finishes_by_type": {"corrugated": ["none", "gloss_lam"]}, "inserts_by_type": {"carton": []},

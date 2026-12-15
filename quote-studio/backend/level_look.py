@@ -266,7 +266,7 @@ def look_groups(b, H, P=None):
     groups, not_offered = [], []
     rt_ = _route_of(P, eff)                              # 16 Dec (BRAND_MATRIX D1-D3): this box type's own lists
     pms_, fins_, exts_ = H.pricing.print_methods_for(P.rc, rt_), H.pricing.finishes_for(P.rc, rt_), H.pricing.extras_for(P.rc, rt_)
-    pantone_ok = H.pricing.pantone_for(P.rc, rt_) is not False
+    pantone_ok = H.pricing.pantone_for_method(P.rc, rt_, eff.get("print_method")) is not False      # 17 Dec (F3): per print method
     look = eff.get("print_look") or "none"
 
     # print look

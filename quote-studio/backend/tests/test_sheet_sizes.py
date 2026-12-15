@@ -49,8 +49,10 @@ class S3NoHiddenLimits(unittest.TestCase):
     def test_the_largest_sheet_is_needed_before_publishing(self):
         raw = {"capability": {"materials": ["corrugated", "rigid"], "print_methods": ["none", "offset"]}}
         need = catalog.sheets_needed(raw, pricing.materials_offered(raw))
-        self.assertEqual(set(need), {"capability.max_sheet_mm", "capability.press_max_mm", "rigid.board_sheets"})
-        raw["capability"].update(max_sheet_mm=[1600, 1200], press_max_mm=[1016, 711])
+        self.assertEqual(set(need), {"capability.max_sheet_mm", "capability.press_max_mm", "rigid.board_sheets",
+                                     "geometry.min_sheet_mm", "capability.corr_sheets_mode", "capability.press_min_mm"})      # 17 Dec (F6)
+        raw["capability"].update(max_sheet_mm=[1600, 1200], press_max_mm=[1016, 711], press_min_mm=[508, 381], corr_sheets_mode="range")
+        raw["geometry"] = {"min_sheet_mm": [300, 200]}
         raw["rigid"] = {"board_sheets": [[1016, 762]]}
         self.assertEqual(catalog.sheets_needed(raw, pricing.materials_offered(raw)), [])
 

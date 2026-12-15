@@ -1,3 +1,4 @@
+import copy
 """Labels and help text the two frontends are built from, plus reference specs and demo factories."""
 import designs
 import quote_tree  # noqa: E402  (data only; ALWAYS_OPS reads its insert conditions)
@@ -62,8 +63,7 @@ RATE_SECTIONS = [
      "intro": "What you print on corrugated board. Give each method its rates under Quotation → Corrugated.",
      "fields": [
          ("capability.print_methods_by_type.corrugated", "Printing on corrugated", "multi:print_method_corr", "Tick what you print on corrugated board", "capability.materials~corrugated"),
-         ("capability.max_colours", "Colours at most", "colours", "Corrugated jobs with more colours don't reach you", "capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset|capability.print_methods_by_type.corrugated~screen"),
-         ("capability.pantone_by_type.corrugated", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", "capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset"),
+         ("capability.max_colours_by_method.corrugated", "Colours and Pantone, by method", "table:print_rules:corrugated", "Each print method you tick: how many colours it prints at most, and whether you match an exact brand colour (Pantone). Digital prints full colour", "capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset|capability.print_methods_by_type.corrugated~screen"),     # 17 Dec (FACTORY_SCREEN_MATRIX F3)
      ]},
     {"id": "corr_finishes", "view": "factory", "tab": "corrugated", "title": "Finishes and effects",
      "intro": "Only what you do on corrugated boxes. Give each its rate under Quotation → Corrugated.",
@@ -127,8 +127,7 @@ RATE_SECTIONS = [
      "intro": "What you print on mono cartons. Give each method its rates under Quotation → Mono carton.",
      "fields": [
          ("capability.print_methods_by_type.carton", "Printing on cartons", "multi:print_method_card", "Tick what you print on mono cartons", "capability.materials~carton"),     # 16 Dec (FIXLIST 1.2): card or flute
-         ("carton.max_colours", "Colours on cartons, at most", "colours", "Blank: what your press prints", "capability.materials~carton&capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~digital|capability.print_methods_by_type.carton~screen"),
-         ("capability.pantone_by_type.carton", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", "capability.materials~carton&capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~digital|capability.print_methods_by_type.carton~screen"),
+         ("capability.max_colours_by_method.carton", "Colours and Pantone, by method", "table:print_rules:carton", "Each print method you tick: how many colours it prints at most, and whether you match an exact brand colour (Pantone). Digital prints full colour", "capability.materials~carton&capability.print_methods_by_type.carton~flexo|capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~screen"),     # 17 Dec (FACTORY_SCREEN_MATRIX F3)
      ]},
     {"id": "carton_finishes", "view": "factory", "tab": "carton", "title": "Finishes and effects",
      "intro": "Only what you do on mono cartons. Give each its rate under Quotation → Mono carton.",
@@ -188,8 +187,7 @@ RATE_SECTIONS = [
      "fields": [
          ("capability.print_methods_by_type.rigid", "Printing on wraps", "multi:print_method_rigid", "Tick what you print on rigid wraps", RIGID),
          ("rigid.wrap_printed", "Wraps are", "wrap_printed", "Printed here uses your printing rates under Quotation → Rigid. Bought printed uses your price for a printed sheet", RIGID),
-         ("rigid.max_colours", "Colours on wraps, at most", "colours", "Blank: what your press prints", "capability.materials~rigid&capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen"),
-         ("capability.pantone_by_type.rigid", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", "capability.materials~rigid&capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen"),
+         ("capability.max_colours_by_method.rigid", "Colours and Pantone, by method", "table:print_rules:rigid", "Each print method you tick: how many colours it prints at most, and whether you match an exact brand colour (Pantone). Digital prints full colour", "capability.materials~rigid&capability.print_methods_by_type.rigid~flexo|capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~screen"),     # 17 Dec (FACTORY_SCREEN_MATRIX F3)
      ]},
     {"id": "rigid_finishes", "view": "factory", "tab": "rigid", "title": "Finishes and effects",
      "intro": "Only what you do on rigid boxes. Give each its rate under Quotation → Rigid.",
@@ -1321,26 +1319,21 @@ DEMO_VERSION = 10         # bump to refresh the demo factories in an existing da
 START_NEEDED = {
     "profile.name", "profile.contact", "profile.phone", "profile.city", "profile.pincode",
     "capability.materials", "capability.carton_backings",
-    "capability.flute_combos", "board_source",
+    # 17 Dec (FACTORY_SCREEN_MATRIX section 2): walls, board source, machines, printing / finishes / inserts, rigid make / closures /
+    # inserts, colours, starch and the corrugation rate are assumed when blank (shown in Quote a job), never needed
     "capability.press_max_mm", "capability.press_units", "commercial.charges_tools",
     "printing.offset_plate", "printing.offset_makeready", "printing.offset_per_1000",     # 15 Dec (mono v5): the offset row a factory answers (no hidden make-ready)
-    "capability.rigid.make", "capability.rigid.wraps", "capability.rigid.closures",
-    "capability.rigid.inserts",
-    "capability.print_methods_by_type.corrugated", "capability.print_methods_by_type.carton", "capability.print_methods_by_type.rigid",
-    "carton.cut_methods", "capability.max_colours",
-    # 15 Dec (Factory matrix D1): each box type's own finishes and insert kinds
-    "capability.finishes_by_type.corrugated", "capability.finishes_by_type.carton", "capability.finishes_by_type.rigid",
-    "capability.inserts_by_type.corrugated", "capability.inserts_by_type.carton",
+    "capability.rigid.wraps",
     # 15 Dec: each box type's own printing rates (needed only for a method that type runs)
     "printing.digital_card_per_m2", "printing.screen_card_setup", "printing.screen_card_per_1000",
     "rigid.make_per_box_by_design",      # 15 Dec (rigid v1): making ₹ a box for each design made, while the Making Quick prices
     "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_per_1000",
     # mill prices (founder, 13 Dec: needed)
-    "materials.paper_bf", "materials.starch_per_kg", "materials.white_top_per_kg",      # 16 Dec (DUPLEX_KINDS M10): white-top's own price
+    "materials.paper_bf", "materials.white_top_per_kg",      # 16 Dec (DUPLEX_KINDS M10): white-top's own price
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
-    "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.boards", "rigid.wraps",
+    "making.conversion_per_kg", "carton.boards", "rigid.boards", "rigid.wraps",
     # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box
-    "operations.die_cut.simple_per_sheet_by_qty",
+    # 17 Dec (F4): corrugated punching is inside the conversion rate unless machines are given: not needed
     "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty",          # 15 Dec (mono v3): a carton's punching and pasting, a first column from 1 box
     # margin (founder, 13 Dec: needed)
     "commercial.margin_pct",
@@ -1470,7 +1463,6 @@ def onboarding_needed(raw):
     labels = {**{l["path"]: l["label"] for l in quote_tree.leaves(QUOTE_TREE)}, **{f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}}
     out = [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
     out += [(p, labels.get(p, p)) for p in own_rates_needed(raw)]
-    out += machines_needed(raw)                                # 16 Dec (PUBLISH_BLOCKERS D2)
     cap_ = (raw or {}).get("capability") or {}                # 15 Dec (R2): gold inside ticked but not priced: no hidden fallback
     if "rigid" in pricing.materials_offered(raw) and _raw_get(raw, "rigid.wrap_printed") == "bought" and not _num(_raw_get(raw, "rigid.printed_wrap_per_sheet")):
         out.append(("rigid.printed_wrap_per_sheet", labels.get("rigid.printed_wrap_per_sheet", "Printed wrap, per sheet")))     # 15 Dec (R3): else it prints in-house
@@ -1568,6 +1560,22 @@ def sheets_needed(raw, made):
     out = []
     if "corrugated" in made and not pricing._pair(cap.get("max_sheet_mm")):
         out.append("capability.max_sheet_mm")
+    if "corrugated" in made:                                   # 17 Dec (FACTORY_SCREEN_MATRIX F6): the smallest sheet and the sheet sizes too
+        if not pricing._pair(_raw_get(raw, "geometry.min_sheet_mm")):
+            out.append("geometry.min_sheet_mm")
+        if cap.get("corr_sheets_mode") not in ("range", "fixed", "reels"):
+            out.append("capability.corr_sheets_mode")
+        elif cap.get("corr_sheets_mode") == "fixed" and not cap.get("corr_sheets_in"):
+            out.append("capability.corr_sheets_in")
+    if "carton" in made and "card" in (cap.get("carton_backings") or []):
+        if cap.get("press_sheets_mode") not in ("range", "fixed"):
+            out.append("capability.press_sheets_mode")
+        elif cap.get("press_sheets_mode") == "fixed" and not cap.get("press_sheets_in"):
+            out.append("capability.press_sheets_in")
+        elif cap.get("press_sheets_mode") == "range":
+            out += [p for p in ("carton.sheet_min_mm", "carton.sheet_max_mm") if not pricing._pair(_raw_get(raw, p))]
+    if "offset" in (cap.get("print_methods") or []) and not pricing._pair(cap.get("press_min_mm")):
+        out.append("capability.press_min_mm")
     if "offset" in (cap.get("print_methods") or []) and not pricing._pair(cap.get("press_max_mm")):
         out.append("capability.press_max_mm")
     r = (raw or {}).get("rigid") or {}
@@ -1576,11 +1584,43 @@ def sheets_needed(raw, made):
     return out
 
 
+def keep_unmade_prices(data, saved):
+    """17 Dec (F11): a new factory's page starts the carton board and rigid board / wrap prices blank (blank_paths). For a box type the
+    factory doesn't make, those rows are hidden, so a blank there is never an answer: it keeps the saved (or typical) value, never refused."""
+    made = pricing.materials_offered(data)
+    old = pricing.full_rate_card(saved)
+    for root, key, typ in (("rigid.greyboard", "per_kg", "rigid"), ("rigid.wraps", "rate", "rigid"), ("carton.boards", "per_kg", "carton")):
+        if typ in made:
+            continue
+        rows, was = _raw_get(data, root), _raw_get(old, root) or {}
+        if not isinstance(rows, dict):
+            continue
+        for k, row in rows.items():
+            if isinstance(row, dict) and key in row and row[key] is None:
+                if _num((was.get(k) or {}).get(key)):
+                    row[key] = was[k][key]
+                else:
+                    row.pop(key)
+
+
+CORR_PRINT_RATES = {"flexo": ("printing.flexo_per_1000", "printing.flexo_plate_per_cm2"), "offset": ("printing.board_offset_per_1000", "printing.board_offset_plate"),
+                    "digital": ("printing.digital_per_m2",), "screen": ("printing.screen_per_1000", "printing.screen_setup")}
+
+
+def print_rates_needed(raw, made):
+    """17 Dec (FACTORY_SCREEN_MATRIX section 2): each corrugated print method ticked needs its run rate and its plate / set-up rate."""
+    if "corrugated" not in made:
+        return []
+    by = (((raw or {}).get("capability") or {}).get("print_methods_by_type") or {})
+    ticked = by.get("corrugated") if isinstance(by, dict) and isinstance(by.get("corrugated"), list) else []
+    return [p for m in ticked for p in CORR_PRINT_RATES.get(m, ()) if not _num(_raw_get(raw, p))]
+
+
 def own_rates_needed(raw):
     """15 Dec (panel matrix R4): a box type's own Surface finish, Effects and Packing rate falls back to Corrugated's. A factory that makes no
     corrugated can't see those, so each own rate it offers is needed (never a hidden value). [path], sorted."""
     made = pricing.materials_offered(raw)
-    out = rigid_cut_needed(raw, made) + duplex_needed(raw, made) + sheets_needed(raw, made)
+    out = rigid_cut_needed(raw, made) + duplex_needed(raw, made) + sheets_needed(raw, made) + print_rates_needed(raw, made)
     ina = inactive_paths(pricing.full_rate_card(raw))     # 16 Dec (PUBLISH_BLOCKERS B5): a greyed rate is never needed
     if "corrugated" in made:
         return sorted(p for p in out if p not in ina)
@@ -1602,31 +1642,128 @@ CORR_CUTTERS = ("slot_crease", "cutter_creaser", "slotter", "creaser", "printer_
 CORR_JOINERS = ("side_glue", "stitch", "tape_joint", "lock_bottom")
 
 
-def machines_needed(raw):
-    """16 Dec (PUBLISH_BLOCKERS D2): a box type made needs the machines its quotes use (machines start unticked since 98aa780).
-    [(path, label)]; the path is a machine tick, so Next needed lands on Machines you run."""
-    made = pricing.materials_offered(raw)
+# 17 Dec (FACTORY_SCREEN_MATRIX F11): Factory & capability and Quotation publish separately. Which answers belong to which page.
+FACTORY_ROOTS = ("profile", "capability", "board_source", "materials.papers_stocked")
+
+
+def factory_paths():
+    out = set(FACTORY_ROOTS)
+    for sec in RATE_SECTIONS:
+        if sec.get("view") == "factory":
+            out |= {f[0] for f in sec["fields"] if f[0] not in ("carton.boards", "rigid.boards")}       # shared tables: split below
+    for ms in MACHINES.values():
+        out |= {m["tick"]["path"] for m in ms}
+    return out
+
+
+def path_view(p):
+    """factory | quote: the page a path is answered on."""
+    fp = factory_paths()
+    return "factory" if any(p == x or p.startswith(x + ".") for x in fp) else "quote"
+
+
+def _getp(d, path):
+    for k in path.split("."):
+        if not isinstance(d, dict) or k not in d:
+            return None
+        d = d[k]
+    return d
+
+
+def _setp(d, path, v):
+    ks = path.split(".")
+    for k in ks[:-1]:
+        if not isinstance(d.get(k), dict):
+            d[k] = {}
+        d = d[k]
+    d[ks[-1]] = copy.deepcopy(v)
+
+
+def merge_part(cur, new, part):
+    """The card a page's publish saves: the saved card with only that page's answers taken from the draft. Carton boards: stock (offered,
+    GSMs) is Factory's, ₹/kg Quotation's. Rigid board rows: the rows are Factory's, each row's ₹/kg Quotation's (matched by kind, mm, GSM)."""
+    cur, new = copy.deepcopy(cur or {}), copy.deepcopy(new or {})
+    fac, quo = (new, cur) if part == "factory" else (cur, new)       # where each page's answers come from
+    out = copy.deepcopy(quo)
+    for p in factory_paths():
+        v = _getp(fac, p)
+        if v is None and _getp(out, p) is None:
+            continue
+        _setp(out, p, v)
+    fb, qb = (_getp(fac, "carton.boards") or {}), (_getp(quo, "carton.boards") or {})
+    if isinstance(fb, dict) and fb or isinstance(qb, dict) and qb:
+        boards = {}
+        for k in set(fb) | set(qb):
+            b = {**(qb.get(k) or {})} if isinstance(qb.get(k), dict) else {}
+            f_ = fb.get(k) if isinstance(fb.get(k), dict) else {}
+            for kk in ("offered", "gsm"):
+                if kk in f_:
+                    b[kk] = f_[kk]
+            boards[k] = b
+        _setp(out, "carton.boards", boards)
+    fr, qr = _getp(fac, "rigid.boards"), _getp(quo, "rigid.boards")
+    if isinstance(fr, list):
+        key = lambda r: (r.get("kind"), r.get("mm"), r.get("gsm"))
+        price = {key(r): r.get("per_kg") for r in (qr or []) if isinstance(r, dict)}
+        _setp(out, "rigid.boards", [{**r, "per_kg": price.get(key(r), r.get("per_kg") if part == "factory" and not qr else None)} for r in fr if isinstance(r, dict)])
+    return out
+
+
+def needed_for_part(raw, part):
+    """The needed answers a page's publish checks: its own page only (Quotation: both, since prices need what the factory makes)."""
+    need = onboarding_needed(raw)
+    return [(p, l) for p, l in need if part != "factory" or path_view(p) == "factory"]
+
+
+# 17 Dec (FACTORY_SCREEN_MATRIX N2): what a quote rests on that the factory hasn't said, for the note under Quote a job's price
+ASSUMED_FIELDS = {
+    "corrugated": ["geometry.blank_allowance_by_ply", "geometry.glue_flap_mm", "geometry.sheet_trim_mm", "geometry.sheet_gap_mm",
+                   "geometry.sheet_end_trim_mm", "geometry.sheet_gripper_mm", "geometry.max_ups", "materials.takeup.E", "materials.takeup.B",
+                   "materials.takeup.C", "materials.starch_gsm", "materials.starch_per_kg"],
+    "carton": ["carton.glue_flap_mm", "geometry.press_gripper_mm"],
+    "rigid": ["rigid.turn_in_mm", "rigid.lid_clear_mm"],
+}
+
+
+def _val_text(v, path):
+    if path.endswith("blank_allowance_by_ply"):
+        return "4 × board thickness"
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        unit = "×" if ".takeup." in path else " GSM" if path.endswith("_gsm") else " ₹/kg" if path.endswith("_per_kg") else "" if path.endswith("max_ups") else " mm"
+        return f"{v:g}{unit}" if unit != "×" else f"{v:g}×"
+    return str(v)
+
+
+def assumptions(raw, box):
+    """[{path, label, value}] the price for this box type rests on, because the factory left them blank: machines, walls, board source and
+    the sheet and making settings at our typical values. Each path is the field to fill (Quote a job links to it)."""
+    raw = raw or {}
     full = pricing.full_rate_card(raw)
-    ops = full.get("operations") or {}
-    on = lambda k: bool((ops.get(k) or {}).get("offered"))
+    labels = {f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}
     out = []
-    if "corrugated" in made:
-        if not any(on(k) for k in CORR_CUTTERS):
-            out.append(("operations.die_cut.offered", "Tick a cutting machine"))
-        joined = any(pricing.joint_ops_for({"style": st}) for st in (full["capability"].get("styles") or []) if st in pricing.JOINTS)
-        if joined and not any(on(k) for k in CORR_JOINERS):
-            out.append(("operations.side_glue.offered", "Tick a way to join the box"))
-    cap = full["capability"]
-    if "carton" in made and "flute" in (pricing._backings(cap) or []) and "card" not in (pricing._backings(cap) or []) \
-            and "corrugated" not in made:                       # D1: on-flute cartons are punched and side-glued on corrugated machines
-        if not on("die_cut"):
-            out.append(("operations.die_cut.offered", "Tick Die punching (flat die)"))
-        if not on("side_glue") and any(pricing.joint_ops_for({"style": st}) for st in (cap.get("styles") or []) if st in pricing.JOINTS):
-            out.append(("operations.side_glue.offered", "Tick Side-seam gluing"))
-    if "rigid" in made:
-        cm = pricing.rigid_cut_methods(full)
-        if "board" not in cm or not pricing.rigid_wrap_methods(full):
-            out.append(("rigid.cut_methods", "Tick how you cut board and wraps"))
+    cap_ = raw.get("capability") or {}
+    if box == "corrugated":
+        if raw.get("board_source") is None:
+            out.append({"path": "board_source", "label": "Your corrugated board", "value": "made from reels"})
+        if cap_.get("flute_combos") == []:
+            out.append({"path": "capability.flute_combos", "label": "Wall construction", "value": "single wall B, double wall BC"})
+        if "corrugated" in pricing.machines_assumed(full):
+            out.append({"path": "operations.die_cut.offered", "label": "Machines you run", "value": "none given: cutting and joining inside your conversion rate"})
+    if box == "carton" and "carton" in pricing.machines_assumed(full):
+        out.append({"path": "carton.cut_methods", "label": "Die-cutters", "value": "a flat die"})
+    if box == "carton" and "flute_carton" in pricing.machines_assumed(full):
+        out.append({"path": "operations.die_cut.offered", "label": "Die punching, cartons on flute", "value": "a flat die"})
+    if box == "rigid":
+        if not isinstance(_raw_get(raw, "rigid.cut_methods"), list) or not _raw_get(raw, "rigid.cut_methods"):
+            out.append({"path": "rigid.cut_methods", "label": "Cutting machines", "value": "board cutter and flat die"})
+        if _raw_get(raw, "capability.rigid.make") is None:
+            out.append({"path": "capability.rigid.make", "label": "Made by", "value": "hand"})
+    for p in ASSUMED_FIELDS.get(box, []):
+        v = _raw_get(raw, p)
+        if v is None or (p.endswith("blank_allowance_by_ply") and not any(_num(x) for r in (v or {}).values() if isinstance(r, dict) for x in r.values())):
+            d = _default_of(p)
+            if d is not None:
+                out.append({"path": p, "label": labels.get(p, p), "value": _val_text(d, p)})
     return out
 
 
@@ -1641,8 +1778,10 @@ def onboarding_status(raw):
     mine = [p for p in START_NEEDED if p in shown_paths and (p != "capability.carton_backings" or "carton" in pricing.materials_offered(raw))]
     todo = sorted((p for p in mine if not _met(p, raw)), key=lambda p: (order.get(p, (999, 0)), p))
     extra = [(p, l) for p, l in onboarding_needed(raw) if p not in START_NEEDED]       # 16 Dec (FIXLIST C1): the same list the publish checks
-    return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo] + [{"path": p, "label": l} for p, l in extra],
-            "total": len(mine) + len(extra)}
+    needed = [{"path": p, "label": labels.get(p, p)} for p in todo] + [{"path": p, "label": l} for p, l in extra]
+    for n in needed:                                       # 17 Dec (F10, F11): which page each answer is on
+        n["view"] = path_view(n["path"])
+    return {"needed": needed, "total": len(mine) + len(extra)}
 
 
 SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty", "rigid.cut_per_blank_by_qty"}
@@ -1689,27 +1828,30 @@ def blank_paths(raw):
     # unchosen; only paths the saved card doesn't hold (a published factory never gets these: blank is served before the first publish)
     for path_, repl in (("operations.slot_crease.offered", False), ("operations.die_cut.offered", False), ("operations.strip.offered", False),
                         ("operations.side_glue.offered", False), ("carton.folder_gluer.crash_lock", False),      # the folder-gluer stays: it asks the pasting rate
-                        ("carton.folder_gluer.corner_gluing", False), ("carton.strip_offered", False), ("rigid.cut_methods", []),
+                        ("carton.folder_gluer.corner_gluing", False), ("carton.strip_offered", False), ("rigid.cut_methods", None),       # 17 Dec (F8): unanswered = board cutter + flat die, assumed
                         ("capability.rigid.linings", []), ("rigid.boards", []), ("capability.max_sheet_mm", None),
                         ("rigid.board_sheets", None), ("rigid.board_sheet_mm", None), ("capability.split_big_boxes", False),
                         ("making.conversion_includes_cutting", False), ("making.conversion_includes_joining", False)):
         if _raw_get(raw, path_) is None:
             out.append([path_.split("."), repl])
-    for path_, repl in (("board_source", None), ("capability.press_max_mm", None), ("capability.print_methods", ["none"])):    # 16 Dec (FIXLIST 1.4, C2, 3.3)
+    for path_, repl in (("board_source", None), ("capability.press_max_mm", None), ("capability.print_methods", ["none"]),    # 16 Dec (FIXLIST 1.4, C2, 3.3)
+                        ("capability.corr_sheets_mode", None), ("capability.press_sheets_mode", None)):                       # 17 Dec (F6): sheet sizes are the factory's choice
         if _raw_get(raw, path_) is None:
             out.append([path_.split("."), repl])
     for k_ in ("outside_faces", "inside_faces"):              # 16 Dec (DUPLEX_KINDS, NEW_FACTORY_START): papers start as brown kraft only
         if not isinstance(_raw_get(raw, f"capability.{k_}"), list):
             out.append([["capability", k_], ["kraft"]])
-    for k_ in ("wraps", "closures", "inserts"):
+    for k_, repl_ in (("wraps", None), ("closures", []), ("inserts", [])):      # 17 Dec (F7, F8): closures / inserts untouched = None
         if not isinstance(_raw_get(raw, f"capability.rigid.{k_}"), list):
-            out.append([["capability", "rigid", k_], None])
+            out.append([["capability", "rigid", k_], repl_])
+    if _raw_get(raw, "capability.inserts") is None:            # 17 Dec (F7): no insert kinds until ticked (the old yes/no offered all ten)
+        out.append([["capability", "inserts"], False])
     if not isinstance(_raw_get(raw, "carton.cut_methods"), list):
         out.append([["carton", "cut_methods"], None])          # 15 Dec: the page shows the methods it would price; a new factory chooses them
-    for path in ("capability.materials", "capability.carton_backings", "capability.flute_combos"):      # the page derives these; the factory chooses them
-        v = _raw_get(raw, path)
+    for path, repl_ in (("capability.materials", ["corrugated"]), ("capability.carton_backings", None), ("capability.flute_combos", [])):
+        v = _raw_get(raw, path)                                # 17 Dec: Corrugated ticked (F2); walls blank = assumed B / BC (F5)
         if not (isinstance(v, list) and v):
-            out.append([path.split("."), None])
+            out.append([path.split("."), repl_])
     for path, st in start_map().items():
         if st not in ("needed", "check") or path in _TABLE_START:
             continue

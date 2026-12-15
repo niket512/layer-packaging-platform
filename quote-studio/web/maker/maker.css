@@ -1583,3 +1583,24 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 
 /* 16 Dec: Quote a job's "Charge the leftover sheet" tick, under the sheet line */
 .qjleft { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+/* 17 Dec (FACTORY_SCREEN_MATRIX N2): Quote a job: what the price rests on that the factory hasn't said */
+.qjassumed { margin: 10px 0; padding: 8px 10px; border: 1px dashed var(--ink-200); border-radius: 8px; background: var(--sheet, #fafaf7); }
+.qjassumed .lrow { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.qjassumed ul { margin: 6px 0; padding-left: 18px; }
+.qjassumed li { margin: 2px 0; }
+/* 17 Dec (F3): colours and Pantone per print method */
+.sheetsz > .sheethead.prhead, .sheetsz .szrow.prrow { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+.sheetsz .szrow.prrow .prpan { justify-self: start; min-width: 96px; }
+.sheetsz .prnote { margin: 8px 12px 4px; }
+.mergehead { margin: 16px 0 8px; padding: 8px 12px; background: var(--sheet-title); border: 1px solid var(--ink-200); border-radius: 8px; font-size: 13px; font-weight: 700; color: var(--ink); }
+/* 17 Dec (user: "check the alignment"): every answer in the answer column, inset 8px like the number boxes; every unit at the unit column */
+.field.row > .pairwrap { display: grid; grid-template-columns: subgrid; padding: 0; }
+.field.row > .pairwrap > .pair { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; gap: 0; min-height: 40px; }
+.field.row .pair > .pairin { grid-column: 1; display: flex; align-items: center; gap: 4px; padding: 0 8px; min-width: 0; }
+.field.row .pair > .pairin input { width: 0; flex: 1 1 0; min-width: 0; padding: 0 6px; }
+.field.row .pair > .pairunit { grid-column: 2; padding: 0 12px; }
+[data-view="factory"] .field.row > select { height: 32px; margin: 4px 8px; width: calc(100% - 16px); border: 1px solid var(--ink-200); border-radius: 6px; background: var(--sheet); }
+[data-view="factory"] .field.row > .toggle { padding: 0 8px; }
+[data-view="factory"] .field.row > .seg { margin: 4px 8px; }
+.field.row .pair > .pairin input { text-align: right; }
+.marginsrow .marg em { font-style: normal; }

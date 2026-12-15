@@ -15,32 +15,22 @@ def paths(lst):
     return [p for p, _ in lst]
 
 
-class Machines(unittest.TestCase):
-    def test_corrugated_needs_a_cutter_and_a_joiner(self):
-        raw = {"capability": {"materials": ["corrugated"]}, "operations": dict(OFF)}
-        self.assertEqual(paths(catalog.machines_needed(raw)), ["operations.die_cut.offered", "operations.side_glue.offered"])
-        raw["operations"]["slot_crease"] = {"offered": True}
-        raw["operations"]["stitch"] = {"offered": True}
-        self.assertEqual(catalog.machines_needed(raw), [])
+class Machines(unittest.TestCase):          # 17 Dec (FACTORY_SCREEN_MATRIX F4, F8): machines are never needed; unticked = assumed
+    def test_machines_are_never_needed(self):
+        raw = {"capability": {"materials": ["corrugated", "rigid"]}, "operations": dict(OFF), "rigid": {"cut_methods": None}}
+        need = paths(catalog.onboarding_needed(raw))
+        self.assertFalse([p for p in need if p.startswith("operations.") or p == "rigid.cut_methods"], need)
 
-    def test_a_mailer_only_factory_needs_no_joiner(self):
-        raw = {"capability": {"materials": ["corrugated"], "styles": ["mailer"]}, "operations": {**OFF, "die_cut": {"offered": True}}}
-        self.assertEqual(catalog.machines_needed(raw), [])
-
-    def test_rigid_needs_board_and_wrap_cutting(self):
-        raw = {"capability": {"materials": ["rigid"]}, "rigid": {"cut_methods": ["board"]}}
-        self.assertEqual(paths(catalog.machines_needed(raw)), ["rigid.cut_methods"])
-        raw["rigid"]["cut_methods"] = ["board", "guillotine"]
-        self.assertEqual(catalog.machines_needed(raw), [])
-
-    def test_flute_only_cartons_need_die_punching_and_side_gluing(self):
-        raw = {"capability": {"materials": ["carton"], "carton_backings": ["flute"], "styles": ["tuck_end"]}, "operations": dict(OFF)}
-        self.assertEqual(paths(catalog.machines_needed(raw)), ["operations.die_cut.offered", "operations.side_glue.offered"])
-
-    def test_machines_count_in_the_progress_line_and_the_publish_check(self):
-        raw = {"capability": {"materials": ["corrugated"]}, "operations": dict(OFF)}
-        self.assertIn("operations.die_cut.offered", paths(catalog.onboarding_needed(raw)))
-        self.assertIn("operations.die_cut.offered", [x["path"] for x in catalog.onboarding_status(raw)["needed"]])
+    def test_no_machines_prices_inside_the_conversion_rate(self):
+        import copy, pricing
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        k.setdefault("making", {}).update(conversion_mode="constant", conversion_per_kg=12)
+        for o in catalog.CORR_CUTTERS + catalog.CORR_JOINERS:
+            k.setdefault("operations", {}).setdefault(o, {})["offered"] = False
+        self.assertEqual(pricing.machines_assumed(pricing.full_rate_card(k)), ["corrugated"])
+        for st in ("rsc", "mailer"):
+            q = pricing.quote({"style": st, "inner_dims": [250, 180, 80], "ply": 3, "quantity": 1000, "print_method": "none"}, k)
+            self.assertTrue(q["can_make"], (st, q.get("cannot")))
 
 
 class Duplex(unittest.TestCase):

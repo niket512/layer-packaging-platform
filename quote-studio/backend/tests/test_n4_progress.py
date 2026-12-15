@@ -55,7 +55,7 @@ class Endpoint(HttpCase):
 class Page(unittest.TestCase):
     def test_markers(self):
         for needle in ("function refreshOnboarding", "function onbBar", "function goNextNeeded", "function paintOnboarding", "'needbadge'",
-                       "`Fill ${need.length} more to publish`", "wrap.append(onbBar())", "if (S.onb) paintOnboarding();",
+                       "`Fill ${mine.length} more to publish ${partName(viewPart())}`", "wrap.append(onbBar())", "if (S.onb) paintOnboarding();",
                        "const rank = f =>", "needrow"):
             self.assertIn(needle, JS)
         for needle in (".onbbar.on", ".needbadge", ".essrow.needrow"):

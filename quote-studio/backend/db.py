@@ -158,7 +158,14 @@ def _m5(c):
     c.execute("create index if not exists ix_msess_maker on maker_sessions(maker_id)")
 
 
-MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3), (4, _m4), (5, _m5)]          # append only; never edit a step that has shipped
+def _m6(c):
+    """17 Dec (FACTORY_SCREEN_MATRIX F1): a factory's saved draft: what it typed, kept on Snaplogo without publishing, so the
+    same link opens where it stopped on any device. One per factory; brands never see it."""
+    c.execute("""create table if not exists maker_drafts (
+        maker_id text primary key, data text not null, saved_at int)""")
+
+
+MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6)]          # append only; never edit a step that has shipped
 VERSION = MIGRATIONS[-1][0]
 
 
@@ -276,6 +283,22 @@ def _maker_insert(mid, data, active, t):
 def maker_insert(data, active=1):
     """A new factory under a fresh id (never overwrites)."""
     return _insert_new("MK", lambda mid: _maker_insert(mid, data, active, now()))
+
+
+def draft_get(mid):
+    r = q("select data, saved_at from maker_drafts where maker_id=?", (mid,), one=True)
+    return {"data": r["data"] if isinstance(r["data"], dict) else json.loads(r["data"]), "saved_at": r["saved_at"]} if r else None
+
+
+def draft_put(mid, data):
+    t = now()
+    ex("insert into maker_drafts (maker_id, data, saved_at) values (?,?,?) on conflict(maker_id) do update set data=excluded.data, saved_at=excluded.saved_at",
+       (mid, json.dumps(data), t))
+    return t
+
+
+def draft_clear(mid):
+    ex("delete from maker_drafts where maker_id=?", (mid,))
 
 
 def maker_mark_rates_set(mid):

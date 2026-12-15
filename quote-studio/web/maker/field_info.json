@@ -3373,5 +3373,20 @@
   "key": "rigid.boards",
   "label": "Boards you stock",
   "text": "Each rigid board you stock, one row each: greyboard or kappa, thickness, GSM and ₹ per kg delivered. Mark one default for each thickness; brands get the default, Quote a job can pick any."
+ },
+ {
+  "key": "capability.max_colours_by_method.corrugated",
+  "label": "Colours and Pantone, by method",
+  "text": "For each method you print corrugated with: the most colours it prints in one job, and whether you match an exact brand colour (Pantone). Digital prints full colour, so it needs neither."
+ },
+ {
+  "key": "capability.max_colours_by_method.carton",
+  "label": "Colours and Pantone, by method",
+  "text": "For each method you print mono cartons with: the most colours it prints in one job, and whether you match an exact brand colour (Pantone). Digital prints full colour, so it needs neither."
+ },
+ {
+  "key": "capability.max_colours_by_method.rigid",
+  "label": "Colours and Pantone, by method",
+  "text": "For each method you print rigid wraps with: the most colours it prints in one job, and whether you match an exact brand colour (Pantone). Digital prints full colour, so it needs neither."
  }
 ]

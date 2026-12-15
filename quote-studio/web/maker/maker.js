@@ -150,7 +150,7 @@ async function req(method, path, body) {
   const r = await fetch(path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
   let data = null;
   try { data = await r.json(); } catch { /* empty */ }
-  if (!r.ok) { const e = new Error((data && data.error) || `Request failed (${r.status})`); e.status = r.status; throw e; }
+  if (!r.ok) { const e = new Error((data && data.error) || `Request failed (${r.status})`); e.status = r.status; e.data = data; throw e; }
   return data;
 }
 
@@ -274,7 +274,9 @@ async function loadMaker(id) {
   S.id = id;
   store('snaplogo.maker.current', id);
   S.server = await api.maker(id);
-  const local = store(draftKey());
+  let local = store(draftKey());
+  const sd = S.server.draft;                               // 17 Dec (F1): a draft saved on Snaplogo, newer than this browser's own copy
+  if (sd && sd.data && (!local || !local.data || (local.saved_at || 0) < (sd.saved_at || 0) * 1000)) local = { data: sd.data, saved_at: (sd.saved_at || 0) * 1000 };
   S.draft = local && local.data ? local.data : clone(S.server.data);
   for (const p of Object.keys(RIGID_TICK_DEFAULTS)) {   // a draft saved before rigid existed: take the server's ticks
     const cur = get(S.draft, p), srv = get(S.server.data, p);
@@ -376,6 +378,19 @@ function viewParts(d) {
   for (const o of Object.values(d.operations || {})) if (o) delete o.offered;
   return { factory: JSON.stringify(fac), quote: JSON.stringify(d) };
 }
+// 17 Dec (F11): the leaves where the draft differs from what is published and that belong to one page (arrays count as one leaf)
+function otherPageEdits(draft, srv, part) {
+  const out = [];
+  const walk = (a, b, path) => {
+    if (same(a, b)) return;
+    if (a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a) && !Array.isArray(b)) {
+      for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) walk(a[k], b[k], [...path, k]);
+    } else if (path.length) out.push(path);
+  };
+  walk(draft, srv, []);
+  const base = viewParts(srv)[part];
+  return out.filter(ks => { const t = clone(srv); setArr(t, ks, clone(getArr(draft, ks))); return viewParts(t)[part] !== base; });     // key lists: a key may hold a dot ("1.5")
+}
 function dirtyViews() {
   const a = viewParts(S.draft), b = viewParts(S.server.data);
   return { factory: a.factory !== b.factory, quote: a.quote !== b.quote };
@@ -435,8 +450,11 @@ function onbBar() {
   return box;
 }
 function goNextNeeded() {
-  const first = S.onb?.needed?.[0];
+  // 17 Dec (F10): the next needed answer on this page; the other page only when this one has none left, and it says so
+  const items = S.onb?.needed || [], here = items.find(n => (n.view || 'quote') === viewPart());
+  const first = here || items[0];
   if (!first) return;
+  if (!here && (S.view === 'factory' || S.view === 'quote')) toast(`All done here: next is on ${first.view === 'factory' ? 'Factory & capability' : 'Quotation'}.`);
   const sec = S.cat.rate_sections.find(sc => secPaths(sc).some(p => hit(p, first.path)));
   S.flashPath = first.path;
   if (sec && sec.view !== S.view) go(sec.view, sec.id); else jumpToPath(first.path, true);
@@ -455,8 +473,9 @@ function paintOnboarding() {
   document.querySelector('.savebar[data-rate] .state')?.replaceChildren(...stateNodes());
   const pub = document.querySelector('[data-publish]');
   if (pub && !everPublished()) {                          // a published factory's button is written by updateSavebar ("Publish N changes")
-    pub.disabled = false;
-    pub.replaceChildren(need.length ? `Fill ${need.length} more to publish` : 'Publish');
+    const mine = needIn(viewPart());                       // 17 Dec (F11): this page's own needed answers
+    pub.disabled = !mine.length && !!partsPublished()[viewPart()] && !partDirty(viewPart());      // this page is live and unchanged
+    pub.replaceChildren(mine.length ? `Fill ${mine.length} more to publish ${partName(viewPart())}` : factoryFirst() ? 'Publish factory first' : `Publish ${partName(viewPart())}`);
   }
 }
 
@@ -472,24 +491,30 @@ function publishPayload() {
   return out;
 }
 async function publish() {
-  if (!everPublished() && S.onb?.needed?.length) { goNextNeeded(); toast(`Fill ${S.onb.needed.length} more before you publish.`); return; }
+  const part = viewPart(), mine = needIn(part);
+  if (!everPublished() && mine.length) { goNextNeeded(); toast(`Fill ${mine.length} more before you publish ${partName(part)}.`); return; }
+  if (factoryFirst()) { go('factory'); toast('Publish Factory & capability first: your prices need to know what you make.'); return; }
   try {
     if (!get(S.draft, 'materials.rates_updated')) {          // a first publish dates the mill prices too (the factory no longer types it)
       const d = new Date();
       setp(S.draft, 'materials.rates_updated', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
     }
     const changed = changedSteps();
-    S.server = await api.makerSave(S.id, publishPayload(), !everPublished());
+    const other = part === 'factory' ? 'quote' : 'factory', oldDraft = S.draft, oldSrv = S.server.data;
+    const keep = otherPageEdits(oldDraft, oldSrv, other);        // 17 Dec (F11): the other page's own unpublished edits, leaf by leaf
+    S.server = await req('PUT', `/api/makers/${S.id}`, { data: publishPayload(), part, first_publish: !everPublished() });     // F11: this page only
     const f = flow(), now = Date.now();
     for (const id of changed) f.changed[id] = now;
-    f.published = true;
+    if (S.server.rates_set) f.published = true;
     S.errPaths = [];
     saveFlow();
-    S.draft = clone(S.server.data);
+    S.draft = clone(S.server.data);                              // what was saved, plus the other page's edits on top
+    for (const ks of keep) setArr(S.draft, ks, clone(getArr(oldDraft, ks)));
     syncServerOwned();
-    store(draftKey(), null);
+    store(draftKey(), keep.length ? { data: S.draft, saved_at: Date.now() } : null);
     S.makers = await api.makers();
-    toast('Published. New quotes use these rates.');
+    toast(part === 'factory' && !S.server.rates_set ? 'Factory published. Brands see your box studio once you publish your prices under Quotation.'
+      : part === 'factory' ? 'Factory published.' : 'Prices published. New quotes use these rates.');
   } catch (e) {
     toast(e.message);
     S.errPaths = e.data?.fields || [];
@@ -600,6 +625,8 @@ function impliedOps(d = S.draft) {
 }
 // a mono-carton backing left saved after Mono carton is unticked is not "made" (13 Dec bug fix: it kept carton fields asked)
 const listedOf = p => (p === 'capability.carton_backings' && !madeTypes().includes('carton') ? [] : (get(S.draft, p) || [])).map(String);
+// 17 Dec (F5): a blank answer is read as the value it is priced on (catalog.shown reads the full card): blank board source = reels
+const condVal = p => { const v = get(S.draft, p); return v == null ? get(S.cat.rate_card_defaults, p) ?? v : v; };
 function shown(when) {
   if (!when) return true;
   const one = c => {
@@ -607,8 +634,8 @@ function shown(when) {
     if (c.startsWith('need:')) return impliedOps().has(c.slice(5));
     if (c.includes('!~')) { const [p, v] = c.split('!~'); return !listedOf(p).includes(v); }
     if (c.includes('~')) { const [p, v] = c.split('~'); return listedOf(p).includes(v); }
-    if (c.includes('!=')) { const [p, v] = c.split('!='); return String(get(S.draft, p)) !== v; }
-    if (c.includes('=')) { const [p, v] = c.split('='); return String(get(S.draft, p)) === v; }
+    if (c.includes('!=')) { const [p, v] = c.split('!='); return String(condVal(p)) !== v; }
+    if (c.includes('=')) { const [p, v] = c.split('='); return String(condVal(p)) === v; }
     return !!get(S.draft, c);
   };
   return when.split('&').every(group => group.split('|').some(one));
@@ -793,6 +820,7 @@ function fieldInput(path, label, unit, help) {
       const by = get(S.draft, 'capability.print_methods_by_type') || {}, all = new Set(['corrugated', 'carton', 'rigid'].flatMap(k => by[k] || []));
       setp(S.draft, 'capability.print_methods', ['none', ...['flexo', 'offset', 'digital', 'screen'].filter(m => all.has(m))]);
     }
+    if ((S.server?.blank || []).some(([ks]) => ks.join('.') === path)) confirmPath(path);     // 17 Dec: a picked answer stays picked after a reload
     saveDraft(); livePreview(); if (redraw) render();
   };
   let input, rowOK = false;        // T1: a plain number, text, choice or tick is one grid row (label | cell | unit) in Quotation
@@ -891,7 +919,7 @@ function fieldInput(path, label, unit, help) {
     a.oninput = b.oninput = ch;
     a.onblur = b.onblur = () => { const v = keep(); if (a.value === '' || !(Number(a.value) > 0)) a.value = v[0] ?? ''; if (b.value === '' || !(Number(b.value) > 0)) b.value = v[1] ?? ''; a.classList.remove('bad'); b.classList.remove('bad'); msg.textContent = ''; };
     rowOK = true;
-    input = el('div', { class: 'pairwrap' }, el('div', { class: 'pair' }, a, el('span', { class: 'muted' }, '×'), b, el('em', { class: 'pairunit' }, 'mm')), msg);
+    input = el('div', { class: 'pairwrap' }, el('div', { class: 'pair' }, el('span', { class: 'pairin' }, a, el('span', { class: 'muted' }, '×'), b), el('em', { class: 'pairunit' }, 'mm')), msg);
   } else if (unit === 'yes_no') {                    // 15 Dec (mono v3): do you charge plates and a die on a new design? No writes 0 to both
     rowOK = true;
     const setTools = v => { setp(S.draft, path, v); saveDraft(); livePreview(); render(); };     // 15 Dec (D3): the engine prices plates and dies at 0 on "No", every type
@@ -1006,8 +1034,8 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'corr_sheet_mode' || unit === 'reel_choice') {      // 16 Dec (SHEETS_MATRIX C2): the corrugated three-way choice; rule or list of reels
     const ch = (S.cat.choices || {})[unit] || {};
     input = el('div', { class: 'seg sheetmode', role: 'group', 'aria-label': label },
-      Object.entries(ch).map(([k, tx]) => el('button', { type: 'button', class: (val || (unit === 'reel_choice' ? 'rule' : 'range')) === k ? 'on' : '',
-        'aria-pressed': String((val || (unit === 'reel_choice' ? 'rule' : 'range')) === k), onclick: () => change(k, true) }, tx)));
+      Object.entries(ch).map(([k, tx]) => el('button', { type: 'button', class: (val || (unit === 'reel_choice' ? 'rule' : null)) === k ? 'on' : '',      // 17 Dec: a blank sheet choice shows none picked
+        'aria-pressed': String((val || (unit === 'reel_choice' ? 'rule' : null)) === k), onclick: () => change(k, true) }, tx)));
     rowOK = true;
   } else if (unit === 'table:reels_in') {
     input = reelsTable(path, label, change);
@@ -1022,6 +1050,8 @@ function fieldInput(path, label, unit, help) {
     input = rigidBoardsTable(path, label);
   } else if (unit === 'table:rigid_board_prices') {  // FACTORY_FIRST F7: Quotation prices each board Factory lists
     input = rigidBoardPrices(path, label);
+  } else if (unit.startsWith('table:print_rules:')) {  // 17 Dec (FACTORY_SCREEN_MATRIX F3): colours and Pantone for each print method
+    input = printRulesTable(unit.slice(18));
   } else if (unit === 'sizes_in') {                  // mono carton board sheets bought: "20x30, 23x36" (inches)
     rowOK = true;
     const txt = Array.isArray(val) ? val.map(p => p.join('x')).join(', ') : '';
@@ -1775,6 +1805,36 @@ function rigidBoardsTable(path, label) {
     paint();
   }
   draw();
+  return host;
+}
+
+// 17 Dec (FACTORY_SCREEN_MATRIX F3): each print method ticked on this box type: colours at most and Pantone. A saved card's one value for the
+// box type shows in each row (the engine falls back to it), so nothing moves until a row is changed. Digital: full colour, no question.
+const RULE_METHODS = ['flexo', 'offset', 'screen'];
+function printRulesTable(type) {
+  const meths = (get(S.draft, `capability.print_methods_by_type.${type}`) || []).filter(m => RULE_METHODS.includes(m));
+  const host = el('div', { class: 'sheetsz prules' });
+  const oldCol = type === 'carton' ? get(S.draft, 'carton.max_colours') ?? get(S.draft, 'capability.max_colours')
+    : type === 'rigid' ? get(S.draft, 'rigid.max_colours') ?? get(S.draft, 'capability.max_colours') : get(S.draft, 'capability.max_colours');
+  const oldPan = get(S.draft, `capability.pantone_by_type.${type}`) ?? get(S.draft, 'capability.pantone');
+  const label = { flexo: 'Flexo', offset: type === 'corrugated' ? 'Offset on board' : 'Offset', screen: 'Screen' };
+  const digital = (get(S.draft, `capability.print_methods_by_type.${type}`) || []).includes('digital');
+  if (!meths.length) {
+    host.append(el('p', { class: 'muted small' }, digital ? 'Digital prints full colour: no colour limit or Pantone question.' : 'Tick a print method above to set its colours.'));
+    return host;
+  }
+  host.append(sheetHeadRow(['Method', 'Colours at most', 'Pantone (exact colour)'], 'prhead'),
+    ...meths.map(m => {
+      const cp = `capability.max_colours_by_method.${type}.${m}`, pp = `capability.pantone_by_method.${type}.${m}`;
+      const cv = get(S.draft, cp) ?? oldCol, pv = get(S.draft, pp) ?? oldPan;
+      return el('div', { class: 'szrow prrow', 'data-path': cp },
+        el('b', {}, label[m]),
+        el('div', { class: 'unit' }, el('input', { type: 'number', min: 1, max: 12, step: 1, value: cv ?? '', placeholder: 'colours', 'aria-label': `${label[m]}: colours at most`,
+          oninput: e => { const v = numOrNull(e.target.value); setp(S.draft, cp, v != null && v >= 1 ? Math.round(v) : null); saveDraft(); livePreview(); } }), el('em', {}, 'colours')),
+        el('select', { class: 'prpan', 'aria-label': `${label[m]}: Pantone`, onchange: e => { setp(S.draft, pp, e.target.value === 'yes'); saveDraft(); livePreview(); } },
+          el('option', { value: 'yes', selected: pv === true }, 'Yes'), el('option', { value: 'no', selected: pv !== true }, 'No')));
+    }),
+    ...(digital ? [el('p', { class: 'muted small prnote' }, 'Digital prints full colour: no colour limit or Pantone question.')] : []));      // 17 Dec: nothing when Digital isn't ticked
   return host;
 }
 
@@ -2895,7 +2955,9 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
   const g = el('div', { class: 'formgrid rows' + (cls ? ' ' + cls : '') }, kids);
   // 16 Dec: at the top of the rows (a choice row first, e.g. 'Printing on corrugated', had the header under it); Factory's answers read from the left
   const first = [...g.children].find(c => c.matches('.field.row, .field.chiprow'));      // not a table that has its own header
-  first?.before(sheetHeadRow(rowsHeadCols(), S.view === 'factory' ? 'answers' : ''));
+  // 17 Dec (user): the Item / Answer / Unit header only over rows with a box to type or pick in; rows of ticks alone have no answer column or unit
+  const boxRow = c => c.matches('.field.row:not(.chiprow):not(.sheettable)') && c.querySelector('input:not([type=checkbox]):not([type=radio]), select');
+  if ([...g.children].some(boxRow)) first?.before(sheetHeadRow(rowsHeadCols(), S.view === 'factory' ? 'answers' : ''));
   return g;
 }
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
@@ -3675,9 +3737,7 @@ function treeSecBody(sec) {
   if (!kids.length) return null;
   const box = el('div', { class: 'tree wide', 'data-node': n.id }, copyBar(n), ...kids);
   [...box.querySelectorAll('.formgrid.rows > .sheethead')].forEach((h, i) => { if (i && /^Item\s*Rate\s*Unit$/i.test(h.textContent.replace(/\s+/g, ' ').trim().replace(/ /g, ''))) h.remove(); });     // one header row a section
-  const lr = looksRight({ fields: sec.fields });
-  if (lr) box.append(lr);
-  return [null, box];
+  return [null, box];      // 17 Dec (user): no second "Looks right" inside the section; the step's own "Looks right, next" is the one
 }
 function leafText(l) {
   const v = l.qty ? (l.base && get(S.draft, l.base) != null ? get(S.draft, l.base) : (slabList(l).filter(x => x[l.key] != null).sort((a, b) => a.min_qty - b.min_qty)[0] || {})[l.key])
@@ -3709,7 +3769,7 @@ function secBody(sec) {
   const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : (gridView() ? rowsGrid(fields(sec.fields)) : el('div', { class: 'formgrid' }, fields(sec.fields)));
 
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
-  if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
+  // 17 Dec (user): the in-section "Looks right: keep these typical rates" removed; the step's "Looks right, next" is the one button
   if (sec.id === 'geometry' && sec.tab === 'corrugated') {          // 16 Dec (SHEETS_MATRIX S2): the offset press is one machine; its limits live on Mono carton
     const by = get(S.draft, 'capability.print_methods_by_type.corrugated'), meths = Array.isArray(by) ? by : (get(S.draft, 'capability.print_methods') || []);
     const tabs = quoteTabs(), pr = k => { const v = get(S.draft, k); return Array.isArray(v) && Number(v[0]) > 0 && Number(v[1]) > 0 ? `${num(v[0])} × ${num(v[1])} mm` : null; };
@@ -3981,6 +4041,7 @@ function buildSteps(view) {
       let { paths, vals } = sec.tree ? treePaths(sec) : finePaths(sec, sec.ess ? new Set() : S.essSkip);
       for (const m of folded.filter(x => x.merge_into[g] === sec.id)) {
         const mb = secBody(m);
+        if (mb) mb.unshift(el('div', { class: 'mergehead wide', role: 'heading', 'aria-level': '3' }, g === 'corrugated' ? 'Offset press' : 'Press and sheets'));     // 17 Dec: the folded rows get a title
         if (mb) { body = [...body, ...mb]; const mp = finePaths(m, S.essSkip); paths = [...paths, ...mp.paths]; vals = [...vals, ...mp.vals]; }
       }
       const st = { id: sec.id, sec, group: g, title: sec.id === 'carton_line' && !quoteTabs().includes('carton') ? 'Press and sheets' : sec.title, ess: !!sec.ess, printing: !!sec.printing, body, paths, vals,
@@ -4465,16 +4526,25 @@ function stateNodes() {
   if (n) return [`${n} field${n === 1 ? ' needs' : 's need'} a fix · `,
     el('button', { type: 'button', class: 'linkish', onclick: () => { S.focusErr = true; render(); } }, 'Go to first →')];
   if (!everPublished()) {
-    const need = S.onb?.needed?.length || 0;
-    return need ? [el('b', { class: 'needcount' }, `${need} needed`), ' · ', el('button', { type: 'button', class: 'linkish', onclick: goNextNeeded }, 'Next needed')]
-      : S.onb ? ['Every needed answer is in'] : [];
+    const here = needIn(viewPart()).length, all = S.onb?.needed?.length || 0;      // 17 Dec (user): this page's own count; the other page's is named
+    const next = el('button', { type: 'button', class: 'linkish', onclick: goNextNeeded }, 'Next needed');
+    if (here) return [el('b', { class: 'needcount' }, `${here} needed`), ' · ', next];
+    if (all) return ['Done here · ', el('b', { class: 'needcount' }, `${all} needed on ${viewPart() === 'factory' ? 'Quotation' : 'Factory & capability'}`), ' · ', next];
+    return S.onb ? ['Every needed answer is in'] : [];
   }
   return [savebarState()];
 }
+// 17 Dec (FACTORY_SCREEN_MATRIX F11): Factory & capability and Quotation publish separately; Monthly prices is part of Quotation
+const viewPart = () => (S.view === 'factory' ? 'factory' : 'quote');
+const partName = part => (part === 'factory' ? 'factory' : 'prices');
+const partsPublished = () => S.server?.published_parts || {};
+const partDirty = part => !!(S.draft && S.server && dirtyViews()[part]);
+const needIn = part => (S.onb?.needed || []).filter(n => (n.view || 'quote') === part);    // 17 Dec (user): each page counts its own answers
+const factoryFirst = () => viewPart() === 'quote' && !everPublished() && !partsPublished().factory;      // prices need Factory published once
 // "Publish" says what it will do: the number of cells that change
 function publishNodes() {
-  const c = isDirty() ? Math.max(1, editedCount()) : 0;
-  return [c ? `Publish ${c} change${c === 1 ? '' : 's'}` : 'Publish'];
+  const part = viewPart(), c = partDirty(part) ? Math.max(1, otherPageEdits(S.draft, S.server.data, part).length) : 0;      // this page's own edits
+  return [c ? `Publish ${partName(part)} (${c} change${c === 1 ? '' : 's'})` : `Publish ${partName(part)}`];
 }
 function updateSavebar() {
   refreshMonthly();
@@ -4486,7 +4556,7 @@ function updateSavebar() {
   st.classList.toggle('err', S.errPaths.length > 0);
   bar.querySelector('[data-discard]').classList.toggle('hidden', !isDirty());
   const pb = bar.querySelector('[data-publish]');
-  pb.disabled = !isDirty();
+  pb.disabled = !!partsPublished()[viewPart()] && !partDirty(viewPart());       // a page never published can always publish
   if (everPublished()) pb.replaceChildren(...publishNodes());
   if (S.view !== 'quote' && S.view !== 'factory') return;
   // unpublished dots on the tabs, the band heads, the steps and the step list
@@ -4581,8 +4651,17 @@ function savebar(view) {
     el('button', { type: 'button', class: 'btn ghost sm' + (isDirty() ? '' : ' hidden'), 'data-discard': '1', onclick: discard,
       'aria-label': 'Discard changes', title: 'Discard changes' },
       el('span', { class: 'dicon', 'aria-hidden': 'true' }, '↺'), el('span', { class: 'dtext' }, 'Reset')),
-    el('button', { type: 'button', class: 'btn', 'data-publish': '1', disabled: !isDirty(), onclick: publish },
-      ...(everPublished() ? publishNodes() : ['Publish'])));
+    el('button', { type: 'button', class: 'btn line', 'data-savedraft': '1', onclick: saveDraftServer, title: 'Keep what you typed on Snaplogo, without publishing. Open this link later to carry on.' }, 'Save draft'),
+    el('button', { type: 'button', class: 'btn', 'data-publish': '1', disabled: !!partsPublished()[viewPart()] && !partDirty(viewPart()), onclick: publish },
+      ...(everPublished() ? publishNodes() : [`Publish ${partName(viewPart())}`])));
+}
+// 17 Dec (F1): Save draft: what's typed, kept on Snaplogo without publishing, so this link opens where it stopped on any device
+async function saveDraftServer() {
+  try {
+    await req('POST', `/api/makers/${S.id}/draft`, { data: S.draft });
+    store(draftKey(), { data: S.draft, saved_at: Date.now() });
+    toast('Draft saved. Open this link any time to carry on from here. Brands see nothing until you publish.');
+  } catch (e) { toast(e.message || 'Could not save the draft'); }
 }
 
 // the hand-off at the end of a tab: the next tab, or the shared rates
@@ -5779,6 +5858,20 @@ function rigidLayoutControl(q) {
 }
 
 // ---- price: per box (with this quote's adjustment), order, one-time, breaks; then Compare with your quote
+// 17 Dec (FACTORY_SCREEN_MATRIX N2): what this price rests on that the factory hasn't said, each with a link to fill it in
+function goToPath(p) {
+  const sec = S.cat.rate_sections.find(sc => secPaths(sc).some(x => hit(x, p)));
+  S.flashPath = p;
+  if (sec) go(sec.view, sec.id); else jumpToPath(p, true);
+}
+function factoryAssumed(list) {
+  if (!Array.isArray(list) || !list.length) return null;
+  return el('div', { class: 'tassumed small qjassumed' },
+    el('div', { class: 'lrow' }, el('b', {}, "Assumed for this quote (your factory hasn't said):"),
+      el('button', { type: 'button', class: 'linkish small', onclick: () => goToPath(list[0].path) }, 'Fill these in ›')),
+    el('ul', {}, list.map(a => el('li', {}, el('button', { type: 'button', class: 'linkish small', title: 'Fill it in', onclick: () => goToPath(a.path) }, a.label), `: ${a.value}`))),
+    el('div', { class: 'muted' }, 'The price may change once these are your own.'));
+}
 function priceCard(q) {
   const sel = q.selected, T = q.test || {}, terms = q.terms;
   const spread = sel.one_time.length && sel.one_time.every(o => o.included);
@@ -5806,6 +5899,7 @@ function priceCard(q) {
         el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(bx, 0)), el('td', { class: 'num' }, inr(bx + (spread ? 0 : b.one_time_total), 0))); }))) : null,
     T.factor && T.factor !== 1 ? el('p', { class: 'small tp-cal' }, `Includes calibration ×${T.factor.toFixed(3)} (without: ${inr(T.uncalibrated_per_box, 2)}).`) : null,
     assumed,
+    factoryAssumed(T.factory_assumed),
     q.review.length ? el('div', { class: 'flags' }, q.review.map(r => el('div', { class: 'flag' }, r))) : null,
     el('p', { class: 'muted small' }, `${terms.freight != null ? `Freight ${inr(terms.freight, 0)}` : 'Ex-works'} · ${terms.payment} · valid ${terms.validity_days} days`),
     compareBox(q));

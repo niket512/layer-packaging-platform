@@ -52,16 +52,16 @@ class SaveBar(unittest.TestCase):
         self.assertIn("cell${c === 1 ? '' : 's'} edited", sbs)
         self.assertIn("'Published'", sbs)
         pn = fn("publishNodes")
-        self.assertIn("`Publish ${c} change${c === 1 ? '' : 's'}`", pn)
+        self.assertIn("`Publish ${partName(part)} (${c} change${c === 1 ? '' : 's'})`", pn)
 
     def test_new_factory_shows_needed_and_next_needed(self):
         sn = fn("stateNodes")
-        self.assertIn("`${need} needed`", sn)
+        self.assertIn("`${here} needed`", sn)                       # 17 Dec: this page's own count
         self.assertIn("onclick: goNextNeeded", sn)
         self.assertIn("Every needed answer is in", sn)
         po = fn("paintOnboarding")
         self.assertIn("document.querySelector('.savebar[data-rate] .state')?.replaceChildren(...stateNodes())", po)
-        self.assertIn("`Fill ${need.length} more to publish`", po)
+        self.assertIn("`Fill ${mine.length} more to publish ${partName(viewPart())}`", po)
 
     def test_publish_and_discard_still_do_what_they_did(self):
         sb = fn("savebar")
