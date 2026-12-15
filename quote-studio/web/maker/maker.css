@@ -1526,3 +1526,13 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .gsmown input { width: 104px; }
 .oplimit { margin-top: 8px; }
 .oplimit .field { padding: 0; border: 0; }
+
+/* 16 Dec (CUSTOM_GRADE_MATRIX): a board grade typed for one job */
+.qjform .jgrade { display: grid; gap: 8px; }
+.qjform .jgrows { display: grid; gap: 6px; }
+.qjform .jgrow { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; border-radius: 6px; }
+.qjform .jgrow.head { font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #6b6f76); }
+.qjform .jgrow input { width: 100%; min-width: 0; }
+.qjform .jgrow.amber { background: var(--ask-bg); box-shadow: 0 0 0 4px var(--ask-bg); }
+.qjform .jgrow.amber input { border-color: #E3B866; }
+.qjform .jgrade .btn { justify-self: start; }

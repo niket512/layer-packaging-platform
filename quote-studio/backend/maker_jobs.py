@@ -234,6 +234,8 @@ def summary(snap):
     bt = board_text(snap)
     if bt:
         bits.append(bt.split(",")[0])
+    if sp.get("strength") == "custom_job":           # CUSTOM_GRADE_MATRIX Q11: a quote on a grade typed for this job
+        bits.append("Custom grade")
     return " · ".join(b for b in bits if b)
 
 

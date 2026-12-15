@@ -1552,11 +1552,15 @@ def test_options(rc):
     folded_inserts = [k for k in spec.ENUMS["insert"] if k not in ("satin", "velvet")] if cap.get("inserts") else ["none"]
     grades = [{"key": k, "label": f"{pricing.grade_label(rc, k)}{_bs_est_tag(rc, k, 3)}",
                "by_ply": {str(p): pricing.grade_label(rc, k, p).split(" · ", 1)[-1] + _bs_est_tag(rc, k, p)
-                          for p in cap.get("plies") or [3]}}          # 5-ply shows its own layup (8 Dec); BS (13 Dec)
+                          for p in cap.get("plies") or [3]},          # 5-ply shows its own layup (8 Dec); BS (13 Dec)
+               "values": {str(p): pricing.grade_values(pricing.grade_of(rc, k), p) for p in cap.get("plies") or [3]}}     # Q3: a custom grade starts here
               for k in pricing.grades_offered(rc)]
     colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
     out = {"types": [], "max_colours": cap.get("max_colours") or 4, "finishes": finishes, "extras": extras,
            "factor": pricing.calib_factor(rc), "factors": {t_: pricing.calib_factor(rc, t_) for t_ in ("corrugated", "carton", "rigid")}}     # 8.4: each type's
+    out["job_rows"] = {str(p): [list(r) for r in pricing.job_rows(p)] for p in (3, 5, 7, 9)}        # G3: a custom grade's rows by ply
+    out["job_grade"] = pricing.JOB_GRADE
+    out["gsm_range"], out["bf_range"] = list(pricing.GSM_RANGE), list(pricing.BF_RANGE)
     for mat in pricing.materials_offered(rc):
         codes = [c for c in makes if design_in_material(c, rc, mat)]
         t = {"designs": [{"code": c, "name": designs.get(c)["name"], "family": designs.get(c)["family"],
@@ -1618,11 +1622,22 @@ def _clean_sheet_override(ov):
     return {"sheet_mm": [w, l], "ups": n}
 
 
+def job_card(rc, fields):
+    """16 Dec (CUSTOM_GRADE_MATRIX): the card a Quote a job brief prices on: the factory's, plus a grade typed for this job."""
+    if isinstance(fields, dict) and fields.get("strength") == pricing.JOB_GRADE:
+        _v, bad = pricing.clean_job_grade(fields.get("custom_grade"), fields.get("ply") or 3)
+        if bad:
+            raise ApiError(400, "Custom grade: check " + ", ".join(bad) + f" (GSM {pricing.GSM_RANGE[0]}–{pricing.GSM_RANGE[1]}, "
+                                f"BF {pricing.BF_RANGE[0]}–{pricing.BF_RANGE[1]})")
+    return pricing.with_job_grade(rc, fields)
+
+
 def test_brief(fields, rc):
     """test_brief_core, plus a sheet the factory typed for this quote (P3), kept out of the brand's spec fields."""
     ov = fields.get("sheet_override") if isinstance(fields, dict) else None
     faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
-    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face")} if isinstance(fields, dict) else fields, rc)
+    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade")}
+                                   if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
     if faces.get("outside_face") not in pricing.outside_faces(rc):
         faces.pop("outside_face", None)
@@ -1776,7 +1791,7 @@ def h_maker_test(m, body):
     """Price a test brief with the factory's draft rate card: the quote (same shape as POST /api/price) plus `test`:
     the spec priced, what was assumed, the calibration factor in use and the price without it."""
     r = get_maker(m[0])
-    rc = body.get("data") or r["data"]
+    rc = job_card(body.get("data") or r["data"], body.get("fields"))
     sp, assumed = test_brief(body.get("fields"), rc)
     try:
         q = pricing.quote(sp, rc, maker_meta(r))
@@ -1791,6 +1806,8 @@ def h_maker_test(m, body):
             _debug_sources(secs, rc)
     q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None,
                  "box_type": pricing.box_type(q["spec"]) if q.get("spec") else None}
+    if q.get("can_make") and (q.get("board") or {}).get("layers") and q.get("geometry") and (q.get("spec") or {}).get("route") in ("corrugated", "litholam"):
+        q["test"]["holds_kg"] = pricing.board_metrics(q["board"], q["geometry"], 1.0)["holds_kg"]      # Q10: the brand Board step's "Up to N kg"
     flds = body.get("fields") if isinstance(body.get("fields"), dict) else {}
     q["test"]["order"] = {k: flds[k] for k in ("needed_in_days", "sample", "artwork") if flds.get(k) not in (None, "")}   # words only, never priced
     if q["can_make"]:
@@ -1833,7 +1850,7 @@ def h_maker_calibrate(m, body):
     """The factor that makes the model's box price match a real quote. Takes the test brief (`fields`, built as in
     POST …/test) or a raw `spec`. Also returns the price now (current factor) and after the new factor."""
     r = get_maker(m[0])
-    rc = body.get("data") or r["data"]
+    rc = job_card(body.get("data") or r["data"], body.get("fields"))
     if isinstance(body.get("fields"), dict):
         sp, _ = test_brief(body["fields"], rc)
     elif isinstance(body.get("spec"), dict):
@@ -1887,7 +1904,7 @@ def h_maker_two_point(m, body):
     test brief (`fields`) or a raw `spec`, the draft `data`, and `points`: [[qty, price a box], [qty, price a box]].
     Nothing is saved or applied."""
     r = get_maker(m[0])
-    rc = body.get("data") or r["data"]
+    rc = job_card(body.get("data") or r["data"], body.get("fields"))
     if isinstance(body.get("fields"), dict):
         sp, _ = test_brief(body["fields"], rc)
     elif isinstance(body.get("spec"), dict):

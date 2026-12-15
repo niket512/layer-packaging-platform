@@ -1874,9 +1874,73 @@ def grade_label(rc, key, ply=3):
         paper += INNER_PAPERS.get(g["inner_paper"], g["inner_paper"]) + " inside "
     bs = grade_bs(g, ply)
     paper = (f"BS {bs:g} kg/cm² · " if bs is not None else "") + paper      # C5: named by the factory's BS when set
+    if key == JOB_GRADE:                                    # Q13: a grade typed for this job says so
+        paper = "Custom: " + paper
     if int(ply or 3) > 3:
         return f"{int(ply)}-ply · {paper}" + "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM"
     return f"{paper}{g['top_gsm']:g}/{g['medium_gsm']:g}/{g['inner_gsm']:g} GSM"
+
+
+# ---------------------------------------------------------------- 16 Dec (CUSTOM_GRADE_MATRIX): a grade typed for one job
+
+JOB_GRADE = "custom_job"                          # the key a Quote a job custom grade prices under (never saved to Quotation)
+JOB_ROWS = {3: (("top", "Top liner"), ("medium", "Flute paper"), ("inner", "Inner liner")),
+            5: (("top", "Top liner"), ("medium", "Flute paper"), ("middle", "Middle liner"), ("medium2", "2nd flute paper"), ("inner", "Inner liner")),
+            7: (("top", "Top liner"), ("medium", "Flute paper"), ("middle", "Middle liner"), ("medium2", "2nd flute paper"),
+                ("middle2", "2nd middle liner"), ("inner", "Inner liner"))}
+
+
+def job_rows(ply):
+    """G3: the layer rows a ply has, as (prefix, label); 9-ply runs the 7-ply rows (its extra layers repeat the 2nd middle)."""
+    return JOB_ROWS[min(7, max(3, int(ply or 3) // 2 * 2 + 1))]
+
+
+def grade_values(g, ply=3):
+    """{prefix: [gsm, bf]} of a grade's papers at this ply, fallbacks resolved: what a custom grade starts from (Q3)."""
+    g = grade_at(g, ply)
+    lay = grade_layers(g, ply)
+    vals = {"top": lay[0], "inner": lay[-1], "medium": flute_paper(g, 0), "medium2": flute_paper(g, 1)}
+    if len(lay) > 2:
+        vals["middle"] = lay[1]
+    if len(lay) > 3:
+        vals["middle2"] = lay[2]
+    return {k: [v[0], v[1]] for k, v in vals.items() if k in dict(job_rows(ply))}
+
+
+def clean_job_grade(cg, ply):
+    """(grade fields, bad row labels) for a custom grade: every row of the ply, GSM and BF in Quotation's ranges (Q4)."""
+    out, bad = {}, []
+    rows = job_rows(ply)
+    for k, label in rows:
+        v = (cg or {}).get(k) if isinstance(cg, dict) else None
+        try:
+            gsm, bf = float(v[0]), float(v[1])
+        except (TypeError, ValueError, IndexError, KeyError):
+            bad.append(label)
+            continue
+        if not (GSM_RANGE[0] <= gsm <= GSM_RANGE[1] and BF_RANGE[0] <= bf <= BF_RANGE[1]):
+            bad.append(label)
+            continue
+        out[f"{k}_gsm"], out[f"{k}_bf"] = int(gsm) if gsm.is_integer() else gsm, int(bf) if bf.is_integer() else bf
+    return out, bad
+
+
+def with_job_grade(raw, fields):
+    """The factory's card for this one job: a custom grade (fields.strength == JOB_GRADE) added as one more grade, so it
+    prices through exactly the path a saved grade does (G1). Its papers' types are the grade it started from (G4: the
+    Outside/Inside paper choices still apply on top). The card passed in is never changed."""
+    if not isinstance(fields, dict) or fields.get("strength") != JOB_GRADE:
+        return raw
+    ply = int(fields.get("ply") or 3)
+    vals, bad = clean_job_grade(fields.get("custom_grade"), ply)
+    if bad:
+        return raw
+    full = full_rate_card(raw)
+    base = grade_of(full, (fields.get("custom_grade") or {}).get("from") or "standard")
+    g = {"label": "Custom grade", "offered": True, "top_paper": base.get("top_paper", "kraft"), "inner_paper": base.get("inner_paper", "kraft"), **vals}
+    out = copy.deepcopy(raw)
+    out.setdefault("materials", {}).setdefault("grades", {})[JOB_GRADE] = g
+    return out
 
 
 # ---------------------------------------------------------------- C5: grades by bursting strength (BS kg/cm²)
@@ -6144,6 +6208,8 @@ def _debug_trace(out, s, rc):
         rows.append(["Board in one box", f"{f(board['kg_m2'], 3)} kg/m² × {f(geo['net_m2'], 4)} m² board in the box (section 1)", f"{f(board['kg_m2'] * geo['net_m2'] * 1000, 0)} g"])
         rows.append(["Board price", " + ".join(f(l_.get("gsm", 0) * l_.get("per_kg", 0) / 1000, 3) for l_ in board["layers"]) + (f" × {gf}" if gf != 1 else ""),
                      f"₹{f(board['inr_m2'], 3)}/m²"])
+        for n_ in board.get("bf_notes") or []:            # Q5 (CUSTOM_GRADE_MATRIX): a BF not in your paper list
+            rows.append(["BF not in your list", n_, "next listed BF up"])
         sec("3 · Board per m²", rows)
     cbd = c.get("board") or {}
     if card and cbd.get("kind") == "carton":              # 16 Dec (W3): the carton board's ₹/m² from its GSM and ₹/kg

@@ -4734,7 +4734,8 @@ function testState() {
     t.ply = Number(keep(t.ply, plies, plies[0]));
     const fl = b.flutes[t.ply] || b.flutes[String(t.ply)] || [];
     t.flute = keep(t.flute, fl, fl[0] || null);
-    t.strength = keep(t.strength, to.grades.map(g => g.key), 'standard');
+    t.strength = keep(t.strength, [...to.grades.map(g => g.key), ...(S.testOpts.job_grade ? [S.testOpts.job_grade] : [])], 'standard');   // 16 Dec: + a custom grade
+    if (t.strength === S.testOpts.job_grade) t.custom_grade = jobGradeFill(t, to);
     t.board_colour = keep(t.board_colour, to.colours, 'kraft');
     t.kraft_shade = keep(t.kraft_shade, to.shades || ['natural'], 'natural');   // corrugated only; natural = BF price
     if (type === 'corrugated') {
@@ -4799,8 +4800,10 @@ function testFields() {
   }
   Object.assign(f, { insert: t.insert, items_per_box: Number(t.items_per_box) || 1, features: t.features });
   if (type === 'carton') f.backing = t.backing;
-  if (type === 'carton') return Object.assign(f, { carton_board: t.carton_board, carton_gsm: t.carton_gsm });      // 16 Dec (M3): on flute too
+  if (type === 'carton') Object.assign(f, { carton_board: t.carton_board, carton_gsm: t.carton_gsm });      // 16 Dec (M3): on flute too
+  if (type === 'carton' && t.backing === 'card') return f;              // a card carton has no flute board; on flute goes on to its ply, flute and grade
   Object.assign(f, { ply: t.ply, strength: t.strength });
+  if (t.strength === S.testOpts.job_grade && t.custom_grade) f.custom_grade = JSON.parse(JSON.stringify(t.custom_grade));   // CUSTOM_GRADE_MATRIX Q2
   if (t.flute) f.flute = t.flute;
   if (type === 'corrugated') f.board_colour = t.board_colour;
   if (type === 'corrugated' && t.inside_colour === 'white') f.inside_colour = 'white';
@@ -4846,6 +4849,7 @@ function applyFields(f, { amber = true } = {}) {
     set.add('size');
   }
   for (const k of FORM_KEYS) if (f[k] != null && f[k] !== '') { want[k] = f[k]; t[k] = Array.isArray(f[k]) ? f[k].slice() : f[k]; }
+  if (f.custom_grade && typeof f.custom_grade === 'object') t.custom_grade = JSON.parse(JSON.stringify(f.custom_grade));      // Q11: a saved job's custom grade
   if (want.design) t.style = undefined;
   if (Array.isArray(f.quantity_breaks)) {
     const q = Number(t.quantity);
@@ -5096,6 +5100,61 @@ function changed(key, redraw) {
   priceSoon();
 }
 
+// 16 Dec (CUSTOM_GRADE_MATRIX): a board grade typed for this job. Rows by ply (G3), started from the grade picked before (Q3),
+// GSM and BF in Quotation's ranges (Q4); paper types stay with Outside/Inside paper (G4). Never saved to Quotation unless asked (Q12).
+function jobGradeFill(t, to, from) {
+  const rows = S.testOpts.job_rows[String(t.ply)] || S.testOpts.job_rows['3'];
+  const cg = t.custom_grade && typeof t.custom_grade === 'object' ? t.custom_grade : {};
+  const src = from || cg.from || 'standard';
+  const g = to.grades.find(x => x.key === src) || to.grades.find(x => x.key === 'standard') || to.grades[0] || {};
+  const base = (g.values || {})[String(t.ply)] || (g.values || {})['3'] || {};
+  const out = { from: g.key || 'standard' };
+  for (const [k] of rows) out[k] = Array.isArray(cg[k]) && !from ? cg[k].slice() : (base[k] || [null, null]).slice();
+  return out;
+}
+const jobRowOk = v => { const [g0, g1] = S.testOpts.gsm_range, [b0, b1] = S.testOpts.bf_range;
+  return Array.isArray(v) && Number(v[0]) >= g0 && Number(v[0]) <= g1 && Number(v[1]) >= b0 && Number(v[1]) <= b1; };
+function jobGradeOk(t) {
+  if (t.strength !== S.testOpts.job_grade) return true;
+  const rows = S.testOpts.job_rows[String(t.ply)] || [];
+  return rows.every(([k]) => jobRowOk((t.custom_grade || {})[k]));
+}
+function gradeSel(t, to) {
+  const JG = S.testOpts.job_grade;
+  const opts = [...to.grades.map(g => [g.key, g.label]), ...(JG ? [[JG, 'Custom for this job']] : [])];
+  return el('select', { 'aria-label': 'Board grade', onchange: e => {
+    const prev = t.strength; t.strength = e.target.value;
+    if (t.strength === JG) t.custom_grade = jobGradeFill(t, to, prev !== JG ? prev : null);
+    changed('strength', true); } },
+  opts.map(([v, l]) => el('option', { value: v, selected: String(t.strength) === String(v) }, l)));
+}
+function jobGradeRows(t, to, flute) {
+  const rows = (S.testOpts.job_rows[String(t.ply)] || []).filter(([k]) => !flute || k === 'medium' || k === 'inner');    // Q8: on flute, the sheet is the carton board
+  const cg = t.custom_grade || (t.custom_grade = jobGradeFill(t, to));
+  const cell = (k, i, label) => el('input', { type: 'number', inputmode: 'decimal', step: 'any', value: (cg[k] || [])[i] ?? '', 'aria-label': `${label}, ${i ? 'BF' : 'GSM'}`,
+    oninput: e => { cg[k] = cg[k] || [null, null]; cg[k][i] = e.target.value === '' ? null : Number(e.target.value);
+      e.target.closest('.jgrow').classList.toggle('amber', !jobRowOk(cg[k])); changed('strength'); } });
+  const saveAs = () => {
+    const name = (window.prompt('Name this grade (it is added to Quotation → Board and offered to brands once you publish):', '') || '').trim();
+    if (!name) return;
+    const path = 'materials.grades', all = get(S.draft, path) || {};
+    let n = 1; while (all[`custom_${n}`]) n++;
+    const base = (all[cg.from] || {}), g = { label: name, top_paper: base.top_paper || 'kraft', inner_paper: base.inner_paper || 'kraft' };
+    for (const [k] of S.testOpts.job_rows[String(t.ply)] || []) if (Array.isArray(cg[k])) { g[`${k}_gsm`] = cg[k][0]; g[`${k}_bf`] = cg[k][1]; }
+    setp(S.draft, `${path}.custom_${n}`, g);
+    saveDraft();
+    t._savedGrade = name;
+    changed(null, true);
+  };
+  return el('div', { class: 'field jgrade' },
+    el('div', { class: 'jgrows', role: 'table', 'aria-label': 'Custom grade, layer by layer' },
+      el('div', { class: 'jgrow head', role: 'row' }, el('span', {}, 'Layer'), el('span', {}, 'GSM'), el('span', {}, 'BF')),
+      rows.map(([k, label]) => el('div', { class: 'jgrow' + (jobRowOk(cg[k]) ? '' : ' amber'), role: 'row' }, el('span', {}, label), cell(k, 0, label), cell(k, 1, label)))),
+    el('p', { class: 'muted small' }, `GSM ${S.testOpts.gsm_range.join('–')}, BF ${S.testOpts.bf_range.join('–')}. Paper type: Outside and Inside paper. For this job only.`),
+    t._savedGrade ? el('p', { class: 'small' }, `Added "${t._savedGrade}" to Quotation → Board. Publish to keep it.`)
+      : el('button', { type: 'button', class: 'btn line sm', onclick: saveAs }, 'Save as a grade'));
+}
+
 function testForm(t) {
   const type = S.testType, o = S.testOpts, to = o[type], card = type === 'carton' && t.backing === 'card';
   const E = S.cat.enums, C = S.cat.choices || {};
@@ -5165,7 +5224,8 @@ function testForm(t) {
         type === 'corrugated' ? fld('Ply', 'test.ply', sel('ply', t._plies.map(p => [p, `${p}-ply`]), { num: true, redraw: true }), 'ply') : null,
         fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 2 ? `${x} (triple wall)` : x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
-      fld('Board grade (GSM)', 'test.strength', sel('strength', to.grades.map(g => [g.key, g.label])), 'strength'),
+      fld('Board grade (GSM)', 'test.strength', gradeSel(t, to), 'strength'),
+      t.strength === S.testOpts.job_grade ? jobGradeRows(t, to, type === 'carton') : null,
       type === 'corrugated' && (to.outside_faces || []).length > 1 ? fld('Outside paper', 'test.outside_face', sel('outside_face', (to.outside_faces || []).map(k => [k, (C.outside_faces || {})[k] || k]), { redraw: true }), 'outside_face') : null,
       type === 'corrugated' && (to.inside_faces || []).length > 1 ? fld('Inside paper', 'test.inside_face', sel('inside_face', (to.inside_faces || []).map(k => [k, (C.inside_faces || {})[k] || k]), { redraw: true }), 'inside_face') : null,
     ];
@@ -5279,6 +5339,7 @@ async function runTest() {
   const t = S.tests[S.testType];
   if (!t || S.view !== 'test') return;
   if (!sizeOk(t)) { S.testResult = null; fillResult(); return; }
+  if (!jobGradeOk(t)) return;                     // Q4: a custom grade row out of range: the quote waits (the row is amber)
   const seq = ++Q.seq;
   saveTests();
   let r;
@@ -5371,6 +5432,7 @@ function priceCard(q) {
     el('div', { class: 'tp-top' },
       el('div', {}, el('div', { class: 'tp-big num' }, inr(pb, 2), el('small', {}, ' a box')),
         el('div', { class: 'muted small' }, `${num(sel.qty)} boxes · ${terms.lead_days} working days`),
+        T.holds_kg != null ? el('div', { class: 'muted small qjholds' }, `Board holds up to ${T.holds_kg >= 3 ? Math.round(T.holds_kg) : T.holds_kg} kg`) : null,   // Q10
         Q.adjust ? el('div', { class: 'small qjadjnote' }, `This quote ${signed(Q.adjust)} · rates give ${inr(sel.per_box, 2)}`) : null),
       el('dl', { class: 'tp-sum' },
         el('dt', {}, 'Boxes'), el('dd', { class: 'num' }, inr(order, 0)),
