@@ -144,7 +144,8 @@ class Outputs(Base):
         self.assertIn("1-colour flexo", t)
         for b in self.result["breaks"]:
             self.assertIn(f"{b['qty']:,} pcs: ₹{b['per_box']:,.2f} a box", t)
-        self.assertIn("Plates + die ₹", t)
+        self.assertIn("Plates: ₹", t)                                    # 17 Dec (QUOTE_JOB_CHARGES J6): each one-time on its own line
+        self.assertIn("Die: ₹", t)
         self.assertIn("one-time", t)
         self.assertIn("GST 5% extra", t)
         self.assertIn(f"{self.result['terms']['lead_days']} working days", t)

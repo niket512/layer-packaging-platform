@@ -1630,3 +1630,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .rwr .wgrates .wgr > span { white-space: nowrap; min-width: 56px; }
 .rwr .wgrates .wgr > input { flex: 1; min-width: 0; }
 .rwr .rrow > b { align-self: center; }
+/* 17 Dec (QUOTE_JOB_CHARGES): this job's die and insert, typed in the price card */
+.qjpricecard .qjcharge { width: 90px; height: 28px; text-align: right; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; font: 500 13.5px var(--mono, ui-monospace, monospace); background: var(--sheet); }
+.qjpricecard .qjins { margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.qjpricecard .qjdie { display: inline-flex; align-items: center; gap: 2px; }

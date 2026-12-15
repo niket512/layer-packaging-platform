@@ -5283,6 +5283,8 @@ function testFields() {
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
   if (t.sheet_override) f.sheet_override = t.sheet_override;      // the sheet and ups set for this quote (P3; UPS_EDIT_MATRIX: every box type)
+  if (typeof t.die_inr === 'number') f.die_inr = t.die_inr;           // 17 Dec (QUOTE_JOB_CHARGES J3 / J4): this job's die and insert
+  if (typeof t.insert_per_box === 'number' && t.insert && t.insert !== 'none') f.insert_per_box = t.insert_per_box;
   if (t.leftover_charged === false && type !== 'rigid') f.leftover_charged = false;      // 16 Dec: the leftover sheet not charged, this quote
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
@@ -6060,31 +6062,46 @@ function factoryAssumed(list) {
     el('ul', {}, list.map(a => el('li', {}, el('button', { type: 'button', class: 'linkish small', title: 'Fill it in', onclick: () => goToPath(a.path) }, a.label), `: ${a.value}`))),
     el('div', { class: 'muted' }, 'The price may change once these are your own.'));
 }
+// 17 Dec (QUOTE_JOB_CHARGES J2-J5): the box price by quantity, the insert a box and each one-time charge apart; die and insert editable
+const insOf = b => (b.lines || []).find(l => l.key === 'insert')?.per_box ?? 0;
+function jobChargeInput(key, engine, unit, aria) {
+  const t = S.tests[S.testType];
+  return el('input', { type: 'number', step: 'any', min: 0, class: 'qjcharge', value: t[key] ?? '', placeholder: engine != null ? String(engine) : '', 'aria-label': aria,
+    title: 'This job only. Blank: your rates', onchange: e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v == null || !(v >= 0)) delete t[key]; else t[key] = v; saveTests(); priceSoon(); } });
+}
 function priceCard(q) {
   const sel = q.selected, T = q.test || {}, terms = q.terms;
   const spread = sel.one_time.length && sel.one_time.every(o => o.included);
   const pb = adj(sel.per_box);
+  const hasIns = (q.spec?.insert || 'none') !== 'none', ins = hasIns ? insOf(sel) : 0, boxPb = pb - ins;
   const order = pb * sel.qty;
-  const otLines = spread ? [] : sel.one_time.filter(o => o.inr > 0 && !o.reused);   // P1: one line per one-time item
+  const otLines = spread ? [] : sel.one_time.filter(o => (o.inr > 0 || o.key === 'die') && !o.reused);   // P1: one line per one-time item (the die always: it can be typed)
   const oneT = otLines.reduce((t, o) => t + o.inr, 0), before = order + oneT;
+  const otName = o => (o.key === 'die' ? 'Die' : o.key === 'plates' ? 'Plates' : o.key === 'insert_die' ? 'Insert die' : o.label);
   const assumed = (T.assumed || []).length ? el('div', { class: 'tassumed small' }, el('b', {}, 'We assumed: '),
     T.assumed.map((a, i) => el('span', { title: a.why }, `${i ? ' · ' : ''}${a.label.toLowerCase()} ${a.value}`))) : null;
   return el('div', { class: 'panel-card tprice qjpricecard' },
     el('div', { class: 'qjk' }, 'Price'),
     el('div', { class: 'tp-top' },
-      el('div', {}, el('div', { class: 'tp-big num' }, inr(pb, 2), el('small', {}, ' a box')),
+      el('div', {}, el('div', { class: 'tp-big num' }, inr(boxPb, 2), el('small', {}, hasIns ? ' a box, without the insert' : ' a box')),
+        hasIns ? el('div', { class: 'small qjins' }, '+ Insert ', jobChargeInput('insert_per_box', sel.insert_engine, '₹ a box', 'Insert, rupees a box, this job'), ' a box',
+          sel.insert_engine === 0 && !sel.insert_job ? el('span', { class: 'muted' }, ' · not priced by you: type it for this job') : null) : null,
         el('div', { class: 'muted small' }, `${num(sel.qty)} boxes · ${terms.lead_days} working days`),
         T.holds_kg != null ? el('div', { class: 'muted small qjholds' }, `Board holds up to ${T.holds_kg >= 3 ? Math.round(T.holds_kg) : T.holds_kg} kg`) : null,   // Q10
         Q.adjust ? el('div', { class: 'small qjadjnote' }, `This quote ${signed(Q.adjust)} · rates give ${inr(sel.per_box, 2)}`) : null),
       el('dl', { class: 'tp-sum' },
-        el('dt', {}, 'Boxes'), el('dd', { class: 'num' }, inr(order, 0)),
+        el('dt', {}, 'Boxes'), el('dd', { class: 'num' }, inr(boxPb * sel.qty, 0)),
+        ...(hasIns ? [el('dt', {}, 'Inserts'), el('dd', { class: 'num' }, inr(ins * sel.qty, 0))] : []),
         ...(spread ? [el('dt', { class: 'muted small' }, 'Die and plates included in the box price (your setting)'), el('dd', {})]
-          : otLines.flatMap(o => [el('dt', {}, o.key === 'die' ? 'Die' : o.key === 'plates' ? 'Plates' : o.label), el('dd', { class: 'num' }, inr(o.inr, 0))])),
+          : otLines.flatMap(o => [el('dt', {}, otName(o)), el('dd', { class: 'num' }, o.key === 'die'
+            ? el('span', { class: 'qjdie' }, '₹ ', jobChargeInput('die_inr', o.engine_inr, '₹', 'Die, rupees, this job'))
+            : inr(o.inr, 0))])),
         el('dt', {}, `Before GST (${terms.gst_pct}%)`), el('dd', { class: 'num' }, el('b', {}, inr(before, 0))))),
     q.breaks?.length > 1 ? el('table', { class: 'tbreaks' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'Boxes'), el('th', {}, 'Order with one-time'))),
-      el('tbody', {}, q.breaks.map(b => { const bx = adj(b.per_box) * b.qty; return el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
-        el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(bx, 0)), el('td', { class: 'num' }, inr(bx + (spread ? 0 : b.one_time_total), 0))); }))) : null,
+      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, hasIns ? 'Box' : 'Per box'), hasIns ? el('th', {}, 'Insert') : null, el('th', {}, hasIns ? 'Boxes + inserts' : 'Boxes'), el('th', {}, 'Order with one-time'))),
+      el('tbody', {}, q.breaks.map(b => { const bx = adj(b.per_box) * b.qty, bi = hasIns ? insOf(b) : 0; return el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
+        el('td', { class: 'num' }, inr(adj(b.per_box) - bi, 2)), hasIns ? el('td', { class: 'num' }, inr(bi, 2)) : null, el('td', { class: 'num' }, inr(bx, 0)), el('td', { class: 'num' }, inr(bx + (spread ? 0 : b.one_time_total), 0))); }))) : null,
+    q.one_layout && q.breaks?.length > 1 ? el('p', { class: 'muted small' }, `Every quantity on one sheet layout (${q.one_layout.cols * q.one_layout.rows} up), so one die and one set of plates.`) : null,
     T.factor && T.factor !== 1 ? el('p', { class: 'small tp-cal' }, `Includes calibration ×${T.factor.toFixed(3)} (without: ${inr(T.uncalibrated_per_box, 2)}).`) : null,
     assumed,
     factoryAssumed(T.factory_assumed),

@@ -1723,7 +1723,8 @@ def test_brief(fields, rc):
     ov = fields.get("sheet_override") if isinstance(fields, dict) else None
     faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
     sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade", "inner_dims_typed",
-                                                                               "leftover_charged", "board_grade", "top_liner", "inner_liner", "cover_overhang")}
+                                                                               "leftover_charged", "board_grade", "top_liner", "inner_liner", "cover_overhang",
+                                                                               "die_inr", "insert_per_box")}
                                    if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
     full = pricing.full_rate_card(rc)                  # 16 Dec: the same lists Quote a job offers (test_options reads the full card)
@@ -1885,6 +1886,49 @@ def _debug_sources(secs, raw):
                     else f"{'Your input' if own(p) else 'Our typical value (unchanged)'} · {find(p)}")
 
 
+def one_layout(q, sp, rc, meta):
+    """J1: Quote a job prices every quantity on the main quantity's sheet and ups, so the quote has one die and one plate set.
+    A layout the factory set itself wins; rigid boxes (a layout for each part) are left as they are."""
+    lay = q.get("layout") or {}
+    if (sp.get("sheet_override") or q.get("route") == "rigid" or len(q.get("breaks") or []) < 2 or not q.get("can_make")
+            or not all(isinstance(lay.get(k), int) for k in ("cols", "rows")) or not lay.get("sheet_mm")):
+        return q
+    pin = _clean_own_layout({"cols": lay["cols"], "rows": lay["rows"], "rotated": lay.get("rotated"), "sheet_mm": lay["sheet_mm"]})
+    if not pin:
+        return q
+    q2 = pricing.quote({**sp, "sheet_override": pin}, rc, meta)
+    if not q2.get("can_make"):
+        return q
+    q2["one_layout"] = {"cols": lay["cols"], "rows": lay["rows"], "sheet_mm": lay["sheet_mm"]}
+    return q2
+
+
+def job_charges(q, fields):
+    """J3 / J4: Quote a job's die (₹, one-time) and insert (₹ a box) for this job, in every quantity. The engine's own values are
+    kept as die_engine / insert_engine so the page shows them in grey."""
+    die, ins = fields.get("die_inr"), fields.get("insert_per_box")
+    for b in [q.get("selected") or {}] + [x for x in (q.get("breaks") or []) if x is not q.get("selected")]:
+        if not b:
+            continue
+        il = next((l for l in b.get("lines") or [] if l.get("key") == "insert"), None)
+        b["insert_engine"] = il["per_box"] if il else 0.0
+        if isinstance(ins, (int, float)) and not isinstance(ins, bool) and 0 <= ins <= 100000 and il is not None:
+            d = round(ins - il["per_box"], 2)
+            il["per_box"] = round(ins, 2)
+            b["per_box"] = round(b["per_box"] + d, 2)
+            if isinstance(b.get("order_value"), (int, float)):
+                b["order_value"] = round(b["order_value"] + d * b["qty"], 2)
+            if isinstance(b.get("landed_per_box"), (int, float)):
+                b["landed_per_box"] = round(b["landed_per_box"] + d, 2)
+            b["insert_job"] = True
+        for o in b.get("one_time") or []:
+            if o.get("key") == "die":
+                o["engine_inr"] = o["inr"]
+                if isinstance(die, (int, float)) and not isinstance(die, bool) and 0 <= die <= 10_000_000 and not o.get("reused"):
+                    o["inr"], o["job"] = round(die), True
+        b["one_time_total"] = round(sum(o.get("inr") or 0 for o in b.get("one_time") or []), 2)
+
+
 def h_maker_test(m, body):
     """Price a test brief with the factory's draft rate card: the quote (same shape as POST /api/price) plus `test`:
     the spec priced, what was assumed, the calibration factor in use and the price without it."""
@@ -1893,8 +1937,10 @@ def h_maker_test(m, body):
     sp, assumed = test_brief(body.get("fields"), rc)
     try:
         q = pricing.quote(sp, rc, maker_meta(r))
+        q = one_layout(q, sp, rc, maker_meta(r))                  # 17 Dec (QUOTE_JOB_CHARGES J1): one die for the quote
     except (ValueError, KeyError, TypeError) as e:
         raise ApiError(400, f"Cannot price this: {e}")
+    job_charges(q, body.get("fields") or {})                     # J3 / J4: this job's die and insert
     f = pricing.calib_factor(pricing.full_rate_card(rc), pricing.box_type(q["spec"]) if q.get("spec") else None)     # 8.4: this box type's
     if q.get("can_make") and q.get("selected"):     # 13 Dec: the full working, factory side only (16 Dec: rigid boxes too)
         drc = pricing.with_carton_die(pricing.effective_card(rc), q["spec"])      # the card the engine priced from (summary rows standing in)

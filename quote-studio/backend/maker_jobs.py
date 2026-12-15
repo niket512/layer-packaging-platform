@@ -239,6 +239,25 @@ def summary(snap):
     return " · ".join(b for b in bits if b)
 
 
+def tooling_lines(snap):
+    """J6: each one-time charge on its own line ("Die: ₹4,791 one-time"); reused tools and a spread setting as before."""
+    sel, terms = snap.get("selected") or {}, snap.get("terms") or {}
+    ot = sel.get("one_time") or []
+    if not ot or terms.get("tooling") == "spread":
+        t = tooling_text(snap)
+        return [t] if t else []
+    out = []
+    for o in ot:
+        if o.get("reused") or not o.get("inr"):
+            continue
+        n = TOOL_NAMES.get(o.get("key")) or (o.get("label") or "").split(",")[0].lower()
+        out.append(f"{n[:1].upper() + n[1:]}: ₹{round(o['inr']):,} one-time")
+    reused = [TOOL_NAMES.get(o.get("key"), "die") for o in ot if o.get("reused")]
+    if reused:
+        out.append(f"Existing {' + '.join(reused)}, no charge")
+    return out
+
+
 def tooling_text(snap):
     sel, terms = snap.get("selected") or {}, snap.get("terms") or {}
     ot = sel.get("one_time") or []
@@ -281,11 +300,15 @@ def quote_text(snap, adjust_pct=0, maker_name=None):
     if spec_line:
         lines.append(spec_line)
     lines.append("")
-    for b in adjusted_breaks(snap, adjust_pct):
-        lines.append(f"{b['qty']:,} pcs: {_rs(b['per_box'])} a box")
-    tl = tooling_text(snap)
-    if tl:
-        lines.append(tl)
+    f_ = 1 + (adjust_pct or 0) / 100.0
+    ins_of = lambda b: next((l["per_box"] for l in b.get("lines") or [] if l.get("key") == "insert"), 0) if (sp.get("insert") or "none") != "none" else 0   # noqa: E731
+    for b in snap.get("breaks") or []:                # 17 Dec (QUOTE_JOB_CHARGES J6): the box price, the insert on its own line
+        lines.append(f"{b['qty']:,} pcs: {_rs(round((b['per_box'] - ins_of(b)) * f_, 2))} a box")
+    sel_ = snap.get("selected") or {}
+    if ins_of(sel_):
+        lines.append(f"Insert: {_rs(round(ins_of(sel_) * f_, 2))} a box")
+    tl = tooling_lines(snap)
+    lines += tl
     order = snap.get("order") or {}
     fr = terms.get("freight") if _num(terms.get("freight"), 0) is not None else None
     where = order.get("deliver")
