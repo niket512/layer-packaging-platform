@@ -82,5 +82,34 @@ class Overlaps(unittest.TestCase):
         self.assertIn("Corner overlap", labels)
 
 
+class Overhang(unittest.TestCase):                                     # 17 Dec (RIGID_WRAPS O1-O5)
+    def test_factory_overhang_grows_the_cover(self):
+        k = card()
+        a = per_box(pricing.quote(BOOK, k))
+        k.setdefault("rigid", {})["cover_overhang_dep_mm"] = 8
+        b = per_box(pricing.quote(BOOK, k))
+        self.assertGreater(b, a)
+        g = pricing.rigid_geometry_for({**BOOK, "greyboard_mm": 2.0}, k)
+        back = next(p for p in g["parts"] if p["name"] == "Cover back")
+        g0 = pricing.rigid_geometry_for({**BOOK, "greyboard_mm": 2.0}, card())
+        back0 = next(p for p in g0["parts"] if p["name"] == "Cover back")
+        self.assertEqual(back["board_mm"][0] - back0["board_mm"][0], 5)              # depth +5 mm
+        self.assertEqual(per_box(pricing.quote(LID, k)), per_box(pricing.quote(LID, card())))      # no cover: unchanged
+
+    def test_blank_is_today(self):                                      # O5
+        k = card(); k.setdefault("rigid", {}).update(cover_overhang_len_mm=3, cover_overhang_dep_mm=3)
+        self.assertEqual(per_box(pricing.quote(BOOK, k)), per_box(pricing.quote(BOOK, card())))
+
+    def test_quote_a_job_changes_this_job_only(self):                  # O2
+        k = card()
+        jc = server.job_card(k, {"cover_overhang": {"len": 10}})
+        self.assertGreater(per_box(pricing.quote(BOOK, jc)), per_box(pricing.quote(BOOK, k)))
+        self.assertNotIn("cover_overhang_len_mm", k.get("rigid") or {})
+
+    def test_out_of_range_refused(self):
+        k = card(); k.setdefault("rigid", {})["cover_overhang_len_mm"] = 40
+        self.assertIn("rigid.cover_overhang_len_mm", pricing.validate_rate_card(k))
+
+
 if __name__ == "__main__":
     unittest.main()

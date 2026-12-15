@@ -5289,6 +5289,7 @@ function testFields() {
     const wg = ((S.testOpts || {}).rigid?.wrap_gsms || {})[t.wrap];              // 17 Dec (RIGID_WRAPS W4 / M1)
     if (wg && wg.includes(Number(t.wrap_gsm))) f.wrap_gsm = Number(t.wrap_gsm);
     if (t.closure === 'magnet' && Number(t.magnet_pairs) >= 1 && Number(t.magnet_pairs) <= 6) f.magnet_pairs = Math.round(Number(t.magnet_pairs));
+    if (MAGNET_BOXES.has(t.design) && t.cover_overhang && Object.keys(t.cover_overhang).length) f.cover_overhang = { ...t.cover_overhang };      // O2: this job only
     if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
     if (Number.isInteger(t.board_grade)) f.board_grade = t.board_grade;
     if (t.inside_wrap && t.inside_wrap !== 'none') f.inside_wrap = t.inside_wrap;
@@ -5747,6 +5748,11 @@ function testForm(t) {
         onchange: e => { t.board_grade = Number(e.target.value); changed('board_grade'); } },
       grades.map(b => el('option', { value: b.i, selected: (Number.isInteger(t.board_grade) ? t.board_grade : grades[0].i) === b.i },
         `${Number(b.gsm).toLocaleString('en-IN')} GSM · ₹${num(b.per_kg)}/kg${b.name ? ' · ' + b.name : ''}${b.default ? ' (default)' : ''}`))), 'board_grade')) : null,
+      MAGNET_BOXES.has(t.design) ? fld('Cover overhang, this job', 'rigid.cover_overhang_len_mm', el('div', { class: 'qjliner' },      // 17 Dec (RIGID_WRAPS O2)
+        ...[['len', 'length (each end)', 'rigid.cover_overhang_len_mm'], ['dep', 'depth (front)', 'rigid.cover_overhang_dep_mm']].flatMap(([k, lab, p]) => [
+          el('input', { type: 'number', step: 'any', min: 0, max: 15, value: (t.cover_overhang || {})[k] ?? '', placeholder: String(get(S.draft, p) ?? 3), 'aria-label': `Cover overhang, ${lab}, mm, this job`,
+            oninput: e => { const n = { ...(t.cover_overhang || {}) }; const v = e.target.value === '' ? null : Number(e.target.value); if (v == null) delete n[k]; else n[k] = v; t.cover_overhang = n; changed('cover_overhang'); } }),
+          el('em', {}, k === 'len' ? 'mm length' : 'mm depth')])), 'cover_overhang') : null,
       el('div', { class: 'row2' }, fld('Closure', 'test.closure', sel('closure', labels(clos, E.closure), { redraw: true }), 'closure'),      // 17 Dec: Magnet pairs shows on Magnet
         fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert')),
       to.board_kinds.length > 1 || to.insides.length > 1 ? el('div', { class: 'row2' },

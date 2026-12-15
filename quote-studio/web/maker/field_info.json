@@ -1385,6 +1385,16 @@
   "text": "Where a drawer sleeve or shoulder collar wrap is glued over itself. It lengthens the wrap, so it moves the price. 15 mm is typical."
  },
  {
+  "key": "rigid.cover_overhang_len_mm",
+  "label": "Cover overhang, length",
+  "text": "How far a book, collapsible or double-door cover stands past the tray at each end. It sets the cover board and wrap length. 3 mm is typical."
+ },
+ {
+  "key": "rigid.cover_overhang_dep_mm",
+  "label": "Cover overhang, depth",
+  "text": "How far the cover stands past the tray at the front. It sets the cover board and wrap depth. 3 mm is typical."
+ },
+ {
   "key": "capability.rigid.wrap_gsms",
   "label": "Wrap paper GSMs",
   "text": "The GSMs you keep for each wrap paper. With more than one, a brand picks the GSM (lightest first); a ₹/kg wrap is priced on its weight."
