@@ -1605,3 +1605,14 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .field.row .pair > .pairin input { text-align: right; }
 .marginsrow .marg em { font-style: normal; }
 .gtable td.gc.nobf { text-align: center; color: var(--ink-400); }
+/* 17 Dec (TOP_PAPERS G1): a grade's liner in each other paper, one line under the grade */
+.gtable tr.glinerrow td { padding: 4px 12px 8px; border-top: 0; }
+.gliners { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.gliners .glface { display: inline-flex; align-items: center; gap: 4px; }
+.gliners .glface b { font-weight: 600; margin-right: 2px; }
+.gliners input { width: 64px; height: 28px; text-align: right; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; font: 500 13px var(--mono, ui-monospace, monospace); background: var(--sheet); }
+.gliners input::placeholder { color: var(--ink-300); }
+.gliners em { font-style: normal; color: var(--ink-500); }
+.qjliner { display: flex; align-items: center; gap: 6px; }
+.qjliner input { width: 84px; }
+.qjliner em { font-style: normal; color: var(--ink-500); font-size: 12.5px; }
