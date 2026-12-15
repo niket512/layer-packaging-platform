@@ -786,11 +786,18 @@ function fieldInput(path, label, unit, help) {
     saveDraft(); livePreview(); if (redraw) render();
   };
   let input, rowOK = false;        // T1: a plain number, text, choice or tick is one grid row (label | cell | unit) in Quotation
+  // NEW_FACTORY_START_MATRIX (16 Dec): a "None" chip where a factory may offer none. 'keep' lists hold a 'none' member meaning plain / no
+  // finish is allowed (always kept); "None" = only that member. 'empty' lists: "None" = an empty list. Untouched (blank) = unanswered.
+  const noneMode = NONE_CHIP[unit];
+  const withNone = list => (noneMode && noneMode[1] === 'keep' && !everPublished() && !list.includes('none') ? ['none', ...list] : list);     // a published card's list stays as it was
+  const noneOn = noneMode && Array.isArray(val) && (noneMode[1] === 'keep' ? val.length > 0 && val.every(x => x === 'none') : !val.length);
+  const noneChip = () => (noneMode ? el('button', { type: 'button', class: 'chip nonechip' + (noneOn ? ' on' : ''), 'aria-pressed': String(!!noneOn), 'data-k': 'none',
+    onclick: () => change(noneMode[1] === 'keep' ? ['none'] : [], true) }, noneMode[0]) : null);
   if (unit.startsWith('multi:')) {
     const choices = S.cat.choices[unit.slice(6)];
     const cur = new Set((val || []).map(String));
     // What you make: toggle cards in each tab's colour (they create the tabs); other multi-selects: tick chips
-    input = el('div', { class: unit === 'multi:material' ? 'chips typecards' : 'chips tick', role: 'group', 'aria-label': label },
+    input = el('div', { class: unit === 'multi:material' ? 'chips typecards' : 'chips tick', role: 'group', 'aria-label': label }, noneChip(),
       Object.entries(choices).filter(([k]) => !(unit === 'multi:rigid_wrap' && k === 'speciality' && !cur.has(k))).map(([k, t]) =>
       el('button', {
       type: 'button', class: 'chip' + (cur.has(k) ? ' on' : ''), 'aria-pressed': cur.has(k) ? 'true' : 'false', 'data-k': k,
@@ -810,26 +817,27 @@ function fieldInput(path, label, unit, help) {
         }
         cur.has(k) ? cur.delete(k) : cur.add(k);
         // switching mono cartons on with no way chosen yet: the carton line (card)
-        if (unit === 'multi:material' && k === 'carton' && cur.has(k) && !(get(S.draft, 'capability.carton_backings') || []).length)
+        if (unit === 'multi:material' && k === 'carton' && cur.has(k) && everPublished() && !(get(S.draft, 'capability.carton_backings') || []).length)      // a new factory picks its own (NEW_FACTORY_START_MATRIX S5)
           setp(S.draft, 'capability.carton_backings', ['card']);
         // a new card that starts printing offset: 4 colours, so full-colour offset isn't blocked (saved cards keep theirs)
         if (unit === 'multi:print_method' && k === 'offset' && cur.has(k) && !everPublished() && !(Number(get(S.draft, 'capability.max_colours')) >= 4))
           setp(S.draft, 'capability.max_colours', 4);
-        change([...Object.keys(choices).filter(x => cur.has(x)), ...[...cur].filter(x => !(x in choices))].map(x => unit === 'multi:ply' ? Number(x) : x), true);   // members the picker doesn't list stay
+        change(withNone([...Object.keys(choices).filter(x => cur.has(x)), ...[...cur].filter(x => !(x in choices))].map(x => unit === 'multi:ply' ? Number(x) : x)), true);   // members the picker doesn't list stay
       },
     }, t)));
   } else if (unit.startsWith('groups:')) {
     // Q6: one saved list shown as labelled groups (films and coatings; closures and add-ons; inserts and linings)
     const name = unit.slice(7), choices = S.cat.choices[name] || {}, groups = (S.cat.choice_groups || {})[name] || [];
     const cur = new Set((val || []).map(String));
-    input = el('div', { class: 'chipgroups' }, groups.map(([title, keys]) => el('div', { class: 'chipgroup' },
+    input = el('div', { class: 'chipgroups' }, noneMode ? el('div', { class: 'chipgroup' }, el('span', { class: 'muted small cgtitle' }, ''),
+      el('div', { class: 'chips tick', role: 'group', 'aria-label': `${label}: none` }, noneChip())) : null, groups.map(([title, keys]) => el('div', { class: 'chipgroup' },
       el('span', { class: 'muted small cgtitle' }, title),
       el('div', { class: 'chips tick', role: 'group', 'aria-label': `${label}: ${title}` }, keys.filter(k => k in choices).map(k =>
         el('button', { type: 'button', class: 'chip' + (cur.has(k) ? ' on' : ''), 'aria-pressed': String(cur.has(k)), 'data-k': k,
           onclick: () => {
             cur.has(k) ? cur.delete(k) : cur.add(k);
             const order = Object.keys(choices);
-            change([...order.filter(x => cur.has(x)), ...[...cur].filter(x => !order.includes(x))], true);   // 'none' and anything unlisted stay
+            change(withNone([...order.filter(x => cur.has(x)), ...[...cur].filter(x => !order.includes(x))]), true);   // 'none' and anything unlisted stay
           } }, choices[k]))))));
   } else if (unit.startsWith('backing_tick:')) {
     rowOK = true;
@@ -1316,6 +1324,8 @@ function cartonBoards(path) {
 const sameKey = (a, b) => String(a) === String(b) || Number(a) === Number(b);
 // the engine's defaults (pricing.DEFAULT_RATE_CARD capability.rigid): a factory that has just switched Rigid on, or a
 // draft saved before rigid existed, has no ticks yet, so the tables showed no inputs (founder, 6 Dec). Seed them.
+const NONE_CHIP = { 'multi:print_method_corr': ['No printing', 'keep'], 'multi:print_method_card': ['No printing', 'keep'], 'multi:print_method_rigid': ['No printing', 'keep'],
+  'groups:finish': ['None', 'keep'], 'multi:insert_kind': ['None', 'empty'], 'groups:rigid_closure': ['None', 'empty'], 'groups:rigid_insert': ['None', 'empty'] };
 const RIGID_TICK_DEFAULTS = { 'capability.rigid.greyboard': ['1.5', '2.0', '2.5'], 'capability.rigid.wraps': ['art', 'kraft', 'texture'],
   'capability.rigid.closures': ['magnet', 'ribbon'], 'capability.rigid.inserts': ['eva', 'foam', 'paperboard', 'satin'] };
 function seedRigidTicks() {
@@ -1326,7 +1336,7 @@ function seedRigidTicks() {
 }
 function rigidRows(path, tickPath, choicesKey) {
   const table = get(S.draft, path) || {};
-  if (!(get(S.draft, tickPath) || []).length && RIGID_TICK_DEFAULTS[tickPath]) seedRigidTicks();
+  if (!(get(S.draft, tickPath) || []).length && RIGID_TICK_DEFAULTS[tickPath] && everPublished()) seedRigidTicks();      // a new factory ticks its own (S6-S8)
   const ticks = (get(S.draft, tickPath) || []).map(String);
   const order = Object.keys(S.cat.choices[choicesKey] || {});
   return ticks.slice().sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || Number(a) - Number(b))
@@ -4920,7 +4930,8 @@ function testState() {
     } else t.prints = to.prints;
     t._flutes = fl; t._plies = plies;
   }
-  t.print_method = keep(t.print_method, t.prints, t.prints.find(p => p !== 'none') || 'none');
+  const noColour = o.max_colours === 0 && t.prints.includes('none');      // S11: "Colours at most 0" opens on No print
+  t.print_method = keep(t.print_method, t.prints, noColour ? 'none' : t.prints.find(p => p !== 'none') || 'none');
   t._maxCol = t.print_method === 'digital' ? 4 : Math.max(1, Math.min(9, o.max_colours || 4));
   if (t.print_method === 'none') t.print_colours = 0;
   else t.print_colours = Math.min(t._maxCol, Math.max(1, Number(t.print_colours) || (type === 'corrugated' ? 1 : 4)));

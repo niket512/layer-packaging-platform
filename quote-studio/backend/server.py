@@ -1564,7 +1564,8 @@ def test_options(rc):
                "values": {str(p): pricing.grade_values(pricing.grade_of(rc, k), p) for p in cap.get("plies") or [3]}}     # Q3: a custom grade starts here
               for k in pricing.grades_offered(rc)]
     colours = [c for c in cap.get("board_colours") or ["kraft", "white"] if c in spec.ENUMS["board_colour"]] or ["kraft"]
-    out = {"types": [], "max_colours": cap.get("max_colours") or 4, "finishes": finishes, "extras": extras,
+    # 16 Dec (NEW_FACTORY_START_MATRIX S11): "Colours at most 0" stays 0, so Quote a job opens on No print
+    out = {"types": [], "max_colours": cap["max_colours"] if isinstance(cap.get("max_colours"), int) and not isinstance(cap.get("max_colours"), bool) else 4, "finishes": finishes, "extras": extras,
            "factor": pricing.calib_factor(rc), "factors": {t_: pricing.calib_factor(rc, t_) for t_ in ("corrugated", "carton", "rigid")}}     # 8.4: each type's
     out["job_rows"] = {str(p): [list(r) for r in pricing.job_rows(p)] for p in (3, 5, 7, 9)}        # G3: a custom grade's rows by ply
     out["job_grade"] = pricing.JOB_GRADE

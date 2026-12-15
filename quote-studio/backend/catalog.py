@@ -1436,10 +1436,11 @@ def _met(path, raw):
     if path == "capability.press_max_mm":
         return isinstance(v, list) and len(v) == 2 and all(_num(x) and x > 0 for x in v)
     if path.startswith("capability.print_methods_by_type."):      # 15 Dec: a card with only the one list has it on every type
-        v = v if isinstance(v, list) else _raw_get(raw, "capability.print_methods")
+        if not isinstance(_raw_get(raw, "capability.print_methods_by_type"), dict):     # an old card: its one list is every type's
+            v = _raw_get(raw, "capability.print_methods")
         return isinstance(v, list) and bool(v)
-    if path.startswith("capability.inserts_by_type."):       # an empty list is an answer ("none")
-        return isinstance(v, list)
+    if path.startswith("capability.inserts_by_type.") or path in ("capability.rigid.closures", "capability.rigid.inserts"):
+        return isinstance(v, list)                         # an empty list is an answer ("None", NEW_FACTORY_START_MATRIX)
     if path in ("capability.inserts", "commercial.charges_tools"):
         return isinstance(v, bool)
     if path == "rigid.print.offset_per_1000":                # 15 Dec (panel matrix R4): blank uses the Mono carton run when the factory makes cartons
@@ -1608,12 +1609,19 @@ def blank_paths(raw):
         g = (_raw_get(raw, "rigid.wraps") or {}).get(w) or {}
         if not _num(g.get("rate")):
             out.append([["rigid", "wraps", w, "rate"], None])
-    made_ = pricing.materials_offered(raw)                     # 15 Dec (Factory matrix D1): each box type's own lists, chosen by a new factory
-    for key_, types_ in (("finishes", ("corrugated", "carton", "rigid")), ("inserts", ("corrugated", "carton"))):
+    # 15 Dec (Factory matrix D1): each box type's own lists, chosen by a new factory. 16 Dec (NEW_FACTORY_START_MATRIX S1, S3-S9): for every
+    # box type, not only those made at first load (a type ticked later kept our defaults: Flexo, all ten inserts, Flat die)
+    one_print = isinstance(_raw_get(raw, "capability.print_methods"), list)
+    for key_, types_ in (("finishes", ("corrugated", "carton", "rigid")), ("inserts", ("corrugated", "carton")), ("print_methods", ("corrugated", "carton", "rigid"))):
         for ty in types_:
-            if ty in made_ and not isinstance(_raw_get(raw, f"capability.{key_}_by_type.{ty}"), list):
+            if key_ == "print_methods" and one_print:
+                continue
+            if not isinstance(_raw_get(raw, f"capability.{key_}_by_type.{ty}"), list):
                 out.append([["capability", f"{key_}_by_type", ty], None])
-    if "carton" in pricing.materials_offered(raw) and not isinstance(_raw_get(raw, "carton.cut_methods"), list):
+    for k_ in ("wraps", "closures", "inserts"):
+        if not isinstance(_raw_get(raw, f"capability.rigid.{k_}"), list):
+            out.append([["capability", "rigid", k_], None])
+    if not isinstance(_raw_get(raw, "carton.cut_methods"), list):
         out.append([["carton", "cut_methods"], None])          # 15 Dec: the page shows the methods it would price; a new factory chooses them
     for path in ("capability.materials", "capability.carton_backings", "capability.flute_combos"):      # the page derives these; the factory chooses them
         v = _raw_get(raw, path)
