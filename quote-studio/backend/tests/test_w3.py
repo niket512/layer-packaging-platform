@@ -52,7 +52,7 @@ class Formula(unittest.TestCase):
         s, _ = server.test_brief({"design": "0201", "inner_dims": [300, 200, 150], "quantity": 1000, "print_method": "flexo", "print_colours": 1}, rc)
         q = pricing.quote(s, rc)
         titles = [x["title"] for x in pricing.debug_trace(q, q["spec"], pricing.full_rate_card(rc))]
-        self.assertEqual(titles, ["Variables used", "Costing by node", "1 · Box size", "2 · Sheet and ups", "3 · Board per m²", "4 · Sheets", "5 · Board cost",
+        self.assertEqual(titles, ["Variables used", "Costing by node", "1 · Box size", "2 · Sheet and ups", "3 · Board per m²", "4 · Sheets", "5 · Material cost",          # 16 Dec (PRICE_WORKING_MATRIX W1): one title on every box type
                                   "6 · Cost of each step", "7 · Margin and price", "8 · Order"])
 
     def test_corrugation_and_machines_are_conversion(self):
