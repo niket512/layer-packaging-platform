@@ -2190,8 +2190,8 @@ function setMachine(m, on) {
 }
 function machineCards(type, secId) {
   const need = impliedOps(), ops = S.draft.operations || {}, carton = madeTypes().includes('carton');
-  const list = S.cat.machines[type].filter(m => (type !== 'corrugated'
-    || ((need.has(m.key) || ops[m.key]?.offered || ALWAYS_CORR.has(m.key)) && !(m.key === 'window_patch' && carton))));
+  // 16 Dec (user: "only one machine is coming"): every machine is a tick the factory answers, not only the ones its designs need
+  const list = S.cat.machines[type].filter(m => type !== 'corrugated' || !(m.key === 'window_patch' && carton));
   const fieldOf = p => (S.cat.rate_sections.flatMap(s => s.fields).find(x => x[0] === p)) || [p, p, 'mm×mm', ''];
   const box = el('div', { class: 'ops optoggles wide' }, list.map(m => {
     const on = machineOn(m);
