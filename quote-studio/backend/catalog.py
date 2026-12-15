@@ -245,8 +245,7 @@ RATE_SECTIONS = [
           REELS + "&capability.outside_faces~duplex_grey|capability.inside_faces~duplex_grey"),
          ("materials.duplex_white_by_bf", "Duplex, white back, price by BF", "table:duplex_white_bf", "Blank BF = your flat white-back duplex price",
           REELS + "&capability.outside_faces~duplex_white|capability.inside_faces~duplex_white"),
-         ("materials.top_sheet_per_kg", "Litho-lam top sheet price", "₹/kg", "Your offset top sheet, delivered. Also prices a duplex liner when you leave that blank", LITHO),
-         ("materials.duplex_per_kg", "Duplex liner", "₹/kg", "Blank = your litho-lam top sheet price", REELS),
+         ("materials.duplex_per_kg", "Duplex liner", "₹/kg", "Needed before you publish when a grade or paper uses duplex", REELS),
          ("materials.duplex_back", "Duplex you stock", "duplex_back", "", REELS),
          ("materials.duplex_white_back_per_kg", "White-back duplex", "₹/kg", "Blank = the duplex price", "materials.duplex_back=white&" + REELS),
          ("materials.starch_per_kg", "Starch price", "₹/kg", "", REELS),
@@ -601,7 +600,7 @@ ESSENTIALS = [
     "printing.flexo_plate_per_cm2", "printing.flexo_makeready", "printing.flexo_per_1000",
     "operations.slot_crease.setup", "operations.slot_crease.per_1000", "operations.side_glue.per_box",
     # Mono carton
-    "carton.boards", "materials.top_sheet_per_kg", "making.pasting_per_m2",
+    "carton.boards", "making.pasting_per_m2",
     "printing.offset_plate", "printing.offset_makeready", "printing.offset_slabs",
     "carton.folder_gluer.setup", "carton.folder_gluer.per_1000",
     # Rigid
@@ -623,7 +622,7 @@ MONTHLY = [        # Q7: every mill price (what is bought by the kg, m² or shee
     "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "board_rates.inward_freight_pct",
     # mono carton
-    "carton.boards", "materials.top_sheet_per_kg",
+    "carton.boards",
     # rigid
     "rigid.greyboard", "rigid.kappa", "rigid.wraps", "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2",
 ]
@@ -1314,7 +1313,7 @@ START_NEEDED = {
     "rigid.make_per_box_by_design",      # 15 Dec (rigid v1): making ₹ a box for each design made, while the Making Quick prices
     "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_per_1000",
     # mill prices (founder, 13 Dec: needed)
-    "materials.paper_bf", "materials.starch_per_kg", "materials.top_sheet_per_kg",
+    "materials.paper_bf", "materials.starch_per_kg",
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.greyboard", "rigid.wraps",
     # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box

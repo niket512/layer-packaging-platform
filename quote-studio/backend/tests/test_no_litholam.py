@@ -156,6 +156,26 @@ class Others(unittest.TestCase):
         raw = {"capability": {"materials": ["corrugated"]}, "materials": {"papers_stocked": {"kraft": {}, "white_top": [], "duplex": [200]}}}
         self.assertIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))
 
+    def test_no_page_asks_for_the_old_top_sheet_price(self):              # 16 Dec (user): "always taking 46 ... changing it is not affecting"
+        fields = {f[0] for s in catalog.RATE_SECTIONS for f in s["fields"]}
+        for lst in (fields, catalog.MONTHLY, catalog.ESSENTIALS, catalog.START_NEEDED):
+            self.assertNotIn("materials.top_sheet_per_kg", lst)
+        self.assertNotIn("function duplexRate", JS)
+        self.assertIn("row('Duplex', 'duplex', null, get(S.draft, 'materials.duplex_per_kg'))", JS)
+
+    def test_quote_a_job_prices_the_outside_paper_picked(self):
+        import server
+        raw = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        f = {**MAILER, "print_method": "flexo", "print_colours": 1, "ply": 3, "strength": "standard", "outside_face": "white_top"}
+        sp, _ = server.test_brief(f, raw)
+        self.assertEqual(sp.get("outside_face"), "white_top")
+        self.assertEqual(roles(pricing.quote(sp, raw))[0], "White-top liner")
+        raw["capability"]["outside_faces"] = ["kraft", "duplex_grey"]
+        a = per_box(pricing.quote(server.test_brief({**f, "outside_face": "duplex_grey"}, {**raw, "materials": {**raw["materials"], "duplex_per_kg": 50}})[0],
+                                  {**raw, "materials": {**raw["materials"], "duplex_per_kg": 50}}))
+        r2 = {**raw, "materials": {**raw["materials"], "duplex_per_kg": 70}}
+        self.assertGreater(per_box(pricing.quote(server.test_brief({**f, "outside_face": "duplex_grey"}, r2)[0], r2)), a)
+
     def test_courier_no_longer_steers_a_mono_carton(self):
         import spec
         s = spec.suggest({"material": "carton", "usage": "courier", "design": "TUCK"}, None, ["corrugated", "litholam", "card"])

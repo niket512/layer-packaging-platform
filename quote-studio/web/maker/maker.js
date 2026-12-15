@@ -1441,7 +1441,7 @@ function papersStocked(path) {
     bfs.map(bf => row(`${bf} BF`, 'kraft', bf, pb[bf])),
     el('div', { class: 'psgroup muted small' }, 'Top papers'),
     row('White-top', 'white_top', null, get(S.draft, 'materials.white_top_per_kg')),
-    row('Duplex', 'duplex', null, get(S.draft, 'materials.top_sheet_per_kg')),
+    row('Duplex', 'duplex', null, get(S.draft, 'materials.duplex_per_kg')),      // 16 Dec: the duplex price itself, never the old litho-lam top sheet's
     ownPrices() ? el('p', { class: 'muted small' }, 'A GSM shown with a ₹ price carries its own price from before and still uses it.',
       infoBtn(`${path}.prices`, 'own price for a GSM')) : null);
 }
@@ -3464,7 +3464,7 @@ function secBody(sec) {
   const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0]) && !(sec.id === 'carton_line' && MARG.slice(1).includes(f[0])))
     .map(f => { tiersOff = !!sec.ess; try { return sec.id === 'carton_line' && f[0] === MARG[0] ? cartonMargins() : fieldInput(...f); } finally { tiersOff = false; } });
   const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : (gridView() ? rowsGrid(fields(sec.fields)) : el('div', { class: 'formgrid' }, fields(sec.fields)));
-  if (sec.id === 'board') { const d = duplexRate(); if (d) body.append(d); }
+
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
   if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
   if (sec.id === 'corr_printing' && (get(S.draft, 'capability.print_methods') || []).includes('offset') && !quoteTabs().some(t => t === 'carton' || t === 'rigid'))
@@ -3554,17 +3554,6 @@ function looksRight(sec) {
   return el('div', { class: 'looksright wide' },
     el('button', { type: 'button', class: 'btn line sm', onclick: () => { todo.forEach(p => { setp(S.draft, p, get(S.cat.rate_card_defaults, p)); confirmPath(p); }); saveDraft(); livePreview(); render(); } }, `Looks right: keep these ${todo.length} typical rate${todo.length === 1 ? '' : 's'}`),
     el('span', { class: 'muted small' }, 'Or type your own above.'));
-}
-
-// The litho-lam top sheet ₹/kg also prices a duplex top liner on board grades. Board and paper shows it read-only
-// when that input is on screen elsewhere, or as its only input when the factory has no litho-lam.
-function duplexRate() {
-  const grades = Object.values(get(S.draft, 'materials.grades') || {});
-  if (!grades.some(g => g && (String(g.top_paper).startsWith('duplex') || String(g.inner_paper).startsWith('duplex')))) return null;
-  const board = secById('board');
-  const f = board.fields.find(x => x[0] === 'materials.top_sheet_per_kg');
-  if (shown(f[4])) return null;                      // T5: the top sheet price is in this section already
-  return fieldInput(f[0], f[1], f[2], 'Prices the duplex top liner on your board grades');
 }
 
 // ---------------------------------------------------------------- steps (research/maker-ui-audit/sections/DECISION.md)

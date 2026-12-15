@@ -1639,9 +1639,10 @@ def test_brief(fields, rc):
     sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade")}
                                    if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
-    if faces.get("outside_face") not in pricing.outside_faces(rc):
+    full = pricing.full_rate_card(rc)                  # 16 Dec: the same lists Quote a job offers (test_options reads the full card)
+    if faces.get("outside_face") not in pricing.outside_faces(full):
         faces.pop("outside_face", None)
-    if faces.get("inside_face") not in pricing.inside_faces(rc):
+    if faces.get("inside_face") not in pricing.inside_faces(full):
         faces.pop("inside_face", None)
     return ({**sp, **faces, **({"sheet_override": ov} if ov else {})}), assumed
 

@@ -61,7 +61,7 @@ class Homes(unittest.TestCase):
 
     def test_the_top_sheet_price_and_setup_sheets_moved(self):
         where = {f[0]: s["id"] for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        self.assertEqual(where["materials.top_sheet_per_kg"], "board")
+        self.assertNotIn("materials.top_sheet_per_kg", where)                 # 16 Dec: never read, so never asked
         self.assertEqual(where["making.litholam_setup_sheets"], "wastage_corrugated")
         self.assertEqual(SEC["litholam"]["title"], "Litho-lam (offset top sheet)")
 

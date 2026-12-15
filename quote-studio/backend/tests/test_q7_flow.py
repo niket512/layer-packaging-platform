@@ -68,7 +68,7 @@ class SectionOrder(unittest.TestCase):
                   "materials.duplex_per_kg", "materials.starch_per_kg", "board_rates.ply_3", "board_rates.inward_freight_pct"):
             self.assertEqual(where[p], "board", p)
         self.assertEqual(where["carton.boards"], "carton")
-        self.assertEqual(where["materials.top_sheet_per_kg"], "board")   # T5: the litho-lam top sheet is a corrugated-tab mill price
+        self.assertNotIn("materials.top_sheet_per_kg", where)   # 16 Dec: never read since litho-lam left corrugated, so never asked
         for p in ("rigid.greyboard", "rigid.kappa"):
             self.assertEqual(where[p], "rigid_board", p)
         for p in ("rigid.wraps", "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2"):
@@ -93,9 +93,10 @@ class MonthlyMirror(unittest.TestCase):
         for p in ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shades", "materials.kraft_shade_extra",
                   "materials.white_top_by_bf", "materials.duplex_per_kg", "materials.duplex_back", "materials.duplex_white_back_per_kg",
                   "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_9", "board_rates.inward_freight_pct",
-                  "carton.boards", "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.kappa", "rigid.wraps",
+                  "carton.boards", "rigid.greyboard", "rigid.kappa", "rigid.wraps",
                   "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2"):
             self.assertIn(p, m, p)
+        self.assertNotIn("materials.top_sheet_per_kg", m)          # 16 Dec (user): editing it moved nothing
         for p in m:
             self.assertIsNotNone(owner(p), p)
 
