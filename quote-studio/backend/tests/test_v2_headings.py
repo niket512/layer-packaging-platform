@@ -23,7 +23,8 @@ class Headers(unittest.TestCase):
 
     def test_one_header_per_run_of_rows_right_above_the_first_row(self):
         rg = fn("rowsGrid")
-        self.assertIn("?.before(sheetHeadRow(rowsHeadCols()))", rg)
+        self.assertIn("first?.before(sheetHeadRow(rowsHeadCols(), ", rg)              # 16 Dec: a choice row counts as a row; never above a table with its own header
+        self.assertIn("c.matches('.field.row, .field.chiprow')", rg)
         self.assertIn("'Answer'", JS)                                   # Factory & capability says Answer, the rate tabs say Rate
         self.assertIn("'Item', S.view === 'factory' ? 'Answer' : 'Rate', 'Unit'", JS)
 

@@ -165,7 +165,7 @@ class BillAtLeast(unittest.TestCase):                           # 8.3
              "rigid": ["rigid.print.offset_min_sheets", "rigid.print.screen_card_min_sheets"]}
 
     def test_the_column_is_on_every_printing_table(self):
-        self.assertIn("{ k: 'billmin', title: 'Bill at least, sheets a colour' }", JS)
+        self.assertIn("{ k: 'billmin', title: 'Bill at least, a colour' }", JS)      # 16 Dec: two lines at most
         for paths in self.PATHS.values():
             for p in paths:
                 self.assertIn(p.split(".")[-1], JS, p)

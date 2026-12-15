@@ -2674,7 +2674,9 @@ const sheetHeadRow = (cols, cls = '') => el('div', { class: 'sheethead' + (cls ?
 const rowsHeadCols = () => ['Item', S.view === 'factory' ? 'Answer' : 'Rate', 'Unit'];
 function rowsGrid(kids, cls = '') {                       // a run of plain rows, under one header row
   const g = el('div', { class: 'formgrid rows' + (cls ? ' ' + cls : '') }, kids);
-  g.querySelector(':scope > .field.row')?.before(sheetHeadRow(rowsHeadCols()));        // right above its first row (a table or a switch may come before it)
+  // 16 Dec: at the top of the rows (a choice row first, e.g. 'Printing on corrugated', had the header under it); Factory's answers read from the left
+  const first = [...g.children].find(c => c.matches('.field.row, .field.chiprow'));      // not a table that has its own header
+  first?.before(sheetHeadRow(rowsHeadCols(), S.view === 'factory' ? 'answers' : ''));
   return g;
 }
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
@@ -2888,7 +2890,7 @@ function sheetTable(cols, rows, { first = 'Item' } = {}) {
   const tpl = `minmax(210px, 1fr) ${cols.map(c => (c.k === 'per' ? 'minmax(130px, 150px)' : 'minmax(104px, 124px)')).join(' ')}`;
   const out = el('div', { class: 'stwrap' });
   const tbl = el('div', { class: 'stbl', style: `--stcols:${tpl};min-width:${210 + cols.reduce((n, c) => n + (c.k === 'per' ? 130 : 104), 0)}px` });
-  tbl.append(el('div', { class: 'strow sthead' }, el('div', { class: 'stl' }, first), ...cols.map(c => el('div', { class: 'stc' }, c.title))));
+  tbl.append(el('div', { class: 'strow sthd' }, el('div', { class: 'stl' }, first), ...cols.map(c => el('div', { class: 'stc', 'data-col': c.k }, c.title))));      // sthd, not sthead (the card header's class: its gap and padding pushed the columns off)
   for (const r of rows) {
     const rowEl = el('div', { class: 'strow' + (r.idle ? ' idle' : '') });
     const dirty = (r.paths || []).some(p => !same(get(S.draft, p), get(S.server?.data, p)));
@@ -2930,7 +2932,7 @@ function cfgSheet(cols, defs, { first = 'Item', minOnce = new Set() } = {}) {
 }
 // 15 Dec (PANEL_MATRIX 8.3): "Bill at least" a print method: short runs are billed as this many sheets a colour (blank = off)
 const PRINT_COLS = [{ k: 'plate', title: 'Plate ₹' }, { k: 'ready', title: 'Make-ready ₹' }, { k: 'run', title: 'Run ₹' }, { k: 'per', title: 'per' },
-  { k: 'billmin', title: 'Bill at least, sheets a colour' }, { k: 'min', title: 'Minimum ₹/job' }, { k: 'other', title: 'Other ₹' }];
+  { k: 'billmin', title: 'Bill at least, a colour' }, { k: 'min', title: 'Minimum ₹/job' }, { k: 'other', title: 'Other ₹' }];
 function printSheet() {
   return cfgSheet(PRINT_COLS, [
     { label: 'Flexo', when: 'capability.print_methods~flexo', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
@@ -3065,7 +3067,7 @@ function finishUnitRow(pre = 'finishing') {
   return el('div', { class: 'wide slotswitch finunit' }, el('div', { class: 'lrow' }, el('label', {}, 'Rates are per'), infoBtn('finishing.lam_unit', 'the area your rates are for'),
     u.mixed ? el('span', { class: 'muted small' }, 'Mixed units') : null), seg, eq, ask);
 }
-const OP_COLS = { die: 'Die ₹', cutr: 'Cutting rule ₹/inch', crease: 'Creasing rule ₹/inch', perf: 'Perforation ₹/inch', setup: 'Set-up ₹/job', run: 'Run ₹', per: 'per', seg: 'Segregation ₹/1,000 boxes', film: 'Film ₹/m²', min: 'Minimum ₹/job' };
+const OP_COLS = { die: 'Die ₹', cutr: 'Cutting rule ₹/inch', crease: 'Creasing rule ₹/inch', perf: 'Perforation ₹/inch', setup: 'Set-up ₹/job', run: 'Run ₹', per: 'per', seg: 'Segregation ₹/1,000', film: 'Film ₹/m²', min: 'Minimum ₹/job' };
 const OP_ORDER = ['die', 'cutr', 'crease', 'perf', 'setup', 'run', 'per', 'seg', 'film', 'min'];
 const FIELD_COL = { die: 'die', die_base: 'die', cut_per_inch: 'cutr', rule_per_inch: 'cutr', crease_per_inch: 'crease', perf_per_inch: 'perf', setup: 'setup', segregation_per_1000: 'seg', film_per_m2: 'film' };
 const PER_WORD = { per_1000: '1,000 sheets', per_sheet: 'sheet', per_kg: 'kg of board', per_box: 'box' };

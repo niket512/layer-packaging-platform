@@ -1237,10 +1237,20 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
   font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-500); min-height: 30px; }
 .sheethead > span { padding: 0 12px; white-space: nowrap; }
 .sheethead > span:nth-child(2) { text-align: right; }
+/* 16 Dec: header columns line up with the rows under them: no inherited padding or alignment (Item left, Rate right, Unit left) */
+.formgrid.rows > .sheethead { padding: 0; }
+.sheethead > span:first-child, .sheethead > span:nth-child(3) { text-align: left; }
+.field.row .unit em { text-align: left; }
+.strow.sthd .stc[data-col=per] { text-align: left; }              /* text cells (1,000 sheets, a colour): their header reads from the left too */
+.sheethead.answers > span:nth-child(2) { text-align: left; padding-left: 20px; }   /* Factory: over the answer's text */
+
 .formgrid.rows > .sheethead:not(:first-child) { border-top: 1px solid var(--ink-200); }
 .formgrid.rows > .sheethead + .field.row { border-top: 0; }
 .bfrow-head, .sheethead.bfhead { grid-template-columns: minmax(0, 1fr) 150px 160px 40px; }
 .formgrid.rows .bfgrid > .sheethead { grid-template-columns: minmax(0, 1fr) 150px 160px; }
+@media (min-width: 561px) {      /* 16 Dec: stacked small tables line up with the BF tables (which carry a remove column) */
+  .formgrid.rows .bfcell, .formgrid.rows .bfgrid > .sheethead { grid-template-columns: minmax(0, 1fr) 150px 160px 40px; }
+}
 .formgrid.rows .bfrows > .sheethead + .bfrow { border-top: 0; }
 .formgrid.rows .bfgrid > .sheethead + .bfcell { border-top: 0; }
 /* the headers the other tables already had, in the same grey */
@@ -1298,6 +1308,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 /* a tick list is a row: its label on the left, its chips on the right */
 .formgrid.rows > .field.chiprow { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr); align-items: start; column-gap: 12px; padding: 8px 12px; border-top: 1px solid var(--ink-200); }
 .formgrid.rows > .field.chiprow > .lrow { grid-column: 1; padding-top: 7px; min-height: 0; }
+.formgrid.rows > .field.chiprow > .lrow > label { font-size: 14px; font-weight: 500; color: var(--ink); }    /* 16 Dec: the same label as every other row */
 .formgrid.rows > .field.chiprow > :not(.lrow) { grid-column: 2; }
 .formgrid.rows > .field.chiprow > .help { grid-column: 1 / -1; }
 .formgrid.rows > .field.chiprow .chipgroup { margin-bottom: 4px; }
@@ -1434,11 +1445,11 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .stbl { display: block; }
 .strow { display: grid; grid-template-columns: var(--stcols); align-items: center; border-top: 1px solid var(--ink-200); min-height: 40px; }
 .strow:first-child { border-top: 0; }
-.strow.sthead { background: var(--sheet-head, #F6F7F4); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-500); min-height: 34px; }
-.strow.sthead .stc { text-align: right; padding: 0 10px; }
-.strow.sthead .stl { padding: 0 12px; }
+.strow.sthd { background: var(--sheet-head, #F6F7F4); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-500); min-height: 34px; }
+.strow.sthd .stc { text-align: right; padding: 0 10px; }
+.strow.sthd .stl { padding: 0 12px; }
 .strow .stl { display: flex; align-items: center; gap: 6px; padding: 0 12px; min-height: 40px; position: sticky; left: 0; background: inherit; }
-.strow:not(.sthead):not(.sline) .stl { background: var(--sheet); }
+.strow:not(.sthd):not(.sline) .stl { background: var(--sheet); }
 .strow .stname { font-size: 14px; font-weight: 500; }
 .strow .stc { padding: 4px 6px; min-width: 0; }
 .strow .stc input, .strow .stc select { width: 100%; height: 32px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; background: var(--sheet); text-align: right; font: 500 13.5px var(--mono, ui-monospace, monospace); }
@@ -1457,7 +1468,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .strow .stl .qany { white-space: nowrap; }
 .strow .stl .qrm { margin-left: auto; width: 28px; height: 28px; border: 0; background: transparent; color: var(--ink-500); cursor: pointer; }
 .strow .stl .qfromi { width: 6.2em; height: 30px; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 8px; text-align: right; font: 500 13.5px var(--mono, ui-monospace, monospace); background: var(--sheet); }
-.strow.sthead { border-radius: 0; }
+.strow.sthd { border-radius: 0; }
 .strow .stc.hasun { position: relative; }
 .strow .stc.hasun input { padding-right: 58px; }
 .strow .stc .stun { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: var(--ink-500); pointer-events: none; white-space: nowrap; }
