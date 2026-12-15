@@ -1623,3 +1623,10 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 /* 17 Dec (RIGID_WRAPS W2): a wrap's GSM rates under its row */
 .rwr .rrow.rsub { display: block; padding: 0 0 10px 12px; border-top: 0; }
 .rwr .cbname { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.rwr .wgrates { display: flex; flex-direction: column; gap: 4px; }
+.rwr .wgrates .wgr { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 6px; }
+.rwr .wgl { align-self: center; }
+.rwr .wgrates .wgr { display: flex; align-items: center; gap: 8px; padding-left: 12px; }
+.rwr .wgrates .wgr > span { white-space: nowrap; min-width: 56px; }
+.rwr .wgrates .wgr > input { flex: 1; min-width: 0; }
+.rwr .rrow > b { align-self: center; }

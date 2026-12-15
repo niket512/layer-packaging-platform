@@ -4403,7 +4403,7 @@ def wrap_row(rc, s):
         return wr
     g = s.get("wrap_gsm") if s.get("wrap_gsm") in gs else gs[0]
     gr = wr.get("gsm_rates") if isinstance(wr.get("gsm_rates"), dict) else {}
-    if wr.get("price_by") == "gsm" and _isnum(gr.get(f"{g:g}")):
+    if len(gs) > 1 and _isnum(gr.get(f"{g:g}")):              # 17 Dec (user): kept in several GSMs = priced by GSM (each one asked)
         wr["rate"] = gr[f"{g:g}"]
     wr["gsm"] = g
     return wr

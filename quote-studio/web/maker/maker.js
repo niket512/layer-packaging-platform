@@ -795,7 +795,9 @@ const stockedRows = (p, v) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
   if (p === 'carton.boards') return Object.fromEntries(Object.entries(v).filter(([, b]) => b && b.offered !== false && (Array.isArray(b.gsm) ? b.gsm.length : b.gsm))
     .map(([k, b]) => [k, b.price_by === 'gsm' ? { gsm_prices: Object.fromEntries((b.gsm || []).map(g => [g, (b.gsm_prices || {})[g] ?? null])) } : { per_kg: b.per_kg ?? null }]));      // 17 Dec (PRICE_BASIS): the switch's side only
-  if (p === 'rigid.wraps') { const t = (get(S.draft, 'capability.rigid.wraps') || []).map(String); return Object.fromEntries(Object.entries(v).filter(([k]) => t.includes(String(k)))); }
+  if (p === 'rigid.wraps') { const t = (get(S.draft, 'capability.rigid.wraps') || []).map(String), wg = get(S.draft, 'capability.rigid.wrap_gsms') || {};
+    return Object.fromEntries(Object.entries(v).filter(([k]) => t.includes(String(k))).map(([k, w]) => [k, (wg[k] || []).length > 1      // 17 Dec: by GSM, each GSM's rate
+      ? { gsm_rates: Object.fromEntries(wg[k].map(g => [g, (w?.gsm_rates || {})[g] ?? null])) } : { rate: w?.rate ?? null }])); }
   return v;
 };
 const unconfirmed = (p, v) => {
@@ -1482,22 +1484,17 @@ function rigidWraps(path) {
           if (p_.length === 2 && p_.every(n => n > 0)) rigidPut(path, r.k, 'sheet_in', p_); else toast('Write the sheet as width x length in inches, e.g. 20x30'); } }),
         el('em', {}, 'in'), infoBtn(`${path}.*.sheet_in`, 'sheet size')) : null;
       const rateUnit = { m2: ['₹/m²', 'rupees per square metre'], sheet: ['₹/sheet', 'rupees per sheet'], kg: ['₹/kg', 'rupees per kg'] }[u];
-      // 17 Dec (RIGID_WRAPS W1 / W2): a wrap kept in several GSMs: those GSMs (from Factory), and One rate | By GSM
+      // 17 Dec (RIGID_WRAPS W1 / W2; user: "assume the users will input by GSM"): a wrap kept in several GSMs is priced by GSM, one rate a GSM
       const gsms = ((get(S.draft, 'capability.rigid.wrap_gsms') || {})[r.k] || []).slice().sort((a, b) => a - b);
-      const byG = gsms.length > 1 && r.row.price_by === 'gsm';
-      const gsmCell = gsms.length ? el('span', { class: 'muted small' }, gsms.join(' · ') + ' GSM') : num_('gsm', 'GSM', 'GSM');
-      const pickB = to => { if (to === 'gsm' && typeof r.row.rate === 'number') { const gr = { ...(r.row.gsm_rates || {}) }; for (const g of gsms) if (typeof gr[g] !== 'number') gr[g] = r.row.rate; rigidPut(path, r.k, 'gsm_rates', gr); }
-        rigidPut(path, r.k, 'price_by', to); draw(); };
-      const sw = gsms.length > 1 ? el('div', { class: 'seg sheetmode cbsw', role: 'group', 'aria-label': `${r.lab}: price` }, [['one', 'One rate'], ['gsm', 'By GSM']].map(([m_, t_]) =>
-        el('button', { type: 'button', class: (byG ? 'gsm' : 'one') === m_ ? 'on' : '', onclick: () => pickB(m_) }, t_))) : null;
-      const byRates = byG ? el('div', { class: 'gsmowns' }, gsms.map(g => el('label', { class: 'gsmown' }, el('span', { class: 'muted small' }, `${g} GSM`),
-        el('input', { type: 'number', step: 'any', min: 0, value: (r.row.gsm_rates || {})[g] ?? '', 'aria-label': `${r.lab} ${g} GSM, ${rateUnit[1]}`,
+      const byG = gsms.length > 1;
+      const gsmCell = byG ? el('span', { class: 'muted small wgl' }, gsms.join(' · ') + ' GSM') : num_('gsm', 'GSM', 'GSM');
+      const rateCell = byG ? el('div', { class: 'wgrates' }, gsms.map(g => el('label', { class: 'unit wgr' }, el('span', { class: 'muted small' }, `${g} GSM`),
+        el('input', { type: 'number', step: 'any', min: 0, value: (r.row.gsm_rates || {})[g] ?? '', class: rowBad(path, r.k, 'gsm_rates'), 'aria-label': `${r.lab} ${g} GSM, ${rateUnit[1]}`,
           oninput: e => { const gr = { ...(get(S.draft, `${path}.${r.k}.gsm_rates`) || {}) }; const v = numOrNull(e.target.value); if (v == null) delete gr[g]; else gr[g] = v; rigidPut(path, r.k, 'gsm_rates', gr); } }),
-        el('em', {}, rateUnit[0])))) : null;
-      return [el('div', { class: 'rrow', 'data-rk': [...path.split('.'), r.k].join('|') }, el('div', { class: 'cbname' }, el('b', {}, r.lab), sw), gsmCell, seg,
-        el('div', {}, byG ? el('span', { class: 'muted small' }, 'By GSM, below') : num_('rate', rateUnit[0], rateUnit[1]), sz), num_('hand_factor', '×', 'wrapping time factor, blank is 1')),
-      byRates ? el('div', { class: 'rrow rsub' }, byRates) : null];
-    }).flat());
+        el('em', {}, rateUnit[0])))) : num_('rate', rateUnit[0], rateUnit[1]);
+      return el('div', { class: 'rrow', 'data-rk': [...path.split('.'), r.k].join('|') }, el('b', {}, r.lab), gsmCell, seg,
+        el('div', {}, rateCell, sz), num_('hand_factor', '×', 'wrapping time factor, blank is 1'));
+    }));
     paintRowEdits(host);
   }
   draw();

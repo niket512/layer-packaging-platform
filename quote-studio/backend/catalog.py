@@ -1432,6 +1432,11 @@ def _met(path, raw):
         cap = "capability.rigid.greyboard" if path == "rigid.greyboard" else "capability.rigid.wraps"
         key = "per_kg" if path == "rigid.greyboard" else "rate"
         ticks = _ticked(raw, cap, [])
+        if path == "rigid.wraps":                       # 17 Dec (RIGID_WRAPS W2): a wrap kept in several GSMs: each GSM's rate
+            wg = _raw_get(raw, "capability.rigid.wrap_gsms") or {}
+            multi = lambda t: isinstance(wg, dict) and len(wg.get(str(t)) or []) > 1      # noqa: E731
+            return bool(ticks) and isinstance(v, dict) and all(isinstance(v.get(str(t)), dict) and (
+                all(_num((v[str(t)].get("gsm_rates") or {}).get(f"{g:g}")) for g in wg[str(t)]) if multi(t) else _num(v[str(t)].get(key))) for t in ticks)
         return bool(ticks) and isinstance(v, dict) and all(isinstance(v.get(str(t)), dict) and _num(v[str(t)].get(key)) for t in ticks)
     if path == "rigid.make_per_box_by_design":                # a rate for each rigid design made; on the detail side the hand rows answer it
         made = _ticked(raw, "capability.rigid.designs", None) or [d for d in pricing.rigid_designs(pricing.full_rate_card(raw))]

@@ -36,9 +36,9 @@ class Wraps(unittest.TestCase):
         k = card()
         k["capability"]["rigid"]["wrap_gsms"] = {"art": [128, 157]}
         k.setdefault("rigid", {}).setdefault("wraps", copy.deepcopy(pricing.full_rate_card(k)["rigid"]["wraps"]))
-        k["rigid"]["wraps"]["art"].update(price_by="gsm", gsm_rates={"157": 200})
+        k["rigid"]["wraps"]["art"]["gsm_rates"] = {"157": 200}
         self.assertEqual(pricing.wrap_row(pricing.full_rate_card(k), {"wrap": "art", "wrap_gsm": 157})["rate"], 200)
-        k["rigid"]["wraps"]["art"]["price_by"] = "one"
+        k["capability"]["rigid"]["wrap_gsms"] = {"art": [157]}                # one GSM: the one rate, as before
         self.assertNotEqual(pricing.wrap_row(pricing.full_rate_card(k), {"wrap": "art", "wrap_gsm": 157})["rate"], 200)
 
     def test_old_card_as_before(self):                                  # W6
