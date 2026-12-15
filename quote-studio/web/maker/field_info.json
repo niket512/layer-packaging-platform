@@ -1612,7 +1612,7 @@
  {
   "key": "materials.duplex_per_kg",
   "label": "Duplex liner",
-  "text": "Per kg of duplex paper you buy for a duplex liner. Blank uses your litho-lam top sheet price, as before. Example: ₹45/kg."
+  "text": "Per kg of duplex paper, before 16 Dec one price for both backs. Each back now has its own price under Paper prices."
  },
  {
   "key": "materials.duplex_back",

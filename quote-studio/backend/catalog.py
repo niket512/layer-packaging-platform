@@ -126,15 +126,15 @@ RATE_SECTIONS = [
     {"id": "carton_printing", "view": "factory", "tab": "carton", "title": "Printing",
      "intro": "What you print on mono cartons. Give each method its rates under Quotation → Mono carton.",
      "fields": [
-         ("capability.print_methods_by_type.carton", "Printing on cartons", "multi:print_method_card", "Tick what you print on mono cartons", CARD),
-         ("carton.max_colours", "Colours on cartons, at most", "colours", "Blank: what your press prints", CARD),
-         ("capability.pantone_by_type.carton", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", CARD),
+         ("capability.print_methods_by_type.carton", "Printing on cartons", "multi:print_method_card", "Tick what you print on mono cartons", "capability.materials~carton"),     # 16 Dec (FIXLIST 1.2): card or flute
+         ("carton.max_colours", "Colours on cartons, at most", "colours", "Blank: what your press prints", "capability.materials~carton&capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~digital|capability.print_methods_by_type.carton~screen"),
+         ("capability.pantone_by_type.carton", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", "capability.materials~carton&capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.carton~digital|capability.print_methods_by_type.carton~screen"),
      ]},
     {"id": "carton_finishes", "view": "factory", "tab": "carton", "title": "Finishes and effects",
      "intro": "Only what you do on mono cartons. Give each its rate under Quotation → Mono carton.",
      "fields": [
-         ("capability.finishes_by_type.carton", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on", CARD),
-         ("capability.extras_by_type.carton", "Effects", "multi:extras_effects", "Brands see only the ones you tick", CARD),
+         ("capability.finishes_by_type.carton", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on", "capability.materials~carton"),
+         ("capability.extras_by_type.carton", "Effects", "multi:extras_effects", "Brands see only the ones you tick", "capability.materials~carton"),
          ("capability.extras_metallic", "Metallic board or top sheet", "extra_tick:metallic_paper", "Tick if you print on metallic board or a metallic top sheet. It costs more per m² than plain board", "capability.materials~carton"),     # 16 Dec (FACTORY_FIRST_MATRIX F9)
      ]},
     {"id": "machines_carton", "view": "factory", "tab": "carton", "title": "Machines you run", "machines": "carton",
@@ -177,7 +177,7 @@ RATE_SECTIONS = [
      ]},
     {"id": "carton_addons", "view": "factory", "tab": "carton", "title": "Inserts and add-ons",
      "fields": [
-         ("capability.inserts_by_type.carton", "Inserts you offer", "multi:insert_kind", "Bought kinds at your price; the others are made from your board and die", CARD),
+         ("capability.inserts_by_type.carton", "Inserts you offer", "multi:insert_kind", "Bought kinds at your price; the others are made from your board and die", "capability.materials~carton"),     # 16 Dec (FIXLIST 1.2): card or flute
      ]},
     {"id": "designs_rigid", "view": "factory", "tab": "rigid", "title": "Rigid designs you make", "special": "designs",
      "material": "rigid",
@@ -188,8 +188,8 @@ RATE_SECTIONS = [
      "fields": [
          ("capability.print_methods_by_type.rigid", "Printing on wraps", "multi:print_method_rigid", "Tick what you print on rigid wraps", RIGID),
          ("rigid.wrap_printed", "Wraps are", "wrap_printed", "Printed here uses your printing rates under Quotation → Rigid. Bought printed uses your price for a printed sheet", RIGID),
-         ("rigid.max_colours", "Colours on wraps, at most", "colours", "Blank: what your press prints", RIGID),
-         ("capability.pantone_by_type.rigid", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", RIGID),
+         ("rigid.max_colours", "Colours on wraps, at most", "colours", "Blank: what your press prints", "capability.materials~rigid&capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen"),
+         ("capability.pantone_by_type.rigid", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", "capability.materials~rigid&capability.print_methods_by_type.rigid~offset|capability.print_methods_by_type.rigid~digital|capability.print_methods_by_type.rigid~screen"),
      ]},
     {"id": "rigid_finishes", "view": "factory", "tab": "rigid", "title": "Finishes and effects",
      "intro": "Only what you do on rigid boxes. Give each its rate under Quotation → Rigid.",
@@ -235,11 +235,11 @@ RATE_SECTIONS = [
     {"id": "minimum_order", "view": "factory", "tab": "common", "title": "Minimum orders",
      "intro": "The smallest order you take for each box type. Smaller orders still reach you, marked for review.",
      "fields": [
-         ("capability.min_qty", "Corrugated minimum order", "boxes", "Smaller corrugated orders still reach you, marked Below your MOQ"),
-         ("carton.min_qty", "Mono carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", CARD),
+         ("capability.min_qty", "Corrugated minimum order", "boxes", "Smaller corrugated orders still reach you, marked Below your MOQ", "capability.materials~corrugated"),
+         ("carton.min_qty", "Mono carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", "capability.materials~carton"),
          ("rigid.min_qty", "Rigid minimum order", "boxes", "Smaller rigid orders still reach you, marked Below your rigid MOQ", RIGID),
          ("making.min_job_value", "Minimum job value", "₹", "Small orders are topped up to this, for every box type"),
-         ("carton.min_job_value", "Mono carton minimum job value", "₹", "Blank: the minimum job value above", CARD),        # 15 Dec (PANEL_MATRIX 8.4)
+         ("carton.min_job_value", "Mono carton minimum job value", "₹", "Blank: the minimum job value above", "capability.materials~carton"),        # 15 Dec (PANEL_MATRIX 8.4)
          ("rigid.min_job_value", "Rigid minimum job value", "₹", "Blank: the minimum job value above", RIGID),
      ]},
     # "Dies you already hold" removed from Factory & capability (founder, 6 Dec). Saved dies still price (pricing.match_die);
@@ -387,8 +387,8 @@ RATE_SECTIONS = [
      "intro": "Your carton line. GSM you stock and what each board costs delivered.",
      "fields": [
          ("carton.boards", "Carton boards", "table:carton_prices", "₹ per kg delivered for each board you stock (Factory → Mono carton). Tap a GSM to give it its own price", CARD),
-         ("finishing.metallic_paper_unit", "Metallic paper priced", "metallic_unit", "", "capability.extras_by_type.corrugated~metallic_paper"),
-         ("finishing.metallic_paper_premium", "Metallic paper extra", "₹/m²", "", "capability.extras_by_type.corrugated~metallic_paper"),
+         ("finishing.metallic_paper_unit", "Metallic paper priced", "metallic_unit", "", "capability.extras~metallic_paper"),
+         ("finishing.metallic_paper_premium", "Metallic paper extra", "₹/m²", "", "capability.extras~metallic_paper"),
      ]},
     {"id": "carton_cutter", "view": "quote", "tab": "carton", "title": "Die-cutting, carton line",
      "intro": "Your platen or Bobst for card cartons and rigid wraps. Blank uses your corrugated die-cutting rates.",
@@ -1586,7 +1586,7 @@ def own_rates_needed(raw):
         return sorted(p for p in out if p not in ina)
     cap = (raw or {}).get("capability") or {}
     for typ, pre in (("carton", "carton"), ("rigid", "rigid")):
-        if typ not in made or (typ == "carton" and "card" not in (cap.get("carton_backings") or [])):
+        if typ not in made:                                   # 16 Dec (FIXLIST 1.2): card or flute
             continue
         by_f, by_x = (cap.get("finishes_by_type") or {}).get(typ), (cap.get("extras_by_type") or {}).get(typ)     # D1: this type's own lists
         fins = [f for f in (by_f if isinstance(by_f, list) else cap.get("finishes") or []) if f in pricing.LAMINATIONS + pricing.COATINGS]
@@ -1640,9 +1640,9 @@ def onboarding_status(raw):
             order.setdefault(f[0], (i, j))
     mine = [p for p in START_NEEDED if p in shown_paths and (p != "capability.carton_backings" or "carton" in pricing.materials_offered(raw))]
     todo = sorted((p for p in mine if not _met(p, raw)), key=lambda p: (order.get(p, (999, 0)), p))
-    mach = machines_needed(raw)                               # 16 Dec (PUBLISH_BLOCKERS D2): counted where the factory sees them
-    return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo] + [{"path": p, "label": l} for p, l in mach],
-            "total": len(mine) + len(mach)}
+    extra = [(p, l) for p, l in onboarding_needed(raw) if p not in START_NEEDED]       # 16 Dec (FIXLIST C1): the same list the publish checks
+    return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo] + [{"path": p, "label": l} for p, l in extra],
+            "total": len(mine) + len(extra)}
 
 
 SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty", "rigid.cut_per_blank_by_qty"}
@@ -1693,6 +1693,9 @@ def blank_paths(raw):
                         ("capability.rigid.linings", []), ("rigid.boards", []), ("capability.max_sheet_mm", None),
                         ("rigid.board_sheets", None), ("rigid.board_sheet_mm", None), ("capability.split_big_boxes", False),
                         ("making.conversion_includes_cutting", False), ("making.conversion_includes_joining", False)):
+        if _raw_get(raw, path_) is None:
+            out.append([path_.split("."), repl])
+    for path_, repl in (("board_source", None), ("capability.press_max_mm", None), ("capability.print_methods", ["none"])):    # 16 Dec (FIXLIST 1.4, C2, 3.3)
         if _raw_get(raw, path_) is None:
             out.append([path_.split("."), repl])
     for k_ in ("outside_faces", "inside_faces"):              # 16 Dec (DUPLEX_KINDS, NEW_FACTORY_START): papers start as brown kraft only

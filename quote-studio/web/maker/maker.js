@@ -278,7 +278,7 @@ async function loadMaker(id) {
   S.draft = local && local.data ? local.data : clone(S.server.data);
   for (const p of Object.keys(RIGID_TICK_DEFAULTS)) {   // a draft saved before rigid existed: take the server's ticks
     const cur = get(S.draft, p), srv = get(S.server.data, p);
-    if ((!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());
+    if (everPublished() && (!Array.isArray(cur) || !cur.length) && Array.isArray(srv) && srv.length) setp(S.draft, p, srv.slice());     // 16 Dec (FIXLIST D3)
   }
   for (const p of ['capability.rigid.kappa', 'capability.rigid.linings', 'capability.finishes_by_type', 'capability.extras_by_type', 'capability.inserts_by_type', 'capability.pantone_by_type',
     'carton.strip_offered', 'carton.hand_paste', 'carton.folder_gluer.crash_lock', 'commercial.charges_tools'])      // 15 Dec (Factory matrix): an old draft
@@ -785,7 +785,9 @@ function fieldInput(path, label, unit, help) {
       const by = get(S.draft, `capability.${byM[1]}_by_type`) || {};
       if (byM[1] === 'pantone') setp(S.draft, 'capability.pantone', Object.values(by).some(v => v === true) ? true : Object.values(by).every(v => v === false) ? false : null);
       else if (byM[1] === 'inserts') setp(S.draft, 'capability.inserts', Object.values(by).some(v => Array.isArray(v) && v.length));
-      else { const all = [...new Set(Object.values(by).flatMap(v => v || []))]; setp(S.draft, `capability.${byM[1]}`, byM[1] === 'finishes' && !all.includes('none') ? ['none', ...all] : all); }
+      else { const all = [...new Set(Object.values(by).flatMap(v => v || []))];
+        if (byM[1] === 'extras' && (get(S.draft, 'capability.extras') || []).includes('metallic_paper') && !all.includes('metallic_paper')) all.push('metallic_paper');   // 16 Dec (FIXLIST 4.3): the metallic tick stays
+        setp(S.draft, `capability.${byM[1]}`, byM[1] === 'finishes' && !all.includes('none') ? ['none', ...all] : all); }
     }
     if (path.startsWith('capability.print_methods_by_type.')) {                           // 15 Dec: each box type's methods; the one list stays their union
       const by = get(S.draft, 'capability.print_methods_by_type') || {}, all = new Set(['corrugated', 'carton', 'rigid'].flatMap(k => by[k] || []));
@@ -1388,7 +1390,7 @@ function rigidWraps(path) {
   const short = { kg: 'Per kg', m2: 'Per m²', sheet: 'Per sheet' };
   function draw() {
     const rows = rigidRows(path, 'capability.rigid.wraps', 'rigid_wrap');
-    if (!rows.length) { host.replaceChildren(el('p', { class: 'muted small' }, 'Tick the wrap papers you use under Factory & capability first.')); return; }
+    if (!rows.length) { host.replaceChildren(el('p', { class: 'muted small' }, 'Tick the wrap papers you use under Factory & capability → Rigid → What you stock first.')); return; }
     const head = (t, k, a) => el('span', { class: 'lrow' }, t, infoBtn(`${path}.*.${k}`, a));
     host.replaceChildren(el('div', { class: 'rrow head muted small' }, el('span', {}, 'Paper'), head('GSM', 'gsm', 'wrap GSM'),
       head('Priced', 'unit', 'how the wrap is priced'), head('Rate', 'rate', 'wrap rate'), head('Time ×', 'hand_factor', 'wrapping time factor')),
@@ -1518,7 +1520,7 @@ function comboTicks(path, label) {
     const list = [...cur].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     setp(S.draft, path, list);
     setp(S.draft, 'capability.plies', [...new Set(list.map(comboPly))].sort((a, b) => a - b));
-    setp(S.draft, 'capability.flutes', ['E', 'B', 'C', 'A', 'F'].filter(f => list.some(x => x.includes(f))));
+    setp(S.draft, 'capability.flutes', ['E', 'B', 'C', 'A', 'F', 'G'].filter(f => list.some(x => x.includes(f))));     // 16 Dec (FIXLIST 2.1): G too
     saveDraft(); livePreview(); render();
   };
   const group = (title, ply, list) => el('div', { class: 'cgroup' }, el('div', { class: 'cgt muted small' }, title, ply ? el('span', {}, ` · ${ply}-ply`) : null),
@@ -2201,6 +2203,8 @@ function machineCards(type, secId) {
   // 16 Dec (user: "only one machine is coming"): every machine is a tick the factory answers, not only the ones its designs need
   const list = S.cat.machines[type].filter(m => type !== 'corrugated' || !(m.key === 'window_patch' && carton));
   const bk = get(S.draft, 'capability.carton_backings') || [];
+  if (type === 'carton' && !bk.includes('card') && bk.includes('flute'))           // 16 Dec: card-carton machines don't apply to cartons on flute
+    for (let i = list.length - 1; i >= 0; i--) if (String(list[i].tick.path).startsWith('carton.')) list.splice(i, 1);
   if (type === 'carton' && bk.includes('flute') && !madeTypes().includes('corrugated')) {      // 16 Dec (PUBLISH_BLOCKERS D1): the same tick, no new setting
     for (const key of ['die_cut', 'side_glue']) {                // punched and side-glued on the corrugated machines
       const dc = S.cat.machines.corrugated.find(m => m.key === key);
@@ -2618,7 +2622,7 @@ function designsBlock(mat) {
         boxArt(hero), el('b', {}, f.label), el('span', { class: 'cnt' }, `${n} of ${f.designs.length} selected`));
     })),
     blocked.length ? el('div', { class: 'flags' }, el('div', { class: 'flag' },
-      `${blocked.length} selected design${blocked.length > 1 ? 's need' : ' needs'} an operation you haven't switched on (tick "I run this" under Quotation): `,
+      `${blocked.length} selected design${blocked.length > 1 ? 's need' : ' needs'} a machine you haven't ticked (Factory & capability → Machines you run): `,
       blocked.slice(0, 4).map(d => d.name).join(', '), blocked.length > 4 ? '…' : '')) : null,
     el('div', { class: 'brow' },
       el('button', { type: 'button', class: 'btn', onclick: () => { S.designMat = mat; go('designs'); } }, 'Choose designs'),
@@ -2630,10 +2634,10 @@ function designsBlock(mat) {
 
 // "Not chosen yet": the count is this box type's designs only; mono carton says how many are on card and on flute
 function notChosenText(mat, sel) {
-  if (mat === 'rigid') return `Not chosen yet. Until you do, we assume all ${sel.size} rigid designs.`;
+  if (mat === 'rigid') return `Not chosen yet. Tick the rigid designs you make; until you do, all ${sel.size} are offered.`;     // 16 Dec (FIXLIST 5.3)
   const onCard = [...sel].filter(c => (designByCode(c)?.materials || []).includes('card')).length;
   const split = mat === 'carton' && backings().includes('flute') && onCard < sel.size ? ` (${onCard} on card, ${sel.size - onCard} on flute)` : '';
-  return `Not chosen yet. Until you do, we assume the ${sel.size} ${mat === 'carton' ? 'carton' : 'corrugated'} designs${split} that match the box styles you set up earlier.`;
+  return `Not chosen yet. Tick the ${mat === 'carton' ? 'carton' : 'corrugated'} designs you make; until you do, the ${sel.size}${split} your machines can make are offered.`;     // 16 Dec (FIXLIST 5.3)
 }
 
 function designsView() {
@@ -2684,7 +2688,7 @@ function designsView() {
         el('b', {}, d.name), el('span', { class: 'code' }, codeLabel(d.code)),
         common.has(d.code) ? el('span', { class: 'common' }, 'Common') : null,
         can.ok ? null : el('span', { class: 'need' }, can.why, '. ',
-          el('button', { type: 'button', class: 'linkish', onclick: e => { e.preventDefault(); go('quote', d.cut === 'slotter' || (S.cat.joint_ops[d.joint] || []).some(k => ['side_glue', 'stitch', 'tape_joint', 'lock_bottom'].includes(k)) ? 'joints' : 'cutting'); } }, 'Tick it under Quotation')));
+          el('button', { type: 'button', class: 'linkish', onclick: e => { e.preventDefault(); go('factory', S.designMat === 'rigid' ? 'rigid_make' : S.designMat === 'carton' ? 'machines_carton' : 'machines_corrugated'); } }, 'Tick it under Machines you run')));     // 16 Dec (FIXLIST 5.2)
       box.onchange = () => { card.classList.toggle('on', box.checked); toggle([d.code], box.checked); };
       counters.push(() => { box.checked = sel.has(d.code); card.classList.toggle('on', box.checked); });
       return card;
@@ -3050,6 +3054,30 @@ const slabList = l => (Array.isArray(get(S.draft, l.path)) ? get(S.draft, l.path
 // lines everywhere: "1+" and "+ range" on its row, grey "from [n] and over" lines under it. Boxes (rates_by_qty); a card's older sheet
 // tiers (qty_rates) are shown the same way, labelled sheets.
 const pendRange = new Map();
+// 16 Dec (user: "ranges are getting updated randomly on pressing enter"): a range's start box. It used to commit only on blur and redraw
+// the page in the same moment focus moved, so Enter lost focus, the rate typed next went nowhere and "+ range" reopened the same
+// range (its start then overwritten). Enter now commits and moves to this range's rate box; a click elsewhere commits, then redraws once
+// focus has landed and puts focus back on the box that was clicked.
+function rangeStartBox(x, aria, rateLabel, takenBy, apply) {
+  const commit = (input, toRate) => {
+    const old = Number(x.min_qty), to = Math.round(Number(input.value)), ok = to >= 2 && !takenBy(to);
+    if (ok && to !== old) apply(to);
+    setTimeout(() => {
+      const a = document.activeElement, lab = toRate ? rateLabel(ok ? to : old) : a?.getAttribute?.('aria-label');
+      const want = ok && lab === rateLabel(old) ? rateLabel(to) : lab;
+      render();
+      let tries = 0;                                   // the redraw may land a frame later: wait for the new box
+      const put = () => {
+        const n = want && [...document.querySelectorAll('input, select, button')].find(z => z.isConnected && z.getAttribute('aria-label') === want);
+        if (n) { n.focus(); n.select?.(); } else if (tries++ < 10) requestAnimationFrame(put);
+      };
+      put();
+    }, 0);
+  };
+  return el('input', { class: 'qfromi', type: 'number', min: 2, step: 1, value: x.min_qty, 'aria-label': aria,
+    onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); e.target.dataset.done = '1'; commit(e.target, true); } },
+    onchange: e => { if (e.target.dataset.done) { delete e.target.dataset.done; return; } commit(e.target, false); } });
+}
 function rangeSpec(path) {
   const legacy = q4Tiers(path), key = legacy ? 'rate' : 'value', rk = `rates_by_qty.${bqKey(path)}`;
   const raw = () => (legacy ? (S.draft.qty_rates || {})[path] : get(S.draft, rk)) || [];
@@ -3070,12 +3098,8 @@ function rangeLines(path, label, build) {
     pendRange.set(path, { min_qty: nextSlabStart(last, 2), [sp.key]: null }); render();
   } }, '+ range');
   const lines = items.map(([x, isPend], i) => {
-    const from = el('input', { class: 'qfromi', type: 'number', min: 2, step: 1, value: x.min_qty, 'aria-label': `Range ${i + 2} starts at, ${sp.word}`,
-      onchange: e => {
-        const to = Math.round(Number(e.target.value));
-        if (!(to >= 2) || items.some(([y]) => y !== x && Number(y.min_qty) === to)) { render(); return; }
-        x.min_qty = to; if (!isPend) sp.set(sp.get()); render();
-      } });
+    const from = rangeStartBox(x, `Range ${i + 2} starts at, ${sp.word}`, n => `${label}, from ${num(n)} ${sp.word}`,
+      to => items.some(([y]) => y !== x && Number(y.min_qty) === to), to => { x.min_qty = to; if (!isPend) sp.set(sp.get()); });
     const val = el('input', { type: 'number', step: 'any', min: 0, value: x[sp.key] ?? '', placeholder: prevOf(i) != null ? String(prevOf(i)) : '', 'aria-label': `${label}, from ${num(x.min_qty)} ${sp.word}`,
       oninput: e => {
         const v = numOrNull(e.target.value);
@@ -3149,14 +3173,14 @@ const PRINT_COLS = [{ k: 'plate', title: 'Plate ₹' }, { k: 'ready', title: 'Ma
   { k: 'billmin', title: 'Bill at least, a colour' }, { k: 'min', title: 'Minimum ₹/job' }, { k: 'other', title: 'Other ₹' }];
 function printSheet() {
   return cfgSheet(PRINT_COLS, [
-    { label: 'Flexo', when: 'capability.print_methods~flexo', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
+    { label: 'Flexo', when: 'capability.print_methods_by_type.corrugated~flexo',     // 16 Dec (FIXLIST 4.2): this box type's own run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
       cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹'], readyx: ['printing.flexo_makeready_extra', '₹/colour'], run: ['printing.flexo_per_1000'], billmin: ['printing.flexo_min_sheets', 'sheets'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Offset on board', when: 'capability.print_methods_by_type.corrugated~offset', run: 'run', per: '1,000 sheets, a colour',     // 16 Dec (C1): the one control
       cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹'], readyx: ['printing.board_offset_setup_extra', '₹/colour'], run: ['printing.board_offset_per_1000'], billmin: ['printing.board_offset_min_sheets', 'sheets'],
         other: ['printing.board_offset_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
-    { label: 'Digital', when: 'capability.print_methods~digital', run: 'run', per: 'm² of sheet',
+    { label: 'Digital', when: 'capability.print_methods_by_type.corrugated~digital', run: 'run', per: 'm² of sheet',
       cells: { ready: ['printing.digital_setup', '₹/job'], run: ['printing.digital_per_m2'], other: ['printing.digital_white_per_m2', 'white ₹/m²'] } },
-    { label: 'Screen', when: 'capability.print_methods~screen', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.screen',
+    { label: 'Screen', when: 'capability.print_methods_by_type.corrugated~screen', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.screen',
       cells: { ready: ['printing.screen_setup', '₹/colour'], run: ['printing.screen_per_1000'], billmin: ['printing.screen_min_sheets', 'sheets'] } },
   ], { first: 'Method' });
 }
@@ -3425,12 +3449,8 @@ function treeQty(l, idle) {
   }
   const rows = lines.map(([x, isPend], i) => {
     const prev = i ? lines[i - 1][0][key] : (base ? get(S.draft, base) : (extras[0] ? null : null));
-    const from = el('input', { class: 'qfromi', type: 'number', min: 2, step: 1, value: x.min_qty, 'aria-label': `Range ${i + 2} starts at, boxes`,
-      onchange: e => {
-        const to = Math.round(Number(e.target.value)), others = lines.filter(([y]) => y !== x).map(([y]) => Number(y.min_qty));
-        if (!(to >= 2) || others.includes(to)) { render(); return; }
-        x.min_qty = to; if (!isPend) saveSlabs(slabsNow()); render();
-      } });
+    const from = rangeStartBox(x, `Range ${i + 2} starts at, boxes`, n => `${l.label}, from ${num(n)} boxes`,
+      to => lines.some(([y]) => y !== x && Number(y.min_qty) === to), to => { x.min_qty = to; if (!isPend) saveSlabs(slabsNow()); });
     const val = el('input', { type: 'number', step: 'any', min: 0, value: x[key] ?? '', placeholder: prev != null ? String(prev) : '', 'aria-label': `${l.label}, from ${num(x.min_qty)} boxes`,
       oninput: e => {
         const v = numOrNull(e.target.value);
@@ -3649,7 +3669,7 @@ function treeSecBody(sec) {
       'Your wraps are bought printed, so no printing rates apply. Your price for a printed sheet is under Wrap paper above.'))];
   if (!kids.length && PRINT_NODES[n.id]) {          // 15 Dec: a component never drops out of its place; no method ticked says so
     return [null, el('div', { class: 'tree wide', 'data-node': n.id }, el('p', { class: 'tnote' },
-      `No printing on ${PRINT_NODES[n.id]}. Tick the methods you run under Factory & capability → ${n.id === 'carton_print' ? 'Carton line' : 'Rigid boxes'}.`))];
+      `No printing on ${PRINT_NODES[n.id]}. Tick the methods you run under Factory & capability → ${n.id === 'carton_print' ? 'Mono carton → Printing' : 'Rigid → Printing'}.`))];
   }
   if (!kids.length) return null;
   const box = el('div', { class: 'tree wide', 'data-node': n.id }, copyBar(n), ...kids);

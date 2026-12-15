@@ -48,7 +48,7 @@ def G(id, title, tab, children, when=None, also=None, hidden=False, pointer=None
 
 
 REELS = "board_source=reels|board_source=both"
-WHITE = "capability.board_colours~white"
+WHITE = "capability.outside_faces~white_top|capability.outside_faces~duplex_grey|capability.outside_faces~duplex_white|capability.inside_faces~white_top|capability.inside_faces~duplex_grey|capability.inside_faces~duplex_white"      # 16 Dec (FIXLIST 3.2): the white papers offered, not the old board colours
 # 15 Dec: carton cutting methods (Factory → Carton line). None ticked = flat die (the engine's rule), so: flat ticked, or nothing ticked
 # The page's card always has the list written out (pricing.card_for_form), so each group follows its own tick: nothing ticked, nothing shows
 # 15 Dec (R3): Rigid's printing rates apply only when the wraps are printed here: not "bought printed", or bought with no sheet price yet
@@ -146,7 +146,7 @@ TREE = [
         L("finishing.food_grade_per_m2"),
         L("step_minimums.laminate"),
         L("step_minimums.varnish"),
-        NEW("finishing.lam_setup", "Lamination set-up", "₹ a job"), NEW("finishing.coat_setup", "Coating set-up", "₹ a job"),
+        NEW("finishing.lam_setup", "Lamination set-up", "₹ a job", when="capability.finishes_by_type.corrugated~gloss_lam|capability.finishes_by_type.corrugated~matte_lam|capability.finishes_by_type.corrugated~soft_touch|capability.finishes_by_type.corrugated~thermal|capability.finishes_by_type.corrugated~pet_lam"), NEW("finishing.coat_setup", "Coating set-up", "₹ a job", when="capability.finishes_by_type.corrugated~varnish|capability.finishes_by_type.corrugated~uv_varnish|capability.finishes_by_type.corrugated~drip_off|capability.finishes_by_type.corrugated~food_grade|capability.finishes_by_type.corrugated~uv_matte"),     # 16 Dec (FIXLIST 4.6)
     ]),
     G("corr_effects", "Effects", "corrugated", [
         L("finishing.spot_uv_block"),
@@ -246,7 +246,7 @@ TREE = [
         NEW("carton.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", when="capability.finishes_by_type.carton~uv_matte"),
         NEW("carton.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", when="capability.finishes_by_type.carton~food_grade"),
         NEW("carton.minimums.laminate", "Lamination minimum", "₹/job"), NEW("carton.minimums.varnish", "Coating minimum", "₹/job"),
-        NEW("carton.finish.lam_setup", "Lamination set-up", "₹ a job"), NEW("carton.finish.coat_setup", "Coating set-up", "₹ a job"),
+        NEW("carton.finish.lam_setup", "Lamination set-up", "₹ a job", when="capability.finishes_by_type.carton~gloss_lam|capability.finishes_by_type.carton~matte_lam|capability.finishes_by_type.carton~soft_touch|capability.finishes_by_type.carton~thermal|capability.finishes_by_type.carton~pet_lam"), NEW("carton.finish.coat_setup", "Coating set-up", "₹ a job", when="capability.finishes_by_type.carton~varnish|capability.finishes_by_type.carton~uv_varnish|capability.finishes_by_type.carton~drip_off|capability.finishes_by_type.carton~food_grade|capability.finishes_by_type.carton~uv_matte"),     # 16 Dec (FIXLIST 4.6)
     ]),
 
     G("carton_effects", "Effects", "carton", [
@@ -377,7 +377,7 @@ TREE = [
         NEW("rigid.finish.uv_matte_per_m2", "UV matte coating", "₹/m²", when="capability.finishes_by_type.rigid~uv_matte"),
         NEW("rigid.finish.food_grade_per_m2", "Food-grade coating", "₹/m²", when="capability.finishes_by_type.rigid~food_grade"),
         NEW("rigid.minimums.laminate", "Lamination minimum", "₹/job"), NEW("rigid.minimums.varnish", "Coating minimum", "₹/job"),
-        NEW("rigid.finish.lam_setup", "Lamination set-up", "₹ a job"), NEW("rigid.finish.coat_setup", "Coating set-up", "₹ a job"),
+        NEW("rigid.finish.lam_setup", "Lamination set-up", "₹ a job", when="capability.finishes_by_type.rigid~gloss_lam|capability.finishes_by_type.rigid~matte_lam|capability.finishes_by_type.rigid~soft_touch|capability.finishes_by_type.rigid~thermal|capability.finishes_by_type.rigid~pet_lam"), NEW("rigid.finish.coat_setup", "Coating set-up", "₹ a job", when="capability.finishes_by_type.rigid~varnish|capability.finishes_by_type.rigid~uv_varnish|capability.finishes_by_type.rigid~drip_off|capability.finishes_by_type.rigid~food_grade|capability.finishes_by_type.rigid~uv_matte"),     # 16 Dec (FIXLIST 4.6)
     ]),
     G("rigid_effects", "Effects", "rigid", [
         NEW("rigid.finish.spot_uv_block", "Spot UV screen", "₹", when="capability.extras_by_type.rigid~spot_uv"),
