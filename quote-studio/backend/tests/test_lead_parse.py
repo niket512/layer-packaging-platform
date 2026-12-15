@@ -157,12 +157,13 @@ class TestRules(unittest.TestCase):
                    "carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure", "print_method", "print_colours",
                    "print_sides", "coverage", "finish", "extras", "insert", "features", "items_per_box", "quantity",
                    "quantity_breaks", "design_status", "board",
-                   "pincode", "city", "pantone", "inside_colour", "needed_in_days", "sample"}      # Q1: the order terms
+                   "pincode", "city", "pantone", "inside_colour", "needed_in_days", "sample",      # Q1: the order terms
+                   "inner_dims_typed"}                   # 16 Dec (UNITS_MATRIX U3): the size as typed, shown back exactly
         for lead, _ in LEADS:
             fields, _, _ = LP.read(lead)
             self.assertLessEqual(set(fields), allowed, lead)
             for k, v in fields.items():          # every value passes the test route's own check
-                if k != "board":
+                if k not in ("board", "inner_dims_typed"):        # (the typed size is checked by the test route itself: test_units)
                     self.assertTrue(server._field_ok(k, v), f"{k}={v} for {lead}")
 
     def test_today_failure_is_fixed(self):

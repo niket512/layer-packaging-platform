@@ -3,7 +3,7 @@
 // the quote-request inbox and review.
 import '../shared/admin.js';               // admin key on every API call (ADMIN_KEY)
 import { api } from '../shared/api.js';
-import { el, inr, num, dims, store, debounce, ago, readImage, readVideo } from '../shared/util.js';
+import { el, inr, num, dims, store, debounce, ago, readImage, readVideo, mmIn } from '../shared/util.js';
 import { createBoxViewer } from '../shared/box3d.js';
 import { renderDieline, dielineStats, renderSheet, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill, routingTable } from '../shared/quote-view.js';
@@ -4662,6 +4662,21 @@ const testFactor = () => { const f = Number(get(S.draft, `calibration.by_type.${
 const gapPct = (a, b) => (a - b) / b * 100;
 const signed = (x, d = 1) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}%`;
 const MM_IN = 25.4;
+// UNITS_MATRIX D4: the working stays in mm (its sums must add up); a size result gets inches in brackets: "309 mm (12.17 in)"
+function withInches(t) {
+  const m = String(t ?? '').match(/^([\d.,]+(?: × [\d.,]+)*) mm(.*)$/);
+  if (!m) return t;
+  const ins = m[1].split(' × ').map(x => +(Number(x.replace(/,/g, '')) / MM_IN).toFixed(2));
+  return `${m[1]} mm (${ins.join(' × ')} in)${m[2]}`;
+}
+// UNITS_MATRIX: the size as the factory typed it, while it still matches the mm in the form (any other change drops it)
+function testTyped(t) {
+  const ty = t && t.typed;
+  if (!ty || !['in', 'mm'].includes(ty.unit) || (ty.values || []).length !== 3) return null;
+  const k = ty.unit === 'in' ? MM_IN : 1;
+  return ['l', 'w', 'h'].every((x, i) => t[x] !== '' && t[x] != null && Math.abs(Number(ty.values[i]) * k - Number(t[x])) < 1e-3)
+    ? { values: ty.values.map(Number), unit: ty.unit } : null;
+}
 
 // the job on screen beyond the form: the lead, its read (amber keys, Undo), the per-quote adjustment, outputs
 const Q = { lead: '', photos: [], amber: new Set(), undo: null, read: null, busy: false, api: null, adjust: 0, applied: null, rec: null, lang: 'en-IN',
@@ -4702,7 +4717,7 @@ function testState() {
   const t = S.tests[type] ||= { l, w, h, quantity: q, breaks: '', print_sides: 'outside', coverage: type === 'corrugated' ? 'logo' : 'full',
     finish: 'none', extras: [], insert: 'none', items_per_box: 1, features: [], design_status: 'new', actual: '', yours: {}, oneYours: {} };
   for (const k of ['pincode', 'city', 'needed_in_days', 'sample', 'artwork', 'foil_sq_in']) t[k] ??= '';
-  t.yours ||= {}; t.oneYours ||= {}; t.extras ||= []; t.features ||= []; t.unit = t.unit === 'in' ? 'in' : 'mm';
+  t.yours ||= {}; t.oneYours ||= {}; t.extras ||= []; t.features ||= []; t.unit = t.unit === 'mm' ? 'mm' : 'in';     // UNITS_MATRIX D3: inches by default
   if (type === 'carton') t.backing = keep(t.backing, to.backings, to.backings[0] || 'card');      // 16 Dec (B6): never a hidden "on flute"
   const ds = testDesigns(type, t), codes = ds.map(d => d.code);
   if (codes.length) t.design = keep(t.design, codes, TEST_FIRST[type].find(c => codes.includes(c)) || codes[0]);
@@ -4772,6 +4787,8 @@ function testFields() {
     print_method: t.print_method, print_colours: t.print_method === 'none' ? 0 : t.print_colours,
     print_sides: t.print_sides, coverage: t.coverage, finish: t.finish, extras: t.extras };
   if (t.design) f.design = t.design; else f.style = t.style;
+  const ty = testTyped(t);
+  if (ty) f.inner_dims_typed = ty;                 // UNITS_MATRIX: the size as typed; the server converts it once, exactly
   if (orderCan(t).pantone && t.pantone) f.pantone = true;
   if (t.pincode) f.pincode = String(t.pincode); else if (t.city) f.city = String(t.city);
   if (t.needed_in_days !== '' && t.needed_in_days != null && Number(t.needed_in_days) >= 0) f.needed_in_days = Number(t.needed_in_days);
@@ -4833,8 +4850,11 @@ function applyFields(f, { amber = true } = {}) {
   const t = testState();
   const want = {};
   if (Array.isArray(f.inner_dims) && f.inner_dims.length === 3 && f.inner_dims.every(v => Number(v) > 0)) {
-    [t.l, t.w, t.h] = f.inner_dims.map(v => Math.round(Number(v) * 10) / 10);
+    [t.l, t.w, t.h] = f.inner_dims.map(Number);                          // UNITS_MATRIX U2: exact
     if (f.dims_unit === 'in' || f.units === 'in') t.unit = 'in';
+    const ty = f.inner_dims_typed;
+    if (ty && (ty.unit === 'in' || ty.unit === 'mm') && (ty.values || []).length === 3) { t.typed = { values: ty.values.map(Number), unit: ty.unit }; t.unit = ty.unit; }
+    else t.typed = null;
     set.add('size');
   }
   for (const k of FORM_KEYS) if (f[k] != null && f[k] !== '') { want[k] = f[k]; t[k] = Array.isArray(f[k]) ? f[k].slice() : f[k]; }
@@ -5172,9 +5192,18 @@ function testForm(t) {
     fams.map(fm => el('optgroup', { label: (S.cat.families || []).find(x => x.key === fm)?.label || fm }, ds.filter(d => d.family === fm).map(d =>
       el('option', { value: d.code, selected: d.code === t.design }, /^\d/.test(d.code) ? `${d.code} · ${d.name}` : d.name)))));
   const inch = t.unit === 'in';
-  const show = v => (v === '' || v == null ? '' : inch ? Math.round(Number(v) / MM_IN * 100) / 100 : v);
-  const dimIn = (k, name) => el('input', { type: 'number', inputmode: 'decimal', step: 'any', value: show(t[k]), 'aria-label': `${name}, ${inch ? 'inches' : 'mm'}`,
-    oninput: e => { const v = e.target.value; t[k] = v === '' ? '' : Math.round(Number(v) * (inch ? MM_IN : 1) * 10) / 10; changed('size'); } });
+  // UNITS_MATRIX: exactly as typed in this unit (U3); else inches to 2 decimals, mm to 0.1 (U4). The mm kept are exact (U2)
+  const idx = { l: 0, w: 1, h: 2 };
+  const typedOk = () => !!testTyped(t) && t.typed.unit === t.unit;
+  const show = (v, k) => (v === '' || v == null ? '' : typedOk() ? t.typed.values[idx[k]] : inch ? +(Number(v) / MM_IN).toFixed(2) : +Number(v).toFixed(1));
+  const dimIn = (k, name) => el('input', { type: 'number', inputmode: 'decimal', step: 'any', value: show(t[k], k), 'aria-label': `${name}, ${inch ? 'inches' : 'mm'}`,
+    oninput: e => { const v = e.target.value;
+      const vals = ['l', 'w', 'h'].map(x => (x === k ? v : String(show(t[x], x))));
+      t[k] = v === '' ? '' : Number(v) * (inch ? MM_IN : 1);             // exact: never rounded before it is priced
+      t.typed = { values: vals.map(Number), unit: t.unit };
+      const note = e.target.closest('[data-k="size"]')?.querySelector('.qjmm');          // the mm line follows the typing
+      if (note) note.textContent = `${[t.l, t.w, t.h].map(x => +(Number(x) || 0).toFixed(1)).join(' × ')} mm`;
+      changed('size'); } });
   const unitSeg = el('div', { class: 'seg qjunit', role: 'group', 'aria-label': 'Size unit' }, ['mm', 'in'].map(u => el('button', { type: 'button',
     class: t.unit === u ? 'on' : '', 'aria-pressed': t.unit === u ? 'true' : 'false', onclick: () => { if (t.unit !== u) { t.unit = u; changed(null, true); } } }, u)));
   const boxGroup = [
@@ -5186,13 +5215,13 @@ function testForm(t) {
       el('div', { class: 'lrow' }, el('label', {}, 'Inside size'), infoBtn('test.inner_dims', 'Inside size'), tag('size'),
         el('span', { class: 'grow' }), unitSeg, infoBtn('test.unit', 'Size unit')),
       el('div', { class: 'row3' }, dimIn('l', 'Length'), dimIn('w', 'Width'), dimIn('h', 'Height')),
-      inch ? el('div', { class: 'muted small' }, `${[t.l, t.w, t.h].map(v => Math.round(Number(v) || 0)).join(' × ')} mm`) : null),
+      inch ? el('div', { class: 'muted small qjmm' }, `${[t.l, t.w, t.h].map(v => +(Number(v) || 0).toFixed(1)).join(' × ')} mm`) : null),
   ];
   let boardGroup;
   if (type === 'rigid') {
     const clos = to.closures.filter(c => c !== 'magnet' || MAGNET_BOXES.has(t.design));
     boardGroup = [
-      el('div', { class: 'row2' }, fld('Greyboard', 'test.greyboard_mm', sel('greyboard_mm', to.greyboards.map(g => [g, `${g} mm`]), { num: true }), 'greyboard_mm'),
+      el('div', { class: 'row2' }, fld('Greyboard', 'test.greyboard_mm', sel('greyboard_mm', to.greyboards.map(g => [g, mmIn(g)]), { num: true }), 'greyboard_mm'),
         fld('Wrap paper', 'test.wrap', sel('wrap', labels(to.wraps, E.wrap)), 'wrap')),
       el('div', { class: 'row2' }, fld('Closure', 'test.closure', sel('closure', labels(clos, E.closure)), 'closure'),
         fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert')),
@@ -5724,7 +5753,7 @@ function buildDetails(q) {
         work.replaceChildren(...secs.map(x => x.vars ? varsOf(x) : el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),
           el('table', { class: 'eqtab' }, el('tbody', {}, (x.rows || []).map(r => Array.isArray(r)
             ? el('tr', {}, el('th', {}, r[0]), el('td', { class: 'eqx' }, ...(r[1] ? String(r[1]).split(' · ').map((x, i) => el('div', {}, (i ? '' : '= ') + x)) : [''])),     // 16 Dec: one sum a line
-                el('td', { class: 'eqr' }, `= ${r[2]}`))
+                el('td', { class: 'eqr' }, `= ${x.title === '1 · Box size' ? withInches(r[2]) : r[2]}`))
             : el('tr', {}, el('td', { colspan: 3 }, r))))))));
         tg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.q) === n)));
       };

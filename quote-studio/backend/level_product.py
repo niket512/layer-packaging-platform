@@ -456,6 +456,17 @@ def h_product_set(m, body, H):
     """{usecase?, answers?, design?}: start the product path or change an answer / the box."""
     row = H.get_brief(m[0])
     b = row["data"]
+    for k_, field in (("box_inner", "inner_dims"), ("my_dims", "my_dims")):      # UNITS_MATRIX: a size as typed, converted here once, exactly
+        t_ = (body.get("answers") or {}).get(k_)
+        if isinstance(t_, dict) and t_.get("unit") in H.spec.UNIT_MM and len(t_.get("values") or []) == 3:
+            try:
+                nums = [float(x) for x in t_["values"]]
+            except (TypeError, ValueError):
+                raise H.ApiError(400, "Enter length, width and height")
+            body["answers"][k_] = H.spec.to_mm(nums, t_["unit"])
+            if field == "inner_dims":                     # the box is laid out longest side first: the typed numbers too
+                nums = sorted(nums[:2], reverse=True) + [nums[2]]
+            H.spec.keep_typed(b, field, nums, t_["unit"])
     uid = body.get("usecase") or (b.get("usecase") or {}).get("id")
     answers = {**((b.get("usecase") or {}).get("answers") or {}), **(body.get("answers") or {})} \
         if body.get("usecase") in (None, (b.get("usecase") or {}).get("id")) else (body.get("answers") or {})

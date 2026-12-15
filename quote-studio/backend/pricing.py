@@ -20,7 +20,8 @@ import dieline
 import quote_tree
 from dielines import rigid as rigid_geo
 
-INCH = 39.37        # inches per metre
+MM_PER_IN = 25.4     # exact by definition. UNITS_MATRIX U1: the engine works in mm; inches only for what the trade buys or prices
+INCH = 1000 / MM_PER_IN   # per inch (sheets bought "20 × 30 in", ₹/inch of die rule), never for a box size (UNITS_MATRIX F3: exact)
 
 # ---------------------------------------------------------------- rate card
 
@@ -3543,7 +3544,7 @@ def layout_options(s, rc, geo, route=None):
         std = cap.get("press_sheets_in") or []
         out = []
         for w_in, h_in in std:                              # the factory buys standard sheet sizes
-            w, h = w_in * 25.4, h_in * 25.4
+            w, h = w_in * MM_PER_IN, h_in * MM_PER_IN
             if any(a > b + 1 for a, b in zip(sorted((w, h)), sorted(cap["press_max_mm"]))):
                 continue
             for lay in dieline.layouts(bw, bh, w, h, w, h, **press):
@@ -3764,7 +3765,7 @@ def wrap_m2_rate(wr):
         return _num(wr.get("gsm")) / 1000 * rate
     if wr.get("unit") == "sheet":
         sh = wr.get("sheet_in") or [20, 30]
-        a = _num(sh[0]) * _num(sh[1]) * 0.00064516 if isinstance(sh, list) and len(sh) == 2 else 0
+        a = _num(sh[0]) * _num(sh[1]) * MM_PER_IN ** 2 / 1e6 if isinstance(sh, list) and len(sh) == 2 else 0
         return rate / a if a > 0 else 0.0
     return rate
 
@@ -6151,7 +6152,7 @@ def _debug_trace(out, s, rc):
     if s.get("route") == "rigid":                     # 16 Dec (PRICE_WORKING_MATRIX): the same sections, rigid's own working
         return _debug_trace_rigid(out, s, rc)
     f = lambda x, d=2: f"{x:,.{d}f}"
-    mm = lambda x: f(x, 0)
+    mm = lambda x: f"{x:,.1f}".rstrip("0").rstrip(".")        # UNITS_MATRIX U4: mm to 0.1, trailing zeros dropped (was whole mm)
     rs = lambda x, d=2: f"₹{f(x, d)}"
     geo, lay, board, sel = out["geometry"], out["layout"], out["board"], out["selected"]
     q, c, cm, mk = sel["qty"], sel.get("calc") or {}, rc["commercial"], rc["making"]
@@ -6509,7 +6510,7 @@ def _debug_trace_rigid(out, s, rc):
     greyboard and wrap sheets, each material from its own price unit, each step, and the wrap cutters and making options compared."""
     f = lambda x, d=2: f"{x:,.{d}f}"
     rs = lambda x, d=2: f"₹{f(x, d)}"
-    mm = lambda m: " × ".join(f"{x:,.0f}" for x in m) + " mm"
+    mm = lambda m: " × ".join(f"{x:,.1f}".rstrip("0").rstrip(".") for x in m) + " mm"      # U4: to 0.1 mm
     sel = out["selected"]
     c, q = sel["calc"], sel["qty"]
     secs = []

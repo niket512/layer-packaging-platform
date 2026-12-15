@@ -3,7 +3,7 @@
 // "Describe it" box at the foot of every level (ask.js) handles what the tiles don't show.
 import * as T from './track.js';                  // first: wraps fetch so every API call carries the visitor and session ids
 import { api } from '../shared/api.js';
-import { el, svg, inr, num, dims, store, readImage, canHover, isPhone, WA_SVG, sizeText } from '../shared/util.js';
+import { el, svg, inr, num, dims, store, readImage, canHover, isPhone, WA_SVG, sizeText, setTypedSource } from '../shared/util.js';
 import { createBoxViewer, PRINT_DEFAULT } from '../shared/box3d.js';
 import { drawBox, boxArtViewer } from '../shared/boxart.js';
 let artViewer = null;
@@ -38,6 +38,7 @@ function syncFlow() {
 }
 const S = { need: {}, changes: {}, reached: 0, brief: null, cat: null, health: null, level: 'L1', focus: null, tab: 'preview', fam: null, des: null,
             showLess: false, sizeForm: false, live: false, landing: false };
+setTypedSource(() => S.brief?.typed);          // UNITS_MATRIX U3: sizes show back exactly as the brand typed them
 const $ = id => document.getElementById(id);
 // What the page shows as chosen (founder, Dec: no default picks unless we are sure): a value the brand gave (a tap,
 // the chat, its photo, or a rule that follows from them), or the only option there is. Our guesses (preset,

@@ -171,7 +171,7 @@ def clean(key, v):
         if len(v) != 3 or min(v) < lo or max(v) > 1500:
             raise ValueError("size out of range" if len(v) != 3 or max(v) > 1500 else
                              f"A box needs at least {lo // 10} cm ({lo} mm) a side")
-        return [round(x, 2) for x in v]
+        return [round(x, 6) for x in v]          # UNITS_MATRIX U2: never rounded before pricing (1e-6 mm: float noise only)
     if key == "design":
         d = designs.get(v)
         if not d:
@@ -288,6 +288,11 @@ def set_fields(brief, updates, source):
         if old.get("value") != v or upgrade:
             f[k] = {"value": v, "source": source, "at": int(time.time())}
             changed.append(k)
+        if k in SIZE_KEYS:
+            t_ = ((updates or {}).get("_typed") or {}).get(k)          # a size read from text: how it was typed
+            if t_:
+                keep_typed(brief, k, t_["values"], t_["unit"])
+            drop_stale_typed(brief, k)
     return changed
 
 
@@ -662,9 +667,10 @@ def _field_apply(brief, slot, value):
         up["usage"] = value
     elif slot == "size":
         unit = (value or {}).get("unit", "cm")
-        k = {"mm": 1, "cm": 10, "in": 25.4}.get(unit, 10)
-        dims = [float(value[x]) * k for x in ("l", "w", "h")]
-        up["inner_dims" if value.get("mode") == "inside" else "product_dims"] = dims
+        nums = [value[x] for x in ("l", "w", "h")]
+        key = "inner_dims" if value.get("mode") == "inside" else "product_dims"
+        up[key] = to_mm(nums, unit)
+        keep_typed(brief, key, nums, unit)
     elif slot == "weight":
         up["weight_band"] = value
     elif slot == "style":
@@ -823,13 +829,46 @@ def next_slot(brief, fit=None):
     return "quote"
 
 
-UNIT_MM = {"in": 25.4, "cm": 10, "mm": 1}
+UNIT_MM = {"in": 25.4, "cm": 10, "mm": 1}       # exact: 1 inch is 25.4 mm by definition
+SIZE_KEYS = ("inner_dims", "product_dims")
 
 
-def size_text(dims, unit=None):
-    """A size in the brand's own unit (the one they typed: QA 20), inches by default (founder, Dec)."""
+def to_mm(nums, unit):
+    """UNITS_MATRIX U2: a size typed in any unit, in mm, exactly (never rounded before it is priced)."""
+    return [round(float(x) * UNIT_MM.get(unit, 10), 6) for x in nums]
+
+
+def keep_typed(brief, key, nums, unit):
+    """U3: remember how a size was typed, so it is shown back exactly as typed ("12.25 × 10 × 6 in")."""
+    if unit in UNIT_MM and nums and len(nums) == 3:
+        brief.setdefault("typed", {})[key] = {"values": [float(x) for x in nums], "unit": unit}
+
+
+def typed_matches(t, dims):
+    return bool(t) and dims is not None and len(dims) == 3 and all(abs(a - b) < 1e-4 for a, b in zip(to_mm(t["values"], t["unit"]), dims))
+
+
+def drop_stale_typed(brief, key):
+    """A size changed any other way (a suggestion, a courier trim, mm typed) no longer has the typed numbers."""
+    t = (brief.get("typed") or {}).get(key)
+    v = ((brief.get("fields") or {}).get(key) or {}).get("value")
+    if t and not typed_matches(t, v):
+        brief["typed"].pop(key, None)
+
+
+def _num_text(x, dp):
+    return f"{round(x, dp):.{dp}f}".rstrip("0").rstrip(".") if dp else f"{round(x):d}"
+
+
+def size_text(dims, unit=None, typed=None):
+    """A size in the brand's own unit (the one they typed: QA 20), inches by default (founder, Dec). U3/U4: exactly as typed
+    when the numbers were typed in that unit; else inches to 2 decimals, cm to 1, mm to 0.1, trailing zeros dropped."""
     u = unit if unit in UNIT_MM else "in"
-    return " × ".join(f"{round(d / UNIT_MM[u], 0 if u == 'mm' else 1):g}" for d in dims) + f" {u}"
+    for t_ in ([typed] if typed and "values" in typed else list((typed or {}).values())):     # one typed size, or a brief's
+        if t_ and t_.get("unit") == u and typed_matches(t_, dims):
+            return " × ".join(_num_text(x, 3) for x in t_["values"]) + f" {u}"
+    dp = {"in": 2, "cm": 1, "mm": 1}[u]
+    return " × ".join(_num_text(d / UNIT_MM[u], dp) for d in dims) + f" {u}"
 
 
 def unit_in(text):
@@ -1072,8 +1111,9 @@ def apply_action(brief, slot, value):
         up = {}
         size = v.get("size") or {}
         if all(size.get(x) for x in ("l", "w", "h")):
-            k = {"mm": 1, "cm": 10, "in": 25.4}.get(size.get("unit", "cm"), 10)
-            dims = [float(size[x]) * k for x in ("l", "w", "h")]
+            nums = [size[x] for x in ("l", "w", "h")]
+            dims = to_mm(nums, size.get("unit", "cm"))
+            keep_typed(brief, "inner_dims" if size.get("mode") == "inside" else "product_dims", nums, size.get("unit", "cm"))
             if size.get("mode") == "inside":
                 up["inner_dims"] = dims
                 (brief.get("fields") or {}).pop("product_dims", None)
@@ -1090,8 +1130,8 @@ def apply_action(brief, slot, value):
         uc = brief.pop("unit_check", None)
         if not uc:
             return []
-        k = {"mm": 1, "cm": 10, "in": 25.4}.get(value, 10)
-        return set_fields(brief, {uc["field"]: [x * k for x in uc["nums"]]}, "user")
+        keep_typed(brief, uc["field"], uc["nums"], value if value in UNIT_MM else "cm")
+        return set_fields(brief, {uc["field"]: to_mm(uc["nums"], value if value in UNIT_MM else "cm")}, "user")
     if slot == "change":
         if value in CHANGEABLE:
             brief["change_field"] = value
@@ -1112,9 +1152,10 @@ def apply_action(brief, slot, value):
         if k == "style":
             brief["style_kept"] = True
         if k == "inner_dims" and isinstance(value, dict):
-            unit = {"mm": 1, "cm": 10, "in": 25.4}.get(value.get("unit", "cm"), 10)
-            dims = [float(value[x]) * unit for x in ("l", "w", "h")]
+            nums = [value[x] for x in ("l", "w", "h")]
+            dims = to_mm(nums, value.get("unit", "cm"))
             key = "product_dims" if value.get("mode") == "product" else "inner_dims"
+            keep_typed(brief, key, nums, value.get("unit", "cm"))
             (brief.get("fields") or {}).pop("inner_dims" if key == "product_dims" else "product_dims", None)
             return set_fields(brief, {key: dims}, "user")
         return set_fields(brief, {k: value}, "user")
@@ -1166,6 +1207,9 @@ CATEGORY_WORDS = [
 ]
 
 
+OUTSIDE_WALL_MM = 1.5        # the default board's wall (E-flute) when a chat gives an outside size before any board is chosen
+
+
 def parse_text(text, pending=None):
     """Rules-only extraction of brief fields from free text."""
     t = " " + (text or "").lower().replace("×", "x").replace("”", '"').replace("″", '"') + " "
@@ -1183,14 +1227,16 @@ def parse_text(text, pending=None):
         elif not unit:
             unit = "cm" if max(nums) <= 100 else "mm"
     if m:
-        k = 25.4 if unit.startswith("in") or unit == '"' else 10 if unit == "cm" else 1
-        dims = [round(x * k, 1) for x in nums]
+        u = "in" if unit.startswith("in") or unit == '"' else "cm" if unit == "cm" else "mm"
+        dims = to_mm(nums, u)                                 # U2: exact
         if re.search(r"outer|outside|external|\bod\b", t):
-            up["inner_dims"] = [round(x - 3, 1) for x in dims]
+            up["inner_dims"] = [round(x - 2 * OUTSIDE_WALL_MM, 6) for x in dims]     # an outside size: less two walls of the default board
         elif re.search(r"inner|inside|internal|\bid\b|box size|box is|box of", t) or pending == "size_inside":
             up["inner_dims"] = dims
+            up["_typed"] = {"inner_dims": {"values": nums, "unit": u}}
         else:
             up["product_dims"] = dims
+            up["_typed"] = {"product_dims": {"values": nums, "unit": u}}
         t = t.replace(m.group(0), " ")
     pin = re.search(r"\b([1-9]\d{5})\b", t)
     if pin and (pending == "delivery" or re.search(r"pin|deliver|ship to|address", t)

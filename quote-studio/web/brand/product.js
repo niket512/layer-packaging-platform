@@ -5,6 +5,7 @@
 // tappable, so a brand that knows its box types it; the brand's own numbers are never overwritten.
 // Backend: GET/POST/DELETE /api/briefs/<id>/product (backend/level_product.py, data in backend/usecases.json).
 import { drawBox } from '../shared/boxart.js';
+import { typedFor } from '../shared/util.js';
 
 
 export async function renderProduct(host, ctx) {
@@ -39,14 +40,17 @@ export async function renderProduct(host, ctx) {
   if (v.close?.length > 1) {                       // two products read alike: the brand says which
     rows.push(row('Closest to', 'usecase', v.close.map(c => chip(c.label, c.id === v.id, false, () => c.id !== v.id && post({ usecase: c.id }))) ));
   }
-  const cm = mm => +(mm / 25.4).toFixed(1);      // shown in inches (founder, Dec: inch by default)
+  // shown in inches (founder, Dec: inch by default); exactly as typed when it was (UNITS_MATRIX U3), else to 2 decimals (U4)
+  const inchesOf = d => { const t = typedFor(d, 'in', ctx.brief.typed); return t ? t.values : (d || []).map(x => +(x / 25.4).toFixed(2)); };
+  const typedIn = ins => ({ values: ins.map(i => parseFloat(i.value)), unit: 'in' });      // sent as typed; the server converts once, exactly
   const dimsForm = (start, label, onSave) => {     // three inch boxes, prefilled: the brand's own size
-    const ins = (start || []).map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: cm(x),
+    const startIn = inchesOf(start);
+    const ins = (start || []).map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: startIn[i],
       'aria-label': ['Length', 'Width', 'Height'][i] + ' in inches', class: 'pnum' }));
     const save = () => {
-      const mm = ins.map(i => Math.round(parseFloat(i.value) * 25.4));
-      if (mm.some(x => !(x >= 10 && x <= 2000))) { ctx.toast('Enter length, width and height in inches'); return; }
-      onSave(mm);
+      const t = typedIn(ins);
+      if (t.values.some(x => !(x * 25.4 >= 10 && x * 25.4 <= 2000))) { ctx.toast('Enter length, width and height in inches'); return; }
+      onSave(t);
     };
     ins.forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') save(); }));
     return el('span', { class: 'pform' }, el('span', { class: 'muted' }, label), ins[0], '×', ins[1], '×', ins[2], ' in ',
@@ -54,13 +58,14 @@ export async function renderProduct(host, ctx) {
   };
   for (const q of v.questions) {
     if (q.kind === 'dims') {                      // the box's inside size: prefilled, saved as soon as it changes
-      const ins = q.value.map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: q.own ? cm(x) : '',
+      const qIn = inchesOf(q.value);
+      const ins = q.value.map((x, i) => el('input', { type: 'number', min: 1, step: 0.25, inputmode: 'decimal', value: q.own ? qIn[i] : '',
         placeholder: q.own ? null : ['Length', 'Width', 'Height'][i], 'aria-label': ['Length', 'Width', 'Height'][i] + ' in inches', class: 'pnum' }));
       const save = () => {
-        const mm = ins.map(i => Math.round(parseFloat(i.value) * 25.4));
-        if (mm.some(x => !(x >= 10 && x <= 2000))) return;
-        if (q.own && mm.every((x, i) => Math.abs(x - q.value[i]) < 1)) return;
-        post({ answers: { box_inner: mm } });
+        const t = typedIn(ins);
+        if (t.values.some(x => !(x * 25.4 >= 10 && x * 25.4 <= 2000))) return;
+        if (q.own && t.values.every((x, i) => x === qIn[i])) return;          // untouched: nothing to save
+        post({ answers: { box_inner: t } });
       };
       ins.forEach(i => { i.addEventListener('change', save); i.addEventListener('keydown', e => { if (e.key === 'Enter') i.blur(); }); });
       // not theirs yet: say which size the price is for (it was a price with empty boxes, QA 9 Dec); one tap keeps it

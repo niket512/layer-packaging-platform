@@ -139,7 +139,7 @@ def inner_dims(entry, answers=None):
     a = resolve(entry, answers)
     if a.get("box_inner"):
         d = a["box_inner"]
-        return [round(x) for x in sorted(d[:2], reverse=True)] + [round(d[2])]
+        return sorted(d[:2], reverse=True) + [d[2]]      # UNITS_MATRIX U2: the brand's own size, exactly (was whole mm)
     L, W, H = variant(entry, answers)["product_dims_mm"]
     if entry.get("shape") == "tall" and max(L, W) > H:     # bottles, tubes, incense packs stand upright
         L, W, H = sorted((L, W, H))[1], sorted((L, W, H))[0], max(L, W, H)

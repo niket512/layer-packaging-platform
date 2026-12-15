@@ -434,7 +434,7 @@ def _dims_mm(text):
     if not m:
         return None
     k = _LEN[m.group(4)]
-    d = [round(float(m.group(i)) * k, 1) for i in (1, 2, 3)]
+    d = [round(float(m.group(i)) * k, 6) for i in (1, 2, 3)]           # UNITS_MATRIX U2: exact
     return d if all(5 <= x <= 3000 for x in d) else None
 
 

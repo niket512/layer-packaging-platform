@@ -153,10 +153,22 @@ export function unitFromText(t) {
   if (/\d\s*(in\b|inch|inches|"|इंच)/.test(s)) return 'in';
   return null;
 }
-export const sizeText = (d, u = unitPref()) => d.map(x => +(x / UNIT_MM[u]).toFixed(u === 'mm' ? 0 : 1)).join(' × ') + ' ' + u;
+// UNITS_MATRIX (16 Dec): sizes are priced in exact mm; the screen shows a size exactly as it was typed (U3), else inches to
+// 2 decimals, cm and mm to 1, trailing zeros dropped (U4). setTypedSource: where the page keeps the typed sizes ({key: {values, unit}}).
+let typedSrc = () => null;
+export const setTypedSource = fn => { typedSrc = fn; };
+const numTxt = (x, dp) => String(+Number(x).toFixed(dp));
+export const typedFor = (d, u, typed = typedSrc()) => Object.values(typed || {}).find(t => t && t.unit === u && (t.values || []).length === 3
+  && d && t.values.every((v, i) => Math.abs(v * UNIT_MM[u] - d[i]) < 1e-3)) || null;
+export const sizeText = (d, u = unitPref()) => {
+  const t = typedFor(d, u);
+  return (t ? t.values.map(v => numTxt(v, 3)) : d.map(x => numTxt(x / UNIT_MM[u], u === 'in' ? 2 : 1))).join(' × ') + ' ' + u;
+};
+// a length whose trade norm is mm (board thickness, caliper, turn-in, trims): "3 mm (0.12 in)" (U5)
+export const mmIn = mm => `${numTxt(mm, 1)} mm (${numTxt(mm / 25.4, 2)} in)`;
 
 // The unit the drawings (3D, dieline, rigid parts) label sizes in: inches for brands (founder, Dec); the factory
 // workspace sets mm, or follows its Quote a job mm / in toggle (QA factory 13: one unit on one screen).
 export const DRAW = { unit: 'in' };
-export const lenNum = mm => (DRAW.unit === 'mm' ? String(Math.round(mm)) : String(+(mm / 25.4).toFixed(1)));
+export const lenNum = mm => (DRAW.unit === 'mm' ? numTxt(mm, 1) : numTxt(mm / 25.4, 2));      // U4: display only
 export const lenUnit = () => (DRAW.unit === 'mm' ? 'mm' : 'in');

@@ -135,7 +135,7 @@ def _f(x):
 
 
 def _round(x):
-    return round(float(x), 1)
+    return round(float(x), 6)          # UNITS_MATRIX U2: a size is never rounded before it is priced (was 0.1 mm)
 
 
 def _qty(num, mult):
@@ -233,6 +233,8 @@ class _Lead:
         except ValueError:
             self.notes.append(f"The size {s['text']} is outside 5–1500 mm; not used.")
         s["unit"] = "in" if unit in ("inch", "inches", '"', "''") else unit
+        if s["side"] != "outer" and s["unit"] in spec.UNIT_MM and "inner_dims" in self.f:
+            self.f["inner_dims_typed"] = {"values": [float(x) for x in nums], "unit": s["unit"]}     # U3: shown back as typed
 
     def _wall(self):
         import dieline
@@ -602,7 +604,7 @@ def read(text):
     L.finish_size()
     f = {}
     for k, v in L.f.items():                       # every value as the test form would send it
-        if k == "board":
+        if k in ("board", "inner_dims_typed"):     # (the size as typed: Quote a job shows it back exactly, UNITS_MATRIX U3)
             f[k] = v
             continue
         try:

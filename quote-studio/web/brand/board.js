@@ -1,4 +1,6 @@
-import { unitPref, setUnitPref } from '../shared/util.js';
+import { unitPref, setUnitPref, typedFor, mmIn } from '../shared/util.js';
+// UNITS_MATRIX U5: a thickness the server gives in mm ("1.5 mm · thin") reads "1.5 mm (0.06 in) · thin" (shown here; never converted on the server)
+const withIn = t => String(t).replace(/^(\d+(?:\.\d+)?) mm\b/, (_, n) => mmIn(Number(n)));
 // L3 · Material and size: one compact card (size, packed weight, ply, strength/GSM, board colour, flute; on a rigid
 // box: board thickness, wrap, closure and insert instead of the corrugated rows).
 // Plain chips, no drawings. The recommended option in each row carries "★ Recommended · <reason>" (2-3 words,
@@ -47,7 +49,7 @@ export async function renderBoard(host, ctx) {
     const n = el('button', { type: 'button', class: 'bopt' + (o.current ? ' on' : '') + (o.recommended ? ' isrec' : ''), 'aria-pressed': !!o.current,
       onclick: () => { if (!o.current || !own(Object.keys(set)[0])) ctx.set(set, label); } },
       el('span', { class: 'bo-h' }, el('b', { title: o.label }, wrapSlash(el, short(o.label))), o.recommended ? ctx.recTag(o.reason) : null),
-      o.desc ? el('span', { class: 'desc' }, o.desc) : null,
+      o.desc ? el('span', { class: 'desc' }, withIn(o.desc)) : null,
       o.current ? null : delta(o.delta));
     if (hovers()) {                                // no previews on touch: a tap fires these and leaks into the price
       n.addEventListener('mouseenter', () => ctx.preview(set));
@@ -68,9 +70,11 @@ export async function renderBoard(host, ctx) {
   const sizeAssumed = !own('inner_dims') && !own('product_dims');
   const shown = sizeAssumed || !own(mode) ? null : dimsNow;
   // never round a size away: 100.5 mm stays 100.5 (QA 8: a switch and back saved 101 and moved the price)
-  const show = mm => String(+(mm / UNIT[unit]).toFixed(unit === 'mm' ? 1 : unit === 'cm' ? 2 : 3));
+  // UNITS_MATRIX U3: exactly as typed when it was typed in this unit
+  const typedNow = shown ? typedFor(shown, unit, ctx.brief.typed) : null;
+  const show = (mm, i) => (typedNow ? String(typedNow.values[i]) : String(+(mm / UNIT[unit]).toFixed(unit === 'mm' ? 1 : unit === 'cm' ? 2 : 3)));
   const ins = ['Length', 'Width', 'Height'].map((l, i) => el('input', { type: 'number', min: 0.1, step: 'any', inputmode: 'decimal', placeholder: l, 'aria-label': `${l} in ${unit}`,
-    value: shown ? show(shown[i]) : '' }));
+    value: shown ? show(shown[i], i) : '' }));
   const first = ins.map(i => i.value);             // what we showed: saved again only when the brand changed it
   // saved as soon as all three are filled and changed (on leaving a field or Enter), and again on moving to the next step
   // a value the factory can't take says so under the fields and goes back to the last good size (QA fix 9)
@@ -78,7 +82,7 @@ export async function renderBoard(host, ctx) {
   const fmt = mm => `${+(mm / UNIT[unit]).toFixed(unit === 'mm' ? 0 : 1)} ${unit}`;
   const badSize = msg => {
     sizeMsg.textContent = msg; sizeMsg.hidden = false;
-    ins.forEach((i, k) => { i.value = shown ? show(shown[k]) : ''; });
+    ins.forEach((i, k) => { i.value = shown ? show(shown[k], k) : ''; });
   };
   const saveSize = async (quiet) => {
     const v = ins.map(i => Number(i.value) * UNIT[unit]);
@@ -90,11 +94,11 @@ export async function renderBoard(host, ctx) {
     const lo = mode === 'inner_dims' ? MIN_BOX_MM : MIN_MM;
     if (v.some(x => x < lo)) { badSize(`Min ${fmt(lo)} a side`); return; }
     sizeMsg.hidden = true;
-    const mm = v.map(x => Math.round(x * 100) / 100);
+    const mm = v;                                    // U2: exact (the server converts the typed numbers once, below)
     const cur = ctx.brief.effective[mode] || [];
     if (own(mode) && mm.every((x, i) => Math.abs(x - (cur[i] || 0)) < 0.05)) return;     // nothing new to save
     if (!own(mode) && dimsNow && mm.every((x, i) => Math.abs(x - dimsNow[i]) < 0.05) && quiet === 'leave') return;
-    try { await ctx.set({ [mode]: mm }, 'Size'); } catch (e) { badSize(e.message); }
+    try { await ctx.set({ [mode]: { l: Number(ins[0].value), w: Number(ins[1].value), h: Number(ins[2].value), unit } }, 'Size'); } catch (e) { badSize(e.message); }
   };
   ins.forEach(i => {
     i.addEventListener('change', () => saveSize(true));

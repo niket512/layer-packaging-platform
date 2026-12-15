@@ -93,7 +93,7 @@ class Sizes(unittest.TestCase):
         self.assertEqual(spec.clean("product_dims", [5, 5, 5]), [5, 5, 5])   # a ring is small; its box is not
 
     def test_no_rounding(self):                               # QA 8
-        self.assertEqual(spec.clean("inner_dims", [100.5, 80.25, 40.125]), [100.5, 80.25, 40.12])
+        self.assertEqual(spec.clean("inner_dims", [100.5, 80.25, 40.125]), [100.5, 80.25, 40.125])     # 16 Dec (UNITS_MATRIX U2): not even 0.01 mm
 
     def test_unit(self):                                      # QA 20
         self.assertEqual(spec.unit_in("20 x 15 x 10 सेमी का डिब्बा"), "cm")

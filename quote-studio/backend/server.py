@@ -655,12 +655,16 @@ def h_brief_config(m, _):
 def _clean_set(b, key, value):
     """Validate one change from the visual flow; returns the cleaned value to store."""
     f = b.setdefault("fields", {})
-    if key == "inner_dims" and isinstance(value, dict) and "unit" in value:
+    if key in spec.SIZE_KEYS and isinstance(value, dict) and "unit" in value:
         try:
-            unit = {"mm": 1, "cm": 10, "in": 25.4}[(value or {}).get("unit", "cm")]
-            value = [float(value[x]) * unit for x in ("l", "w", "h")]
+            unit = value["unit"] if value["unit"] in spec.UNIT_MM else None
+            nums = [float(value[x]) for x in ("l", "w", "h")]
+            value = spec.to_mm(nums, unit)                      # UNITS_MATRIX U2: converted once, exactly
         except (KeyError, TypeError, ValueError):
             raise ApiError(400, "Enter length, width and height")
+        if unit is None:
+            raise ApiError(400, "Enter length, width and height")
+        spec.keep_typed(b, key, nums, unit)                     # U3: shown back exactly as typed
         if min(value) <= 0:
             raise ApiError(400, "Sizes must be above zero")
     if key not in spec.FIELDS:
@@ -1290,6 +1294,8 @@ def brief_view(row, with_messages=True):
         sm = {**sm, "whatsapp": bool(mk), "whatsapp_direct": bool(mk and wa_number((mk["data"].get("profile") or {}).get("phone")))}
     out = {"id": row["id"], "status": row["status"], "maker": sm, "fields": fields, "effective": eff,
            "missing": spec.missing_for_quote(eff), "slot": b.get("pending_slot"), "assets": b.get("assets") or {},
+           "typed": {k: t for k, t in (b.get("typed") or {}).items()
+                     if k not in spec.SIZE_KEYS or spec.typed_matches(t, eff.get(k))},         # UNITS_MATRIX U3: sizes as typed
            "brand_colour": b.get("brand_colour"), "box_colour": b.get("box_colour"), "geometry": geo,
            "courier": courier_of(b, eff) if geo else None,
            "estimate": est, "version": b.get("version", 0), "usecase": b.get("usecase"), "made_of": made,
@@ -1636,10 +1642,17 @@ def test_brief(fields, rc):
     """test_brief_core, plus a sheet the factory typed for this quote (P3), kept out of the brand's spec fields."""
     ov = fields.get("sheet_override") if isinstance(fields, dict) else None
     faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
-    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade")}
+    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade", "inner_dims_typed")}
                                    if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
     full = pricing.full_rate_card(rc)                  # 16 Dec: the same lists Quote a job offers (test_options reads the full card)
+    if isinstance(fields, dict) and isinstance(fields.get("inner_dims_typed"), dict):      # UNITS_MATRIX: Quote a job sends the size as typed
+        t_ = fields["inner_dims_typed"]
+        try:
+            if t_.get("unit") in spec.UNIT_MM and len(t_.get("values") or []) == 3:
+                sp["inner_dims"] = spec.clean("inner_dims", spec.to_mm(t_["values"], t_["unit"]))
+        except (ValueError, TypeError):
+            pass
     if faces.get("outside_face") not in pricing.outside_faces(full):
         faces.pop("outside_face", None)
     if faces.get("inside_face") not in pricing.inside_faces(full):
