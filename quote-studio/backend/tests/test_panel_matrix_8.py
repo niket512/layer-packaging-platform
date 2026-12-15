@@ -280,7 +280,7 @@ class OneRuleForEveryOverlay(unittest.TestCase):                # 8.4
         rc["making"]["min_job_value"] = 0
         a = per_box(rc, BOOK, 100)
         rc["rigid"]["min_job_value"] = 50000
-        self.assertGreater(per_box(rc, BOOK, 100), a)
+        self.assertEqual(per_box(rc, BOOK, 100), a)                         # 17 Dec (user): a minimum job value is never added to the price
         self.assertEqual(per_box(rc, TUCK, 100), per_box({**rc, "rigid": {**rc["rigid"], "min_job_value": None}}, TUCK, 100))
 
     def test_blank_type_rows_show_what_they_use(self):

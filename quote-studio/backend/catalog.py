@@ -251,7 +251,7 @@ RATE_SECTIONS = [
          ("capability.min_qty", "Corrugated minimum order", "boxes", "Smaller corrugated orders still reach you, marked Below your MOQ", "capability.materials~corrugated"),
          ("carton.min_qty", "Mono carton minimum order", "boxes", "Smaller carton orders still reach you, marked Below your carton MOQ", "capability.materials~carton"),
          ("rigid.min_qty", "Rigid minimum order", "boxes", "Smaller rigid orders still reach you, marked Below your rigid MOQ", RIGID),
-         ("making.min_job_value", "Minimum job value", "₹", "Small orders are topped up to this, for every box type"),
+         ("making.min_job_value", "Minimum job value", "₹", "Quote a job tells you when an order is below this. It is never added to the price"),      # 17 Dec (user): no top-up
          ("carton.min_job_value", "Mono carton minimum job value", "₹", "Blank: the minimum job value above", "capability.materials~carton"),        # 15 Dec (PANEL_MATRIX 8.4)
          ("rigid.min_job_value", "Rigid minimum job value", "₹", "Blank: the minimum job value above", RIGID),
      ]},

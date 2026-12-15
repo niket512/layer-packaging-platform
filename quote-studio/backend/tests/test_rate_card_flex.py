@@ -72,8 +72,12 @@ def price(sp, rc):
 
 class TodayAndTarget(unittest.TestCase):
     def test_today_reproduced_with_defaults(self):
+        mj = pricing.full_rate_card(TESTER)["making"].get("min_job_value") or 0
         for c in CASES:
             got = price(spec_of(c), TESTER)["selected"]["per_box"]
+            if got * c[1] < mj:                     # 17 Dec (user): no minimum-job top-up; "Today" topped these up, so they now sit below it
+                self.assertLess(got, c[8], c[:8])
+                continue
             self.assertLessEqual(abs(got / c[8] - 1), 0.005, f"{c[:8]}: {got} vs Today {c[8]}")
 
     def test_target_with_fields_at_zero(self):

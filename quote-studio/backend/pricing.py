@@ -6545,11 +6545,7 @@ def _economics(q, s, rc, amounts, cost, other_rows, one_time, post=()):
     lines += [{"key": key, "label": label, "per_box": inr * calib * disc / q} for key, label, inr in post]    # not scaled by margin (13 Dec)
     lines = [l for l in lines if l["per_box"] > 0.0005]
     per_box = sum(l["per_box"] for l in lines)
-    min_job = min_job_for_type(rc, s)
-    if per_box * q < min_job:
-        top = (min_job - per_box * q) / q
-        lines.append({"key": "min_job", "label": "Minimum job top-up", "per_box": top})
-        per_box += top
+    # 17 Dec (user): no minimum-job top-up. An order below the minimum job value is priced as it is; Quote a job says so
     one_time_total = sum(o_["inr"] for o_ in one_time)
     if cm["tooling"] == "spread" and one_time_total:
         n_box = cm.get("tooling_spread_boxes") if cm.get("tooling_spread") == "boxes" else None
@@ -7127,7 +7123,8 @@ def _debug_tail(out, s, rc, sec, b=None, note=None, extra=()):
     rows += _method_rows(out, sel, rs)                # DIE_SEPARATE_MATRIX P3: the methods compared, as orders, beside the price
     mj = min_job_for_type(rc, s)
     if mj:
-        rows.append(["Minimum job check", f"{rs(sel['per_box'] if wrow else pre * k)} × {q:,} = {rs((sel['per_box'] if wrow else pre * k) * q, 0)} vs {rs(mj, 0)}", "top-up added" if any(l_["key"] == "min_job" for l_ in extra) else "no top-up"])
+        rows.append(["Minimum job check", f"{rs(sel['per_box'] if wrow else pre * k)} × {q:,} = {rs((sel['per_box'] if wrow else pre * k) * q, 0)} vs {rs(mj, 0)}",
+                     "below your minimum (never added to the price)" if (sel['per_box'] if wrow else pre * k) * q < mj else "above your minimum"])      # 17 Dec: no top-up
     sec("7 · Margin and price", rows)
     one = [o_ for o_ in sel.get("one_time") or [] if not o_.get("included")]
     tm = out.get("terms") or {}

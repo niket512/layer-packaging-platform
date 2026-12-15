@@ -1724,7 +1724,7 @@ def test_brief(fields, rc):
     faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
     sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade", "inner_dims_typed",
                                                                                "leftover_charged", "board_grade", "top_liner", "inner_liner", "cover_overhang",
-                                                                               "die_inr", "insert_per_box")}
+                                                                               "die_inr", "insert_per_box", "plates_inr")}
                                    if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
     full = pricing.full_rate_card(rc)                  # 16 Dec: the same lists Quote a job offers (test_options reads the full card)
@@ -1922,10 +1922,11 @@ def job_charges(q, fields):
                 b["landed_per_box"] = round(b["landed_per_box"] + d, 2)
             b["insert_job"] = True
         for o in b.get("one_time") or []:
-            if o.get("key") == "die":
+            want = {"die": die, "plates": fields.get("plates_inr")}.get(o.get("key"))      # 17 Dec: plates too, one-time and editable
+            if o.get("key") in ("die", "plates"):
                 o["engine_inr"] = o["inr"]
-                if isinstance(die, (int, float)) and not isinstance(die, bool) and 0 <= die <= 10_000_000 and not o.get("reused"):
-                    o["inr"], o["job"] = round(die), True
+                if isinstance(want, (int, float)) and not isinstance(want, bool) and 0 <= want <= 10_000_000 and not o.get("reused"):
+                    o["inr"], o["job"] = round(want), True
         b["one_time_total"] = round(sum(o.get("inr") or 0 for o in b.get("one_time") or []), 2)
 
 
@@ -1941,6 +1942,11 @@ def h_maker_test(m, body):
     except (ValueError, KeyError, TypeError) as e:
         raise ApiError(400, f"Cannot price this: {e}")
     job_charges(q, body.get("fields") or {})                     # J3 / J4: this job's die and insert
+    if q.get("can_make") and q.get("selected"):                  # 17 Dec (user): below the minimum job value: said, never added
+        mj = pricing.min_job_for_type(pricing.full_rate_card(rc), q.get("spec") or {})
+        val = q["selected"]["per_box"] * q["selected"]["qty"]
+        if mj and val < mj:
+            q["below_min_job"] = {"min": mj, "value": round(val)}
     f = pricing.calib_factor(pricing.full_rate_card(rc), pricing.box_type(q["spec"]) if q.get("spec") else None)     # 8.4: this box type's
     if q.get("can_make") and q.get("selected"):     # 13 Dec: the full working, factory side only (16 Dec: rigid boxes too)
         drc = pricing.with_carton_die(pricing.effective_card(rc), q["spec"])      # the card the engine priced from (summary rows standing in)
