@@ -171,7 +171,7 @@ FACTORY = {   # F3: the same cards, in the same order, on every tab (a card a ty
     "rigid": ["designs_rigid", "rigid_printing", "rigid_finishes", "rigid_make", "rigid_stock", "rigid_sheets", "rigid_addons"],
 }
 CARD_KIND = ["Designs", "Printing", "Finishes and effects", "Machines you run", "What you stock", "Sheets and settings", "Inserts and add-ons"]
-SPLIT = {"carton.boards"}          # D2: what you stock in Factory, its prices in Quotation (two renderers, one key)
+SPLIT = {"carton.boards", "rigid.boards"}       # 16 Dec (FACTORY_FIRST F7): rigid.boards too          # D2: what you stock in Factory, its prices in Quotation (two renderers, one key)
 
 
 def fsecs(view="factory"):
@@ -402,7 +402,9 @@ class RigidStockAndOptions(unittest.TestCase):
     def test_r1_kappa_is_ticked_in_factory_and_only_priced_in_quotation(self):       # 16 Dec (RIGID_BOARDS_MATRIX): the rows are the stock
         where = {f[0]: (s["id"], f[2]) for s in fsecs() + fsecs("quote") for f in s["fields"]}
         self.assertNotIn("capability.rigid.kappa", where)
-        self.assertEqual(where["rigid.boards"][1], "table:rigid_boards")
+        f = {(s["view"], f[0]): f[2] for s in fsecs() + fsecs("quote") for f in s["fields"]}
+        self.assertEqual(f[("factory", "rigid.boards")], "table:rigid_boards")          # 16 Dec (FACTORY_FIRST F7): the rows in Factory
+        self.assertEqual(f[("quote", "rigid.boards")], "table:rigid_board_prices")      # the ₹/kg in Quotation
 
     # ---- R2: inside linings
     BOOK = {"design": "R-BOOK", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "closure": "magnet",

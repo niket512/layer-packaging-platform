@@ -104,7 +104,7 @@ class RemovedKeysStillPrice(unittest.TestCase):
 class OnePlaceEach(unittest.TestCase):
     def test_no_field_is_on_the_page_twice(self):
         paths = Counter(f[0] for s in catalog.RATE_SECTIONS for f in s["fields"])
-        self.assertEqual([p for p, n in paths.items() if n > 1 and p not in TWO_HOMES], [])
+        self.assertEqual([p for p, n in paths.items() if n > 1 and p not in TWO_HOMES | {'rigid.boards'}], [])
 
     def test_removed_keys_are_off_the_page(self):
         paths = {f[0] for s in catalog.RATE_SECTIONS for f in s["fields"]}

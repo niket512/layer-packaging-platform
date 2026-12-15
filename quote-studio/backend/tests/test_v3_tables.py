@@ -46,12 +46,14 @@ class Shades(unittest.TestCase):
     def test_shades_are_one_table(self):
         fi = fn("fieldInput")
         self.assertIn("unit === 'table:kraft_shades' && gridView()", fi)    # the chips row is not drawn on its own in the sheet tabs
-        self.assertIn("setp(S.draft, 'materials.kraft_shades', Object.keys(ch).filter(x => cur.has(x)))", fi)
+        self.assertNotIn("setp(S.draft, 'materials.kraft_shades', Object.keys(ch).filter(x => cur.has(x)))", fi)      # 16 Dec (FACTORY_FIRST F3): no stock tick in Quotation
         self.assertIn("'bfgrid shades'", fi)
         self.assertIn("'table:shade_extra': ['Shade you stock', 'Extra', 'Unit']", JS)
 
-    def test_natural_is_still_always_stocked(self):
-        self.assertIn("const cur = new Set(['natural', ...(get(S.draft, 'materials.kraft_shades') || [])]);", fn("fieldInput"))
+    def test_the_premium_follows_the_golden_outside_paper(self):      # 16 Dec (FACTORY_FIRST F3): no stock tick in Quotation
+        fi = fn("fieldInput")
+        self.assertIn("const stocked = Array.isArray(outs) ? (outs.includes('golden') ? ['golden'] : [])", fi)
+        self.assertNotIn("'aria-label': `Stock ${(ch[k] || k)} kraft`", fi)
 
 
 class Others(unittest.TestCase):

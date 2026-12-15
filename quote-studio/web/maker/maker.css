@@ -1567,7 +1567,9 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .sheetsz > .sheethead.reelhead, .sheetsz .szrow.reelrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px; }
 
 /* RIGID_BOARDS_MATRIX R1: the boards table: board, thickness, GSM, ₹/kg, name, default, remove */
-.sheetsz > .sheethead.rbhead, .sheetsz .szrow.rbrow { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 0.8fr) minmax(0, 1.4fr) 56px 80px; }
+.sheetsz > .sheethead.rbhead, .sheetsz .szrow.rbrow { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.4fr) 56px 80px; }
+.sheetsz > .sheethead.rbphead, .sheetsz .szrow.rbprow { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: center; }
+.sheetsz .szrow.rbprow.partial input { border-color: #d9a441; background: #fff8e8; }
 .sheetsz .szrow.rbrow select { width: 100%; min-width: 0; }
 .sheetsz .szrow.rbrow input[type=radio] { width: auto; justify-self: start; }
 .sheetsz .szrow.rbrow.partial select { border-color: #d9a441; background: #fff8e8; }

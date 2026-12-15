@@ -82,7 +82,7 @@ class SectionOrder(unittest.TestCase):
         self.assertEqual(next(s for s in catalog.RATE_SECTIONS if s["id"] == "sheet_pasting")["title"], "Corrugating and pasting")
 
     def test_no_field_was_lost_or_doubled(self):
-        paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"] if f[0] not in ("capability.carton_backings", "carton.boards")]
+        paths = [f[0] for s in catalog.RATE_SECTIONS for f in s["fields"] if f[0] not in ("capability.carton_backings", "carton.boards", "rigid.boards")]
         self.assertEqual(len(paths), len(set(paths)))
 
 
@@ -90,13 +90,15 @@ class MonthlyMirror(unittest.TestCase):
     def test_the_list_holds_every_mill_price_once(self):
         m = catalog.MONTHLY
         self.assertEqual(len(m), len(set(m)))
-        for p in ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shades", "materials.kraft_shade_extra",
-                  "materials.white_top_by_bf", "materials.duplex_per_kg", "materials.duplex_back", "materials.duplex_white_back_per_kg",
+        for p in ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade_extra",
+                  "materials.white_top_by_bf", "materials.duplex_per_kg", "materials.duplex_white_back_per_kg",
                   "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_9", "board_rates.inward_freight_pct",
                   "carton.boards", "rigid.boards", "rigid.wraps",
                   "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2"):
             self.assertIn(p, m, p)
         self.assertNotIn("materials.top_sheet_per_kg", m)          # 16 Dec (user): editing it moved nothing
+        for p in ("materials.kraft_shades", "materials.duplex_back"):      # 16 Dec (FACTORY_FIRST F3, F4): stock, chosen in Factory
+            self.assertNotIn(p, m)
         for p in m:
             self.assertIsNotNone(owner(p), p)
 

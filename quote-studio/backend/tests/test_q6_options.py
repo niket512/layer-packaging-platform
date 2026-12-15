@@ -201,8 +201,9 @@ class Regrouped(unittest.TestCase):
         self.assertNotIn("metallic_paper", catalog.CHOICES["extras_effects"])
         self.assertIn("metallic_paper", catalog.CHOICES["extras"])                   # still a valid brief extra
         where = {f[0]: (s["id"], s.get("tab")) for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        for k in ("capability.extras_metallic", "finishing.metallic_paper_unit", "finishing.metallic_paper_premium"):
+        for k in ("finishing.metallic_paper_unit", "finishing.metallic_paper_premium"):
             self.assertEqual(where[k], ("carton", "carton"), k)
+        self.assertEqual(where["capability.extras_metallic"], ("carton_finishes", "carton"))     # 16 Dec (FACTORY_FIRST F9): the offer tick in Factory
         rc = kaveri(**{"capability.extras": ["spot_uv", "metallic_paper"], "finishing.metallic_paper_premium": 9})
         self.assertGreater(quote({**TUCK, "extras": ["metallic_paper"]}, rc)["selected"]["per_box"],
                            quote({**TUCK}, rc)["selected"]["per_box"])

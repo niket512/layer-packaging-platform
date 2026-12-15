@@ -121,7 +121,7 @@ Q2_REMOVED = {"materials.white_top_per_kg", "geometry.blank_allowance_mm", "fini
               "carton.die.rule_per_inch"}      # Quotation phase Q2 (13 Dec): off the page; the engine still reads saved values
 Q6_FIELDS = {"finishing.soft_touch_per_m2", "finishing.thermal_per_m2", "finishing.uv_varnish_per_m2", "finishing.drip_off_per_m2",
              "rigid.inserts.velvet_per_box", "capability.extras_metallic"}   # Quotation Q6 (13 Dec): more films and coatings, velvet lining, metallic tick
-TWO_HOMES = {"capability.carton_backings", "carton.boards"}   # carton.boards (15 Dec, Factory matrix D2): what you stock in Factory, the prices in Quotation      # Fix plan T5: the litho-lam tick (Corrugated board) and the Mono carton list; gated so one shows
+TWO_HOMES = {"capability.carton_backings", "carton.boards", "rigid.boards"}   # carton.boards (15 Dec, Factory matrix D2): what you stock in Factory, the prices in Quotation      # Fix plan T5: the litho-lam tick (Corrugated board) and the Mono carton list; gated so one shows
 T7_FIELDS = {f"carton.die_cut.{k}" for k in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000")} | {"step_minimums.carton_die_cut"}   # Fix plan T7: the carton line's die-cutter
 T8_FIELDS = {"rigid.wrap_printed", "rigid.printed_wrap_per_sheet"} | {f"bought_inserts.{k}" for k in ("unit", "foam", "epe", "eva", "pulp", "honeycomb")}   # Fix plan T8
 T5_FIELDS = {"capability.carton_backings"}      # shown on a corrugated-only card too: the litho-lam tick under Corrugated board

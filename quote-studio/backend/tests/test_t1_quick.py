@@ -45,7 +45,8 @@ class PageFiles(unittest.TestCase):
 
     def test_slot_switch_only_for_machine_cards(self):
         self.assertIn("if (mode === 'combined') return null", JS)
-        self.assertIn("Use one combined rate instead", JS)
+        self.assertNotIn("Use one combined rate instead", JS)                  # 16 Dec (FACTORY_FIRST F10): machines are switched in Factory
+        self.assertIn("Change your slotting machines in Factory → Machines you run", JS)
         self.assertNotIn("[['combined', 'One combined rate'], ['machines', 'Machine by machine']]", JS)
 
     def test_by_quantity_is_off_in_essentials_and_monthly(self):

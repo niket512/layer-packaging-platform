@@ -70,9 +70,9 @@ TREE = [
             L("materials.paper_bf"),
             L("board_rates.unit"), L("board_rates.ply_3"), L("board_rates.ply_5"), L("board_rates.ply_7"), L("board_rates.ply_9"),
             L("board_rates.inward_freight_pct"),
-            L("materials.kraft_shades"), L("materials.kraft_shade_extra"),
+            L("materials.kraft_shade_extra"),
             NEW("materials.white_top_per_kg", "White-top liner", "₹/kg", when=WHITE + "&" + REELS),
-            L("materials.duplex_per_kg"), L("materials.duplex_back"), L("materials.duplex_white_back_per_kg"),
+            L("materials.duplex_per_kg"), L("materials.duplex_white_back_per_kg"),
             NEW("materials.duplex_grey_per_kg", "Duplex, grey back", "₹/kg"),
             L("materials.white_top_by_bf"), L("materials.duplex_grey_by_bf"), L("materials.duplex_white_by_bf"),      # 14 Dec: the papers' prices by BF, drawn by paperRows
             NEW("board_rates.white_top_pct", "White board bought as sheets, extra", "%", when=WHITE + "&board_source=sheets"),
@@ -210,7 +210,7 @@ TREE = [
         L("carton.boards"),
         NEW("carton.board_freight_pct", "Inward freight on board", "%"), NEW("carton.sheeting_per_kg", "Sheeting reels into sheets", "₹/kg"),
         T("metallic", "Metallic board", "carton", note="Not offered", detail=[
-            L("capability.extras_metallic"), L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
+            L("finishing.metallic_paper_unit"), L("finishing.metallic_paper_premium"),
         ]),
     ]),
 
@@ -541,6 +541,7 @@ TREE = [
 # Inputs Quotation no longer offers (litho-lam left the factory tabs on 13 Dec; "New or reorder" is being removed). The keys
 # stay in saved cards and are read as before; they have no place in the tree.
 RETIRED = [
+    "materials.kraft_shades", "materials.duplex_back",    # 16 Dec (FACTORY_FIRST_MATRIX F3, F4): golden and the duplex backs are outside / inside paper chips in Factory
     "rigid.greyboard", "rigid.kappa", "capability.rigid.greyboard", "capability.rigid.kappa",   # 16 Dec (RIGID_BOARDS_MATRIX): one rows table, rigid.boards
     "materials.top_sheet_per_kg", "materials.top_sheet_gsm",       # 16 Dec: never read (the pasting rates moved to Mono carton → Pasting onto flute)
     "capability.litholam_seam", "capability.litholam_make", "capability.offset_on_board",

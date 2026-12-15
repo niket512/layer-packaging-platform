@@ -133,12 +133,12 @@ class BriefAndForm(unittest.TestCase):
     def test_rate_card_rows_and_info(self):
         rows = {f[0]: f for s in catalog.RATE_SECTIONS for f in s["fields"]}
         self.assertEqual(rows["materials.kraft_shades"][2], "table:kraft_shades")
-        self.assertNotIn("~", rows["materials.kraft_shade_extra"][4] or "")   # no tick gate: the premium is entered before golden is ticked
+        self.assertIn("capability.outside_faces~golden", rows["materials.kraft_shade_extra"][4])   # 16 Dec (FACTORY_FIRST F3): golden is chosen in Factory, then priced
         self.assertIn("materials.kraft_shade_extra", catalog.MONTHLY)
         reels = with_(MAKERS["MK-NANDI"], **{"board_source": "reels"})
         vis = catalog.visible_fields(reels, "quote")
         self.assertIn("materials.kraft_shades", vis)
-        self.assertIn("materials.kraft_shade_extra", vis)
+        self.assertNotIn("materials.kraft_shade_extra", vis)                  # 16 Dec (FACTORY_FIRST F3): only with golden offered
         self.assertIn("materials.kraft_shade_extra", catalog.visible_fields(with_(reels, **GOLD), "quote"))
         self.assertNotIn("materials.kraft_shades", catalog.visible_fields(MAKERS["MK-FOLDWELL"], "quote"))  # sheets
         for k in ("materials.kraft_shades", "materials.kraft_shade_extra", "test.kraft_shade"):

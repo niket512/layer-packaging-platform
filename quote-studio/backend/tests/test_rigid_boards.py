@@ -82,7 +82,8 @@ class B1B2Rows(unittest.TestCase):
 class Page(unittest.TestCase):
     def test_one_table_and_no_stock_ticks(self):
         fields = {f[0]: f for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        self.assertEqual(fields["rigid.boards"][2], "table:rigid_boards")
+        units = {(s["view"], f[0]): f[2] for s in catalog.RATE_SECTIONS for f in s["fields"]}
+        self.assertEqual((units[("factory", "rigid.boards")], units[("quote", "rigid.boards")]), ("table:rigid_boards", "table:rigid_board_prices"))
         for p in ("rigid.greyboard", "rigid.kappa", "capability.rigid.greyboard", "capability.rigid.kappa"):
             self.assertNotIn(p, fields)
         self.assertEqual(server.test_options(raw())["rigid"]["boards"][0]["kind"], "greyboard")

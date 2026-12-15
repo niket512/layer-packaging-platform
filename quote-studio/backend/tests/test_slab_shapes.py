@@ -68,7 +68,7 @@ class PageFiles(unittest.TestCase):
 
     def test_a_new_bf_must_get_a_price(self):
         js = (UI / "maker.js").read_text()
-        self.assertIn("Add a price or remove this BF", js)
+        self.assertIn("Add a price, or remove this BF in Factory", js)      # 16 Dec (FACTORY_FIRST F1)
         self.assertIn("stampMillDate", js)
         css = (UI / "maker.css").read_text()
         self.assertIn(".bfrow.bad", css)

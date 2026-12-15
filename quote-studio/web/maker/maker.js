@@ -952,14 +952,11 @@ function fieldInput(path, label, unit, help) {
         onclick: () => { cur.has(k) ? cur.delete(k) : cur.add(k); change(Object.keys(ch).filter(x => cur.has(x)), true); } }, t)));
   } else if (unit === 'table:shade_extra') {        // let the factory enter the premium before enabling the shade
     const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)' };
-    const stocked = get(S.draft, 'materials.kraft_shades') || [];
-    const tick = k => el('input', { type: 'checkbox', checked: stocked.includes(k), 'aria-label': `Stock ${(ch[k] || k)} kraft`, onchange: e => {      // V3: the tick that was the "Kraft shades you stock" chips
-      const cur = new Set(['natural', ...(get(S.draft, 'materials.kraft_shades') || [])]);
-      e.target.checked ? cur.add(k) : cur.delete(k);
-      setp(S.draft, 'materials.kraft_shades', Object.keys(ch).filter(x => cur.has(x))); saveDraft(); livePreview(); render();
-    } });
-    input = el('div', { class: 'bfgrid shades' }, Object.entries(ch).filter(([k]) => k !== 'natural').map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
-      gridView() ? el('span', { class: 'shadeticks' }, tick(k), ' ', t, ' stocked') : el('span', {}, stocked.includes(k) ? t : `${t} · not stocked`),
+    // 16 Dec (FACTORY_FIRST F3): golden is an outside paper chosen in Factory → What you stock; here only its premium
+    const outs = get(S.draft, 'capability.outside_faces');
+    const stocked = Array.isArray(outs) ? (outs.includes('golden') ? ['golden'] : []) : (get(S.draft, 'materials.kraft_shades') || []);
+    input = el('div', { class: 'bfgrid shades' }, Object.entries(ch).filter(([k]) => k !== 'natural' && stocked.includes(k)).map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
+      el('span', {}, t),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[k] ?? '', placeholder: '0', class: cellBad(`${path}.${k}`),
         'aria-label': `Extra for ${t} kraft, rupees per kg`,
         oninput: e => { setp(S.draft, `${path}.${k}`, numOrNull(e.target.value)); saveDraft(); livePreview(); } }),
@@ -1011,8 +1008,10 @@ function fieldInput(path, label, unit, help) {
     rowOK = true;
   } else if (unit === 'table:sheet_sizes_in' || unit === 'table:sheet_sizes_mm') {
     input = sheetSizesTable(path, label, unit, val, change);
-  } else if (unit === 'table:rigid_boards') {        // RIGID_BOARDS_MATRIX R1: one row a board (kind, thickness, GSM, ₹/kg, name, default)
+  } else if (unit === 'table:rigid_boards') {        // RIGID_BOARDS_MATRIX R1: one row a board; 16 Dec (FACTORY_FIRST F7): Factory holds the rows, no price
     input = rigidBoardsTable(path, label);
+  } else if (unit === 'table:rigid_board_prices') {  // FACTORY_FIRST F7: Quotation prices each board Factory lists
+    input = rigidBoardPrices(path, label);
   } else if (unit === 'sizes_in') {                  // mono carton board sheets bought: "20x30, 23x36" (inches)
     rowOK = true;
     const txt = Array.isArray(val) ? val.map(p => p.join('x')).join(', ') : '';
@@ -1431,9 +1430,28 @@ function papersStocked(path) {
   const pb = get(S.draft, 'materials.paper_bf') || {};
   const ownPrices = () => Object.entries(ps().prices || {}).some(([k, v]) => k === 'kraft'
     ? Object.values(v || {}).some(o => Object.keys(o || {}).length) : Object.keys(v || {}).length);   // a GSM priced on its own, from before
+  // 16 Dec (FACTORY_FIRST_MATRIX F1): the BFs bought are added and removed here; Quotation → Paper prices prices each one
+  const bfSave = (pbNew, kraftNew) => {
+    setp(S.draft, 'materials.paper_bf', pbNew); setp(S.draft, 'materials.paper_bf_whole', true);
+    const cur = clone(ps()) || {}; cur.kraft = kraftNew; if (cur.prices?.kraft) cur.prices.kraft = Object.fromEntries(Object.entries(cur.prices.kraft).filter(([b]) => b in kraftNew));
+    setp(S.draft, path, cur); saveDraft(); livePreview(); render();
+  };
+  const removeBf = bf => { const pbNew = { ...(get(S.draft, 'materials.paper_bf') || {}) }, k = { ...(ps().kraft || {}) }; delete pbNew[bf]; delete k[bf]; bfSave(pbNew, k); };
+  const addIn = el('input', { type: 'number', min: 10, max: 45, step: 1, placeholder: 'BF', 'aria-label': 'BF to add', style: { width: '5em' } });
+  const addBf = () => {
+    const b = Math.round(Number(addIn.value));
+    if (!(b >= 10 && b <= 45)) { toast('BF between 10 and 45'); return; }
+    if (bfs.includes(String(b))) { toast(`${b} BF is already listed`); return; }
+    bfSave({ ...(get(S.draft, 'materials.paper_bf') || {}), [b]: null }, { ...(ps().kraft || {}), [b]: [] });
+    toast(`${b} BF added. Price it under Quotation → Paper prices.`);
+  };
+  addIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBf(); } });
   return el('div', { class: 'papers' },
     el('div', { class: 'psgroup muted small' }, 'Kraft, by BF'),
-    bfs.map(bf => row(`${bf} BF`, 'kraft', bf, pb[bf])),
+    bfs.map(bf => { const r = row(`${bf} BF`, 'kraft', bf, pb[bf]);
+      if (bfs.length > 1) r.append(el('button', { type: 'button', class: 'iconbtn', title: 'Remove this BF', 'aria-label': `Remove ${bf} BF`, onclick: () => removeBf(bf) }, '✕'));
+      return r; }),
+    el('div', { class: 'chips bfbar' }, addIn, el('button', { type: 'button', class: 'chip', onclick: addBf }, '+ Add BF')),
     el('div', { class: 'psgroup muted small' }, 'Top papers'),
     row('White-top', 'white_top', null, get(S.draft, 'materials.white_top_per_kg')),
     row('Duplex', 'duplex', null, get(S.draft, 'materials.duplex_per_kg')),      // 16 Dec: the duplex price itself, never the old litho-lam top sheet's. Always shown (user, 16 Dec); stocked alone never blocks a publish (catalog.duplex_used)
@@ -1683,7 +1701,7 @@ function rigidBoardsTable(path, label) {
   SHEET_ROWS[path] = { key, rows };
   const host = el('div', { class: 'sheetsz' });
   const hasMm = r => Number(r.mm) > 0;
-  const filled = r => Number(r.gsm) > 0 && Number(r.per_kg) > 0;
+  const filled = r => Number(r.gsm) > 0;                // the price is entered in Quotation (FACTORY_FIRST F7)
   const same = (a, b) => a.kind === b.kind && hasMm(a) && hasMm(b) && Number(a.mm) === Number(b.mm);
   const kinds = (S.cat.choices || {}).rigid_board_kind || { greyboard: 'Greyboard', kappa: 'Kappa' };
   const tidy = () => {            // one default for each kind + thickness: none ticked -> the first row; several -> the first ticked
@@ -1728,7 +1746,6 @@ function rigidBoardsTable(path, label) {
           Object.entries(kinds).map(([v, l]) => el('option', { value: v, selected: r.kind === v }, l))),
         ncell(r, 'mm', `${label}, board ${i + 1}, thickness in mm`, { step: 0.1, onchange: () => draw() }),
         ncell(r, 'gsm', `${label}, board ${i + 1}, GSM`),
-        ncell(r, 'per_kg', `${label}, board ${i + 1}, rupees per kg`),
         el('input', { type: 'text', maxlength: 40, value: r.name || '', 'aria-label': `${label}, board ${i + 1}, name (optional)`, 'data-k': 'name',
           oninput: e => { r.name = e.target.value; persist(); } }),
         el('input', { type: 'radio', checked: !!r.default, 'aria-label': `Board ${i + 1} is the default for its kind and thickness`,
@@ -1738,10 +1755,33 @@ function rigidBoardsTable(path, label) {
       el('button', { type: 'button', class: 'btn line sm', onclick: () => {
         rows.push({ kind: 'greyboard', mm: '', gsm: '', per_kg: '', name: '', default: false }); draw();
         const last = host.querySelectorAll('.szrow input[data-k=mm]'); last[last.length - 1]?.focus();
-      } }, '+ Add a board')].filter(Boolean));
+      } }, '+ Add a board'),
+      rows.length ? el('p', { class: 'muted small' }, 'Price each board under Quotation → Board.') : null].filter(Boolean));
     paint();
   }
   draw();
+  return host;
+}
+
+// 16 Dec (FACTORY_FIRST_MATRIX F7): Quotation → Rigid → Board: one ₹/kg for each board listed in Factory → Rigid → What you stock
+function rigidBoardPrices(path, label) {
+  const kinds = (S.cat.choices || {}).rigid_board_kind || { greyboard: 'Greyboard', kappa: 'Kappa' };
+  const rows = (Array.isArray(get(S.draft, path)) ? get(S.draft, path) : []).filter(r => r && typeof r === 'object' && Number(r.mm) > 0);
+  const host = el('div', { class: 'sheetsz' });
+  if (!rows.length) {
+    host.append(el('p', { class: 'muted small' }, 'No boards listed yet. ',
+      el('button', { type: 'button', class: 'linkbtn small', onclick: () => go('factory', 'rigid_stock') }, 'Add your boards in Factory → Rigid → What you stock')));
+    return host;
+  }
+  const name = r => `${kinds[r.kind] || r.kind} ${num(r.mm)} mm${Number(r.gsm) > 0 ? ` · ${Number(r.gsm).toLocaleString('en-IN')} GSM` : ''}${r.name ? ' · ' + r.name : ''}${r.default ? ' (default)' : ''}`;
+  host.append(sheetHeadRow(TABLE_HEADS['table:rigid_board_prices'], 'rbphead'),
+    ...rows.map((r, i) => el('div', { class: 'szrow rbprow' + (Number(r.per_kg) > 0 ? '' : ' partial'), 'data-rk': [...path.split('.'), String(i)].join('|') },
+      el('span', {}, name(r)),
+      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: r.per_kg ?? '', 'aria-label': `${name(r)}, rupees per kg`, 'data-k': 'per_kg',
+        oninput: e => { const list = clone(get(S.draft, path)); const t = list.filter(x => x && typeof x === 'object' && Number(x.mm) > 0)[i];
+          t.per_kg = Number(e.target.value) > 0 ? Number(e.target.value) : null; setp(S.draft, path, list); saveDraft(); livePreview();
+          e.target.closest('.szrow').classList.toggle('partial', !(t.per_kg > 0)); } }), el('em', {}, '₹/kg')))),
+    el('p', { class: 'muted small' }, 'Add or remove a board in Factory → Rigid → What you stock.'));
   return host;
 }
 
@@ -1915,23 +1955,16 @@ function paperBfEditor(path, val) {
     const inp = el('input', { type: 'number', step: 'any', min: 0, value: tab[bf] ?? '', placeholder: '–', 'aria-label': `${bf} BF kraft, rupees per kg of paper`, class: cellBad(`${path}.${bf}`),
       oninput: e => { const t = { ...(get(S.draft, path) || {}) }; t[bf] = numOrNull(e.target.value); save(t); mark(e.target.closest('.bfrow'), t[bf]); } });
     const flag = everPublished();                       // before the first publish an empty BF price is a needed answer (the * and the bar say so), not an error
-    const mark = (row, v) => { row.classList.toggle('bad', v == null && flag); warn.textContent = v == null && flag ? 'Add a price or remove this BF' : ''; };
+    const mark = (row, v) => { row.classList.toggle('bad', v == null && flag); warn.textContent = v == null && flag ? 'Add a price, or remove this BF in Factory' : ''; };
     const row = el('div', { class: 'bfrow' + (tab[bf] == null && flag ? ' bad' : ''), 'data-rk': [...path.split('.'), bf].join('|') },
       el('span', { class: 'bfname' }, `${bf} BF`),
       el('div', { class: 'unit' }, inp, el('em', {}, '₹/kg paper')),
-      bfs.length > 1 ? el('button', { type: 'button', class: 'iconbtn', title: 'Remove this BF', 'aria-label': `Remove ${bf} BF`,
-        onclick: () => { const t = { ...tab }; delete t[bf]; save(t); render(); } }, '✕') : el('span'),
+      el('span'),                                           // 16 Dec (FACTORY_FIRST F1): BFs are added and removed in Factory
       warn);
-    warn.textContent = tab[bf] == null && flag ? 'Add a price or remove this BF' : '';
+    warn.textContent = tab[bf] == null && flag ? 'Add a price, or remove this BF in Factory' : '';
     return row;
   });
-  const add = el('input', { type: 'number', min: 10, max: 45, step: 1, placeholder: 'BF', 'aria-label': 'BF to add', style: { width: '5em' } });
-  const addBtn = el('button', { type: 'button', class: 'chip', onclick: () => {
-    const b = Math.round(Number(add.value));
-    if (!(b >= 10 && b <= 45)) { toast('BF between 10 and 45'); return; }
-    if (tab[b] != null || b in tab) { toast(`${b} BF is already listed`); return; }
-    save({ ...tab, [b]: null }); render();
-  } }, '+ Add BF');
+  const addBtn = el('button', { type: 'button', class: 'linkbtn small', onclick: () => go('factory', 'corr_stock') }, 'Add or remove a BF in Factory → What you stock');      // F1
   const missing = [...used].filter(b => !(b in tab)).sort((x, y) => x - y);
   const next = b => { const up = bfs.filter(x => Number(x) >= Number(b)); return up.length ? up[0] : bfs[bfs.length - 1]; };
   const upd = fmtDateLong(get(S.draft, 'materials.rates_updated'));
@@ -1940,8 +1973,8 @@ function paperBfEditor(path, val) {
     el('span', { class: 'muted small' }, 'All BF'), [[-1, '−₹1'], [1, '+₹1']].map(([d, t]) => el('button', { type: 'button', class: 'chip', onclick: () => bulk(d) }, t))) : null;
   const bfHead = gridView() ? sheetHeadRow(['Grade', 'Price', 'Unit', ''], 'bfhead') : null;
   return el('div', {}, el('div', { class: 'bfrows' }, bfHead, rows),
-    el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, add, addBtn, bulkBar, upd && S.view !== 'monthly' ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
-    missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF in your grades is priced at your ${next(b)} BF rate`).join('; ') + '. Add it, or change the grade.') : null);
+    el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, addBtn, bulkBar, upd && S.view !== 'monthly' ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
+    missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF in your grades is priced at your ${next(b)} BF rate`).join('; ') + '. Add it in Factory → What you stock, or change the grade.') : null);
 }
 
 // 14 Dec: the papers on a grade's top and inner liner. What a brand can pick (Outside / Inside paper) is worked out from these:
@@ -1960,6 +1993,7 @@ function usedFaces() {
 }
 const faceExtras = () => { const u = usedFaces(); return { o: (get(S.draft, FACE_LIST.o) || []).filter(f => !u.o.has(f)), i: (get(S.draft, FACE_LIST.i) || []).filter(f => !u.i.has(f)) }; };
 function syncGradeFaces(before) {
+  return;                // 16 Dec (FACTORY_FIRST_MATRIX F2): the papers offered are chosen in Factory → What you stock; a grade never changes them
   const after = usedFaces();
   for (const k of ['o', 'i']) {
     const cur = get(S.draft, FACE_LIST[k]);
@@ -2053,9 +2087,12 @@ function gradesEditor(path) {
       return (kind === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[kind]) || []; };
     const paperSel = (layer, side) => {
       const prop = side === 'o' ? 'top_paper' : 'inner_paper', cur = gradeFace(g, side), choices = S.cat.choices[prop] || {};
-      return el('td', { class: 'gpaper' + (cur !== 'kraft' ? ' nk' : '') }, el('select', { 'aria-label': `${gname(key, g)} ${layer === 'top' ? 'top' : 'inner'} paper`,
+      // 16 Dec (FACTORY_FIRST F2, decision 4): only the papers Factory offers on that face; one it doesn't stays listed, amber, and still prices
+      const offered = new Set(['kraft', ...(get(S.draft, FACE_LIST[side]) || [])]), off = !offered.has(cur);
+      return el('td', { class: 'gpaper' + (cur !== 'kraft' ? ' nk' : '') + (off ? ' amber' : ''), title: off ? `${faceName(cur)} is not among your ${side === 'o' ? 'outside' : 'inside'} papers in Factory → What you stock. This grade still prices with it.` : null },
+        el('select', { 'aria-label': `${gname(key, g)} ${layer === 'top' ? 'top' : 'inner'} paper`,
         onchange: e => { edit(key, prop, e.target.value); render(); } },
-        Object.entries(choices).map(([k, t]) => el('option', { value: k, selected: cur === k }, t))));
+        Object.entries(choices).filter(([k]) => offered.has(k) || k === cur).map(([k, t]) => el('option', { value: k, selected: cur === k }, off && k === cur ? `${t} (not in Factory)` : t))));
     };
     const cells = ({ layer, title, legacy, mid }) => {
       const value = what => (mid ? midVal(g, layer, what) : val(g, layer, legacy, what));
@@ -2188,7 +2225,7 @@ function slotSwitch() {
     saveDraft(); livePreview(); render();
   };
   return el('div', { class: 'wide slotswitch' }, el('div', { class: 'lrow' }, el('label', {}, 'Slotting and creasing (machine by machine)'), infoBtn('operations.slot_crease.offered', 'how you slot')),
-    el('button', { type: 'button', class: 'linkbtn', onclick: () => { if (confirm('Use one combined rate instead? Your machine rates are kept, but not used.')) pick('combined'); } }, 'Use one combined rate instead'),
+    el('button', { type: 'button', class: 'linkbtn small', onclick: () => go('factory', 'machines_corrugated') }, 'Change your slotting machines in Factory → Machines you run'),      // 16 Dec (FACTORY_FIRST F10): machines are switched in Factory
     mode === 'machines' ? fieldInput('step_minimums.slot_crease', 'Minimum for the whole slotting line', '₹/job', 'Blank: no minimum') : null);
 }
 function opsRates(keys) {
@@ -2840,7 +2877,7 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
   'table:duplex_white_bf': ['materials.duplex_white_back_per_kg', 'duplex, white back'] };
 const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
-  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:reels_in': ['Reel width (in)', 'In mm', ''], 'table:rigid_boards': ['Board', 'Thickness (mm)', 'GSM', '₹/kg', 'Name', 'Default', ''], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
+  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:reels_in': ['Reel width (in)', 'In mm', ''], 'table:rigid_boards': ['Board', 'Thickness (mm)', 'GSM', 'Name', 'Default', ''], 'table:rigid_board_prices': ['Board', 'Price'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();

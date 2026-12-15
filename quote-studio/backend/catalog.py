@@ -83,6 +83,8 @@ RATE_SECTIONS = [
          ("capability.flute_combos", "Wall construction", "combos", "Tick each flute combination you make. Single wall is 3-ply, double wall 5-ply, triple wall 7-ply"),
          ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
          ("materials.papers_stocked", "Papers you stock", "table:papers", "The GSMs you keep for each paper. Grades are checked against these", "board_source=reels|board_source=both"),
+         ("capability.outside_faces", "Outside papers", "multi:outside_faces", "The papers a brand can have on the outside of a box. Brown kraft is always offered", "capability.materials~corrugated"),     # 16 Dec (FACTORY_FIRST_MATRIX F2-F4)
+         ("capability.inside_faces", "Inside papers", "multi:inside_faces", "The papers a brand can have on the inside", "capability.materials~corrugated"),
      ]},
     {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "capability.max_sheet_mm"], "title": "Sheets and settings",
      "intro": "How the blank is sized and laid on a sheet, the sheets your machines take, and your corrugator's settings. Set once.",
@@ -133,6 +135,7 @@ RATE_SECTIONS = [
      "fields": [
          ("capability.finishes_by_type.carton", "Finishes", "groups:finish", "Films go over the whole sheet; coatings are brushed or rolled on", CARD),
          ("capability.extras_by_type.carton", "Effects", "multi:extras_effects", "Brands see only the ones you tick", CARD),
+         ("capability.extras_metallic", "Metallic board or top sheet", "extra_tick:metallic_paper", "Tick if you print on metallic board or a metallic top sheet. It costs more per m² than plain board", "capability.materials~carton"),     # 16 Dec (FACTORY_FIRST_MATRIX F9)
      ]},
     {"id": "machines_carton", "view": "factory", "tab": "carton", "title": "Machines you run", "machines": "carton",
      "intro": "Your carton line's machines. Each one you tick is priced at its rates under Quotation → Mono carton.",
@@ -209,6 +212,7 @@ RATE_SECTIONS = [
      ]},
     {"id": "rigid_stock", "view": "factory", "tab": "rigid", "title": "What you stock",
      "fields": [
+         ("rigid.boards", "Boards you stock", "table:rigid_boards", "Greyboard and kappa: each thickness and GSM you keep, with a name if you like. One default per thickness; price them under Quotation → Board", "capability.materials~rigid"),     # 16 Dec (FACTORY_FIRST_MATRIX F7)
          ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
      ]},
     {"id": "rigid_sheets", "view": "factory", "tab": "rigid", "title": "Sheets and settings",
@@ -253,7 +257,7 @@ RATE_SECTIONS = [
          ("materials.kraft_shades", "Kraft shades you stock", "table:kraft_shades",
           "Natural (NS) is your BF price. Tick golden (GY) if you also run it; brands then see it as a board colour", REELS),
          ("materials.kraft_shade_extra", "Kraft shade premium", "table:shade_extra",
-          "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", REELS),
+          "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", "capability.outside_faces~golden&" + REELS),     # 16 Dec (FACTORY_FIRST F3): golden is chosen in Factory
          ("materials.white_top_by_bf", "White-top price by BF", "table:white_top_bf", "Blank BF = your white-top liner price", REELS),
          ("materials.duplex_grey_by_bf", "Duplex, grey back, price by BF", "table:duplex_grey_bf", "Blank BF = your flat grey-back duplex price",
           REELS + "&capability.outside_faces~duplex_grey|capability.inside_faces~duplex_grey"),
@@ -261,7 +265,7 @@ RATE_SECTIONS = [
           REELS + "&capability.outside_faces~duplex_white|capability.inside_faces~duplex_white"),
          ("materials.duplex_per_kg", "Duplex liner", "₹/kg", "Needed before you publish when a grade or paper uses duplex", REELS),
          ("materials.duplex_back", "Duplex you stock", "duplex_back", "", REELS),
-         ("materials.duplex_white_back_per_kg", "White-back duplex", "₹/kg", "Blank = the duplex price", "materials.duplex_back=white&" + REELS),
+         ("materials.duplex_white_back_per_kg", "White-back duplex", "₹/kg", "Blank = the duplex price", "materials.duplex_back=white|capability.outside_faces~duplex_white|capability.inside_faces~duplex_white&" + REELS),
          ("materials.starch_per_kg", "Starch price", "₹/kg", "", REELS),
          ("board_rates.unit", "Bought sheets priced per", "board_unit", "", SHEETS),
          ("board_rates.ply_3", "3-ply sheet, base grade", "₹/board_unit", "Base grade = your Standard grade; other grades are scaled by their paper cost",
@@ -381,7 +385,6 @@ RATE_SECTIONS = [
      "intro": "Your carton line. GSM you stock and what each board costs delivered.",
      "fields": [
          ("carton.boards", "Carton boards", "table:carton_prices", "₹ per kg delivered for each board you stock (Factory → Mono carton). Tap a GSM to give it its own price", CARD),
-         ("capability.extras_metallic", "Metallic board or top sheet", "extra_tick:metallic_paper", "Tick if you print on metallic board or a metallic top sheet. It costs more per m² than plain board", "capability.materials~carton"),
          ("finishing.metallic_paper_unit", "Metallic paper priced", "metallic_unit", "", "capability.extras_by_type.corrugated~metallic_paper"),
          ("finishing.metallic_paper_premium", "Metallic paper extra", "₹/m²", "", "capability.extras_by_type.corrugated~metallic_paper"),
      ]},
@@ -452,7 +455,7 @@ RATE_SECTIONS = [
     {"id": "rigid_board", "view": "quote", "tab": "rigid", "title": "Greyboard",
      "intro": "Board pieces are guillotine-cut from your sheet and priced by weight.",
      "fields": [
-         ("rigid.boards", "Boards you stock", "table:rigid_boards",
+         ("rigid.boards", "Board prices", "table:rigid_board_prices",
           "One row a board: greyboard or kappa, thickness, GSM and ₹ per kg delivered. Mark the default for each thickness", RIGID),     # RIGID_BOARDS_MATRIX
      ]},
     {"id": "rigid_wrap", "view": "quote", "tab": "rigid", "title": "Wrap paper",
@@ -632,8 +635,8 @@ ESSENTIALS = [
 # under Board and paper, and Monthly prices edits the same rate. Rigid: greyboard ₹/kg and wrap paper rates.
 MONTHLY = [        # Q7: every mill price (what is bought by the kg, m² or sheet and moves with the market); a mirror, never a move
     # corrugated
-    "materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shades", "materials.kraft_shade_extra",
-    "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_per_kg", "materials.duplex_back", "materials.duplex_white_back_per_kg",
+    "materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade_extra",          # 16 Dec (FACTORY_FIRST): stock ticks are not prices
+    "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_per_kg", "materials.duplex_white_back_per_kg",
     "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "board_rates.inward_freight_pct",
     # mono carton
