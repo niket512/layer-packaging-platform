@@ -7335,8 +7335,21 @@ def _debug_trace_rigid(out, s, rc):
     parts = c["parts"]
     # 16 Dec (PRICE_WORKING_MATRIX §7): every size with the rule that made it, written by the geometry as it applied the rule
     g1 = lambda v: f"{round(v, 1):g}"                                                     # noqa: E731
-    rows = [["Your settings", f"greyboard {g1(c['t'])} mm · turn-in {g1(c['turn_in'])} mm · lid clearance {g1(c['clear'])} mm each side (Factory → Rigid)",
-             f"inside {mm(s['inner_dims'])}"]]
+    # 17 Dec (user): only the settings this design uses. Lid clearance: a lid or sleeve over a base (lid and base, hinged lid, drawer,
+    # shoulder box); cover overhang and hinge play: the hinged covers (book, collapsible, double door)
+    r_ = _rigid_rc(rc)
+    d_ = c.get("design") or s.get("design")
+    bits = [f"greyboard {g1(c['t'])} mm", f"turn-in {g1(c['turn_in'])} mm"]
+    if d_ in ("R-LID", "R-LIDF", "R-HINGE", "R-DRAW", "R-NECK"):
+        bits.append(f"lid clearance {g1(c['clear'])} mm each side")
+    if d_ in RIGID_FLAP:
+        ol_, od_, hp_ = (r_.get(k) for k in ("cover_overhang_len_mm", "cover_overhang_dep_mm", "hinge_play_mm"))
+        bits += [f"cover overhang {g1(ol_ if _isnum(ol_) else rigid_geo.COVER_OVERHANG)} mm each end, {g1(od_ if _isnum(od_) else rigid_geo.COVER_OVERHANG)} mm front",
+                 f"hinge play {g1(hp_ if _isnum(hp_) else rigid_geo.HINGE_EXTRA)} mm"]
+    if d_ in ("R-DRAW", "R-NECK"):
+        so_ = r_.get("sleeve_overlap_mm")
+        bits.append(f"sleeve overlap {g1(so_ if _isnum(so_) else rigid_geo.SLEEVE_OVERLAP)} mm")
+    rows = [["Your settings", " · ".join(bits) + " (Factory → Rigid)", f"inside {mm(s['inner_dims'])}"]]
     for p in parts:
         rows += [list(h) for h in p.get("how") or []]
     sec("1 · Box size", rows)
