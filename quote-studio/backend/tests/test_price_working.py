@@ -92,6 +92,30 @@ class BoardInTheBox(unittest.TestCase):
                     self.assertIn(f"{net:.4f} m² board in the box (section 1)", row(w["3 · Board per m²"], "Board in one box")[1])
 
 
+class SheetSums(unittest.TestCase):
+    def test_every_sheet_row_adds_up_or_says_why_it_is_bigger(self):      # 16 Dec (user): "509 mm → 519, why?" (the 10 mm press gripper)
+        for std in (True, False):
+            rc = kaveri()
+            if not std:
+                rc["capability"]["press_sheets_in"] = []
+            for typ in ("corrugated", "carton"):
+                for L in range(80, 300, 23):
+                    out = pricing.quote({**SPECS[typ], "inner_dims": [L, 0.6 * L, 1.2 * L], "quantity": 1000}, rc)
+                    if not out["can_make"]:
+                        continue
+                    drc = pricing.with_carton_die(pricing.effective_card(rc), out["spec"])
+                    sec = {x["title"]: x for x in pricing.debug_trace(out, out["spec"], drc)}["2 · Sheet and ups"]
+                    for i, lab in ((0, "Sheet width"), (1, "Sheet length")):
+                        r = row(sec, lab)
+                        terms = re.findall(r"[\d.,]+", r[1])
+                        if "→" in r[2]:
+                            self.assertRegex(r[2], r"\((your [\d.]+ × [\d.]+ in sheet|your smallest sheet)\)", (std, typ, L, r))
+                        else:
+                            self.assertAlmostEqual(money(r[2]), out["layout"]["sheet_mm"][i], delta=0.2, msg=(std, typ, L, r))
+                        if typ == "carton" and i == 1:
+                            self.assertIn("gripper", r[1], r)
+
+
 class CartonBoard(unittest.TestCase):
     def test_board_per_m2_from_gsm_and_rupees_a_kg(self):
         rc = kaveri()

@@ -6179,19 +6179,31 @@ def _debug_trace(out, s, rc):
          f"{f(geo['net_m2'], 4)} m²"] if geo.get("net_m2") else None])
     if lay:
         bw, bh = (geo["blank_mm"][1], geo["blank_mm"][0]) if lay.get("rotated") else geo["blank_mm"]
-        press = (s["print_method"] == "offset" and not geo.get("litho_seam")) or card
-        gap = _press_geo(rc, "gap", card) if press else _geo(rc, "sheet_gap_mm")
-        trim = _press_geo(rc, "trim", card) if press else _geo(rc, "sheet_trim_mm")
+        # 16 Dec (user: "509 → 519, why?"): the sum shows every margin the layout used: the press gripper (added once to the
+        # length) and the end trim; an arrow is left only where a standard or minimum sheet is bigger, and it says which
+        mg = lay.get("margins")
+        if mg:                                           # a press sheet: the margins the layout itself used
+            gap, trim, grip = mg.get("gap", 0), mg.get("trim", 0), mg.get("gripper", 0) or 0
+            etrim = trim
+        else:
+            gap, trim = _geo(rc, "sheet_gap_mm"), _geo(rc, "sheet_trim_mm")
+            et_ = _geo(rc, "sheet_end_trim_mm")
+            etrim = et_ if _isnum(et_) else trim
+            grip = _num(_geo(rc, "sheet_gripper_mm"))
         sw = lay["cols"] * bw + (lay["cols"] - 1) * gap + 2 * trim
-        sh = lay["rows"] * bh + (lay["rows"] - 1) * gap + 2 * trim
+        sh = lay["rows"] * bh + (lay["rows"] - 1) * gap + 2 * etrim + grip
+        std_in = lay.get("standard_sheet_in")
+        why_up = (f"your {std_in[0]:g} × {std_in[1]:g} in sheet" if std_in else "your smallest sheet")
+        up_to = lambda got, want: (f" → {mm(want)} ({why_up})" if abs(got - want) > 0.05 else "")
         ovr = bool(lay.get("override"))                  # P3: typed for this quote: no layout arithmetic to show
         sec("2 · Sheet and ups", [
             ["Sheet and ups", "typed for this quote", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} mm · {lay['ups']} up"] if ovr else None,
             None if ovr else ["Ups", f"{lay['cols']} across × {lay['rows']} along" + (" (blank turned)" if lay.get("rotated") else ""), f"{lay['ups']}"],
-            None if ovr else ["Sheet width", f"{lay['cols']} × {mm(bw)} + ({lay['cols']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sw)} mm"
-             + (f" → {mm(lay['sheet_mm'][0])}" if abs(sw - lay["sheet_mm"][0]) > 1 else "")],
-            None if ovr else ["Sheet length", f"{lay['rows']} × {mm(bh)} + ({lay['rows']} − 1) × {gap} gap + 2 × {trim} trim", f"{mm(sh)} mm"
-             + (f" → {mm(lay['sheet_mm'][1])}" if abs(sh - lay["sheet_mm"][1]) > 1 else "")],
+            None if ovr else ["Sheet width", f"{lay['cols']} × {mm(bw)} + ({lay['cols']} − 1) × {mm(gap)} gap + 2 × {mm(trim)} trim", f"{mm(sw)} mm"
+             + up_to(sw, lay["sheet_mm"][0])],
+            None if ovr else ["Sheet length", f"{lay['rows']} × {mm(bh)} + ({lay['rows']} − 1) × {mm(gap)} gap + 2 × {mm(etrim)} "
+             + ("end trim" if etrim != trim else "trim") + (f" + {mm(grip)} gripper (the edge the press holds)" if grip else ""), f"{mm(sh)} mm"
+             + up_to(sh, lay["sheet_mm"][1])],
             ["Sheet area", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} ÷ 1,000,000", f"{f(lay['sheet_m2'], 4)} m²"],
             None if ovr else _ups_tried(out, s, rc, sel),
             ["Cutting route (cheapest)", " vs ".join(f"{o['label']} {rs(o['landed_per_box'])}" for o in out.get("route_options") or []),
