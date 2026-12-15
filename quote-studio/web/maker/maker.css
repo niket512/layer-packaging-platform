@@ -1536,3 +1536,13 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qjform .jgrow.amber { background: var(--ask-bg); box-shadow: 0 0 0 4px var(--ask-bg); }
 .qjform .jgrow.amber input { border-color: #E3B866; }
 .qjform .jgrade .btn { justify-self: start; }
+
+/* 16 Dec (UPS_EDIT_MATRIX): the factory's own sheet and ups in Quote a job */
+.qjsheetedit .info-btn { margin: 0 6px; }
+.qjwhy[hidden] { display: none; }
+.qjwhy { margin: 6px 0; padding: 8px 10px; background: var(--sheet-head, #F6F7F4); border-radius: 6px; display: grid; gap: 3px; }
+.qjsheetform input[type=number] { width: 64px; }
+.qjsheetform .qjsheetsz { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.qjsheetform .qjsheetsz input { width: 76px; }
+.qjturn { display: inline-flex; align-items: center; gap: 4px; }
+.qjpartlay { margin: 4px 0; }

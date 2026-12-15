@@ -1616,8 +1616,41 @@ def _field_ok(k, v):
         return False
 
 
+def _clean_own_layout(ov):
+    """UPS_EDIT_MATRIX: {"cols", "rows", "rotated", "sheet_mm"?} the factory set for one quote, or None."""
+    try:
+        c, r = int(ov["cols"]), int(ov["rows"])
+    except (TypeError, ValueError, KeyError):
+        return None
+    if not (1 <= c <= 48 and 1 <= r <= 48 and c * r <= 96) or float(ov["cols"]) != c or float(ov["rows"]) != r:
+        return None
+    out = {"cols": c, "rows": r, "rotated": bool(ov.get("rotated"))}
+    sh = ov.get("sheet_mm")
+    if isinstance(sh, (list, tuple)) and len(sh) == 2:
+        try:
+            w, l = float(sh[0]), float(sh[1])
+        except (TypeError, ValueError):
+            return None
+        if not (50 <= w <= 5000 and 50 <= l <= 5000):
+            return None
+        out["sheet_mm"] = [w, l]
+    return out
+
+
 def _clean_sheet_override(ov):
-    """The sheet and ups a factory typed for one quote: {"sheet_mm": [w, l], "ups": n | None}, or None. Factory side only."""
+    """The sheet and ups a factory typed for one quote: its own across × along (UPS_EDIT_MATRIX), each rigid part's
+    ({"parts": {name: {"board": ..., "wrap": ...}}}), or the older {"sheet_mm": [w, l], "ups": n | None}. Factory side only."""
+    if isinstance(ov, dict) and isinstance(ov.get("parts"), dict):
+        parts = {}
+        for name, kinds in list(ov["parts"].items())[:12]:
+            if isinstance(name, str) and isinstance(kinds, dict):
+                k_ = {k: _clean_own_layout(kinds.get(k)) for k in ("board", "wrap") if isinstance(kinds.get(k), dict)}
+                k_ = {k: v for k, v in k_.items() if v}
+                if k_:
+                    parts[name[:60]] = k_
+        return {"parts": parts} if parts else None
+    if isinstance(ov, dict) and "cols" in ov:
+        return _clean_own_layout(ov)
     try:
         w, l = (float(x) for x in ov["sheet_mm"])
         n = ov.get("ups")

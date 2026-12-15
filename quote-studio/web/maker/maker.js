@@ -4793,7 +4793,7 @@ function testFields() {
   if (orderCan(t).foil && Number(t.foil_sq_in) > 0) f.foil_sq_in = Number(t.foil_sq_in);
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
-  if ((type === 'corrugated' || (type === 'carton' && t.backing === 'card')) && t.sheet_override) f.sheet_override = t.sheet_override;      // P3: the sheet typed for this quote (15 Dec: a card carton too)
+  if (t.sheet_override) f.sheet_override = t.sheet_override;      // the sheet and ups set for this quote (P3; UPS_EDIT_MATRIX: every box type)
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
     if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
@@ -5408,28 +5408,98 @@ function fillDieline(q) {
   host.replaceChildren(vd, rigid ? rigidParts(q.geometry?.rigid, 'wrap') : sheet);
   try { renderDieline(vd, q.geometry); } catch { vd.replaceChildren(ph('No dieline for this box')); }
   if (!rigid) try { renderSheet(sheet, q.layout, q.geometry.blank_mm); } catch { sheet.remove(); }
-  if ((S.testType === 'corrugated' || (S.testType === 'carton' && q.spec?.route === 'card')) && q.layout && !rigid) host.append(sheetControl(q));
+  if (q.layout && !rigid && q.layout.sheet_mm) host.append(sheetControl(q));          // UPS_EDIT_MATRIX U5: corrugated, card and on-flute cartons
+  if (rigid && q.selected?.calc?.parts) host.append(rigidLayoutControl(q));
 }
-// P3: the sheet and ups for this quote. Ours by default; a factory that cuts a different sheet types its own and the price follows it.
+// UPS_EDIT_MATRIX (16 Dec): the sheet and ups for this quote. Ours, prefilled (E1); the factory sets across × along (blank turned or not)
+// and, if it likes, its own sheet (U1). What it sets prices this quote only and is marked "yours" (E2); a layout that doesn't fit
+// still prices, amber, and says by how much (E3). (i) shows how ours was chosen, from the quote's own working (U3).
+const lenIn = (mm, unit) => (unit === 'in' ? +(mm / MM_IN).toFixed(2) : +Number(mm).toFixed(1));
+const lenMm = (v, unit) => Number(v) * (unit === 'in' ? MM_IN : 1);            // exact (UNITS_MATRIX U2)
+function oursWhy(q) {                    // U3: the quote's own sheet sums and the ups it tried
+  const sec = (q.debug || []).find(x => x.title === '2 · Sheet and ups');
+  const rows = (sec?.rows || []).filter(r => Array.isArray(r) && (q.spec?.route === 'rigid' || /^(Ups|Sheet width|Sheet length|Ups tried)/.test(r[0])));
+  return el('div', { class: 'qjwhy small', hidden: true },
+    rows.map(r => el('div', {}, el('b', {}, r[0]), ` ${r[1]} = ${r[2]}`)),
+    el('div', { class: 'muted' }, 'We pick the layout that uses the least board a box among those that fit your sheet and press. Change it below if you cut it differently.'));
+}
+function layoutForm({ lay, ov, unit, sheetToo = true, onSet, onClear }) {
+  const num_ = (v, label, min = 1) => el('input', { type: 'number', min, step: 1, inputmode: 'numeric', value: v, 'aria-label': label });
+  const c = num_(ov?.cols ?? lay.cols, 'Blanks across'), r = num_(ov?.rows ?? lay.rows, 'Blanks along');
+  const turn = el('input', { type: 'checkbox', checked: !!(ov ? ov.rotated : lay.rotated), 'aria-label': 'Blank turned' });
+  const typed = ov ? ov.sheet_mm : lay.standard_sheet_in ? lay.sheet_mm : null;      // E1: ours on a sheet you buy keeps that sheet
+  const sw = el('input', { type: 'number', min: 1, step: 'any', value: typed ? lenIn(typed[0], unit) : '', placeholder: lenIn(lay.sheet_mm[0], unit), 'aria-label': `Sheet width, ${unit}` });
+  const sl = el('input', { type: 'number', min: 1, step: 'any', value: typed ? lenIn(typed[1], unit) : '', placeholder: lenIn(lay.sheet_mm[1], unit), 'aria-label': `Sheet length, ${unit}` });
+  const go = () => {
+    const cols = Math.round(Number(c.value)), rows = Math.round(Number(r.value));
+    if (!(cols >= 1 && rows >= 1 && cols * rows <= 96)) { toast('Across and along: whole numbers, up to 96 blanks'); return; }
+    const o = { cols, rows, rotated: turn.checked };
+    if (sheetToo && sw.value !== '' && sl.value !== '') o.sheet_mm = [lenMm(sw.value, unit), lenMm(sl.value, unit)];
+    onSet(o);
+  };
+  return el('div', { class: 'qjsheetform' }, c, el('span', {}, 'across ×'), r, el('span', {}, 'along'),
+    el('label', { class: 'qjturn small' }, turn, ' blank turned'),
+    sheetToo ? el('span', { class: 'qjsheetsz' }, el('span', { class: 'muted small' }, 'on'), sw, el('span', {}, '×'), sl, el('span', {}, unit),
+      el('span', { class: 'muted small' }, '(blank: worked out)')) : null,
+    el('button', { type: 'button', class: 'btn sm', onclick: go }, 'Use this'),
+    ov ? el('button', { type: 'button', class: 'btn line sm', onclick: onClear }, 'Use ours') : null);
+}
+function fitNote(lay, unit) {            // E3 / U4
+  if (!lay?.own_ups || lay.fits !== false) return null;
+  const [nw, nl] = lay.need_mm, [w, l] = lay.sheet_mm, [sw_, sl_] = lay.short_mm;
+  const f = v => `${lenIn(v, unit)} ${unit}`;
+  return el('p', { class: 'warnline small' }, `${lay.cols} × ${lay.rows} needs ${f(nw)} × ${f(nl)}; your sheet is ${f(w)} × ${f(l)}: `
+    + [sw_ > 0.5 ? `${f(sw_)} short on the width` : null, sl_ > 0.5 ? `${f(sl_)} short on the length` : null].filter(Boolean).join(', ') + '. Priced as you set it, flagged to check.');
+}
 function sheetControl(q) {
-  const t = S.tests[S.testType], lay = q.layout, ov = t.sheet_override;
+  const t = S.tests[S.testType], lay = q.layout, unit = t.unit === 'mm' ? 'mm' : 'in';
+  const so = t.sheet_override;            // an older quote's typed sheet + total ups reads as its layout, so "Use ours" is there too
+  const ov = so ? (so.cols ? so : { cols: lay.cols ?? lay.ups, rows: lay.rows ?? 1, rotated: !!lay.rotated, sheet_mm: lay.sheet_mm }) : null;
   const box = el('div', { class: 'qjsheetedit' });
-  const show = () => {
-    const w = el('input', { type: 'number', min: 50, step: 'any', value: Math.round((ov?.sheet_mm || lay.sheet_mm)[0]), 'aria-label': 'Sheet width, mm' });
-    const l = el('input', { type: 'number', min: 50, step: 'any', value: Math.round((ov?.sheet_mm || lay.sheet_mm)[1]), 'aria-label': 'Sheet length, mm' });
-    const u = el('select', { 'aria-label': 'Blanks on the sheet' }, [['', 'Auto'], ...[1, 2, 3, 4, 5, 6, 8].map(n => [String(n), `${n} up`])].map(([v, tx]) => el('option', { value: v, selected: String(ov?.ups ?? '') === v }, tx)));
-    box.replaceChildren(el('div', { class: 'qjsheetform' }, w, el('span', {}, '×'), l, el('span', {}, 'mm'), u,
-      el('button', { type: 'button', class: 'btn sm', onclick: () => { if (Number(w.value) >= 50 && Number(l.value) >= 50) { t.sheet_override = { sheet_mm: [Number(w.value), Number(l.value)], ups: u.value ? Number(u.value) : null }; saveTests(); priceSoon(); } } }, 'Use this sheet'),
-      ov ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { delete t.sheet_override; saveTests(); priceSoon(); } }, 'Use ours') : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')));
-  };
-  const card = S.testType === 'carton';
-  const sheetWords = () => {              // 15 Dec: a carton says it the way the factory does: "12 up on 523 × 747 mm (your sheet)", "10 up on 20 × 30 in (our layout)"
-    const sz = !ov && lay.standard_sheet_in ? `${Math.round(lay.standard_sheet_in[0] * 100) / 100} × ${Math.round(lay.standard_sheet_in[1] * 100) / 100} in` : `${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm`;
-    return `${lay.ups} up on ${sz} (${ov ? 'your sheet' : 'our layout'}) `;
-  };
-  const line = () => box.replaceChildren(el('span', { class: 'muted small' }, card ? sheetWords() : `Sheet ${Math.round(lay.sheet_mm[0])} × ${Math.round(lay.sheet_mm[1])} mm · ${lay.ups} up${lay.utilisation != null ? ` · ${Math.round(lay.utilisation * 100)}% used` : ''}${ov ? ' (yours, for this quote)' : ''} `),
-    el('button', { type: 'button', class: 'linkish small', onclick: show }, card ? 'Change sheet' : ov ? 'Change' : 'Edit'));
+  const why = oursWhy(q);
+  const info = el('button', { type: 'button', class: 'info-btn', 'aria-label': 'How we chose this layout', onclick: () => { why.hidden = !why.hidden; } }, 'i');
+  const sz = `${lenIn(lay.sheet_mm[0], unit)} × ${lenIn(lay.sheet_mm[1], unit)} ${unit}`;
+  const words = `${lay.cols ?? lay.ups} × ${lay.rows ?? 1} = ${lay.ups} up on ${sz}${lay.rotated ? ' (blank turned)' : ''}${lay.utilisation != null ? ` · ${Math.round(lay.utilisation * 100)}% used` : ''} `
+    + (lay.override ? '(yours, for this quote) ' : '(our layout) ');
+  const set = o => { t.sheet_override = o; saveTests(); priceSoon(); };
+  const clear = () => { delete t.sheet_override; saveTests(); priceSoon(); };
+  const kids = (...k) => k.filter(Boolean);               // (replaceChildren would print a null)
+  const line = () => box.replaceChildren(...kids(el('div', {}, el('span', { class: 'muted small' }, words), info,
+    el('button', { type: 'button', class: 'linkish small', onclick: show }, 'Change')), why, fitNote(lay, unit)));
+  const show = () => box.replaceChildren(...kids(el('div', {}, el('span', { class: 'muted small' }, words), info), why,
+    layoutForm({ lay, ov, unit, onSet: set, onClear: clear }), fitNote(lay, unit),
+    ov ? null : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')));
   line();
+  return box;
+}
+// U5: a rigid box, each part's board and wrap layout (board on the greyboard sheet, wrap on the press sheet)
+function rigidLayoutControl(q) {
+  const t = S.tests.rigid, unit = t.unit === 'mm' ? 'mm' : 'in';
+  const parts = q.selected?.calc?.parts || [];
+  const mine = (t.sheet_override && t.sheet_override.parts) || {};
+  const box = el('div', { class: 'qjsheetedit' });
+  const why = oursWhy(q);
+  const info = el('button', { type: 'button', class: 'info-btn', 'aria-label': 'How we chose these layouts', onclick: () => { why.hidden = !why.hidden; } }, 'i');
+  const put = (name, kind, o) => {
+    const p_ = JSON.parse(JSON.stringify(mine));
+    p_[name] = { ...(p_[name] || {}) };
+    if (o) p_[name][kind] = o; else delete p_[name][kind];
+    if (!Object.keys(p_[name]).length) delete p_[name];
+    if (Object.keys(p_).length) t.sheet_override = { parts: p_ }; else delete t.sheet_override;
+    saveTests(); priceSoon();
+  };
+  const rows = parts.flatMap(p => ['board', 'wrap'].filter(k => p[k]).map(k => {
+    const lay = p[k], ov = (mine[p.name] || {})[k] || null;
+    const words = `${p.name}, ${k === 'board' ? 'board' : 'wrap'}: ${lay.cols} × ${lay.rows} = ${lay.ups} up on ${lenIn(lay.sheet_mm[0], unit)} × ${lenIn(lay.sheet_mm[1], unit)} ${unit} ${ov ? '(yours)' : ''}`;
+    const row = el('div', { class: 'qjpartlay' });
+    const line = () => row.replaceChildren(...[el('span', { class: 'muted small' }, words), ' ', el('button', { type: 'button', class: 'linkish small', onclick: show }, 'Change'),
+      lay.fits === false ? el('span', { class: 'warnline small' }, ` doesn't fit: ${lay.short_mm.map(v => lenIn(v, unit)).join(' × ')} ${unit} short`) : null].filter(Boolean));
+    const show = () => row.replaceChildren(...[el('span', { class: 'muted small' }, words), layoutForm({ lay, ov, unit, onSet: o => put(p.name, k, o), onClear: () => put(p.name, k, null) }),
+      ov ? null : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')].filter(Boolean));
+    line();
+    return row;
+  }));
+  box.append(el('div', {}, el('b', { class: 'small' }, 'Sheets and ups'), info), why, ...rows);
   return box;
 }
 
