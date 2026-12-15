@@ -1874,8 +1874,6 @@ def grade_label(rc, key, ply=3):
         paper += INNER_PAPERS.get(g["inner_paper"], g["inner_paper"]) + " inside "
     bs = grade_bs(g, ply)
     paper = (f"BS {bs:g} kg/cm² · " if bs is not None else "") + paper      # C5: named by the factory's BS when set
-    if key == JOB_GRADE:                                    # Q13: a grade typed for this job says so
-        paper = "Custom: " + paper
     if int(ply or 3) > 3:
         return f"{int(ply)}-ply · {paper}" + "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM"
     return f"{paper}{g['top_gsm']:g}/{g['medium_gsm']:g}/{g['inner_gsm']:g} GSM"

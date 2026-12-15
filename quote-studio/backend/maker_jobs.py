@@ -426,7 +426,8 @@ def to_snaplogo(mid, jid, maker_name=None):
     b = {"fields": {}, "assets": {}, "version": 0, "source": "factory_lead",
          "factory_lead": {"maker_id": mid, "maker_name": maker_name, "job_id": jid, "job_name": r["name"],
                           "lead_text": d.get("lead_text") or "", "summary": summary(d.get("snapshot") or {})}}
-    fields = {k: v for k, v in (d.get("form") or {}).items() if k in spec.FIELDS and v not in (None, "", [])}
+    fields = {k: v for k, v in (d.get("form") or {}).items() if k in spec.FIELDS and v not in (None, "", [])
+              and not (k == "strength" and v == "custom_job")}          # a grade typed for one job exists only at that factory (the summary says "Custom grade")
     spec.set_fields(b, fields, "user")
     t = db.now()
     bid = db.brief_insert(b, "submitted", None, sent_at=t, internal=1, first_action_at=t)

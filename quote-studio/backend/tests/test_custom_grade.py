@@ -89,7 +89,7 @@ class G2OnlyTheFactorysRates(unittest.TestCase):
 
     def test_named_and_shown(self):
         q, card = price(self.F, raw())
-        self.assertEqual(q["board"]["grade_label"], "Custom: 180/120/150 GSM")
+        self.assertEqual(q["board"]["grade_label"], "180/120/150 GSM")          # user, 16 Dec: named by its papers, never "Custom" (it reaches the brand)
 
 
 class G3RowsByPly(unittest.TestCase):
@@ -168,7 +168,8 @@ class Q11Q12Q13Jobs(unittest.TestCase):
         q, _ = price({**MAILER, "ply": 3, "strength": JG, "custom_grade": {"top": [180, 22], "medium": [120, 18], "inner": [150, 22]}}, raw())
         snap = maker_jobs.snapshot(q)
         self.assertIn("Custom grade", maker_jobs.summary(snap))
-        self.assertIn("Custom: 180/120/150 GSM", maker_jobs.board_text(snap))
+        self.assertIn("180/120/150 GSM", maker_jobs.board_text(snap))
+        self.assertNotIn("Custom", maker_jobs.board_text(snap))
 
     def test_save_as_a_grade_adds_one_grade_with_these_values(self):
         self.assertIn("'Save as a grade'", JS)
