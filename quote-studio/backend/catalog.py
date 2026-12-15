@@ -1470,6 +1470,7 @@ def onboarding_needed(raw):
     labels = {**{l["path"]: l["label"] for l in quote_tree.leaves(QUOTE_TREE)}, **{f[0]: f[1] for sec in RATE_SECTIONS for f in sec["fields"]}}
     out = [(p, labels.get(p, p)) for p in sorted(START_NEEDED) if p in shown_paths and not _met(p, raw)]
     out += [(p, labels.get(p, p)) for p in own_rates_needed(raw)]
+    out += machines_needed(raw)                                # 16 Dec (PUBLISH_BLOCKERS D2)
     cap_ = (raw or {}).get("capability") or {}                # 15 Dec (R2): gold inside ticked but not priced: no hidden fallback
     if "rigid" in pricing.materials_offered(raw) and _raw_get(raw, "rigid.wrap_printed") == "bought" and not _num(_raw_get(raw, "rigid.printed_wrap_per_sheet")):
         out.append(("rigid.printed_wrap_per_sheet", labels.get("rigid.printed_wrap_per_sheet", "Printed wrap, per sheet")))     # 15 Dec (R3): else it prints in-house
@@ -1486,8 +1487,8 @@ EFFECT_KEYS = {"spot_uv": ("spot_uv_block", "spot_uv_per_m2"), "cold_foil": ("co
 def duplex_needed(raw, made):
     """16 Dec (LITHOLAM_OFF_MATRIX C4): duplex stocked with no price of its own anywhere (flat, by back, by BF) is needed before
     publishing; it no longer falls back to the hidden litho-lam top-sheet price."""
-    if "corrugated" not in made:
-        return []
+    if "corrugated" not in made or ((raw or {}).get("board_source") or "reels") not in ("reels", "both"):
+        return []                                          # 16 Dec (PUBLISH_BLOCKERS B4): on bought sheets duplex has no paper price
     m = (raw or {}).get("materials") or {}
     out = []                                               # 16 Dec (DUPLEX_KINDS_MATRIX K5): each back offered, its own price (or every BF priced)
     bfs = list(m.get("paper_bf") or {}) if isinstance(m.get("paper_bf"), dict) else []
@@ -1580,8 +1581,9 @@ def own_rates_needed(raw):
     corrugated can't see those, so each own rate it offers is needed (never a hidden value). [path], sorted."""
     made = pricing.materials_offered(raw)
     out = rigid_cut_needed(raw, made) + duplex_needed(raw, made) + sheets_needed(raw, made)
+    ina = inactive_paths(pricing.full_rate_card(raw))     # 16 Dec (PUBLISH_BLOCKERS B5): a greyed rate is never needed
     if "corrugated" in made:
-        return sorted(out)
+        return sorted(p for p in out if p not in ina)
     cap = (raw or {}).get("capability") or {}
     for typ, pre in (("carton", "carton"), ("rigid", "rigid")):
         if typ not in made or (typ == "carton" and "card" not in (cap.get("carton_backings") or [])):
@@ -1593,7 +1595,39 @@ def own_rates_needed(raw):
         if typ == "carton":                     # its bought insert kinds: no Corrugated price to fall back on
             ins = (cap.get("inserts_by_type") or {}).get("carton") or []
             out += [f"carton.bought_inserts.{k}" for k in ins if k in pricing.INSERT_BOUGHT]
-    return sorted(p for p in out if not _num(_raw_get(raw, p)))
+    return sorted(p for p in out if not _num(_raw_get(raw, p)) and p not in ina)
+
+
+CORR_CUTTERS = ("slot_crease", "cutter_creaser", "slotter", "creaser", "printer_slotter", "die_cut", "rotary_die", "digital_cut")
+CORR_JOINERS = ("side_glue", "stitch", "tape_joint", "lock_bottom")
+
+
+def machines_needed(raw):
+    """16 Dec (PUBLISH_BLOCKERS D2): a box type made needs the machines its quotes use (machines start unticked since 98aa780).
+    [(path, label)]; the path is a machine tick, so Next needed lands on Machines you run."""
+    made = pricing.materials_offered(raw)
+    full = pricing.full_rate_card(raw)
+    ops = full.get("operations") or {}
+    on = lambda k: bool((ops.get(k) or {}).get("offered"))
+    out = []
+    if "corrugated" in made:
+        if not any(on(k) for k in CORR_CUTTERS):
+            out.append(("operations.die_cut.offered", "Tick a cutting machine"))
+        joined = any(pricing.joint_ops_for({"style": st}) for st in (full["capability"].get("styles") or []) if st in pricing.JOINTS)
+        if joined and not any(on(k) for k in CORR_JOINERS):
+            out.append(("operations.side_glue.offered", "Tick a way to join the box"))
+    cap = full["capability"]
+    if "carton" in made and "flute" in (pricing._backings(cap) or []) and "card" not in (pricing._backings(cap) or []) \
+            and "corrugated" not in made:                       # D1: on-flute cartons are punched and side-glued on corrugated machines
+        if not on("die_cut"):
+            out.append(("operations.die_cut.offered", "Tick Die punching (flat die)"))
+        if not on("side_glue") and any(pricing.joint_ops_for({"style": st}) for st in (cap.get("styles") or []) if st in pricing.JOINTS):
+            out.append(("operations.side_glue.offered", "Tick Side-seam gluing"))
+    if "rigid" in made:
+        cm = pricing.rigid_cut_methods(full)
+        if "board" not in cm or not pricing.rigid_wrap_methods(full):
+            out.append(("rigid.cut_methods", "Tick how you cut board and wraps"))
+    return out
 
 
 def onboarding_status(raw):
@@ -1606,7 +1640,9 @@ def onboarding_status(raw):
             order.setdefault(f[0], (i, j))
     mine = [p for p in START_NEEDED if p in shown_paths and (p != "capability.carton_backings" or "carton" in pricing.materials_offered(raw))]
     todo = sorted((p for p in mine if not _met(p, raw)), key=lambda p: (order.get(p, (999, 0)), p))
-    return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo], "total": len(mine)}
+    mach = machines_needed(raw)                               # 16 Dec (PUBLISH_BLOCKERS D2): counted where the factory sees them
+    return {"needed": [{"path": p, "label": labels.get(p, p)} for p in todo] + [{"path": p, "label": l} for p, l in mach],
+            "total": len(mine) + len(mach)}
 
 
 SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty", "rigid.cut_per_blank_by_qty"}

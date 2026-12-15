@@ -753,7 +753,15 @@ const confirmPath = p => { if (!flow().confirmed[p]) { flow().confirmed[p] = tru
 const blankVal = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
 // still the factory's unanswered field: blank, or still exactly our typical value and not confirmed
 const hasBlankLeaf = v => (v && typeof v === 'object' ? Object.values(v).some(hasBlankLeaf) : v == null);     // an unanswered number, or a table row without its price
+// 16 Dec (PUBLISH_BLOCKERS B1, B2): Carton boards and Wrap papers are answered by the rows the factory stocks; rows it doesn't never count
+const stockedRows = (p, v) => {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+  if (p === 'carton.boards') return Object.fromEntries(Object.entries(v).filter(([, b]) => b && b.offered !== false && (Array.isArray(b.gsm) ? b.gsm.length : b.gsm)));
+  if (p === 'rigid.wraps') { const t = (get(S.draft, 'capability.rigid.wraps') || []).map(String); return Object.fromEntries(Object.entries(v).filter(([k]) => t.includes(String(k)))); }
+  return v;
+};
 const unconfirmed = (p, v) => {
+  v = stockedRows(p, v);
   if (v && typeof v === 'object' && hasBlankLeaf(v)) return true;
   const d = get(S.cat.rate_card_defaults, p);
   return !isConfirmed(p) && (blankVal(v) || (d != null && same(v, d)));
@@ -805,7 +813,7 @@ function fieldInput(path, label, unit, help) {
         if (cur.has(k) && k === 'kraft' && (unit === 'multi:outside_faces' || unit === 'multi:inside_faces')) { toast('Brown kraft is always offered.'); return; }
         // at least one box type, and a way to make mono cartons while they are on
         const left = [...cur].filter(x => x !== k);
-        if (cur.has(k) && unit === 'multi:material' && !left.some(x => x === 'corrugated' || x === 'carton')) {
+        if (cur.has(k) && unit === 'multi:material' && !left.some(x => x === 'corrugated' || x === 'carton' || x === 'rigid')) {
           toast('Keep at least one box type: your quotes are priced from it.'); return;
         }
         if (cur.has(k) && unit === 'multi:backing' && !left.length) {
@@ -2192,12 +2200,19 @@ function machineCards(type, secId) {
   const need = impliedOps(), ops = S.draft.operations || {}, carton = madeTypes().includes('carton');
   // 16 Dec (user: "only one machine is coming"): every machine is a tick the factory answers, not only the ones its designs need
   const list = S.cat.machines[type].filter(m => type !== 'corrugated' || !(m.key === 'window_patch' && carton));
+  const bk = get(S.draft, 'capability.carton_backings') || [];
+  if (type === 'carton' && bk.includes('flute') && !madeTypes().includes('corrugated')) {      // 16 Dec (PUBLISH_BLOCKERS D1): the same tick, no new setting
+    for (const key of ['die_cut', 'side_glue']) {                // punched and side-glued on the corrugated machines
+      const dc = S.cat.machines.corrugated.find(m => m.key === key);
+      if (dc) list.push({ ...dc, label: `${dc.label}, for cartons on flute` });
+    }
+  }
   const fieldOf = p => (S.cat.rate_sections.flatMap(s => s.fields).find(x => x[0] === p)) || [p, p, 'mm×mm', ''];
   const box = el('div', { class: 'ops optoggles wide' }, list.map(m => {
     const on = machineOn(m);
     const limits = on && m.limits.length ? el('div', { class: 'oplimit', onclick: e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); } },     // inside the label: never toggles it
       m.limits.map(p => { const f = fieldOf(p); return fieldInput(p, f[1].replace(/^(Machine line|Folder-gluer|Flat die|Board cutter|V-groover|Guillotine|Digital cutter): /, ''), f[2], f[3]); })) : null;
-    return el('label', { class: 'opcard optoggle' + (on ? ' on' : ''), 'data-machine': m.key },
+    return el('label', { class: 'opcard optoggle' + (on ? ' on' : ''), 'data-machine': m.key, 'data-path': m.tick.path },
       el('input', { type: 'checkbox', checked: on, 'aria-label': `We run ${m.label}`, onchange: e => setMachine(m, e.target.checked) }),
       el('span', {}, el('span', { class: 'lrow' }, el('b', {}, m.label), infoBtn(m.tick.path, m.label)),
         el('span', { class: 'muted small' }, ' ', m.what, ' Used for: ', m.used_for, '.'), limits));
@@ -3816,7 +3831,7 @@ function everPublished() {
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const dflt = p => get(S.cat.rate_card_defaults, p);
 const missing = () => REQUIRED.filter(([p]) => !String(get(S.draft, p) ?? '').trim());
-const noTypes = () => Array.isArray(S.draft.capability?.materials) && !S.draft.capability.materials.some(m => m === 'corrugated' || m === 'carton');
+const noTypes = () => Array.isArray(S.draft.capability?.materials) && !S.draft.capability.materials.some(m => m === 'corrugated' || m === 'carton' || m === 'rigid');     // 16 Dec (PUBLISH_BLOCKERS B3): rigid counts
 const hit = (x, p) => p === x || p.startsWith(x + '.') || x.startsWith(p + '.');
 const errIn = paths => S.errPaths.some(p => paths.some(x => hit(x, p)));
 const pathsDirty = paths => paths.some(p => !same(get(S.draft, p), get(S.server.data, p)));
