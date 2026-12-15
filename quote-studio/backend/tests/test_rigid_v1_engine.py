@@ -83,6 +83,7 @@ class QuickSides(unittest.TestCase):                            # RE2
     def test_carton_cutting_quick_prices_wraps(self):
         rc = kaveri()
         rc["modes"]["carton_die"] = "simple"
+        rc["modes"]["rigid_cut"] = "simple"          # 15 Dec (rigid cutting): Rigid's own Cutting tick; its blank Quick rows use the carton Quick
         rc["carton"]["die_cut"] = {**(rc["carton"].get("die_cut") or {}), "simple_per_sheet_by_qty": [{"min_qty": 1, "value": 0.5}], "simple_die": 1000}
         sel = price(BOOK, rc)
         dies = [t for t in sel["one_time"] if t["key"] == "die"]

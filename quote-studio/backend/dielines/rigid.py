@@ -185,6 +185,7 @@ def _shell(name, role, l_in, w_in, d_in, t, T, tab, count=1):
         "board_mm": [_r(bw), _r(bh)], "board_pieces": 1, "board_net_m2": round(b.area_mm2 / 1e6, 5),
         "wrap_mm": [_r(wbw), _r(wbh)], "wrap_net_m2": round(g.area_mm2 / 1e6, 5),
         "wrap_band": _band(wbw * wbh / 1e6), "liner_mm": None, "corner_tab_mm": _r(a),
+        "grooves": 4, "groove_mm": _r(max(l, w)),          # 15 Dec (rigid cutting): the floor's four V-grooves, the longest
     }
     return part, b, g
 
@@ -251,6 +252,7 @@ def _strip(name, role, panels, height, labels, t, wrap_h, turn_in, overlap, notc
         "board_mm": [_r(total), _r(height)], "board_pieces": 1, "board_net_m2": round(b.area_mm2 / 1e6, 5),
         "wrap_mm": [_r(ww), _r(wrap_h)], "wrap_net_m2": round(g.area_mm2 / 1e6, 5),
         "wrap_band": _band(ww * wrap_h / 1e6), "liner_mm": None,
+        "grooves": len(panels) - 1, "groove_mm": _r(height),     # 15 Dec (rigid cutting): one V-groove a fold (butt joint)
     }
     part.update(extra or {})
     return part, b, g
@@ -412,7 +414,7 @@ def _fold(L, W, H, t, T, c, tab, closure):
     """R-FOLD: the book box with a folding base (floor + 4 wall boards, wrap hinges) and a second magnet pair."""
     parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure)
     base = parts[0]
-    base.update(name="Folding base", kind="fold_base", board_pieces=5)
+    base.update(name="Folding base", kind="fold_base", board_pieces=5, grooves=0)      # five boards hinged by the wrap: no V-grooves
     if closure == "magnet":
         f = fittings[0]
         f["pairs"] = 2

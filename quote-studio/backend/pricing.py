@@ -450,6 +450,17 @@ DEFAULT_RATE_CARD = {
         # None or "here" = printed in-house, as before. Lamination and foil still apply.
         "wrap_printed": None, "printed_wrap_per_sheet": None,
         "min_qty": 200,                   # rigid MOQ: smaller orders come for review
+        # 15 Dec (rigid cutting, FACTORY_MATRIX §9): rigid's own cutting machines and rates. cut_methods: the machines it runs of
+        # "board" (board cutter / guillotine for greyboard), "vgroove", "guillotine" (wraps cut square, corners notched by hand).
+        # None = what a saved card priced: the board cutter only. The flat die and digital cutter are carton.cut_methods (one machine).
+        "cut_methods": None,
+        "die_cut": {"die_base": None, "cut_per_inch": None, "crease_per_inch": None, "setup": None, "per_1000": None},   # blank = carton's, else corrugated's
+        "digital_cut": {"setup": None, "per_sheet": None},                      # blank = carton's, else corrugated's
+        "guillotine": {"setup": None, "per_cut": None, "notch_per_1000": None, "lift_sheets": 250, "max_mm": None},
+        "vgroove": {"setup": None, "per_groove": None, "max_mm": None},
+        "board_cutter_max_mm": None,      # longest board piece the board cutter takes; blank = no limit
+        "cut_per_blank_by_qty": None,     # the Cutting Quick: ₹ a wrap blank [{min_qty, value}]; blank = the carton Quick, as before
+        "cut_die": None,                  # the Cutting Quick: a wrap die, one-time ₹ each; blank = the carton Quick die
         "lead_days": 15,                  # working days from artwork approval (+ new-die days)
     },
     # T8: inserts bought in for folded boxes (foam, EPE, EVA, moulded pulp, honeycomb): each a ₹ rate, per piece or per m² of the
@@ -535,7 +546,7 @@ SPEED = {
     "screen": (600, 0.5), "emboss": (1200, 0.7), "metallic_ink": (3000, 0.4),
     # rigid: board pieces through the guillotine, shells wrapped by a hand team (~10 people at 20-30 an hour) or an
     # automatic line (~2,100 boxes an hour), parts fitted by hand. Lead time only, never price.
-    "guillotine": (3000, 0.3), "rigid_hand": (250, 0.2), "rigid_machine": (2100, 1.5), "fitting": (400, 0.1),
+    "guillotine": (3000, 0.3), "vgroove": (2500, 0.3), "rigid_hand": (250, 0.2), "rigid_machine": (2100, 1.5), "fitting": (400, 0.1),
 }
 
 COVERAGE = {"logo": 0.15, "partial": 0.45, "full": 0.95}
@@ -849,6 +860,21 @@ def validate_rate_card(rc):
     cmeth = full["carton"].get("cut_methods")
     if cmeth is not None and (not isinstance(cmeth, list) or any(m not in CUT_METHOD_ROUTE for m in cmeth)):
         bad.append("carton.cut_methods")
+    rr_ = full.get("rigid") if isinstance(full.get("rigid"), dict) else {}      # 15 Dec (rigid cutting)
+    rcm = rr_.get("cut_methods")
+    if rcm is not None and (not isinstance(rcm, list) or any(m not in RIGID_CUT_MACHINES for m in rcm)):
+        bad.append("rigid.cut_methods")
+    for key_ in ("die_cut", "digital_cut", "guillotine", "vgroove"):
+        blk = rr_.get(key_)
+        if blk is not None and (not isinstance(blk, dict) or any(v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for v in blk.values())):
+            bad.append(f"rigid.{key_}")
+    for key_ in ("board_cutter_max_mm", "cut_die"):
+        v_ = rr_.get(key_)
+        if v_ is not None and (isinstance(v_, bool) or not isinstance(v_, (int, float)) or v_ < 0):
+            bad.append(f"rigid.{key_}")
+    cpb = rr_.get("cut_per_blank_by_qty")
+    if cpb is not None and (not isinstance(cpb, list) or not all(isinstance(r_, dict) and _isnum(r_.get("min_qty")) and r_["min_qty"] >= 1 and _isnum(r_.get("value")) and r_["value"] >= 0 for r_ in cpb)):
+        bad.append("rigid.cut_per_blank_by_qty")
     for key_ in ("rotary_die", "digital_cut"):
         blk = full["carton"].get(key_)
         if not isinstance(blk, dict) or any(v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0) for v in blk.values()):
@@ -1204,6 +1230,8 @@ def full_rate_card(rc):
                 by[k] = [m for m in glob if m in pbt[k]]
     cap["print_methods_by_type"] = {k: ["none"] + v for k, v in by.items()}
     full["modes"] = node_modes(rc, full)                 # 13 Dec: which side of each tick node prices (all "detail" for a saved card)
+    if isinstance(full.get("rigid"), dict) and full["rigid"].get("cut_methods") is None:
+        full["rigid"]["cut_methods"] = ["board"]      # 15 Dec (rigid cutting): never answered = what it priced, the board cutter only
     if cap.get("outside_faces") is None:                 # 14 Dec: the faces written out, worked out from the old settings (same offer)
         cap["outside_faces"] = outside_faces(full)
     if cap.get("inside_faces") is None:
@@ -1228,6 +1256,11 @@ def node_modes(raw, full=None):
             out[nid] = "simple" if _get_path(full, path) == simple else "detail"
         else:
             out[nid] = "simple" if saved.get(nid) == "simple" else "detail"
+    if "rigid_cut" in out and saved.get("rigid_cut") not in ("simple", "detail"):
+        # 15 Dec (rigid cutting): never answered = the side its wraps priced on: a cutting Quick (the carton's, or Corrugated's punching) if one applied
+        cq = ((full.get("carton") or {}).get("die_cut") or {}).get("simple_per_sheet_by_qty")
+        pq = ((full.get("operations") or {}).get("die_cut") or {}).get("simple_per_sheet_by_qty")
+        out["rigid_cut"] = "simple" if (out.get("carton_die") == "simple" and cq) or (out.get("punching") == "simple" and pq) else "detail"
     if isinstance(full.get("rigid"), dict):           # rigid hand work: per piece (summary) unless a day's wage is set (labour time, detail)
         out["rigid_hand"] = "detail" if _isnum(((full["rigid"].get("hand") or {}).get("labour_day_inr"))) else "simple"
     return out
@@ -3764,6 +3797,124 @@ def rigid_board(s, rc):
             "label": f"{float(key):g} mm greyboard, {WRAP_LABEL.get(wrap, wrap)} wrap"}
 
 
+RIGID_CUT_MACHINES = ("board", "vgroove", "guillotine")     # 15 Dec (rigid cutting): rigid.cut_methods members
+
+
+def rigid_cut_methods(rc):
+    """15 Dec (rigid cutting): rigid's own cutting machines ticked (board, vgroove, guillotine). Never answered = the board cutter only."""
+    cm = _rigid_rc(rc).get("cut_methods")
+    return list(cm) if isinstance(cm, list) else ["board"]
+
+
+def rigid_wrap_methods(rc):
+    """The machines that can cut a rigid wrap, ticked: the carton line's flat die and digital cutter (one machine each, decision 4) and
+    rigid's guillotine."""
+    cc = (rc.get("carton") or {}).get("cut_methods")
+    cc = cc if isinstance(cc, list) else [m for m, r_ in CUT_METHOD_ROUTE.items() if route_offered(rc.get("operations") or {}, r_)]
+    return [m for m in ("flat", "digital") if m in cc] + (["guillotine"] if "guillotine" in rigid_cut_methods(rc) else [])
+
+
+def _rigid_quick_cut(rc):
+    r = _rigid_rc(rc)
+    return (rc.get("modes") or {}).get("rigid_cut") == "simple" and bool(r.get("cut_per_blank_by_qty"))
+
+
+def rigid_wrap_usable(rc, lays):
+    """(the ticked wrap methods this factory can price for these wrap layouts, why none if empty). A guillotine needs a rate (or the
+    Quick ₹ a blank) and must take the press sheet."""
+    r, ok, big = _rigid_rc(rc), [], False
+    g = r.get("guillotine") or {}
+    for m in rigid_wrap_methods(rc):
+        if m == "guillotine":
+            if not (_rigid_quick_cut(rc) or _isnum(g.get("per_cut")) or _isnum(g.get("notch_per_1000"))):
+                continue
+            if _isnum(g.get("max_mm")) and g["max_mm"] > 0 and any(max(l["wrap"]["sheet_mm"]) > g["max_mm"] for l in lays if l["wrap"]):
+                big = True
+                continue
+        ok.append(m)
+    why = None if ok else "No way to cut rigid wraps" if not rigid_wrap_methods(rc) else "Wrap too large for your cutters" if big \
+        else "No cutting rate for rigid wraps"
+    return ok, why
+
+
+def rigid_wrap_cuts(q, rc, r, ops, full_ops, wrap_parts, rg, wpct, modes, minimums, floor):
+    """The cost of cutting this quantity's wraps on each usable ticked method: [{method, label, machine, units, setup, run, die, die_label,
+    note}]. Flat die: one one-up die per wrapped part (printed sheets are guillotined into blanks, then die-cut), the drawn rule shared out
+    by wrap area, set-up a die and a run a blank, as before. Digital cutter: no die, set-up + a printed sheet. Guillotine: no die, the
+    sheets cut in lifts (a cut each line between and around the blanks) + corner notching by hand a blank.
+    Rates: the Quick ₹ a blank (rigid.cut_per_blank_by_qty) on every method when the Cutting tick is on Quick; else rigid's own rate,
+    blank = the carton line's, else Corrugated's (a saved card prices exactly as before)."""
+    usable, _why = rigid_wrap_usable(rc, [lay for _p, lay in wrap_parts])
+    n = len(wrap_parts)
+    blanks = math.ceil(q * sum(p["count"] for p, _l in wrap_parts) * (1 + wpct))
+    sheets = sum(math.ceil(q * p["count"] * (1 + wpct) / lay["wrap"]["ups"]) for p, lay in wrap_parts)
+    quick = modes.get("rigid_cut") == "simple"
+    qrate = _slab_value(r.get("cut_per_blank_by_qty"), q, "value", None) if quick else None
+    out = []
+    if "flat" in usable:
+        own = {k: v for k, v in (r.get("die_cut") or {}).items() if _isnum(v)}
+        mkey = "die_cut"
+        if qrate is not None:                          # the Quick: ₹ a blank, and its own die (blank = the die as before)
+            dc = {**ops["die_cut"], "setup": 0, "per_1000": qrate * 1000}
+            if _isnum(r.get("cut_die")):
+                dc.update(die_base=r["cut_die"], cut_per_inch=0, crease_per_inch=0)
+            mkey = None
+        elif quick:
+            dc = ops["die_cut"]                        # no Quick rate of its own: the carton (or Corrugated) Quick, as before
+        else:
+            dc = {**full_ops["die_cut"], **own}
+            if _isnum(minimums.get("rigid_die_cut")):
+                mkey = "rigid_die_cut"
+        wdl = rg["dielines"]["wrap"]
+        w_tot = sum(p["wrap_m2"] * p["count"] for p, _l in wrap_parts) or 1
+        die = sum(_num(dc["die_base"]) + p["wrap_m2"] * p["count"] / w_tot * INCH * (wdl["cut_m"] * _num(dc["cut_per_inch"])
+                                                                                   + wdl["crease_m"] * _num(dc["crease_per_inch"])) for p, _l in wrap_parts)
+        setup = n * _num(dc["setup"])
+        run = blanks * _num(dc["per_1000"]) / 1000
+        run = floor(mkey, setup, run) if mkey else run
+        out.append({"method": "flat", "label": "Die-cut wraps", "machine": "diecut", "units": blanks, "setup": setup, "run": run, "die": die,
+                    "die_label": f"Wrap die{'s' if n > 1 else ''}, {n} blank{'s' if n > 1 else ''}, {wdl['rule_m'] * INCH:,.0f} in of rule", "note": "one-up"})
+    if "digital" in usable:
+        if qrate is not None:
+            setup, run, note = 0.0, blanks * qrate, f"₹{qrate:g} a blank"
+        else:
+            own = {k: v for k, v in (r.get("digital_cut") or {}).items() if _isnum(v)}
+            dd = {**(full_ops.get("digital_cut") or {}), **own}
+            setup, note = _num(dd.get("setup")), f"{sheets:,} sheets, no die"
+            run = floor("digital_cut", setup, sheets * _num(dd.get("per_sheet")))
+        out.append({"method": "digital", "label": "Digital-cut wraps", "machine": "plotter", "units": sheets, "setup": setup, "run": run,
+                    "die": None, "note": note})
+    if "guillotine" in usable:
+        g = r.get("guillotine") or {}
+        lift = g["lift_sheets"] if _isnum(g.get("lift_sheets")) and g["lift_sheets"] >= 1 else 250
+        cuts = sum(math.ceil(math.ceil(q * p["count"] * (1 + wpct) / lay["wrap"]["ups"]) / lift)
+                   * (int(lay["wrap"].get("cols") or 1) + int(lay["wrap"].get("rows") or 1) + 2) for p, lay in wrap_parts)
+        if qrate is not None:
+            setup, run, note = 0.0, blanks * qrate, f"₹{qrate:g} a blank"
+        else:
+            setup = _num(g.get("setup"))
+            run = cuts * _num(g.get("per_cut")) + blanks * _num(g.get("notch_per_1000")) / 1000
+            note = f"{cuts:,} cuts in lifts of {lift:g}, corners notched by hand"
+        out.append({"method": "guillotine", "label": "Guillotine-cut wraps", "machine": "guillotine", "units": blanks, "setup": setup,
+                    "run": run, "die": None, "note": note})
+    return out
+
+
+def rigid_vgroove(q, r, rg):
+    """The V-groover's charge: every groove the drawings have (shell floors, sleeve and collar folds) up to its longest groove; longer ones
+    and a factory without it score the grooves by hand inside board cutting (decision 1). None when not ticked or not priced."""
+    cm = r.get("cut_methods")
+    v = r.get("vgroove") or {}
+    if not (isinstance(cm, list) and "vgroove" in cm) or not (_isnum(v.get("setup")) or _isnum(v.get("per_groove"))):
+        return None
+    mx = v["max_mm"] if _isnum(v.get("max_mm")) and v["max_mm"] > 0 else None
+    per_box = sum(int(p.get("grooves") or 0) * p["count"] for p in rg["parts"] if mx is None or _num(p.get("groove_mm")) <= mx)
+    if not per_box:
+        return None
+    units = q * per_box
+    return {"units": units, "setup": _num(v.get("setup")), "run": units * _num(v.get("per_groove")), "note": f"{per_box} a box"}
+
+
 def check_rigid(s, rc, rg_err=None):
     """(cannot, review) for a rigid spec at this factory."""
     cap = rc["capability"]
@@ -3792,6 +3943,10 @@ def check_rigid(s, rc, rg_err=None):
             cannot.append("No rate for a gold inside lining")
     if s["wrap"] not in wraps_offered(rc):
         cannot.append(f"Does not wrap in {WRAP_LABEL.get(s['wrap'], s['wrap'])}")
+    if "board" not in rigid_cut_methods(rc):           # 15 Dec (rigid cutting): Factory → Rigid → Machines you run
+        cannot.append("No way to cut greyboard")
+    if not rigid_wrap_methods(rc):
+        cannot.append("No way to cut rigid wraps")
     plain = s["wrap"] not in WRAP_PRINTABLE
     pm = s["print_method"]
     if pm != "none":
@@ -3933,6 +4088,8 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     rc = with_qty_rates(rc, q)                         # Q4: the factory's tiers on rigid run rates, at this quantity
     rc = with_rigid_print(rc)                          # 15 Dec: the wrap's own printing rates
     md_ = rc.get("modes") or {}                        # 15 Dec (R-D5): the carton Cutting Quick (and punching, die) apply to wraps; the carton's print and window ticks don't
+    full_ops = with_summary_rates({**rc, "modes": {k: v for k, v in md_.items() if k not in (     # 15 Dec (rigid cutting): the Full-side cutting rates
+        "carton_offset", "carton_digital", "carton_screen", "carton_window", "carton_die", "punching")}}, q, carton=True)["operations"]
     rc = {**with_summary_rates({**rc, "modes": {k: v for k, v in md_.items() if k not in ("carton_offset", "carton_digital", "carton_screen", "carton_window")}},
                                q, carton=True), "modes": md_}
     rc = with_offset_quick(rc, "rigid_offset")         # the wrap's offset Quick form
@@ -4089,25 +4246,18 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         if it["tool"]:
             tool(*it["tool"])
         op(it["label"], it["machine"], it["units"], it["setup"], it["run"])
-    # wrap dies: one one-up die per wrap blank (printed sheets are guillotined into blanks, then die-cut), the drawn
-    # rule shared out by wrap area, at the die-cutting rates; the run is per blank
-    dc = ops["die_cut"]
+    # 15 Dec (rigid cutting, FACTORY_MATRIX §9): the wraps are cut by the cheapest ticked method at this quantity (rigid_wrap_cuts)
     wrap_parts = [(p, lay) for p, lay in zip(rg["parts"], lays) if lay["wrap"]]
-    wdl = rg["dielines"]["wrap"]
-    w_tot = sum(p["wrap_m2"] * p["count"] for p, _l in wrap_parts) or 1
-    die = 0.0
-    for p, _lay in wrap_parts:
-        share = p["wrap_m2"] * p["count"] / w_tot
-        die += dc["die_base"] + share * INCH * (wdl["cut_m"] * dc["cut_per_inch"] + wdl["crease_m"] * dc["crease_per_inch"])
     if wrap_parts:
-        n = len(wrap_parts)
-        tool("die", f"Wrap die{'s' if n > 1 else ''}, {n} blank{'s' if n > 1 else ''}, {wdl['rule_m'] * INCH:,.0f} in of rule",
-             die)
-        blanks = math.ceil(q * sum(p["count"] for p, _l in wrap_parts) * (1 + wpct))
-        cut = n * dc["setup"] + floor("die_cut", n * dc["setup"], blanks * dc["per_1000"] / 1000)
-        box += cut
-        add("cutting", cut)
-        op("Die-cut wraps", "diecut", blanks, n * dc["setup"], cut - n * dc["setup"], "one-up")
+        cands = rigid_wrap_cuts(q, rc, r, ops, full_ops, wrap_parts, rg, wpct, modes, minimums, floor)
+        free_die = repeat or no_tools
+        c = min(cands, key=lambda c_: c_["setup"] + c_["run"] + (0 if free_die else c_["die"] or 0)) if cands else None
+        if c:
+            if c["die"] is not None:
+                tool("die", c["die_label"], c["die"])
+            box += c["setup"] + c["run"]
+            add("cutting", c["setup"] + c["run"])
+            op(c["label"], c["machine"], c["units"], c["setup"], c["run"], c["note"])
 
     # hand work: wrapping and corner staying per piece (or the machine line), board cutting, assembly
     factor = _num(((d.get("materials") or {}).get("rigid") or {}).get("assembly"))
@@ -4151,6 +4301,11 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         add("hand_work", bcut + asm)
         routing[0]["setup_inr"] += round(_num(hand_r.get("board_cut_setup")))
         routing[0]["run_inr"] += round(bcut - _num(hand_r.get("board_cut_setup")))      # cutting labour, beside the board
+        vg = rigid_vgroove(q, r, rg)                    # 15 Dec (rigid cutting): the V-groover, when ticked and priced
+        if vg:
+            box += vg["setup"] + vg["run"]
+            add("cutting", vg["setup"] + vg["run"])
+            op("V-groove board", "vgroove", vg["units"], vg["setup"], vg["run"], vg["note"])
         if asm:
             op("Assemble", "fitting", q, 0, asm, f"× {factor:g}")
 
@@ -4269,6 +4424,14 @@ def _quote_rigid(s, rc, maker, breaks):
     if any(l["wrap"] is False for l in lays):
         out.update(can_make=False, cannot=["Wrap is larger than your press sheet"], status_hint="cannot")
         return out
+    bmax = _rigid_rc(rc).get("board_cutter_max_mm")       # 15 Dec (rigid cutting): the machines' size limits, and a cutter with a rate
+    if _isnum(bmax) and bmax > 0 and any(max(p["board_mm"]) > bmax for p in rg["parts"] if p.get("board_mm")):
+        out.update(can_make=False, cannot=["A board piece is longer than your board cutter takes"], status_hint="cannot")
+        return out
+    _ok, why = rigid_wrap_usable(rc, lays)
+    if why:
+        out.update(can_make=False, cannot=[why], status_hint="cannot")
+        return out
     big = max((l["wrap"] for l in lays if l["wrap"]), key=lambda l: l["sheet_m2"])
     out["layout"] = {**big, "parts": [{"name": l["name"], "count": l["count"],
                                       "board": {k: l["board"][k] for k in ("ups", "sheet_mm", "utilisation")} if l["board"] else None,
@@ -4372,10 +4535,26 @@ def bought_insert_rate(rc, kind, route=None):
     return (v, unit if unit in INSERT_UNITS else "piece") if kind in INSERT_BOUGHT and _isnum(v) else None
 
 
+def without_carton_cutting(rc):
+    """15 Dec (rigid cutting, rule R4): a factory that makes no mono cartons can't see the carton line's cutting rates, so they never price
+    its rigid wraps: the carton's die-cutting, rotary and digital rates, its Quick and its minimum are dropped (the machine ticks stay).
+    Rigid's own Cutting rates apply, else Corrugated's (which a factory with no corrugated is asked to replace before publishing)."""
+    out = dict(rc)
+    c = dict(rc.get("carton") or {})
+    for k in ("die_cut", "rotary_die", "digital_cut"):
+        c[k] = copy.deepcopy(DEFAULT_RATE_CARD["carton"].get(k) or {})
+    out["carton"] = c
+    out["step_minimums"] = {k: v for k, v in (rc.get("step_minimums") or {}).items() if k != "carton_die_cut"}
+    out["modes"] = {**(rc.get("modes") or {}), "carton_die": "detail"}
+    return out
+
+
 def quote(spec, rate_card, maker=None, breaks=None):
     """Price a spec with a rate card. Returns the itemised quote (dict)."""
     rc = effective_card(rate_card)
     s = norm_spec(spec, rc)
+    if s["route"] == "rigid" and "carton" not in materials_offered(rc):
+        rc = without_carton_cutting(rc)                # 15 Dec (rigid cutting): no Mono carton tab, so its cutting rates are never seen
     rc = with_carton_die(rc, s)
     if s["route"] == "rigid":                          # its own engine: greyboard pieces, wraps, hand work
         return _quote_rigid(s, rc, maker, breaks)

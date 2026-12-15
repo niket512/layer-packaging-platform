@@ -3048,5 +3048,105 @@
   "key": "capability.rigid.linings",
   "label": "Inside linings you offer",
   "text": "Tick the inside linings you offer: paper inside, or gold paper inside. Briefs for a lining you don't tick don't reach you; each ticked one needs its price under Quotation."
+ },
+ {
+  "key": "rigid.cut_methods",
+  "label": "Cutting machines",
+  "text": "The machines you cut greyboard and wraps on. Each one you tick is priced at its rates under Quotation → Rigid → Cutting."
+ },
+ {
+  "key": "rigid.board_cutter_max_mm",
+  "label": "Board cutter: longest piece",
+  "text": "The longest greyboard piece your board cutter takes, in mm. A box with a longer piece doesn't reach you. Blank means no limit."
+ },
+ {
+  "key": "rigid.vgroove.max_mm",
+  "label": "V-groover: longest groove",
+  "text": "The longest V-groove your machine cuts, in mm. Longer grooves are scored by hand inside board cutting. Blank means no limit."
+ },
+ {
+  "key": "rigid.guillotine.max_mm",
+  "label": "Guillotine: longest cut",
+  "text": "The longest cut your guillotine makes, in mm. A press sheet longer than this is cut another way. Blank means no limit."
+ },
+ {
+  "key": "rigid.guillotine.lift_sheets",
+  "label": "Guillotine: sheets a lift",
+  "text": "How many printed sheets you cut together in one stack. Fewer sheets a lift means more cuts."
+ },
+ {
+  "key": "rigid.cut_per_blank_by_qty",
+  "label": "Wrap cutting, a blank",
+  "text": "One rupee rate to cut each wrap blank, whatever machine cuts it, by order size. Blank uses your Mono carton punching rate."
+ },
+ {
+  "key": "rigid.cut_die",
+  "label": "Wrap die, one-time, each",
+  "text": "What one new wrap die costs. A box takes one die for each wrapped part. Blank uses your Mono carton die price."
+ },
+ {
+  "key": "rigid.vgroove.setup",
+  "label": "V-grooving set-up",
+  "text": "Setting the V-groover for a job, in rupees."
+ },
+ {
+  "key": "rigid.vgroove.per_groove",
+  "label": "V-groove",
+  "text": "Rupees for each V-groove cut. A tray has four, a sleeve or collar one for each fold."
+ },
+ {
+  "key": "rigid.die_cut.die_base",
+  "label": "Die, fixed part (wraps)",
+  "text": "The fixed part of a new wrap die, in rupees. Blank uses your Mono carton rate, else your corrugated one."
+ },
+ {
+  "key": "rigid.die_cut.cut_per_inch",
+  "label": "Cutting rule (wraps)",
+  "text": "Rupees for each inch of cutting rule in a wrap die. Blank uses your Mono carton rate, else your corrugated one."
+ },
+ {
+  "key": "rigid.die_cut.crease_per_inch",
+  "label": "Creasing rule (wraps)",
+  "text": "Rupees for each inch of creasing rule in a wrap die. Blank uses your Mono carton rate, else your corrugated one."
+ },
+ {
+  "key": "rigid.die_cut.setup",
+  "label": "Die-cutting set-up (wraps)",
+  "text": "Setting a wrap die on the platen, in rupees a die. Blank uses your Mono carton rate, else your corrugated one."
+ },
+ {
+  "key": "rigid.die_cut.per_1000",
+  "label": "Die-cutting run (wraps)",
+  "text": "Rupees for every 1,000 wrap blanks die-cut. Blank uses your Mono carton rate, else your corrugated one."
+ },
+ {
+  "key": "step_minimums.rigid_die_cut",
+  "label": "Die-cutting minimum (wraps)",
+  "text": "The lowest charge for die-cutting a job's wraps. Blank uses your Mono carton minimum."
+ },
+ {
+  "key": "rigid.digital_cut.setup",
+  "label": "Digital cutting set-up (wraps)",
+  "text": "Setting up the digital cutter for a job, in rupees. Blank uses your Mono carton rate, else your corrugated one."
+ },
+ {
+  "key": "rigid.digital_cut.per_sheet",
+  "label": "Digital cutting (wraps)",
+  "text": "Rupees for each printed sheet the digital cutter cuts. Blank uses your Mono carton rate, else your corrugated one."
+ },
+ {
+  "key": "rigid.guillotine.setup",
+  "label": "Guillotine set-up",
+  "text": "Setting the guillotine for a job's wraps, in rupees."
+ },
+ {
+  "key": "rigid.guillotine.per_cut",
+  "label": "Guillotine",
+  "text": "Rupees for each cut through a stack of sheets."
+ },
+ {
+  "key": "rigid.guillotine.notch_per_1000",
+  "label": "Corner notching",
+  "text": "Rupees for notching the corners of 1,000 wrap blanks by hand."
  }
 ]

@@ -642,6 +642,15 @@ function cartonMargins() {
 // 15 Dec (mono v3): a blank carton die rate prices on the factory's corrugated die-cutting rate: the grey placeholder says which number
 const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', crease_per_inch: 'crease_per_inch', setup: 'setup', per_1000: 'per_1000' };
 function blankMeans(path) {
+  // 15 Dec (rigid cutting): a blank rigid flat-die or digital-cutting rate prices on the carton line's, else Corrugated's: shown only where visible
+  const rdc = path.match(/^rigid\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/) || path.match(/^rigid\.digital_cut\.(setup|per_sheet)$/);
+  if (rdc) {
+    const blk = path.includes('digital') ? 'digital_cut' : 'die_cut', c = quoteTabs().includes('carton') ? get(S.draft, `carton.${blk}.${rdc[1]}`) : null;
+    const v = typeof c === 'number' ? c : quoteTabs().includes('corrugated') ? get(S.draft, `operations.${blk}.${rdc[1]}`) : null;
+    return typeof v === 'number' ? `uses ${num(v)}` : null;
+  }
+  if (path === 'rigid.cut_die' && quoteTabs().includes('carton')) { const v = get(S.draft, 'carton.die_cut.simple_die'); if (typeof v === 'number') return `uses ${num(v)}`; }
+  if (path === 'step_minimums.rigid_die_cut') { const v = quoteTabs().includes('carton') ? get(S.draft, 'step_minimums.carton_die_cut') : null; if (typeof v === 'number') return `uses ${num(v)}`; }
   const m = path.match(/^carton\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/);
   if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `uses ${num(v)}`; }
   const own = path.match(/^(?:carton|rigid)\.(finish|minimums)\.(\w+)$/);    // 15 Dec (mono v4, rigid v1): a blank own rate prices on the shared one
@@ -1974,7 +1983,7 @@ function machineOn(m) {
 function setMachine(m, on) {
   const tk = m.tick;
   if ('member' in tk) {
-    const order = S.cat.machines.carton.filter(x => x.tick.path === tk.path).map(x => x.tick.member), cur = new Set(get(S.draft, tk.path) || []);
+    const order = [...new Set(Object.values(S.cat.machines).flat().filter(x => x.tick.path === tk.path).map(x => x.tick.member))], cur = new Set(get(S.draft, tk.path) || []);
     on ? cur.add(tk.member) : cur.delete(tk.member);
     setp(S.draft, tk.path, order.filter(x => cur.has(x)));
   } else if ('make' in tk) {
@@ -1984,10 +1993,14 @@ function setMachine(m, on) {
   } else setp(S.draft, tk.path, on);
   saveDraft(); livePreview(); render();
 }
+// 15 Dec (rigid cutting, decision 4): the flat die and digital cutter are the carton line's machines, asked once: on Rigid they are ticked
+// only when the factory makes no cartons; otherwise one pointer line
+const SHARED_CUTTERS = new Set(['carton.cut_methods']);
 function machineCards(type, secId) {
   const need = impliedOps(), ops = S.draft.operations || {}, carton = madeTypes().includes('carton');
-  const list = S.cat.machines[type].filter(m => type !== 'corrugated'
-    || ((need.has(m.key) || ops[m.key]?.offered || ALWAYS_CORR.has(m.key)) && !(m.key === 'window_patch' && carton)));
+  const list = S.cat.machines[type].filter(m => (type !== 'corrugated'
+    || ((need.has(m.key) || ops[m.key]?.offered || ALWAYS_CORR.has(m.key)) && !(m.key === 'window_patch' && carton)))
+    && !(type === 'rigid' && carton && SHARED_CUTTERS.has(m.tick.path)));
   const fieldOf = p => (S.cat.rate_sections.flatMap(s => s.fields).find(x => x[0] === p)) || [p, p, 'mm×mm', ''];
   const box = el('div', { class: 'ops optoggles wide' }, list.map(m => {
     const on = machineOn(m);
@@ -1999,6 +2012,7 @@ function machineCards(type, secId) {
         el('span', { class: 'muted small' }, ' ', m.what, ' Used for: ', m.used_for, '.'), limits));
   }));
   if (type === 'corrugated' && carton) box.append(el('p', { class: 'tnote' }, 'Window patcher: under Mono carton → Machines you run.'));
+  if (type === 'rigid' && carton) box.append(el('p', { class: 'tnote' }, 'Flat die and digital cutter: ticked under Mono carton → Machines you run.'));
   return box;
 }
 
@@ -2772,7 +2786,7 @@ function moqOf() {
 // 15 Dec (mono v3): a node another tab of this factory already draws shows one grey line instead (asked once); the Corrugated printing
 // sheet already holds the screen rows, so the Screen printing node is drawn for Mono carton only
 const SHEET_DRAWN = new Set(['screen']);
-const ALSO_AFTER = { corrugated: { carton_window: 'punching' }, rigid: { carton_die: 'rigid_effects' } };         // a node another tab owns sits after this one of the tab's own
+const ALSO_AFTER = { corrugated: { carton_window: 'punching' } };      // 15 Dec (rigid cutting): Rigid has its own Cutting card         // a node another tab owns sits after this one of the tab's own
 // 15 Dec: the Mono carton tab reads as its ten components in order; a component whose rates are one shared set (finishing, packing, other
 // charges) shows a one-line pointer in its place, so each is still asked once
 const SHARED_POINTERS = {};       // 15 Dec (mono v5): Mono carton has its own Other charges card

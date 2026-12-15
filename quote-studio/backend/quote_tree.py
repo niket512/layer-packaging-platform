@@ -54,6 +54,7 @@ RIGID_PRINTS_HERE = "rigid.wrap_printed!=bought|!rigid.printed_wrap_per_sheet"
 INSERTS_CORR = "capability.inserts_by_type.corrugated~partition|capability.inserts_by_type.corrugated~divider|capability.inserts_by_type.corrugated~insert|capability.inserts_by_type.corrugated~diecut_tray|capability.inserts_by_type.corrugated~paperboard|capability.inserts_by_type.corrugated~foam|capability.inserts_by_type.corrugated~epe|capability.inserts_by_type.corrugated~eva|capability.inserts_by_type.corrugated~pulp|capability.inserts_by_type.corrugated~honeycomb"     # 15 Dec (Factory matrix D1): any insert kind offered
 INSERTS_CARTON = "capability.inserts_by_type.carton~partition|capability.inserts_by_type.carton~divider|capability.inserts_by_type.carton~insert|capability.inserts_by_type.carton~diecut_tray|capability.inserts_by_type.carton~paperboard|capability.inserts_by_type.carton~foam|capability.inserts_by_type.carton~epe|capability.inserts_by_type.carton~eva|capability.inserts_by_type.carton~pulp|capability.inserts_by_type.carton~honeycomb"
 CUT_FLAT = "carton.cut_methods~flat"
+RIGID_OWN_MAKING = "modes.rigid_making!=simple"      # 15 Dec (rigid cutting): a Quick Making rate is all in, board cutting and grooving included
 CUT_DIE = "carton.cut_methods~flat|carton.cut_methods~rotary"     # a method that uses a die (flat or rotary)
 PRINTS = "capability.print_methods~flexo|capability.print_methods~offset|capability.print_methods~digital|capability.print_methods~screen"
 
@@ -267,7 +268,7 @@ TREE = [
                   NEW("carton.finish.foil_min_block", "Foil block minimum", "₹")]),
     ]),
 
-    T("carton_die", "Cutting", "carton", also=["rigid"], pointer="Cutting rates: under Mono carton. A rigid box takes one wrap die for each wrapped part",
+    T("carton_die", "Cutting", "carton",          # 15 Dec (rigid cutting): Rigid has its own Cutting card (rigid_cut)
       # 15 Dec: each method's rows show only when it is ticked in Factory → Carton line (none ticked = flat die, as the engine prices it)
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
                NEW("carton.die_cut.simple_die", "Die, one-time", "₹", when=CUT_DIE)],
@@ -385,12 +386,37 @@ TREE = [
           detail=[NEW("rigid.finish.foil_per_sq_in", "Hot foil by area", "₹/sq in"), NEW("rigid.finish.foil_block_per_sq_in", "Foil block by area", "₹/sq in"),
                   NEW("rigid.finish.foil_min_block", "Foil block minimum", "₹")]),
     ]),
+    # 15 Dec (rigid cutting, FACTORY_MATRIX §9): rigid's own Cutting. Quick: ₹ a wrap blank + a wrap die; Full: a group a machine, each shown while
+    # its machine is ticked in Factory → Rigid → Machines you run (the flat die and digital cutter are the carton line's, carton.cut_methods).
+    # Greyboard and V-grooving price on both sides of the tick (they are not wrap cutting) and sit inside a Quick Making rate.
+    T("rigid_cut", "Cutting", "rigid",
+      summary=[NEW("rigid.cut_per_blank_by_qty", "Wrap cutting, a blank", "₹ a blank", qty=True),
+               NEW("rigid.cut_die", "Wrap die, one-time, each", "₹", when=CUT_FLAT)],
+      detail=[G("rigid_cut_board", "Greyboard", "rigid", [
+                  L("rigid.hand.board_cut_setup", always=True), L("rigid.hand.board_cut_per_piece", always=True),
+              ], when=RIGID_OWN_MAKING + "&rigid.cut_methods~board"),
+              G("rigid_vgroove", "V-grooving", "rigid", [
+                  NEW("rigid.vgroove.setup", "V-grooving set-up", "₹/job", always=True),
+                  NEW("rigid.vgroove.per_groove", "V-groove", "₹ a groove", always=True),
+              ], when=RIGID_OWN_MAKING + "&rigid.cut_methods~vgroove"),
+              G("rigid_flat", "Flat die", "rigid", [
+                  NEW("rigid.die_cut.die_base", "Die, fixed part", "₹"), NEW("rigid.die_cut.cut_per_inch", "Cutting rule", "₹/inch"),
+                  NEW("rigid.die_cut.crease_per_inch", "Creasing rule", "₹/inch"), NEW("rigid.die_cut.setup", "Die-cutting set-up", "₹/job"),
+                  NEW("rigid.die_cut.per_1000", "Die-cutting run", "₹/1,000 blanks"), NEW("step_minimums.rigid_die_cut", "Die-cutting minimum", "₹/job"),
+              ], when=CUT_FLAT),
+              G("rigid_digital_cut", "Digital cutting", "rigid", [
+                  NEW("rigid.digital_cut.setup", "Digital cutting set-up", "₹/job"), NEW("rigid.digital_cut.per_sheet", "Digital cutting", "₹ a sheet"),
+              ], when="carton.cut_methods~digital"),
+              G("rigid_guillotine", "Guillotine", "rigid", [
+                  NEW("rigid.guillotine.setup", "Guillotine set-up", "₹/job"), NEW("rigid.guillotine.per_cut", "Guillotine", "₹ a cut"),
+                  NEW("rigid.guillotine.notch_per_1000", "Corner notching", "₹/1,000 blanks"),
+              ], when="rigid.cut_methods~guillotine")]),
     T("rigid_making", "Making", "rigid",
       summary=[NEW("rigid.make_per_box_by_design", "Making, ₹ a box", "table:rigid_make_by_design")],
       detail=[
           T("rigid_hand", "Hand work", "rigid", when="capability.rigid.make=hand|capability.rigid.make=both",
-            summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"), L("rigid.hand.board_cut_setup", always=True),
-                     L("rigid.hand.board_cut_per_piece", always=True), L("rigid.hand.assembly_per_box")],       # labour time replaces wrapping, corners and assembly only
+            summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"),
+                     L("rigid.hand.assembly_per_box")],       # labour time replaces wrapping, corners and assembly only (board cutting: Cutting)
             detail=[L("rigid.hand.labour_day_inr"), L("rigid.hand.minutes")]),
           L("rigid.glue_per_m2"),
           G("rigid_machine", "Machine line", "rigid", [

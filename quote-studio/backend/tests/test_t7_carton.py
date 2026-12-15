@@ -92,7 +92,7 @@ class CartonDieCutter(unittest.TestCase):
 
     def test_the_section_is_in_the_carton_tab_and_borrowed_into_rigid(self):
         self.assertEqual(SEC["carton_cutter"]["tab"], "carton")
-        self.assertEqual(SEC["carton_cutter"]["also"], "rigid")
+        self.assertNotIn("also", SEC["carton_cutter"])        # 15 Dec (rigid cutting, FACTORY_MATRIX §9): Rigid has its own Cutting card
         self.assertIn("MAKE_BORROW = { rigid: ['carton_cutter']", JS)      # T8 generalised the borrowing
 
 

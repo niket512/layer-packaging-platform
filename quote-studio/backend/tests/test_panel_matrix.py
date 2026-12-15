@@ -18,7 +18,7 @@ MATRIX = {
     "carton": [("carton_board", "list"), ("carton_print", "table"), ("carton_finish", "table"), ("carton_effects", "table"), ("carton_die", "qf"),
                ("carton_window", "qf"), ("carton_glue", "qf"), ("carton_inserts", "table"), ("carton_packing", "qf")],
     "rigid": [("rigid_board", "list"), ("rigid_wrap", "list"), ("rigid_print", "table"), ("rigid_finish", "table"), ("rigid_effects", "table"),
-              ("carton_die", "pointer"), ("rigid_making", "qf"), ("rigid_lining", "list"), ("rigid_closures", "qf"), ("rigid_inserts", "table"),
+              ("rigid_cut", "qf"), ("rigid_making", "qf"), ("rigid_lining", "list"), ("rigid_closures", "qf"), ("rigid_inserts", "table"),
               ("rigid_packing", "qf")],
     "common": [("wastage_all", "overlay"), ("profit_terms", "overlay"), ("delivery", "overlay")],
 }
@@ -26,7 +26,7 @@ COMPONENT = {   # the same component on every tab has the same pattern (R6)
     "Printing": ["printing", "carton_print", "rigid_print"], "Surface finish": ["corr_finish", "carton_finish", "rigid_finish"],
     "Effects": ["corr_effects", "carton_effects", "rigid_effects"], "Inserts": ["corr_inserts", "carton_inserts", "rigid_inserts"],
     "Packing": ["corr_packing", "carton_packing", "rigid_packing"], "Board": ["board", "carton_board", "rigid_board"],
-    "Cutting": ["punching", "carton_die"],
+    "Cutting": ["punching", "carton_die", "rigid_cut"],
 }
 SET_ONCE = ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "geometry.glue_flap_mm", "geometry.max_ups", "geometry.blank_allowance_by_ply",
             "capability.split_big_boxes", "rigid.board_sheet_mm", "rigid.turn_in_mm", "rigid.lid_clear_mm", "rigid.wrap_printed",
