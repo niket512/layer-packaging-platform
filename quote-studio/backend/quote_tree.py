@@ -111,12 +111,12 @@ TREE = [
 
     G("printing", "Printing", "corrugated", [
         G("flexo", "Flexo printing", "corrugated", [
-            L("printing.flexo_per_1000"), L("printing.flexo_makeready"), L("printing.flexo_plate_per_cm2"),
+            L("printing.flexo_per_1000"), L("printing.flexo_makeready"), L("printing.flexo_makeready_extra"), L("printing.flexo_plate_per_cm2"),
             L("step_minimums.flexo"), L("printing.flexo_pantone_setup"),
             NEW("printing.flexo_min_sheets", "Bill at least, sheets a colour", "sheets"),          # 15 Dec (PANEL_MATRIX 8.3): blank = off
         ]),
         G("board_offset", "Offset printing on board", "corrugated", [
-            L("printing.board_offset_per_1000"), L("printing.board_offset_setup"), L("printing.board_offset_plate"),
+            L("printing.board_offset_per_1000"), L("printing.board_offset_setup"), L("printing.board_offset_setup_extra"), L("printing.board_offset_plate"),
             NEW("printing.board_offset_min_sheets", "Bill at least, sheets a colour", "sheets"),      # 8.3: blank = the offset press's
             # 15 Dec: its own plate unit and second pass (blank = the offset press's), heavy coverage
             NEW("printing.board_offset_plate_unit", "Offset plate priced", "plate_unit"),
@@ -218,7 +218,7 @@ TREE = [
     # the offset extras that don't fit a column are rows under it (maker.js cartonPrintSheet)
     G("carton_print", "Printing", "carton", [
         G("carton_offset", "Offset printing", "carton", [
-            L("printing.offset_plate", label="Plate, per colour"), L("printing.offset_makeready"), L("printing.offset_per_1000"),
+            L("printing.offset_plate", label="Plate, per colour"), L("printing.offset_makeready"), L("printing.offset_makeready_extra"), L("printing.offset_per_1000"),
             L("step_minimums.offset"), L("printing.pantone_setup"), L("printing.offset_slabs"), L("printing.offset_plate_unit"),
             L("printing.offset_extra_pass"), NEW("printing.offset_min_sheets", "Bill at least, sheets a colour", "sheets"),
             NEW("printing.heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
@@ -347,7 +347,8 @@ TREE = [
     # 15 Dec (panel matrix M5): the wrap's own printing, one rate table as Corrugated and Mono carton (maker.js rigidPrintSheet)
     G("rigid_print", "Printing", "rigid", [
         G("rigid_offset", "Offset printing", "rigid", [
-            NEW("rigid.print.offset_plate", "Plate, per colour", "₹"), NEW("rigid.print.offset_makeready", "Make-ready, per colour", "₹"),
+            NEW("rigid.print.offset_plate", "Plate, per colour", "₹"), NEW("rigid.print.offset_makeready", "Make-ready, first colour", "₹"),
+            NEW("rigid.print.offset_makeready_extra", "Make-ready, each extra colour", "₹"),
             NEW("rigid.print.offset_per_1000", "Run, per colour", "₹/1,000 sheets"), NEW("rigid.minimums.offset", "Offset minimum", "₹/job"),
             NEW("rigid.print.offset_min_sheets", "Bill at least, sheets a colour", "sheets"),          # 8.3: blank = Mono carton's (shown grey)
             NEW("rigid.print.pantone_setup", "Pantone ink, each", "₹ a job", when="capability.pantone"),

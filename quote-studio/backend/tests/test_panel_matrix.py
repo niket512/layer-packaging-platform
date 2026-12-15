@@ -259,6 +259,7 @@ class PrintingRowsAreShownWhereTheyPrice(unittest.TestCase):
         "printing.board_offset_setup": "printing.offset_makeready", "printing.board_offset_per_1000": "printing.offset_per_1000",
         "printing.board_offset_plate": "printing.offset_plate", "printing.board_offset_extra_pass": "printing.offset_extra_pass",
         "printing.board_offset_pantone_setup": "printing.pantone_setup",
+        "printing.board_offset_setup_extra": "printing.offset_makeready_extra",       # 16 Dec (MAKEREADY_EXTRA_COLOUR_MATRIX E2)
     }
     SPECS = {
         "corrugated": {"design": "0427", "material": "corrugated", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "offset", "print_colours": 6,

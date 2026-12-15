@@ -796,8 +796,8 @@
  },
  {
   "key": "printing.flexo_makeready",
-  "label": "Flexo set-up",
-  "text": "Flexo set-up is the time and ink used to mount each colour's plate and line up the print. It is paid once per job for each colour."
+  "label": "Flexo set-up, first colour",
+  "text": "Setting the machine for the job and the first colour. Charged once per side printed."
  },
  {
   "key": "printing.flexo_per_1000",
@@ -816,8 +816,8 @@
  },
  {
   "key": "printing.offset_makeready",
-  "label": "Offset make-ready",
-  "text": "Make-ready is the offset word for set-up. It is the time and ink used per colour until the print is sharp and lined up. It is paid once per job per colour; spoiled paper counts under Wastage."
+  "label": "Offset make-ready, first colour",
+  "text": "Setting the press for the job and the first colour: plate, ink, first good sheets. Charged once per side printed."
  },
  {
   "key": "printing.offset_per_1000",
@@ -2551,8 +2551,8 @@
  },
  {
   "key": "rigid.print.offset_makeready",
-  "label": "Make-ready, per colour",
-  "text": "Setting up the press for each colour, once a job. Blank: your Mono carton make-ready."
+  "label": "Make-ready, first colour",
+  "text": "The wrap's offset make-ready for the first colour. Blank: Mono carton's."
  },
  {
   "key": "rigid.print.offset_per_1000",
@@ -3258,5 +3258,30 @@
   "key": "step_minimums.litholam",
   "label": "Pasting minimum",
   "text": "The least you charge for pasting sheets onto flute, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
+ },
+ {
+  "key": "printing.offset_makeready_extra",
+  "label": "Offset make-ready, each extra colour",
+  "text": "What each further colour adds to the set-up (its plate, ink and registration). Usually less than the first colour. Blank: the same as the first."
+ },
+ {
+  "key": "printing.flexo_makeready_extra",
+  "label": "Flexo set-up, each extra colour",
+  "text": "What each further colour adds to the set-up. Blank: the same as the first."
+ },
+ {
+  "key": "printing.board_offset_setup",
+  "label": "Set-up, first colour",
+  "text": "Offset straight on corrugated board: setting the press and the first colour. Blank: your offset make-ready."
+ },
+ {
+  "key": "printing.board_offset_setup_extra",
+  "label": "Set-up, each extra colour",
+  "text": "What each further colour adds. Blank: the same as your first colour here (or, with both blank, your offset press's)."
+ },
+ {
+  "key": "rigid.print.offset_makeready_extra",
+  "label": "Make-ready, each extra colour",
+  "text": "What each further colour adds. Blank: the same as the first."
  }
 ]

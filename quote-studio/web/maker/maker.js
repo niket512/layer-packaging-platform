@@ -642,6 +642,13 @@ function cartonMargins() {
 // 15 Dec (mono v3): a blank carton die rate prices on the factory's corrugated die-cutting rate: the grey placeholder says which number
 const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', crease_per_inch: 'crease_per_inch', setup: 'setup', per_1000: 'per_1000' };
 function blankMeans(path) {
+  const xm = path.match(/^(printing|rigid\.print)\.(offset_makeready|flexo_makeready|board_offset_setup)_extra$/);     // MAKEREADY_EXTRA_COLOUR_MATRIX X2
+  if (xm) {                                         // blank: its own first colour; with that blank too, the shared rate's extra (or first)
+    const own = get(S.draft, `${xm[1]}.${xm[2]}`);
+    const sharedX = get(S.draft, 'printing.offset_makeready_extra'), sharedF = get(S.draft, 'printing.offset_makeready');
+    const borrows = xm[2] === 'board_offset_setup' || xm[1] === 'rigid.print';
+    const v = typeof own === 'number' ? own : borrows ? (typeof sharedX === 'number' ? sharedX : sharedF) : null;
+    return typeof v === 'number' ? `uses ${num(v)}` : null; }
   const m = path.match(/^carton\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/);
   if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `uses ${num(v)}`; }
   const own = path.match(/^(?:carton|rigid)\.(finish|minimums)\.(\w+)$/);    // 15 Dec (mono v4, rigid v1): a blank own rate prices on the shared one
@@ -2931,14 +2938,14 @@ function cfgSheet(cols, defs, { first = 'Item', minOnce = new Set() } = {}) {
   return sheetTable(cols.filter(c => used.has(c.k)), rows, { first });
 }
 // 15 Dec (PANEL_MATRIX 8.3): "Bill at least" a print method: short runs are billed as this many sheets a colour (blank = off)
-const PRINT_COLS = [{ k: 'plate', title: 'Plate ₹' }, { k: 'ready', title: 'Make-ready ₹' }, { k: 'run', title: 'Run ₹' }, { k: 'per', title: 'per' },
+const PRINT_COLS = [{ k: 'plate', title: 'Plate ₹' }, { k: 'ready', title: 'Make-ready, first colour ₹' }, { k: 'readyx', title: 'Each extra colour ₹' }, { k: 'run', title: 'Run ₹' }, { k: 'per', title: 'per' },
   { k: 'billmin', title: 'Bill at least, a colour' }, { k: 'min', title: 'Minimum ₹/job' }, { k: 'other', title: 'Other ₹' }];
 function printSheet() {
   return cfgSheet(PRINT_COLS, [
     { label: 'Flexo', when: 'capability.print_methods~flexo', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
-      cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹/colour'], run: ['printing.flexo_per_1000'], billmin: ['printing.flexo_min_sheets', 'sheets'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
+      cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹'], readyx: ['printing.flexo_makeready_extra', '₹/colour'], run: ['printing.flexo_per_1000'], billmin: ['printing.flexo_min_sheets', 'sheets'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Offset on board', when: 'capability.print_methods_by_type.corrugated~offset', run: 'run', per: '1,000 sheets, a colour',     // 16 Dec (C1): the one control
-      cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹/colour'], run: ['printing.board_offset_per_1000'], billmin: ['printing.board_offset_min_sheets', 'sheets'],
+      cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹'], readyx: ['printing.board_offset_setup_extra', '₹/colour'], run: ['printing.board_offset_per_1000'], billmin: ['printing.board_offset_min_sheets', 'sheets'],
         other: ['printing.board_offset_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Digital', when: 'capability.print_methods~digital', run: 'run', per: 'm² of sheet',
       cells: { ready: ['printing.digital_setup', '₹/job'], run: ['printing.digital_per_m2'], other: ['printing.digital_white_per_m2', 'white ₹/m²'] } },
@@ -2959,7 +2966,7 @@ function printTable(n, type, pr, mins) {
   const here = type === 'rigid' ? '&rigid.wrap_printed!=bought|!rigid.printed_wrap_per_sheet' : '';      // 15 Dec (R3): same condition as quote_tree.RIGID_PRINTS_HERE
   const defs = [
     { label: 'Offset', when: CT + 'offset' + here, run: 'run', per: '1,000 sheets, a colour', min: `${mins}.offset`,
-      cells: { plate: [`${pr}.offset_plate`, '₹/colour'], ready: [`${pr}.offset_makeready`, '₹/colour'], run: [`${pr}.offset_per_1000`], billmin: [`${pr}.offset_min_sheets`, 'sheets'],
+      cells: { plate: [`${pr}.offset_plate`, '₹/colour'], ready: [`${pr}.offset_makeready`, '₹'], readyx: [`${pr}.offset_makeready_extra`, '₹/colour'], run: [`${pr}.offset_per_1000`], billmin: [`${pr}.offset_min_sheets`, 'sheets'],
         other: [`${pr}.pantone_setup`, 'Pantone ₹/job', `capability.pantone_by_type.${type}`] } },
     { label: 'Digital', when: CT + 'digital' + here, run: 'run', per: 'm² of sheet',
       cells: { ready: [`${pr}.digital_card_setup`, '₹/job'], run: [`${pr}.digital_card_per_m2`], ...(type === 'carton' ? { other: [`${pr}.digital_card_white_per_m2`, 'white ₹/m²'] } : {}) } },
@@ -3027,7 +3034,7 @@ function insertsTable(n, depth) {
   const made = (get(S.draft, `capability.inserts_by_type.${ty}`) || []).filter(k => MADE_INSERTS[k]).map(k => MADE_INSERTS[k]);
   return [].concat(rows, made.length ? el('p', { class: 'tnote' }, `${made.join(', ')}: made from your ${ty === 'carton' ? 'carton board' : 'board'} and Cutting rates; the price follows each insert's size.`) : []);
 }
-const CORR_PRINT_CELLS = new Set(['printing.flexo_plate_per_cm2', 'printing.flexo_makeready', 'printing.flexo_per_1000', 'printing.flexo_pantone_setup', 'step_minimums.flexo',
+const CORR_PRINT_CELLS = new Set(['printing.flexo_plate_per_cm2', 'printing.flexo_makeready', 'printing.flexo_makeready_extra', 'printing.board_offset_setup_extra', 'printing.flexo_per_1000', 'printing.flexo_pantone_setup', 'step_minimums.flexo',
   'printing.board_offset_plate', 'printing.board_offset_setup', 'printing.board_offset_per_1000', 'printing.board_offset_pantone_setup', 'printing.digital_setup', 'printing.digital_per_m2', 'printing.digital_white_per_m2',
   'printing.screen_setup', 'printing.screen_per_1000', 'step_minimums.screen', 'printing.flexo_min_sheets', 'printing.board_offset_min_sheets', 'printing.screen_min_sheets']);
 // 15 Dec (mono v3): lamination and coating rates are quoted per 100 sq in, per sq in or per m² of sheet: one choice, written to both units

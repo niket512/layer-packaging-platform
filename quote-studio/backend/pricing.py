@@ -218,16 +218,19 @@ DEFAULT_RATE_CARD = {
     },
     "printing": {
         "flexo_plate_per_cm2": 1.5,
-        "flexo_makeready": 500,           # per colour
+        "flexo_makeready": 500,           # the first colour (MAKEREADY_EXTRA_COLOUR_MATRIX X1; saved before 16 Dec: each colour)
+        "flexo_makeready_extra": None,    # each extra colour; blank = the same as the first (X2)
         "flexo_per_1000": 250,            # per colour per 1,000 sheets
         "flexo_pantone_setup": None,      # extra set-up for a Pantone ink (mixing, wash-up), ₹ a job; None = priced as a normal colour
         # Printing summary (13 Dec): ₹ a sheet per colour by quantity [{min_qty, value}], and a minimum a job (plates and make-ready inside)
         "simple": {"per_sheet_by_qty": None, "min_job": None},
         "offset_plate": 800,              # per colour
         "offset_plate_unit": "plate",     # plate (₹ a plate) | m2 (₹ per m² of press sheet, a plate a colour)
-        "offset_makeready": 450,          # per colour
+        "offset_makeready": 450,          # the first colour (X1)
+        "offset_makeready_extra": None,   # each extra colour; blank = the same as the first (X2)
         "offset_per_1000": 300,           # per colour per 1,000 sheets
-        "board_offset_setup": None,       # offset straight on corrugated board: set-up per colour; blank = offset_makeready
+        "board_offset_setup": None,       # offset straight on corrugated board: set-up, first colour; blank = offset_makeready
+        "board_offset_setup_extra": None, # its each extra colour; blank = its first (both blank: the offset press's two)
         "board_offset_per_1000": None,    # its run per 1,000 sheets a colour; blank = the offset run (and its slabs)
         # 15 Dec (PANEL_MATRIX 8.3): "Bill at least [ ] sheets a colour" a print method; blank = off. A card's (card_) blank = the shared one
         "flexo_min_sheets": None, "board_offset_min_sheets": None, "offset_min_sheets": None, "screen_min_sheets": None, "screen_card_min_sheets": None,
@@ -857,7 +860,8 @@ def validate_rate_card(rc):
     for k_ in ("corner4_per_1000", "corner6_per_1000"):
         if neg_((full["carton"].get("folder_gluer") or {}).get(k_)):
             bad.append(f"carton.folder_gluer.{k_}")
-    for k_ in ("heavy_coverage_pct", "uv_offset_pct", "inline_coat_per_1000", "proof_inr", "board_offset_extra_pass", "board_heavy_coverage_pct", "corr_proof_inr", "board_offset_pantone_setup"):
+    for k_ in ("heavy_coverage_pct", "uv_offset_pct", "inline_coat_per_1000", "proof_inr", "board_offset_extra_pass", "board_heavy_coverage_pct", "corr_proof_inr", "board_offset_pantone_setup",
+               "offset_makeready_extra", "flexo_makeready_extra", "board_offset_setup_extra"):
         if neg_(full["printing"].get(k_)):
             bad.append(f"printing.{k_}")
     if full["printing"].get("board_offset_plate_unit") not in (None, "plate", "m2"):
@@ -1477,6 +1481,8 @@ def with_rigid_print(rc):
         return rc
     out = dict(rc)
     out["printing"] = {**rc["printing"], **own}
+    if "offset_makeready" in own and "offset_makeready_extra" not in own:      # E4: its own first colour, no extra: the same as its first
+        out["printing"]["offset_makeready_extra"] = None
     return out
 
 
@@ -4458,6 +4464,8 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         if pj["plates"] is not None:
             tool("plates", pj["plate_label"], pj["plates"])
         op(pj["label"] + " wrap", pm, psheets, pj["setup"], pj["run"], pj["note"])
+        if pj.get("setup_how"):
+            routing[-1]["setup_how"] = pj["setup_how"]          # E7
     inline_r = _num((r.get("print") or {}).get("inline_coat_per_1000")) if pm == "offset" and not bought_wrap else 0     # 15 Dec: coating on the press
     for it in _rigid_foil_area(s, fn, q * (1 + wpct), _finish_jobs(s, fn, psheets, parea, q * (1 + wpct), psheets, parea)):
         if it["machine"] == "varnish" and inline_r:
@@ -5478,16 +5486,22 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     elif pm == "flexo":
         print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups   # per sheet (Kasif, 12 Dec)
         fpass = psheets
-        mr = cols * sides * pr["flexo_makeready"] + (_num(pr.get("flexo_pantone_setup")) if s.get("pantone") else 0)
+        mr, f_how = makeready(pr["flexo_makeready"], pr.get("flexo_makeready_extra"), cols, sides)
+        mr += _num(pr.get("flexo_pantone_setup")) if s.get("pantone") else 0
         run = floor("flexo", mr, max(fpass, _num(pr.get("flexo_min_sheets"))) * cols * sides * pr["flexo_per_1000"] / 1000)   # 8.3: billed at least
         printing += mr + run
         tool("plates", f"Flexo plates, {cols} colour{'s' if cols > 1 else ''}" + (" × 2 sides" if sides == 2 else ""),
              cols * sides * print_area_cm2 * pr["flexo_plate_per_cm2"])
         op("Flexo print", "flexo", fpass * sides, mr, run, mnote("flexo", f"{cols} colour"), "flexo")
+        if f_how:
+            routing[-1]["setup_how"] = f_how                        # E7: the set-up split shown in the working
     elif pm in ("offset", "screen", "digital"):
         inside = _litho_inside(s)                 # litho-lam inside print: the top sheet once, flexo on the inner liner
         direct = pm == "offset" and s["route"] == "corrugated"      # 13 Dec: offset straight on the board, its own rates (blank = the offset press's)
         pr_ = pr if not direct else {**pr, "offset_makeready": pr["board_offset_setup"] if _isnum(pr.get("board_offset_setup")) else pr["offset_makeready"],
+                                     # E2: its own extra colour; blank = its own first; both blank = the offset press's two
+                                     "offset_makeready_extra": (pr["board_offset_setup_extra"] if _isnum(pr.get("board_offset_setup_extra"))
+                                                                else None if _isnum(pr.get("board_offset_setup")) else pr.get("offset_makeready_extra")),
                                      "offset_plate": pr["board_offset_plate"] if _isnum(pr.get("board_offset_plate")) else pr["offset_plate"],
                                      **({"offset_plate_unit": pr["board_offset_plate_unit"]} if pr.get("board_offset_plate_unit") in ("plate", "m2") else {}),
                                      **({"offset_extra_pass": pr["board_offset_extra_pass"]} if _isnum(pr.get("board_offset_extra_pass")) else {}),
@@ -5526,6 +5540,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             op("White underlay", "digital", psheets * sides, 0, white, "white ink on kraft", None)
         if s["route"] == "litholam" and not carton:
             op(pj["label"] + " top sheet", pm, psheets * (1 if inside else sides), pj["setup"], pj["run"], pj["note"], pm)
+            if pj.get("setup_how"):
+                routing[-1]["setup_how"] = pj["setup_how"]          # E7
             if inside:
                 print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups
                 mr, run = pr["flexo_makeready"], max(psheets, _num(pr.get("flexo_min_sheets"))) * pr["flexo_per_1000"] / 1000
@@ -5534,6 +5550,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                 op("Flexo print inside", "flexo", psheets, mr, run, "1 colour, inner liner", "flexo")
         else:
             op("Offset print on board" if direct else pj["label"], pm, psheets * sides, pj["setup"], pj["run"], pj["note"], pm)
+            if pj.get("setup_how"):
+                routing[-1]["setup_how"] = pj["setup_how"]          # E7
 
     # surface finish
     f = s["finish"]
@@ -5967,6 +5985,17 @@ def press_passes(cols, units):
     return math.ceil(cols / units) if _isnum(units) and units > 0 and cols > units else 1
 
 
+def makeready(first, extra, cols, sides=1):
+    """MAKEREADY_EXTRA_COLOUR_MATRIX X1/X2: set-up = (first colour + each extra colour × (colours − 1)) for each side printed.
+    A blank extra rate is the first colour's, so a card saved before prices as it did. Returns (₹, how) where how is the split, or None."""
+    first = _num(first)
+    ex = _num(extra) if _isnum(extra) else first
+    cols, sides = max(1, int(cols or 1)), max(1, int(sides or 1))
+    total = sides * (first + (cols - 1) * ex)
+    how = (f"₹{first:,.0f} first + {cols - 1} × ₹{ex:,.0f}" + (f", × {sides} sides" if sides > 1 else "")) if cols > 1 and ex != first else None
+    return total, how
+
+
 def _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr, card=False, pantone=False, units=None):
     """Offset, screen or digital print on psheets press sheets (parea m²): set-up, run and plates (offset only;
     None otherwise). Shared by every route that prints sheets (litho-lam, card, the rigid wrap). Flexo stays in
@@ -5975,7 +6004,8 @@ def _print_job(pm, cols, sides, psheets, parea, sheet_m2, pr, card=False, panton
         per_m2 = pr.get("offset_plate_unit") == "m2"         # ₹ per m² of press sheet: a plate is the sheet's size
         passes = press_passes(cols, units)                    # more colours than the press has units: a second pass
         extra = (_num(pr.get("pantone_setup")) if pantone else 0) + (passes - 1) * _num(pr.get("offset_extra_pass"))
-        return {"label": "Offset print", "setup": cols * sides * pr["offset_makeready"] + extra,
+        mr_, how_ = makeready(pr["offset_makeready"], pr.get("offset_makeready_extra"), cols, sides)
+        return {"label": "Offset print", "setup": mr_ + extra, "setup_how": how_,
                 "run": offset_run(pr, max(psheets, _num(pr.get("offset_min_sheets")))) * cols * sides / 1000,     # 15 Dec (8.3): billed at least
                 "note": f"{cols} colour" + (f", {passes} passes" if passes > 1 else "")
                         + (f", billed as {_num(pr['offset_min_sheets']):,.0f} sheets" if psheets < _num(pr.get("offset_min_sheets")) else ""),
@@ -6429,7 +6459,8 @@ def _debug_tail(out, s, rc, sec, b=None, note=None, extra=()):
             run = (f"{rs(b['material'], 0)} paper" if "inside your conversion rate" in (r.get("note") or "")
                    else f"{rs(b['material'], 0)} paper + {rs(b['corr'], 0)} corrugation")
         own = note(r) if note else None
-        steps.append([r["op"], own or ((f"₹{su:,} set-up + " if su else "") + run), rs(su + rn, 0)])
+        su_txt = f"set-up {r['setup_how']} = ₹{su:,} + " if r.get("setup_how") else (f"₹{su:,} set-up + " if su else "")   # E7
+        steps.append([r["op"], own or (su_txt + run), rs(su + rn, 0)])
     tl = "Cost before wastage" if wrow else "Total cost"
     steps.append([tl, " + ".join(rs(x[2].replace("₹", "").replace(",", "") and float(x[2].replace("₹", "").replace(",", "")), 0) for x in steps), rs(tot, 0)])
     steps.append([tl.replace("Total cost", "Cost a box") if not wrow else "Basic a box", f"{rs(tot, 0)} ÷ {q:,} boxes", rs(tot / q)])
