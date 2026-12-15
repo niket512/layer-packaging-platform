@@ -154,6 +154,11 @@ class Others(unittest.TestCase):
         m = {"duplex_per_kg": None, "top_sheet_per_kg": 46}
         self.assertIsNone(pricing.duplex_rate(m))
         raw = {"capability": {"materials": ["corrugated"]}, "materials": {"papers_stocked": {"kraft": {}, "white_top": [], "duplex": [200]}}}
+        self.assertNotIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))      # 16 Dec (user): stocked but no duplex face or grade: not needed
+        raw["capability"]["outside_faces"] = ["kraft", "duplex_grey"]
+        self.assertIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))
+        raw["capability"]["outside_faces"] = ["kraft"]
+        raw["materials"]["grades"] = {"g": {"top_gsm": 250, "top_paper": "duplex_white"}}
         self.assertIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))
 
     def test_no_page_asks_for_the_old_top_sheet_price(self):              # 16 Dec (user): "always taking 46 ... changing it is not affecting"

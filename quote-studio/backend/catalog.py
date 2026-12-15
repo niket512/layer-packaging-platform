@@ -1483,10 +1483,21 @@ def duplex_needed(raw, made):
     if "corrugated" not in made:
         return []
     m = (raw or {}).get("materials") or {}
-    stocked = ((m.get("papers_stocked") or {}).get("duplex") or []) if isinstance(m.get("papers_stocked"), dict) else []
     priced = any(_num(m.get(k)) for k in ("duplex_per_kg", "duplex_grey_per_kg", "duplex_white_back_per_kg")) \
         or any(_num(v) for t in ("duplex_grey_by_bf", "duplex_white_by_bf") for v in ((m.get(t) or {}).values() if isinstance(m.get(t), dict) else []))
-    return ["materials.duplex_per_kg"] if stocked and not priced else []
+    return ["materials.duplex_per_kg"] if duplex_used(raw) and not priced else []
+
+
+def duplex_used(raw):
+    """16 Dec (user: blocked on "Duplex liner" with no duplex chosen): duplex is used when a duplex face is ticked (outside or
+    inside) or an offered grade has a duplex top or inner paper. GSMs listed under Papers you stock alone do not make it used."""
+    full = pricing.full_rate_card(raw)
+    cap = full["capability"]
+    if any(str(f).startswith("duplex") for f in (cap.get("outside_faces") or []) + (cap.get("inside_faces") or [])):
+        return True
+    return any(isinstance(g, dict) and g.get("offered", True) is not False and g.get("top_gsm") is not None
+               and any(str(g.get(k) or "").startswith("duplex") for k in ("top_paper", "inner_paper"))
+               for g in (full["materials"].get("grades") or {}).values())
 
 
 def rigid_cut_needed(raw, made):
