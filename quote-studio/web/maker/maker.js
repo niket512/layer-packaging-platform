@@ -1408,14 +1408,6 @@ function rigidWraps(path) {
 }
 
 // ---------------------------------------------------------------- papers you stock (TAB3 item 1): GSMs per paper, own ₹/kg
-// duplex is used: a duplex face ticked (outside or inside; not written yet = old card, shown) or an offered grade with a duplex paper
-function duplexUsed() {
-  const o = get(S.draft, 'capability.outside_faces'), i = get(S.draft, 'capability.inside_faces');
-  if (!Array.isArray(o) || !Array.isArray(i)) return true;
-  if ([...o, ...i].some(f => String(f).startsWith('duplex'))) return true;
-  return Object.values(get(S.draft, 'materials.grades') || {}).some(g => g && g.offered !== false && g.top_gsm != null
-    && ['top_paper', 'inner_paper'].some(k => String(g[k] || '').startsWith('duplex')));
-}
 function papersStocked(path) {
   blankFirst('papers', () => setp(S.draft, path, { kraft: {}, white_top: [], duplex: [], prices: {} }));   // T6: a new factory ticks what it stocks
   const fresh = !everPublished();
@@ -1444,7 +1436,7 @@ function papersStocked(path) {
     bfs.map(bf => row(`${bf} BF`, 'kraft', bf, pb[bf])),
     el('div', { class: 'psgroup muted small' }, 'Top papers'),
     row('White-top', 'white_top', null, get(S.draft, 'materials.white_top_per_kg')),
-    duplexUsed() || (ps().duplex || []).length ? row('Duplex', 'duplex', null, get(S.draft, 'materials.duplex_per_kg')) : null,      // 16 Dec: the duplex price itself, never the old litho-lam top sheet's; only when duplex is used (catalog.duplex_used)
+    row('Duplex', 'duplex', null, get(S.draft, 'materials.duplex_per_kg')),      // 16 Dec: the duplex price itself, never the old litho-lam top sheet's. Always shown (user, 16 Dec); stocked alone never blocks a publish (catalog.duplex_used)
     ownPrices() ? el('p', { class: 'muted small' }, 'A GSM shown with a ₹ price carries its own price from before and still uses it.',
       infoBtn(`${path}.prices`, 'own price for a GSM')) : null);
 }
