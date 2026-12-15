@@ -714,6 +714,9 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .papers { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .psrow { display: grid; grid-template-columns: 90px 1fr; gap: 10px; align-items: start; }
 .psrow .pst { padding-top: 7px; font-size: 13.5px; }
+.psrow.bfx { grid-template-columns: 90px 1fr 36px; }                 /* 16 Dec: the BF row's ✕ at the end, not under it */
+.psrow .psx { width: 32px; height: 32px; padding: 0; align-self: center; justify-self: end; }
+.papers .psadd { display: flex; gap: 8px; align-items: center; }
 .psgroup { margin-top: 4px; font-weight: 600; }
 .gnote.warn { background: var(--ask-bg); color: var(--ask); }
 /* wall construction ticks */
@@ -728,6 +731,8 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
   .gchip button, .gaddbtn, .gq { min-height: 44px; }
   .gchip .gx { min-width: 40px; }
   .psrow { grid-template-columns: 1fr; gap: 4px; }
+  .psrow.bfx { grid-template-columns: 1fr 36px; }      /* phone: name and chips stack, the ✕ stays on the right */
+  .psrow.bfx .pst { grid-column: 1; } .psrow.bfx .gsmchips { grid-column: 1; } .psrow.bfx .psx { grid-column: 2; grid-row: 1; }
   .slrow { grid-template-columns: 1fr 1fr auto; }
   .gpanel { max-width: 100%; }
 }
@@ -1331,6 +1336,8 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .formgrid.rows .psgroup { background: var(--sheet-head); padding: 6px 12px; margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; border-top: 1px solid var(--ink-200); }
 .formgrid.rows .psgroup:first-child { border-top: 0; }
 .formgrid.rows .psrow { padding: 6px 12px; border-top: 1px solid var(--ink-200); align-items: center; }
+.formgrid.rows .papers .psadd { padding: 8px 12px; border-top: 1px solid var(--ink-200); margin: 0; }
+.formgrid.rows .papers .psadd input { width: 6em; }
 .formgrid.rows .papers > p, .formgrid.rows .cboards > p { padding: 8px 12px; margin: 0; }
 
 /* V4b: with no live sample card the rate sheets use the full width */

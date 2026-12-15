@@ -1461,9 +1461,10 @@ function papersStocked(path) {
   return el('div', { class: 'papers' },
     el('div', { class: 'psgroup muted small' }, 'Kraft, by BF'),
     bfs.map(bf => { const r = row(`${bf} BF`, 'kraft', bf, pb[bf]);
-      if (bfs.length > 1) r.append(el('button', { type: 'button', class: 'iconbtn', title: 'Remove this BF', 'aria-label': `Remove ${bf} BF`, onclick: () => removeBf(bf) }, '✕'));
+      r.classList.add('bfx');                                // the ✕ sits at the end of the row (its own column)
+      r.append(bfs.length > 1 ? el('button', { type: 'button', class: 'iconbtn psx', title: 'Remove this BF', 'aria-label': `Remove ${bf} BF`, onclick: () => removeBf(bf) }, '✕') : el('span'));
       return r; }),
-    el('div', { class: 'chips bfbar' }, addIn, el('button', { type: 'button', class: 'chip', onclick: addBf }, '+ Add BF')),
+    el('div', { class: 'chips bfbar psadd' }, addIn, el('button', { type: 'button', class: 'chip', onclick: addBf }, '+ Add BF')),
     el('div', { class: 'psgroup muted small' }, 'Top papers'),
     row('White-top', 'white_top', null, get(S.draft, 'materials.white_top_per_kg')),
     ...dupKinds.map(([k, t, flatP]) => row(t, k, null, get(S.draft, flatP))),      // 16 Dec (DUPLEX_KINDS M1): a row for each duplex back offered
