@@ -3770,6 +3770,21 @@ def _cut_off(lays, rc):
          for l_ in lays if not (_isnum(hi) and l_["sheet_mm"][1] > hi + 0.05)]
 
 
+def need_m2(layout, geo):
+    """The board a layout's blanks really need (m²): blanks across and along, the gaps between, the trims and the gripper. None
+    when the layout doesn't carry its margins."""
+    m_ = layout.get("margins")
+    if not m_ or layout.get("cols") is None or not geo.get("blank_mm"):
+        return None
+    bw, bh = geo["blank_mm"]
+    a, b = (bh, bw) if layout.get("rotated") else (bw, bh)
+    gap, trim = _num(m_.get("gap")), _num(m_.get("trim"))
+    et = m_["end_trim"] if _isnum(m_.get("end_trim")) else trim
+    w = layout["cols"] * a + (layout["cols"] - 1) * gap + 2 * trim
+    l = layout["rows"] * b + (layout["rows"] - 1) * gap + 2 * et + _num(m_.get("gripper"))
+    return round(w * l / 1e6, 4)
+
+
 def own_ups(ov):
     """UPS_EDIT_MATRIX: a layout the factory set for this quote: across × along (whole numbers), optionally its own sheet."""
     return isinstance(ov, dict) and isinstance(ov.get("cols"), int) and isinstance(ov.get("rows"), int) and ov["cols"] >= 1 and ov["rows"] >= 1
@@ -5497,6 +5512,11 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     m, mk, pr, fn, cm, ops = (rc["materials"], rc["making"], rc["printing"], rc["finishing"], rc["commercial"],
                               rc["operations"])
     ups, sheet_m2 = layout["ups"], layout["sheet_m2"]
+    # 16 Dec (user): "Charge the leftover sheet" unticked in Quote a job: the board is paid only on what the blanks need (blanks,
+    # gaps, trims, gripper), never the rest of a bought sheet, a reel's strip or a machine's minimum. Sheets and print are unchanged.
+    no_left = s.get("leftover_charged") is False
+    nm = need_m2(layout, geo) if no_left else None
+    board_m2 = nm if nm and nm < sheet_m2 else sheet_m2
     if geo.get("split_pieces"):                       # C12: a box made in pieces takes that many blanks
         ups = ups / geo["split_pieces"]
     wp = wastage_plan(s, rc, geo, route, q)
@@ -5504,7 +5524,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     waste = wp["run_pct"] / 100
     sheets = math.ceil(q / ups * (1 + waste)) + wp["setup_sheets"]
     ws = {p_["key"]: p_["sheets"] for p_ in wp["parts"]}
-    area = sheets * sheet_m2
+    area = sheets * board_m2
     board_kg = area * board["kg_m2"]                  # board through the cutting machine, wastage included
     pw = None if cmode else m.get("print_wastage_pct")                   # print and finishing runs: their own running %, or the board's sheets
     if pw is None:
@@ -5604,7 +5624,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         add("bought", material)
         op("Buy corrugated sheets", "corrugator", sheets, 0, material, board["label"])
     else:
-        trim = layout["reel_factor"] if layout.get("reel_factor") else (1 if cmode else 1 + m.get("trim_pct", 0) / 100)   # C2: the reel strip
+        trim = layout["reel_factor"] if layout.get("reel_factor") and not no_left else (1 if cmode else 1 + m.get("trim_pct", 0) / 100)   # C2: the reel strip
         startup = startup_m2(rc, layout)              # corrugator start-up board, once per order (per-job wastage)
         area_r = area + startup
         lines = paste_lines(s, rc)                    # single facer: pasted layers (3-ply 1, 5-ply 2, 7-ply 3)
@@ -6565,7 +6585,9 @@ def _debug_trace(out, s, rc):
         None if w.get("mode") == "cost" else ["Set-up sheets", " + ".join(f"{p_['key'].replace('_', ' ')} {p_['sheets']}" for p_ in w.get("parts") or []) or "0", f"{w.get('setup_sheets', 0)}"],
         ["Sheets run", "no wastage sheets: wastage is a % of the cost (step 6)" if w.get("mode") == "cost"
          else f"⌈{net:,} × (1 + {w.get('run_pct', 0):g}%)⌉ + {w.get('setup_sheets', 0)}", f"{sel['sheets']:,}"],
-        ["Board area", f"{sel['sheets']:,} × {f((lay or {}).get('sheet_m2', 0), 4)} m²", f"{f(c.get('area', 0), 1)} m²"],
+        ["Leftover not charged (this quote)", f"the blanks need {f(need_m2(lay, geo) or 0, 4)} m² of the {f((lay or {}).get('sheet_m2', 0), 4)} m² sheet",
+         "board priced on what the blanks need"] if s.get("leftover_charged") is False and lay and (need_m2(lay, geo) or 9) < lay.get("sheet_m2", 0) else None,
+        ["Board area", f"{sel['sheets']:,} × {f(c.get('area', 0) / sel['sheets'] if sel.get('sheets') else 0, 4)} m²", f"{f(c.get('area', 0), 1)} m²"],
         ["Board weight", f"{f(c.get('area', 0), 1)} m² × {f(board.get('kg_m2', 0), 3)} kg/m²", f"{f(c.get('board_kg', 0), 1)} kg"],
         ["Print sheets", "your print wastage", f"{c['psheets']:,}"] if c.get("psheets") and c.get("psheets") != sel["sheets"] else None])
     b = c.get("board") or {}

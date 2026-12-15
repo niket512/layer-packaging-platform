@@ -1565,3 +1565,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 
 /* SHEETS_MATRIX C2: the reels table has one size column */
 .sheetsz > .sheethead.reelhead, .sheetsz .szrow.reelrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 80px; }
+
+/* 16 Dec: Quote a job's "Charge the leftover sheet" tick, under the sheet line */
+.qjleft { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }

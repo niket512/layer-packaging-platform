@@ -1676,7 +1676,8 @@ def test_brief(fields, rc):
     """test_brief_core, plus a sheet the factory typed for this quote (P3), kept out of the brand's spec fields."""
     ov = fields.get("sheet_override") if isinstance(fields, dict) else None
     faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
-    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade", "inner_dims_typed")}
+    sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade", "inner_dims_typed",
+                                                                               "leftover_charged")}
                                    if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
     full = pricing.full_rate_card(rc)                  # 16 Dec: the same lists Quote a job offers (test_options reads the full card)
@@ -1691,7 +1692,8 @@ def test_brief(fields, rc):
         faces.pop("outside_face", None)
     if faces.get("inside_face") not in pricing.inside_faces(full):
         faces.pop("inside_face", None)
-    return ({**sp, **faces, **({"sheet_override": ov} if ov else {})}), assumed
+    keep = {"leftover_charged": False} if isinstance(fields, dict) and fields.get("leftover_charged") is False else {}    # 16 Dec: Quote a job's tick
+    return ({**sp, **faces, **keep, **({"sheet_override": ov} if ov else {})}), assumed
 
 
 def _test_brief_core(fields, rc):

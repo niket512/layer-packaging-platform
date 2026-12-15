@@ -4916,6 +4916,7 @@ function testFields() {
   const br = parseBreaks(t.breaks, f.quantity);
   if (br) f.quantity_breaks = br;
   if (t.sheet_override) f.sheet_override = t.sheet_override;      // the sheet and ups set for this quote (P3; UPS_EDIT_MATRIX: every box type)
+  if (t.leftover_charged === false && type !== 'rigid') f.leftover_charged = false;      // 16 Dec: the leftover sheet not charged, this quote
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
     if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
@@ -4977,6 +4978,7 @@ function applyFields(f, { amber = true } = {}) {
   }
   for (const k of FORM_KEYS) if (f[k] != null && f[k] !== '') { want[k] = f[k]; t[k] = Array.isArray(f[k]) ? f[k].slice() : f[k]; }
   if (f.custom_grade && typeof f.custom_grade === 'object') t.custom_grade = JSON.parse(JSON.stringify(f.custom_grade));      // Q11: a saved job's custom grade
+  if (f.leftover_charged === false) t.leftover_charged = false; else delete t.leftover_charged;        // a saved job's leftover tick
   if (want.design) t.style = undefined;
   if (Array.isArray(f.quantity_breaks)) {
     const q = Number(t.quantity);
@@ -5595,7 +5597,11 @@ function sheetControl(q) {
     layoutForm({ lay, ov, unit, onSet: set, onClear: clear }), fitNote(lay, unit),
     ov ? null : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')));
   line();
-  return box;
+  // 16 Dec (user): charge the leftover of the sheet (the rest of a bought sheet, a reel's strip, a machine's minimum) or only what the blanks need
+  const leftover = el('label', { class: 'qjleft small' }, el('input', { type: 'checkbox', checked: t.leftover_charged !== false, 'aria-label': 'Charge the leftover sheet',
+    onchange: e => { if (e.target.checked) delete t.leftover_charged; else t.leftover_charged = false; saveTests(); priceSoon(); } }),
+    ' Charge the leftover sheet', el('span', { class: 'muted' }, ' (untick: the board is priced only on what the blanks need)'));
+  return el('div', {}, box, leftover);
 }
 // U5: a rigid box, each part's board and wrap layout (board on the greyboard sheet, wrap on the press sheet)
 function rigidLayoutControl(q) {
