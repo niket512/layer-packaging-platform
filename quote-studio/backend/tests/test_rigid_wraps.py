@@ -106,6 +106,15 @@ class Overhang(unittest.TestCase):                                     # 17 Dec 
         self.assertGreater(per_box(pricing.quote(BOOK, jc)), per_box(pricing.quote(BOOK, k)))
         self.assertNotIn("cover_overhang_len_mm", k.get("rigid") or {})
 
+    def test_hinge_play_widens_the_cover_wrap(self):                  # H1 / H2
+        k = card()
+        a = per_box(pricing.quote(BOOK, k))
+        k.setdefault("rigid", {})["hinge_play_mm"] = 3
+        self.assertGreater(per_box(pricing.quote(BOOK, k)), a)
+        self.assertGreater(per_box(pricing.quote(BOOK, server.job_card(card(), {"cover_overhang": {"hinge": 3}}))), a)
+        k["rigid"]["hinge_play_mm"] = 1
+        self.assertEqual(per_box(pricing.quote(BOOK, k)), a)                  # blank / 1 mm = today
+
     def test_out_of_range_refused(self):
         k = card(); k.setdefault("rigid", {})["cover_overhang_len_mm"] = 40
         self.assertIn("rigid.cover_overhang_len_mm", pricing.validate_rate_card(k))

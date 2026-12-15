@@ -374,10 +374,10 @@ def _lid_base(L, W, H, t, T, c, tab, full):
     return [base, lid], [bb, lb], [bw, lw], [], outer, notes
 
 
-def _book(L, W, H, t, T, c, tab, closure, doors=False, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG):
+def _book(L, W, H, t, T, c, tab, closure, doors=False, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG, hp=HINGE_EXTRA):
     tray, tb, tw = _shell("Base", "base", L, W, H, t, T, tab)
     Lt, Wt, Ht = L + 2 * t, W + 2 * t, H + t
-    ov, g = ovd, 2 * t + HINGE_EXTRA                            # 17 Dec (RIGID_WRAPS O1): the factory's overhangs, length and depth
+    ov, g = ovd, 2 * t + hp                            # 17 Dec (RIGID_WRAPS O1): the factory's overhangs, length and depth
     Lb, Wb, S = Lt + 2 * ovl, Wt + ovd, Ht + 2 * t              # board length (along the hinge), depth, spine
     bhow = lambda n: [[f"{n} board", f"depth: tray outside {_g(Wt)} + {_g(ovd)} overhang = {_g(Wb)} · length: tray outside {_g(Lt)} + 2 × {_g(ovl)} overhang = {_g(Lb)}",
                        f"{_g(Wb)} × {_g(Lb)} mm"]]                                                   # noqa: E731
@@ -437,7 +437,7 @@ def _book(L, W, H, t, T, c, tab, closure, doors=False, ovl=COVER_OVERHANG, ovd=C
             "wrap_mm": [_r(WW), _r(WH)], "wrap_net_m2": round(cw.area_mm2 / 1e6, 5), "wrap_band": _band(WW * WH / 1e6),
             "liner_mm": [_r(liner_w), _r(liner_h)], "hinge_gap_mm": _r(g), "spine_mm": _r(S),
             "overhang_mm": ov, "overhang_len_mm": ovl, "corner_cut_mm": _r(k),
-            "how": [["Hinge gap", f"2 × {_g(t)} board + {_g(HINGE_EXTRA)}", f"{_g(g)} mm"],
+            "how": [["Hinge gap", f"2 × {_g(t)} board + {_g(hp)} play", f"{_g(g)} mm"],
                     ["Cover wrap blank", f"cover laid open: front {_g(Wb)} + gap {_g(g)} + spine {_g(S)} + gap {_g(g)} + back {_g(Wb)} = {_g(span)}"
                                          f" · width {_g(span)} + 2 × {_g(T)} turn-in = {_g(WW)}"
                                          f" · length {_g(Lb)} + 2 × {_g(T)} = {_g(WH)}", f"{_g(WW)} × {_g(WH)} mm"],
@@ -448,9 +448,9 @@ def _book(L, W, H, t, T, c, tab, closure, doors=False, ovl=COVER_OVERHANG, ovd=C
     return ([tray, back, spine, front, wrap], [tb, cover_b], [tw, cw, ln], fittings, outer, notes)
 
 
-def _fold(L, W, H, t, T, c, tab, closure, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG):
+def _fold(L, W, H, t, T, c, tab, closure, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG, hp=HINGE_EXTRA):
     """R-FOLD: the book box with a folding base (floor + 4 wall boards, wrap hinges) and a second magnet pair."""
-    parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, ovl=ovl, ovd=ovd)
+    parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, ovl=ovl, ovd=ovd, hp=hp)
     base = parts[0]
     base.update(name="Folding base", kind="fold_base", board_pieces=5, grooves=0)      # five boards hinged by the wrap: no V-grooves
     base["how"] = [[r_[0].replace("Base", "Folding base"), r_[1].replace(" · one V-grooved piece, corners notched", " · floor and four wall boards, hinged by the wrap"), r_[2]]
@@ -478,9 +478,9 @@ def _hinge(L, W, H, t, T, c, tab):
     return parts, boards, wraps + [strip], fittings, outer, notes + [f"Lid hinged at the back by a {HINGE_STRIP:g} mm paper strip"]
 
 
-def _door(L, W, H, t, T, c, tab, closure, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG):
+def _door(L, W, H, t, T, c, tab, closure, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG, hp=HINGE_EXTRA):
     """R-DOOR: the book box with two door boards (each as long as half the hinge) and a magnet pair on each door."""
-    parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, doors=True, ovl=ovl, ovd=ovd)
+    parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, doors=True, ovl=ovl, ovd=ovd, hp=hp)
     if closure == "magnet":
         f = fittings[0]
         f["pairs"] = 2
@@ -554,7 +554,7 @@ def _neck(L, W, H, t, T, c, tab, ov=SLEEVE_OVERLAP):
 
 def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_clear_mm=LID_CLEAR,
                    corner_tab_mm=CORNER_TAB, board_gsm=None, density_kg_m3=DENSITY, wrap_gsm=None,
-                   closure=None, pull="ribbon", sleeve_overlap_mm=SLEEVE_OVERLAP, cover_overhang_mm=None):
+                   closure=None, pull="ribbon", sleeve_overlap_mm=SLEEVE_OVERLAP, cover_overhang_mm=None, hinge_play_mm=HINGE_EXTRA):
     """Parts, fittings, totals and drawn dielines for a rigid box.
 
     design: one of DESIGNS. inner_mm: inside [L, W, H] (L and W are swapped so L is the longer side).
@@ -568,6 +568,9 @@ def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_c
         if not 0 <= _num(v_, "cover_overhang_mm") <= 15:
             raise ValueError(f"cover overhang {v_:g} mm is outside 0–15 mm")
     ovl_, ovd_ = float(ovl_), float(ovd_)
+    hp_ = _num(hinge_play_mm, "hinge_play_mm")                     # 17 Dec (RIGID_WRAPS H1)
+    if not 0 <= hp_ <= 5:
+        raise ValueError(f"hinge play {hp_:g} mm is outside 0–5 mm")
     if design in FLAP_DESIGNS:
         closure = closure or "magnet"
         if closure not in ("magnet", "ribbon", "none"):
@@ -580,13 +583,13 @@ def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_c
     if design in ("R-LID", "R-LIDF"):
         parts, boards, wraps, fittings, outer, notes = _lid_base(L, W, H, t, T, c, tab, design == "R-LIDF")
     elif design == "R-BOOK":
-        parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, ovl=ovl_, ovd=ovd_)
+        parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, ovl=ovl_, ovd=ovd_, hp=hp_)
     elif design == "R-FOLD":
-        parts, boards, wraps, fittings, outer, notes = _fold(L, W, H, t, T, c, tab, closure, ovl=ovl_, ovd=ovd_)
+        parts, boards, wraps, fittings, outer, notes = _fold(L, W, H, t, T, c, tab, closure, ovl=ovl_, ovd=ovd_, hp=hp_)
     elif design == "R-HINGE":
         parts, boards, wraps, fittings, outer, notes = _hinge(L, W, H, t, T, c, tab)
     elif design == "R-DOOR":
-        parts, boards, wraps, fittings, outer, notes = _door(L, W, H, t, T, c, tab, closure, ovl=ovl_, ovd=ovd_)
+        parts, boards, wraps, fittings, outer, notes = _door(L, W, H, t, T, c, tab, closure, ovl=ovl_, ovd=ovd_, hp=hp_)
     elif design == "R-DRAW":
         parts, boards, wraps, fittings, outer, notes = _drawer(L, W, H, t, T, c, tab, pull or "none", _sleeve_ov(sleeve_overlap_mm))
     else:

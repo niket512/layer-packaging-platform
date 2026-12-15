@@ -1395,6 +1395,11 @@
   "text": "How far the cover stands past the tray at the front. It sets the cover board and wrap depth. 3 mm is typical."
  },
  {
+  "key": "rigid.hinge_play_mm",
+  "label": "Hinge play",
+  "text": "A cover's hinge gap is 2 × the board thickness plus this play, so it folds shut without straining the wrap. It widens the cover wrap. 1 mm is typical."
+ },
+ {
   "key": "capability.rigid.wrap_gsms",
   "label": "Wrap paper GSMs",
   "text": "The GSMs you keep for each wrap paper. With more than one, a brand picks the GSM (lightest first); a ₹/kg wrap is priced on its weight."

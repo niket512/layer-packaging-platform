@@ -458,6 +458,7 @@ DEFAULT_RATE_CARD = {
         "sleeve_overlap_mm": None,        # C2: glue overlap of a sleeve / collar wrap; None = 15
         "cover_overhang_len_mm": None,    # O1: book / collapsible / double-door cover past the tray at each end; None = 3
         "cover_overhang_dep_mm": None,    # O1: the same at the front (depth); None = 3
+        "hinge_play_mm": None,            # H1: the play over 2 × board in a cover's hinge gap; None = 1
         "lid_clear_mm": 1.0,              # gap each side between the base and the lid (or sleeve)
         "hand": {
             "wrap_per_shell": {"s": 3, "m": 5, "l": 8},   # gluing and wrapping one piece, by wrap size: s < 0.06 m²,
@@ -1170,7 +1171,7 @@ def _rigid_problems(full):
     c_ = r.get("lid_clear_mm")
     if _isnum(c_) and c_ > 5:
         bad.append("rigid.lid_clear_mm")
-    for k_, hi_ in (("corner_tab_mm", 30), ("sleeve_overlap_mm", 40), ("cover_overhang_len_mm", 15), ("cover_overhang_dep_mm", 15)):         # 17 Dec (RIGID_WRAPS C1 / C2 / O1)
+    for k_, hi_ in (("corner_tab_mm", 30), ("sleeve_overlap_mm", 40), ("cover_overhang_len_mm", 15), ("cover_overhang_dep_mm", 15), ("hinge_play_mm", 5)):         # 17 Dec (RIGID_WRAPS C1 / C2 / O1)
         v_ = r.get(k_)
         if v_ is not None and (isinstance(v_, bool) or not _isnum(v_) or not 0 <= v_ <= hi_):
             bad.append(f"rigid.{k_}")
@@ -2780,6 +2781,8 @@ def with_job_overhang(raw, fields):
     if not isinstance(v, dict):
         return raw
     cell = {f"cover_overhang_{k}_mm": v[k] for k in ("len", "dep") if _isnum(v.get(k)) and 0 <= v[k] <= 15}
+    if _isnum(v.get("hinge")) and 0 <= v["hinge"] <= 5:                # H2: the hinge play, this job
+        cell["hinge_play_mm"] = v["hinge"]
     if not cell:
         return raw
     out = copy.deepcopy(raw)
@@ -4557,6 +4560,8 @@ def rigid_geometry_for(s, rc=None):
     c = r.get("lid_clear_mm") if _isnum(r.get("lid_clear_mm")) else rigid_geo.LID_CLEAR
     ov = {k: r[k] for k in ("corner_tab_mm", "sleeve_overlap_mm") if _isnum(r.get(k))}      # C1 / C2: the factory's own, else 10 / 15
     ol_, od_ = r.get("cover_overhang_len_mm"), r.get("cover_overhang_dep_mm")                 # O1: else 3 / 3
+    if _isnum(r.get("hinge_play_mm")):                                                          # H1: else 1
+        ov["hinge_play_mm"] = r["hinge_play_mm"]
     if _isnum(ol_) or _isnum(od_):
         ov["cover_overhang_mm"] = (ol_ if _isnum(ol_) else rigid_geo.COVER_OVERHANG, od_ if _isnum(od_) else rigid_geo.COVER_OVERHANG)
     rg = rigid_geo.rigid_geometry(d, s["inner_dims"], float(key), turn_in_mm=T, lid_clear_mm=c, **ov,
