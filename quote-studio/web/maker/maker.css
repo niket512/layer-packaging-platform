@@ -1620,3 +1620,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .cboards .cbname { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .cboards .cbsw button { height: 28px; font-size: 12.5px; padding: 0 10px; }
 [data-view="quote"] .field.row.basisrow > .seg { grid-column: 2 / 4; justify-self: start; margin: 4px 8px; }
+/* 17 Dec (RIGID_WRAPS W2): a wrap's GSM rates under its row */
+.rwr .rrow.rsub { display: block; padding: 0 0 10px 12px; border-top: 0; }
+.rwr .cbname { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }

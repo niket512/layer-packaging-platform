@@ -454,6 +454,8 @@ DEFAULT_RATE_CARD = {
         "wrap_waste_pct": 5,              # running % on wrap sheets (print, lamination, die-cutting)
         "make_per_box_by_qty": None,      # 13 Dec (P5): the Making summary: all-in ₹ a box [{min_qty, value}]
         "turn_in_mm": 15,                 # wrap folded over the top edge into the box
+        "corner_tab_mm": None,            # 17 Dec (RIGID_WRAPS C1): wrap tab round each vertical corner of a shell; None = 10
+        "sleeve_overlap_mm": None,        # C2: glue overlap of a sleeve / collar wrap; None = 15
         "lid_clear_mm": 1.0,              # gap each side between the base and the lid (or sleeve)
         "hand": {
             "wrap_per_shell": {"s": 3, "m": 5, "l": 8},   # gluing and wrapping one piece, by wrap size: s < 0.06 m²,
@@ -1166,6 +1168,18 @@ def _rigid_problems(full):
     c_ = r.get("lid_clear_mm")
     if _isnum(c_) and c_ > 5:
         bad.append("rigid.lid_clear_mm")
+    for k_, hi_ in (("corner_tab_mm", 30), ("sleeve_overlap_mm", 40)):         # 17 Dec (RIGID_WRAPS C1 / C2)
+        v_ = r.get(k_)
+        if v_ is not None and (isinstance(v_, bool) or not _isnum(v_) or not 0 <= v_ <= hi_):
+            bad.append(f"rigid.{k_}")
+    wg_ = ((full.get("capability") or {}).get("rigid") or {}).get("wrap_gsms")      # W1: {wrap: [gsm]}
+    if wg_ is not None and (not isinstance(wg_, dict) or any(k not in WRAP_LABEL or not isinstance(v, list) or any(not _isnum(x) or not 40 <= x <= 600 for x in v)
+                                                              for k, v in wg_.items())):
+        bad.append("capability.rigid.wrap_gsms")
+    for k_, w_ in ((r.get("wraps") or {}).items() if isinstance(r.get("wraps"), dict) else []):      # W2: One rate | By GSM
+        if isinstance(w_, dict) and (w_.get("price_by") not in (None, "one", "gsm") or w_.get("gsm_rates") is not None and (
+                not isinstance(w_["gsm_rates"], dict) or any(not str(g).isdigit() or v is not None and (isinstance(v, bool) or not _isnum(v) or v < 0) for g, v in w_["gsm_rates"].items()))):
+            bad.append(f"rigid.wraps.{k_}")
     cap = (full.get("capability") or {}).get("rigid")
     if not isinstance(cap, dict):
         return bad + ["capability.rigid"]
@@ -2346,8 +2360,9 @@ SPEC_DEFAULTS = {
     "features": [], "insert": "none", "items_per_box": 1, "design_status": "new", "pincode": "", "city": "",
     "material": None, "backing": None, "carton_board": None, "carton_gsm": None,
     "greyboard_mm": None, "wrap": None, "closure": None,        # rigid only (dropped on other routes)
+    "wrap_gsm": None, "magnet_pairs": None,                     # 17 Dec (RIGID_WRAPS W4 / M1): rigid only
 }
-RIGID_KEYS = ("greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "foil_sq_in")   # (the last three: 12 Dec)
+RIGID_KEYS = ("greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "foil_sq_in", "wrap_gsm", "magnet_pairs")   # (the last three: 12 Dec)
 FLUTES_FOR_PLY = {3: ("E", "B", "C", "A", "F", "G"), 5: ("BC", "EB", "BE", "AC", "BB", "CC", "EE", "AB", "AA"),
                   7: ("BC", "BB", "CC", "ABC", "BBC", "AAA", "ABA", "ACA", "BBB", "BCB", "CCC"), 9: ("BC",)}
 SAME_FLUTE = {"AA", "BB", "CC", "EE"}          # single-flute double wall: offered only when no mixed pair can be made
@@ -4371,6 +4386,29 @@ def rigid_board_rate(rc, key, kind=None, grade=None):
     return dict(greyboard_rate(rc, key))
 
 
+def wrap_gsms(rc, wrap):
+    """17 Dec (RIGID_WRAPS W1): the GSMs a wrap is stocked in (Factory → Rigid), lightest first; [] = one GSM (the row's own)."""
+    wg = ((rc.get("capability") or {}).get("rigid") or {}).get("wrap_gsms")
+    lst = wg.get(wrap) if isinstance(wg, dict) else None
+    return sorted({x for x in (lst or []) if _isnum(x) and x > 0})
+
+
+def wrap_row(rc, s):
+    """W3 / W4: the wrap row a rigid spec prices on: the GSM the brief picked (stocked), else the lightest stocked, else the row's own; on
+    By GSM that GSM's own rate. A card without wrap GSMs reads exactly as before."""
+    wrap = s.get("wrap") or "art"
+    wr = dict((_rigid_rc(rc).get("wraps") or {}).get(wrap) or {})
+    gs = wrap_gsms(rc, wrap)
+    if not gs:
+        return wr
+    g = s.get("wrap_gsm") if s.get("wrap_gsm") in gs else gs[0]
+    gr = wr.get("gsm_rates") if isinstance(wr.get("gsm_rates"), dict) else {}
+    if wr.get("price_by") == "gsm" and _isnum(gr.get(f"{g:g}")):
+        wr["rate"] = gr[f"{g:g}"]
+    wr["gsm"] = g
+    return wr
+
+
 def wrap_m2_rate(wr):
     """₹ per m² of a wrap row: per kg × GSM, per m², or per sheet over the sheet's area (sheet_in, inches)."""
     rate = _num(wr.get("rate"))
@@ -4465,6 +4503,30 @@ def _norm_rigid(s, rc):
             s.pop(k, None)                                 # the default is left off, so older specs read the same
     if not (_isnum(s.get("foil_sq_in")) and 0 < s["foil_sq_in"] <= 2000) or "foil" not in (s.get("extras") or []):
         s.pop("foil_sq_in", None)
+    gs_ = wrap_gsms(card, s["wrap"])                         # 17 Dec (RIGID_WRAPS W4): a stocked GSM; the lightest is left off (the default)
+    if not gs_ or s.get("wrap_gsm") not in gs_ or s.get("wrap_gsm") == gs_[0]:
+        s.pop("wrap_gsm", None)
+    mp_ = s.get("magnet_pairs")                              # M1: 1-6, on a magnet closure only
+    if not (isinstance(mp_, int) and not isinstance(mp_, bool) and 1 <= mp_ <= 6 and s.get("closure") == "magnet" and s.get("design") in RIGID_FLAP):
+        s.pop("magnet_pairs", None)
+
+
+def magnet_designs(codes):
+    """M1: {design: magnet pairs it has by default} for the rigid designs with a magnet closure."""
+    out = {}
+    for c in codes:
+        if c in RIGID_FLAP:
+            try:
+                out[c] = rigid_geo.rigid_geometry(c, [200, 150, 75], 2.0, closure="magnet")["totals"]["magnet_pairs"]
+            except (ValueError, KeyError):
+                pass
+    return {c: n for c, n in out.items() if n}
+
+
+def magnet_pairs_of(s, tot):
+    """M1 / M4: magnet pairs a box: the brief's number (1-6) on a magnet closure, else the design's own count."""
+    n = s.get("magnet_pairs")
+    return int(n) if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 6 and s.get("closure") == "magnet" and tot.get("magnet_pairs") else tot.get("magnet_pairs") or 0
 
 
 def rigid_geometry_for(s, rc=None):
@@ -4472,16 +4534,20 @@ def rigid_geometry_for(s, rc=None):
     r = _rigid_rc(rc)
     key = _gb_key(s.get("greyboard_mm")) or "2.0"
     gb = rigid_board_rate(rc, key, s.get("board_kind"), s.get("board_grade"))
-    wr = (r.get("wraps") or {}).get(s.get("wrap")) or {}
+    wr = wrap_row(rc or DEFAULT_RATE_CARD, s)                          # 17 Dec (RIGID_WRAPS W3): the GSM picked
     d = s.get("design")
     closure = (s.get("closure") if s.get("closure") in ("magnet", "ribbon", "none") else "none") if d in RIGID_FLAP else None
     pull = "ribbon" if s.get("closure") == "ribbon" else "none"
     T = r.get("turn_in_mm") if _isnum(r.get("turn_in_mm")) else rigid_geo.TURN_IN
     c = r.get("lid_clear_mm") if _isnum(r.get("lid_clear_mm")) else rigid_geo.LID_CLEAR
-    return rigid_geo.rigid_geometry(d, s["inner_dims"], float(key), turn_in_mm=T, lid_clear_mm=c,
+    ov = {k: r[k] for k in ("corner_tab_mm", "sleeve_overlap_mm") if _isnum(r.get(k))}      # C1 / C2: the factory's own, else 10 / 15
+    rg = rigid_geo.rigid_geometry(d, s["inner_dims"], float(key), turn_in_mm=T, lid_clear_mm=c, **ov,
                                     board_gsm=gb.get("gsm") if _isnum(gb.get("gsm")) and gb["gsm"] > 0 else None,
                                     wrap_gsm=wr.get("gsm") if _isnum(wr.get("gsm")) and wr["gsm"] > 0 else None,
                                     closure=closure, pull=pull)
+    if rg["totals"].get("magnet_pairs"):                       # 17 Dec (RIGID_WRAPS M1-M3): the number asked, everywhere the box is shown
+        rg["totals"]["magnet_pairs"] = magnet_pairs_of(s, rg["totals"])
+    return rg
 
 
 def rigid_dieline(s, rc=None):
@@ -4504,7 +4570,7 @@ def rigid_board(s, rc):
     gb = rigid_board_rate(rc, key, s.get("board_kind"), s.get("board_grade"))
     gsm, per_kg = _num(gb.get("gsm")), _num(gb.get("per_kg"))
     wrap = s.get("wrap") or "art"
-    wr = (_rigid_rc(rc).get("wraps") or {}).get(wrap) or {}
+    wr = wrap_row(rc, s)                                              # 17 Dec (RIGID_WRAPS W3)
     if kappa:
         return {"material": "rigid", "route": "rigid", "ply": None, "flute": "none", "strength": None,
                 "greyboard_mm": float(key), "board_kind": "kappa", "gsm": gsm, "per_kg": per_kg,
@@ -4931,7 +4997,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     psheets = math.ceil(net_sheets * (1 + wpct)) + setup_sheets if big else 0
     avg_m2 = net_area / net_sheets if net_sheets else 0.0
     parea = psheets * avg_m2
-    wr = (r.get("wraps") or {}).get(s["wrap"]) or {}
+    wr = wrap_row(rc, s)                                              # 17 Dec (RIGID_WRAPS W3): the GSM picked, its rate
     paper = psheets * _num(r.get("printed_wrap_per_sheet")) if bought_wrap else parea * wrap_m2_rate(wr)
     liner = q * tot["liner_m2"] * _num((r.get("extras") or {}).get("liner_per_m2"))
     # inside lining (R4): each shell, folding base, sleeve and neck lined inside, + running wrap waste; blank = none
@@ -5073,7 +5139,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     if s["closure"] == "magnet" and tot["magnet_pairs"]:
         pair = (2 * _num(ex.get("magnet_each")) + _num(ex.get("magnet_fit"))) \
             if not quick_cl and (_isnum(ex.get("magnet_each")) or _isnum(ex.get("magnet_fit"))) else _num(ex.get("magnet_pair"))
-        clos += q * tot["magnet_pairs"] * pair
+        clos += q * magnet_pairs_of(s, tot) * pair                   # 17 Dec (RIGID_WRAPS M2): the number asked, else the design's
     elif s["closure"] == "ribbon":
         rib = (max(tot.get("ribbon_mm") or 0, 0) or RIGID_RIBBON_MM) / 1000 * _num(ex.get("ribbon_per_m")) \
             + _num(ex.get("ribbon_fit")) if not quick_cl and (_isnum(ex.get("ribbon_per_m")) or _isnum(ex.get("ribbon_fit"))) \

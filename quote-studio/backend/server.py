@@ -1617,6 +1617,8 @@ def test_options(rc):
                           "base": designs.get(c)["base"], "routes": designs.materials_of(designs.get(c))} for c in codes]}
         if mat == "rigid":
             t.update(greyboards=[float(g) for g in pricing.greyboards_offered(rc)], wraps=pricing.wraps_offered(rc),
+                     wrap_gsms={w: pricing.wrap_gsms(rc, w) for w in pricing.wraps_offered(rc) if len(pricing.wrap_gsms(rc, w)) > 1},      # 17 Dec (RIGID_WRAPS W4)
+                     magnet_pairs=pricing.magnet_designs([c for c in codes]),      # M1: each magnet design's own count
                      closures=["none"] + pricing.rigid_closures(rc), inserts=["none"] + pricing.rigid_inserts(rc),
                      prints=["none"] + [m for m in prints if m in ("offset", "digital", "screen")],
                      board_kinds=["greyboard"] + (["kappa"] if pricing.kappa_offered(rc) else []),

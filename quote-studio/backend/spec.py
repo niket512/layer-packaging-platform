@@ -73,7 +73,7 @@ FIELDS = {
     "style": "Box style", "inner_dims": "Inside size", "material": "Made of", "backing": "Backing",
     "carton_board": "Carton board", "carton_gsm": "Board thickness", "ply": "Board", "flute": "Flute",
     "greyboard_mm": "Greyboard", "wrap": "Wrap paper", "closure": "Closure",       # rigid boxes
-    "board_kind": "Board", "inside_wrap": "Inside",
+    "board_kind": "Board", "inside_wrap": "Inside", "wrap_gsm": "Wrap GSM", "magnet_pairs": "Magnet pairs",
     "board_colour": "Board colour", "kraft_shade": "Kraft shade", "print_look": "Look", "print_method": "Print method",
     "print_colours": "Colours", "pantone": "Exact brand colour", "print_sides": "Print sides", "coverage": "Print coverage",
     "finish": "Finish", "extras": "Extras", "features": "Cut-outs and openings", "insert": "Insert",
@@ -245,6 +245,16 @@ def clean(key, v):
         v = re.sub(r"\D", "", str(v))
         if not re.fullmatch(r"[1-9]\d{5}", v):
             raise ValueError("pincode")
+        return v
+    if key == "wrap_gsm":                           # 17 Dec (RIGID_WRAPS W4): the wrap paper's GSM (a stocked one; the engine checks)
+        v = int(round(float(v)))
+        if not 40 <= v <= 600:
+            raise ValueError("wrap_gsm")
+        return v
+    if key == "magnet_pairs":                       # M1: magnet pairs a box, 1-6
+        v = int(round(float(v)))
+        if not 1 <= v <= 6:
+            raise ValueError("magnet_pairs")
         return v
     if key == "foil_sq_in":                         # foil area a box, sq in (rigid and mono carton; Quote a job)
         v = round(float(v), 1)
@@ -486,7 +496,7 @@ def pricing_spec(eff):
     keys = ["design", "style", "inner_dims", "quantity", "quantity_breaks", "material", "backing", "carton_board",
             "carton_gsm", "greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "ply", "flute", "board_colour", "kraft_shade", "strength",
             "print_method", "print_colours", "pantone", "print_sides", "coverage", "finish", "extras", "features", "insert",
-            "items_per_box", "design_status", "pincode", "city", "foil_sq_in", "inside_colour"]
+            "items_per_box", "design_status", "pincode", "city", "foil_sq_in", "inside_colour", "wrap_gsm", "magnet_pairs"]
     return {k: eff.get(k) for k in keys if eff.get(k) is not None}
 
 
@@ -1445,11 +1455,14 @@ def rigid_parts(ns):
     fin = RIGID_FINISH_SHORT.get(ns.get("finish") or "none")
     if fin and w in ("art", "kraft"):
         wrap += f", {fin}"
+    if ns.get("wrap_gsm"):                                     # 17 Dec (RIGID_WRAPS W5)
+        wrap += f", {ns['wrap_gsm']:g} GSM"
     if ns.get("inside_wrap") in ("paper", "gold"):
         wrap += ", gold inside" if ns["inside_wrap"] == "gold" else ", lined inside"
     board = "kappa board" if ns.get("board_kind") == "kappa" else "greyboard"
     return {"greyboard_mm": f"{float(ns.get('greyboard_mm') or 2):g} mm {board}", "wrap": wrap,
-            "closure": RIGID_CLOSURE_SHORT.get(ns.get("closure")), "insert": RIGID_INSERT_SHORT.get(ns.get("insert"))}
+            "closure": (f"{ns['magnet_pairs']} magnet pairs" if ns.get("closure") == "magnet" and (ns.get("magnet_pairs") or 1) > 1 else RIGID_CLOSURE_SHORT.get(ns.get("closure"))),      # M3
+            "insert": RIGID_INSERT_SHORT.get(ns.get("insert"))}
 
 
 def rigid_text(ns):

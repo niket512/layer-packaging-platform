@@ -149,7 +149,7 @@ class BoardRows(unittest.TestCase):
     def test_rows_priced_by_trial_with_rules(self):
         bid = new("MK-IVORY", design="R-BOOK", inner_dims=[200, 150, 75], quantity=1000, print_look="full")
         v, rows = self.rows(bid)
-        self.assertEqual(list(rows), ["greyboard_mm", "wrap", "closure", "insert"])
+        self.assertEqual(list(rows), ["greyboard_mm", "wrap", "closure", "magnet_pairs", "insert"])     # 17 Dec (RIGID_WRAPS M1): magnet pairs
         self.assertEqual(v["ladder"], [])
         self.assertEqual([o["value"] for o in rows["greyboard_mm"]["options"]], [1.5, 2.0, 2.5])
         rec = next(o for o in rows["greyboard_mm"]["options"] if o["recommended"])
@@ -168,6 +168,23 @@ class BoardRows(unittest.TestCase):
         self.assertLess(thin["price"], thick["price"])
         self.assertTrue(all(o["delta"] is not None for o in rows["insert"]["options"]))
         self.assertIsNotNone(b)
+
+    def test_wrap_gsm_and_magnet_rows(self):                           # 17 Dec (RIGID_WRAPS W5 / M1)
+        import db
+        r = db.maker_get("MK-IVORY"); d = r["data"]
+        d.setdefault("capability", {}).setdefault("rigid", {})["wrap_gsms"] = {"art": [128, 157]}
+        db.maker_put("MK-IVORY", d, r["active"])
+        bid = new("MK-IVORY", design="R-BOOK", inner_dims=[200, 150, 75], quantity=1000, print_look="full")
+        _v, rows = self.rows(bid)
+        self.assertEqual([o["value"] for o in rows["wrap_gsm"]["options"]], [128, 157])
+        self.assertEqual([o["value"] for o in rows["magnet_pairs"]["options"]], [1, 2, 3, 4, 5, 6])
+        heavy, two = rows["wrap_gsm"]["options"][1], rows["magnet_pairs"]["options"][1]
+        self.assertGreater(heavy["price"], rows["wrap_gsm"]["options"][0]["price"])
+        self.assertGreater(two["price"], rows["magnet_pairs"]["options"][0]["price"])
+        for o in (heavy, two):                                          # each chip's price is the price the brand then gets
+            b2 = data(bid)
+            server.apply_set(b2, o["set"])
+            self.assertAlmostEqual(o["price"], server.cheapest(spec.effective(b2)[0], "MK-IVORY"), places=2, msg=str(o["set"]))
 
     def test_closure_valid_per_design_and_insert_for_jewellery(self):
         bid = new("MK-IVORY", design="R-LID", inner_dims=[120, 90, 40], quantity=1000, category="jewellery")

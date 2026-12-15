@@ -212,6 +212,7 @@ RATE_SECTIONS = [
      "fields": [
          ("rigid.boards", "Boards you stock", "table:rigid_boards", "Greyboard and kappa: each thickness and GSM you keep, with a name if you like. One default per thickness; price them under Quotation → Board", "capability.materials~rigid"),     # 16 Dec (FACTORY_FIRST_MATRIX F7)
          ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
+         ("capability.rigid.wrap_gsms", "Wrap paper GSMs", "table:wrap_gsms", "The GSMs you keep for each wrap paper. One GSM: priced as today; more: a brand picks one (the lightest first)", RIGID),      # 17 Dec (RIGID_WRAPS W1)
      ]},
     {"id": "rigid_sheets", "view": "factory", "tab": "rigid", "title": "Sheets and settings",
      "fields": [
@@ -219,6 +220,8 @@ RATE_SECTIONS = [
          ("rigid.board_sheets", "Greyboard sheets you buy", "table:sheet_sizes_mm", "Each piece is cut from the sheet that wastes least", RIGID + "&rigid.board_sheets_mode!=range"),
          ("rigid.board_range_max_mm", "Largest greyboard sheet you can get", "mm×mm", "Width × length in mm", RIGID + "&rigid.board_sheets_mode=range"),
          ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
+         ("rigid.corner_tab_mm", "Corner overlap", "mm", "The wrap tab that turns round each vertical corner of a box or tray (lid and base, drawer tray, book box base). Blank: 10", RIGID),      # 17 Dec (RIGID_WRAPS C1)
+         ("rigid.sleeve_overlap_mm", "Sleeve and collar glue overlap", "mm", "Where a drawer sleeve or a shoulder collar wrap meets itself. Blank: 15", RIGID),      # C2
          ("rigid.lid_clear_mm", "Lid clearance, each side", "mm", "Gap each side between base and lid", RIGID),
          ("rigid.wrap_gap_mm", "Gap between wraps", "mm", "Rigid wraps are cut one-up, so they need a gap. Blank: your litho-lam gap", RIGID),
      ]},
@@ -1751,7 +1754,7 @@ ASSUMED_FIELDS = {
                    "geometry.sheet_end_trim_mm", "geometry.sheet_gripper_mm", "geometry.max_ups", "materials.takeup.E", "materials.takeup.B",
                    "materials.takeup.C", "materials.starch_gsm", "materials.starch_per_kg"],
     "carton": ["carton.glue_flap_mm", "geometry.press_gripper_mm"],
-    "rigid": ["rigid.turn_in_mm", "rigid.lid_clear_mm"],
+    "rigid": ["rigid.turn_in_mm", "rigid.lid_clear_mm", "rigid.corner_tab_mm", "rigid.sleeve_overlap_mm"],      # 17 Dec (RIGID_WRAPS C5)
 }
 
 
@@ -1788,6 +1791,9 @@ def assumptions(raw, box):
             out.append({"path": "rigid.cut_methods", "label": "Cutting machines", "value": "board cutter and flat die"})
         if _raw_get(raw, "capability.rigid.make") is None:
             out.append({"path": "capability.rigid.make", "label": "Made by", "value": "hand"})
+        for p_, lbl_, v_ in (("rigid.corner_tab_mm", "Corner overlap", "10 mm"), ("rigid.sleeve_overlap_mm", "Sleeve and collar glue overlap", "15 mm")):
+            if not _num(_raw_get(raw, p_)):                      # 17 Dec (RIGID_WRAPS C5)
+                out.append({"path": p_, "label": lbl_, "value": v_})
     for p in ASSUMED_FIELDS.get(box, []):
         v = _raw_get(raw, p)
         if v is None or (p.endswith("blank_allowance_by_ply") and not any(_num(x) for r in (v or {}).values() if isinstance(r, dict) for x in r.values())):

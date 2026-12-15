@@ -1037,6 +1037,8 @@ function fieldInput(path, label, unit, help) {
       el('span', { class: 'muted small' }, f === 1 ? 'None applied' : `Your prices are ${f > 1 ? 'raised' : 'lowered'} ${Math.abs((f - 1) * 100).toFixed(1)}%`),
       f === 1 ? null : el('button', { type: 'button', class: 'btn line sm', onclick: () => change(1, true) }, 'Reset to ×1'),
       el('button', { type: 'button', class: 'linkish small', onclick: () => go('test') }, 'Quote a job'));
+  } else if (unit === 'table:wrap_gsms') {      // 17 Dec (RIGID_WRAPS W1): the GSMs kept for each wrap paper ticked
+    input = wrapGsms(path);
   } else if (unit === 'table:rigid_wraps') {
     input = rigidWraps(path);
   } else if (unit === 'table:rigid_minutes') {
@@ -1448,6 +1450,15 @@ function rigidMinutes(path, o = { unit: 'min', aria: 'minutes a box', ph: '' }) 
         setp(S.draft, path, cur); saveDraft(); livePreview(); } }),
       el('em', {}, o.unit)))));
 }
+function wrapGsms(path) {
+  const ticked = get(S.draft, 'capability.rigid.wraps') || [];
+  if (!ticked.length) return el('p', { class: 'muted small' }, 'Tick the wrap papers you use above first.');
+  const labs = S.cat.enums?.wrap || S.cat.choices?.rigid_wrap || {};
+  return el('div', { class: 'papers' }, ticked.map(w => el('div', { class: 'psrow' }, el('b', { class: 'pst' }, labs[w] || w),
+    gsmChips({ gsms: (get(S.draft, path) || {})[w] || [], prices: {}, base: null, quick: [100, 120, 128, 157, 170, 200], range: [40, 600], label: labs[w] || w,
+      ownPrice: false, suggest: true, onChange: g => { const cur = { ...(get(S.draft, path) || {}) }; if (g.length) cur[w] = g; else delete cur[w]; setp(S.draft, path, cur); saveDraft(); livePreview(); } }))),
+    el('p', { class: 'muted small' }, 'No GSM ticked: the wrap keeps the one GSM under Quotation → Rigid → Wrap papers.'));
+}
 function rigidWraps(path) {
   const host = el('div', { class: 'rtable rwr' });
   const units = S.cat.choices.wrap_unit || { kg: '₹ per kg', m2: '₹ per m²', sheet: '₹ per sheet' };
@@ -1471,9 +1482,22 @@ function rigidWraps(path) {
           if (p_.length === 2 && p_.every(n => n > 0)) rigidPut(path, r.k, 'sheet_in', p_); else toast('Write the sheet as width x length in inches, e.g. 20x30'); } }),
         el('em', {}, 'in'), infoBtn(`${path}.*.sheet_in`, 'sheet size')) : null;
       const rateUnit = { m2: ['₹/m²', 'rupees per square metre'], sheet: ['₹/sheet', 'rupees per sheet'], kg: ['₹/kg', 'rupees per kg'] }[u];
-      return el('div', { class: 'rrow', 'data-rk': [...path.split('.'), r.k].join('|') }, el('b', {}, r.lab), num_('gsm', 'GSM', 'GSM'), seg,
-        el('div', {}, num_('rate', rateUnit[0], rateUnit[1]), sz), num_('hand_factor', '×', 'wrapping time factor, blank is 1'));
-    }));
+      // 17 Dec (RIGID_WRAPS W1 / W2): a wrap kept in several GSMs: those GSMs (from Factory), and One rate | By GSM
+      const gsms = ((get(S.draft, 'capability.rigid.wrap_gsms') || {})[r.k] || []).slice().sort((a, b) => a - b);
+      const byG = gsms.length > 1 && r.row.price_by === 'gsm';
+      const gsmCell = gsms.length ? el('span', { class: 'muted small' }, gsms.join(' · ') + ' GSM') : num_('gsm', 'GSM', 'GSM');
+      const pickB = to => { if (to === 'gsm' && typeof r.row.rate === 'number') { const gr = { ...(r.row.gsm_rates || {}) }; for (const g of gsms) if (typeof gr[g] !== 'number') gr[g] = r.row.rate; rigidPut(path, r.k, 'gsm_rates', gr); }
+        rigidPut(path, r.k, 'price_by', to); draw(); };
+      const sw = gsms.length > 1 ? el('div', { class: 'seg sheetmode cbsw', role: 'group', 'aria-label': `${r.lab}: price` }, [['one', 'One rate'], ['gsm', 'By GSM']].map(([m_, t_]) =>
+        el('button', { type: 'button', class: (byG ? 'gsm' : 'one') === m_ ? 'on' : '', onclick: () => pickB(m_) }, t_))) : null;
+      const byRates = byG ? el('div', { class: 'gsmowns' }, gsms.map(g => el('label', { class: 'gsmown' }, el('span', { class: 'muted small' }, `${g} GSM`),
+        el('input', { type: 'number', step: 'any', min: 0, value: (r.row.gsm_rates || {})[g] ?? '', 'aria-label': `${r.lab} ${g} GSM, ${rateUnit[1]}`,
+          oninput: e => { const gr = { ...(get(S.draft, `${path}.${r.k}.gsm_rates`) || {}) }; const v = numOrNull(e.target.value); if (v == null) delete gr[g]; else gr[g] = v; rigidPut(path, r.k, 'gsm_rates', gr); } }),
+        el('em', {}, rateUnit[0])))) : null;
+      return [el('div', { class: 'rrow', 'data-rk': [...path.split('.'), r.k].join('|') }, el('div', { class: 'cbname' }, el('b', {}, r.lab), sw), gsmCell, seg,
+        el('div', {}, byG ? el('span', { class: 'muted small' }, 'By GSM, below') : num_('rate', rateUnit[0], rateUnit[1]), sz), num_('hand_factor', '×', 'wrapping time factor, blank is 1')),
+      byRates ? el('div', { class: 'rrow rsub' }, byRates) : null];
+    }).flat());
     paintRowEdits(host);
   }
   draw();
@@ -5265,6 +5289,9 @@ function testFields() {
   if (t.leftover_charged === false && type !== 'rigid') f.leftover_charged = false;      // 16 Dec: the leftover sheet not charged, this quote
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
+    const wg = ((S.testOpts || {}).rigid?.wrap_gsms || {})[t.wrap];              // 17 Dec (RIGID_WRAPS W4 / M1)
+    if (wg && wg.includes(Number(t.wrap_gsm))) f.wrap_gsm = Number(t.wrap_gsm);
+    if (t.closure === 'magnet' && Number(t.magnet_pairs) >= 1 && Number(t.magnet_pairs) <= 6) f.magnet_pairs = Math.round(Number(t.magnet_pairs));
     if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
     if (Number.isInteger(t.board_grade)) f.board_grade = t.board_grade;
     if (t.inside_wrap && t.inside_wrap !== 'none') f.inside_wrap = t.inside_wrap;
@@ -5294,7 +5321,7 @@ const sizeOk = t => [t.l, t.w, t.h].every(v => Number(v) > 0) && Number(t.quanti
 // Keys follow POST …/test (BUILD.md contract); inner_dims → size, quantity_breaks → breaks, material → type.
 const FORM_KEYS = ['design', 'style', 'quantity', 'ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'outside_face', 'inside_face', 'print_method', 'print_colours', 'print_sides',
   'coverage', 'finish', 'extras', 'insert', 'items_per_box', 'features', 'design_status', 'backing', 'carton_board', 'carton_gsm',
-  'greyboard_mm', 'board_grade', 'wrap', 'closure', 'pantone', 'foil_sq_in', 'inside_colour', 'board_kind', 'inside_wrap', 'pincode', 'city', 'needed_in_days', 'sample', 'artwork'];
+  'greyboard_mm', 'board_grade', 'wrap', 'wrap_gsm', 'magnet_pairs', 'closure', 'pantone', 'foil_sq_in', 'inside_colour', 'board_kind', 'inside_wrap', 'pincode', 'city', 'needed_in_days', 'sample', 'artwork'];
 const NOT_FORM = new Set(['board', 'material', 'type', 'inner_dims', 'quantity_breaks', 'dims_unit', 'units', 'dims_side', 'board_gsm', 'gsm', 'bf', 'board_bf', 'gsm_layers', 'bf_layers']);
 const gsmList = v => (Array.isArray(v) ? v : String(v ?? '').split(/[^\d.]+/)).map(Number).filter(n => n >= 60 && n <= 600);
 function closestGrade(gsms, grades) {
@@ -5715,12 +5742,15 @@ function testForm(t) {
     if (!grades.some(b => b.i === t.board_grade)) delete t.board_grade;
     boardGroup = [
       el('div', { class: 'row2' }, fld('Greyboard', 'test.greyboard_mm', sel('greyboard_mm', to.greyboards.map(g => [g, mmIn(g)]), { num: true }), 'greyboard_mm'),
-        fld('Wrap paper', 'test.wrap', sel('wrap', labels(to.wraps, E.wrap)), 'wrap')),
+        fld('Wrap paper', 'test.wrap', sel('wrap', labels(to.wraps, E.wrap), { redraw: true }), 'wrap')),
+      (to.wrap_gsms || {})[t.wrap] || (t.closure === 'magnet' && (to.magnet_pairs || {})[t.design]) ? el('div', { class: 'row2' },      // 17 Dec (RIGID_WRAPS W4 / M1)
+        (to.wrap_gsms || {})[t.wrap] ? fld('Wrap GSM', 'test.wrap_gsm', sel('wrap_gsm', to.wrap_gsms[t.wrap].map(g => [g, `${g} GSM`]), { num: true }), 'wrap_gsm') : null,
+        t.closure === 'magnet' && (to.magnet_pairs || {})[t.design] ? fld('Magnet pairs', 'test.magnet_pairs', inp('magnet_pairs', { min: 1, max: 6, placeholder: String(to.magnet_pairs[t.design]) }), 'magnet_pairs') : null) : null,
       grades.length > 1 ? el('div', { class: 'row2' }, fld('Board grade', 'test.board_grade', el('select', { 'aria-label': 'Board grade',
         onchange: e => { t.board_grade = Number(e.target.value); changed('board_grade'); } },
       grades.map(b => el('option', { value: b.i, selected: (Number.isInteger(t.board_grade) ? t.board_grade : grades[0].i) === b.i },
         `${Number(b.gsm).toLocaleString('en-IN')} GSM · ₹${num(b.per_kg)}/kg${b.name ? ' · ' + b.name : ''}${b.default ? ' (default)' : ''}`))), 'board_grade')) : null,
-      el('div', { class: 'row2' }, fld('Closure', 'test.closure', sel('closure', labels(clos, E.closure)), 'closure'),
+      el('div', { class: 'row2' }, fld('Closure', 'test.closure', sel('closure', labels(clos, E.closure), { redraw: true }), 'closure'),      // 17 Dec: Magnet pairs shows on Magnet
         fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert')),
       to.board_kinds.length > 1 || to.insides.length > 1 ? el('div', { class: 'row2' },
         to.board_kinds.length > 1 ? fld('Board', 'test.board_kind', sel('board_kind', labels(to.board_kinds, E.board_kind)), 'board_kind') : null,

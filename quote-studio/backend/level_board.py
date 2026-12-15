@@ -264,6 +264,29 @@ def rigid_rows(b0, H, rc, eff, cur, base, offered):
             opts.append(o)
         if opts:                                   # the book box's magnet is fixed: one chip, shown as a fact
             rows.append({"key": k, "label": RIGID_ROW[k], "options": opts, "fixed": len(opts) == 1})
+    # 17 Dec (RIGID_WRAPS W5, M1): the wrap's GSM when it's kept in more than one; magnet pairs on a magnet box
+    gs = H.pricing.wrap_gsms(rc, cur.get("wrap") or "art")
+    extra = []
+    if len(gs) > 1:
+        extra.append(("wrap_gsm", "Wrap GSM", gs, cur.get("wrap_gsm") or gs[0], lambda v: (f"{v:g} GSM", "Lightest" if v == gs[0] else "")))
+    mp = H.pricing.magnet_designs([design]).get(design) if (cur.get("closure") == "magnet") else None
+    if mp:
+        extra.append(("magnet_pairs", "Magnet pairs", list(range(1, 7)), cur.get("magnet_pairs") or mp,
+                      lambda v, mp=mp: (f"{v} pair{'s' if v > 1 else ''}", "Standard" if v == mp else "")))
+    for k, label, vals, now_v, labf in extra:
+        opts = []
+        for v in vals:
+            now = v == now_v
+            p = base if now else _price(b0, H, {k: v})
+            if p is None:
+                continue
+            lab, desc = labf(v)
+            opts.append({"value": v, "label": lab, "desc": desc, "price": p, "set": {k: v}, "current": now,
+                         "delta": round(p - base, 2) if base is not None else None, "recommended": False})
+        if len(opts) > 1:                          # next to the row it belongs to
+            after = {"wrap_gsm": "wrap", "magnet_pairs": "closure"}[k]
+            at = next((i + 1 for i, r in enumerate(rows) if r["key"] == after), len(rows))
+            rows.insert(at, {"key": k, "label": label, "options": opts, "fixed": False})
     return rows, {k: v[0] for k, v in picks.items()}
 
 
@@ -290,7 +313,7 @@ def board_view(b, H):
     mo, mcur = made_of(b0, H, rc, eff, base)
     litholam = mcur["route"] == "litholam"         # 16 Dec (L1): the route, never the print method (corrugated offset prints on the board)
     if mcur["route"] == "rigid":                  # rigid: board, wrap, closure and insert rows; no corrugated cards
-        cur_r = {k: mcur.get(k) for k in ("greyboard_mm", "wrap", "closure", "insert", "board_kind", "inside_wrap")}
+        cur_r = {k: mcur.get(k) for k in ("greyboard_mm", "wrap", "closure", "insert", "board_kind", "inside_wrap", "wrap_gsm", "magnet_pairs")}
         offered = {"greyboard": [float(k) for k in P.greyboards_offered(rc)], "wraps": P.wraps_offered(rc),
                    "closures": ["none"] + P.rigid_closures(rc), "inserts": ["none"] + P.rigid_inserts(rc),
                    "kappa": P.kappa_offered(rc), "inside": P.rigid_inside_offered(rc)}

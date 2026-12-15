@@ -93,6 +93,14 @@ def _num(v, name):
     return f
 
 
+def _sleeve_ov(v):
+    """17 Dec (RIGID_WRAPS C2): the factory's sleeve / collar glue overlap, 0-40 mm."""
+    v = _num(v, "sleeve_overlap_mm")
+    if not 0 <= v <= 40:
+        raise ValueError(f"sleeve overlap {v:g} mm is outside 0–40 mm")
+    return v
+
+
 def _check_inputs(design, inner_mm, t, T, c, tab):
     if design not in DESIGNS:
         raise ValueError(f"unknown rigid design {design!r}; one of {', '.join(DESIGNS)}")
@@ -480,7 +488,7 @@ def _door(L, W, H, t, T, c, tab, closure):
     return parts, boards, wraps, fittings, outer, notes + ["Double door: two door boards open from the centre"]
 
 
-def _drawer(L, W, H, t, T, c, tab, pull):
+def _drawer(L, W, H, t, T, c, tab, pull, ov=SLEEVE_OVERLAP):
     tray, tb, tw = _shell("Drawer", "tray", L, W, H, t, T, tab)
     Lt, Wt, Ht = L + 2 * t, W + 2 * t, H + t
     ws, hs = Wt + 2 * c, Ht + 2 * c                             # sleeve inside
@@ -488,7 +496,7 @@ def _drawer(L, W, H, t, T, c, tab, pull):
     if 2 * T >= min(wo, ho):
         raise ValueError(f"turn-in {T:g} mm is too wide for the sleeve ({wo:g} × {ho:g} mm)")
     sleeve, sb, sw = _strip("Sleeve", "sleeve", [wo, ho, wo, ho], Lt, ["Top", "Side", "Bottom", "Side"], t,
-                            wrap_h=Lt + 2 * T, turn_in=T, overlap=SLEEVE_OVERLAP, notch_top=True,
+                            wrap_h=Lt + 2 * T, turn_in=T, overlap=ov, notch_top=True,
                             notch_bottom=True, wrap_offset=T,
                             extra={"inside_mm": [_r(Lt), _r(ws), _r(hs)], "outside_mm": [_r(Lt), _r(wo), _r(ho)],
                                    "how": [["Sleeve inside", f"width: drawer outside {_g(Wt)} + 2 × {_g(c)} clearance = {_g(ws)} · height {_g(Ht)} + 2 × {_g(c)} = {_g(hs)}"
@@ -497,9 +505,9 @@ def _drawer(L, W, H, t, T, c, tab, pull):
                                             f"{_g(Lt)} × {_g(wo)} × {_g(ho)} mm"],
                                            ["Sleeve board", f"4 panels {_g(wo)} + {_g(ho)} + {_g(wo)} + {_g(ho)} = {_g(2 * (wo + ho))} (one V-grooved strip) × length {_g(Lt)}",
                                             f"{_g(2 * (wo + ho))} × {_g(Lt)} mm"],
-                                           ["Sleeve wrap blank", f"{_g(2 * (wo + ho))} + {_g(SLEEVE_OVERLAP)} overlap = {_g(2 * (wo + ho) + SLEEVE_OVERLAP)}"
+                                           ["Sleeve wrap blank", f"{_g(2 * (wo + ho))} + {_g(ov)} overlap = {_g(2 * (wo + ho) + ov)}"
                                                                  f" · {_g(Lt)} + 2 × {_g(T)} turn-in = {_g(Lt + 2 * T)}",
-                                            f"{_g(2 * (wo + ho) + SLEEVE_OVERLAP)} × {_g(Lt + 2 * T)} mm"]]})
+                                            f"{_g(2 * (wo + ho) + ov)} × {_g(Lt + 2 * T)} mm"]]})
     fittings = []
     if pull == "ribbon":
         fittings.append({"type": "ribbon_pull", "count": 1, "length_mm": RIBBON_PULL, "total_mm": RIBBON_PULL,
@@ -510,7 +518,7 @@ def _drawer(L, W, H, t, T, c, tab, pull):
     return [tray, sleeve], [tb, sb], [tw, sw], fittings, outer, notes
 
 
-def _neck(L, W, H, t, T, c, tab):
+def _neck(L, W, H, t, T, c, tab, ov=SLEEVE_OVERLAP):
     depth = max(PARTIAL_LID_MIN, PARTIAL_LID_SHARE * H)
     base_in = H - depth - NECK_SHOW                            # base inside depth (collar stands on its floor)
     if base_in < MIN_BASE_DEPTH:
@@ -519,7 +527,7 @@ def _neck(L, W, H, t, T, c, tab):
     co_l, co_w = L + 2 * t, W + 2 * t                          # collar outside
     proud = depth + NECK_SHOW                                  # collar above the base's top edge
     collar, cb, cw = _strip("Neck", "collar", [co_l, co_w, co_l, co_w], H, ["Neck", "Neck", "Neck", "Neck"], t,
-                            wrap_h=proud + NECK_GLUE + T, turn_in=T, overlap=SLEEVE_OVERLAP, notch_top=True,
+                            wrap_h=proud + NECK_GLUE + T, turn_in=T, overlap=ov, notch_top=True,
                             notch_bottom=False, wrap_offset=T,
                             extra={"inside_mm": [_r(L), _r(W), _r(H)], "outside_mm": [_r(co_l), _r(co_w), _r(H)],
                                    "proud_mm": _r(proud), "show_mm": NECK_SHOW,
@@ -527,10 +535,10 @@ def _neck(L, W, H, t, T, c, tab):
                                             f"{_g(co_l)} × {_g(co_w)} × {_g(H)} mm"],
                                            ["Neck board", f"4 panels {_g(co_l)} + {_g(co_w)} + {_g(co_l)} + {_g(co_w)} = {_g(2 * (co_l + co_w))} (one V-grooved strip) × height {_g(H)}",
                                             f"{_g(2 * (co_l + co_w))} × {_g(H)} mm"],
-                                           ["Neck wrap blank", f"{_g(2 * (co_l + co_w))} + {_g(SLEEVE_OVERLAP)} overlap = {_g(2 * (co_l + co_w) + SLEEVE_OVERLAP)}"
+                                           ["Neck wrap blank", f"{_g(2 * (co_l + co_w))} + {_g(ov)} overlap = {_g(2 * (co_l + co_w) + ov)}"
                                                                f" · stands proud: {_g(depth)} lid + {_g(NECK_SHOW)} band = {_g(proud)}"
                                                                f" · height {_g(proud)} + {_g(NECK_GLUE)} glued below + {_g(T)} turn-in = {_g(proud + NECK_GLUE + T)}",
-                                            f"{_g(2 * (co_l + co_w) + SLEEVE_OVERLAP)} × {_g(proud + NECK_GLUE + T)} mm"]]})
+                                            f"{_g(2 * (co_l + co_w) + ov)} × {_g(proud + NECK_GLUE + T)} mm"]]})
     base, bb, bw = _shell("Base", "base", co_l, co_w, base_in, t, T, tab,
                           inside_how=f"length and width = neck outside {_g(co_l)} × {_g(co_w)} · depth: {_g(H)} − {_g(depth)} lid − {_g(NECK_SHOW)} band = {_g(base_in)}")
     lid, lb, lw = _shell("Lid", "lid", co_l + 2 * c, co_w + 2 * c, depth, t, T, tab,
@@ -546,7 +554,7 @@ def _neck(L, W, H, t, T, c, tab):
 
 def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_clear_mm=LID_CLEAR,
                    corner_tab_mm=CORNER_TAB, board_gsm=None, density_kg_m3=DENSITY, wrap_gsm=None,
-                   closure=None, pull="ribbon"):
+                   closure=None, pull="ribbon", sleeve_overlap_mm=SLEEVE_OVERLAP):
     """Parts, fittings, totals and drawn dielines for a rigid box.
 
     design: one of DESIGNS. inner_mm: inside [L, W, H] (L and W are swapped so L is the longer side).
@@ -575,9 +583,9 @@ def rigid_geometry(design, inner_mm, greyboard_mm=2.0, turn_in_mm=TURN_IN, lid_c
     elif design == "R-DOOR":
         parts, boards, wraps, fittings, outer, notes = _door(L, W, H, t, T, c, tab, closure)
     elif design == "R-DRAW":
-        parts, boards, wraps, fittings, outer, notes = _drawer(L, W, H, t, T, c, tab, pull or "none")
+        parts, boards, wraps, fittings, outer, notes = _drawer(L, W, H, t, T, c, tab, pull or "none", _sleeve_ov(sleeve_overlap_mm))
     else:
-        parts, boards, wraps, fittings, outer, notes = _neck(L, W, H, t, T, c, tab)
+        parts, boards, wraps, fittings, outer, notes = _neck(L, W, H, t, T, c, tab, _sleeve_ov(sleeve_overlap_mm))
 
     gsm = float(board_gsm) if board_gsm is not None else round(float(density_kg_m3) * t, 1)   # kg/m³ × mm = g/m²
     if gsm <= 0:

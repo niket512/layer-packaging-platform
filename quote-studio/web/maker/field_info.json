@@ -1375,6 +1375,21 @@
   "text": "How far the wrap folds over the top edge into the box. It sets the wrap size; 15 mm is typical."
  },
  {
+  "key": "rigid.corner_tab_mm",
+  "label": "Corner overlap",
+  "text": "The wrap tab round each vertical corner of a box or tray. It comes out of the notched corner, so the paper bought stays the same. 10 mm is typical."
+ },
+ {
+  "key": "rigid.sleeve_overlap_mm",
+  "label": "Sleeve and collar glue overlap",
+  "text": "Where a drawer sleeve or shoulder collar wrap is glued over itself. It lengthens the wrap, so it moves the price. 15 mm is typical."
+ },
+ {
+  "key": "capability.rigid.wrap_gsms",
+  "label": "Wrap paper GSMs",
+  "text": "The GSMs you keep for each wrap paper. With more than one, a brand picks the GSM (lightest first); a ₹/kg wrap is priced on its weight."
+ },
+ {
   "key": "rigid.lid_clear_mm",
   "label": "Lid clearance",
   "text": "The gap on each side between the base and the lid or sleeve, so it slides on easily. About 1 mm is typical."

@@ -764,7 +764,7 @@ const SEC_TITLE = { L1: 'Made of', L2: 'Box type & design', L3: 'Material & size
 // step 1 is "done" by chosenMaterial(). Quantity is chosen on Review.
 const SEC_KEYS = { L1: [], L2: ['family', 'design', 'usage', 'shape', 'weight_band', 'fragility'],
   L3: ['material', 'backing', 'carton_board', 'carton_gsm', 'inner_dims', 'product_dims', 'ply', 'flute', 'strength', 'board_colour',
-    'greyboard_mm', 'wrap', 'closure', 'insert'],
+    'greyboard_mm', 'wrap', 'wrap_gsm', 'closure', 'magnet_pairs', 'insert'],
   L4: ['print_look', 'print_colours', 'print_sides', 'finish', 'features'], review: ['quantity'],
   P: ['design', 'family', 'inner_dims', 'product_dims', 'items_per_box', 'product_name'] };
 const levelOf = field => (S.brief?.usecase && SEC_KEYS.P.includes(field) ? 'P'
