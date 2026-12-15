@@ -188,6 +188,32 @@ class SeparateFromMonoCarton(unittest.TestCase):        # 15 Dec: the user asked
         self.assertNotIn("rigid.digital_cut.per_sheet", v)
 
 
+class SeparateRates(unittest.TestCase):           # user, 15 Dec: Rigid's cutting rates are its own
+    def test_a_saved_card_is_written_out_with_the_rates_it_priced_on(self):
+        raw = dict(catalog.DEMO_MAKERS)["MK-KAVERI"]
+        full = pricing.full_rate_card(raw)
+        legacy = pricing.with_carton_die(full, {"route": "rigid"})["operations"]["die_cut"]
+        for k in ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000"):
+            self.assertEqual(full["rigid"]["die_cut"][k], legacy[k], k)
+
+    def test_after_a_save_mono_carton_rates_no_longer_move_a_rigid_price(self):
+        rc = kaveri()                                                  # what the page saves
+        a = price(rc)
+        rc["carton"]["die_cut"] = {**rc["carton"]["die_cut"], "per_1000": 9999, "die_base": 9999, "setup": 9999}
+        rc["operations"]["die_cut"] = {**rc["operations"]["die_cut"], "per_1000": 9999, "die_base": 9999, "setup": 9999}
+        rc["carton"]["digital_cut"] = {"setup": 9999, "per_sheet": 9999}
+        self.assertEqual(price(rc), a)
+
+    def test_a_carton_quick_is_written_out_as_rigid_quick(self):
+        raw = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        raw.setdefault("modes", {})["carton_die"] = "simple"
+        raw.setdefault("carton", {}).setdefault("die_cut", {}).update(simple_per_sheet_by_qty=[{"min_qty": 1, "value": 0.4}], simple_die=800)
+        full = pricing.card_for_form(raw)
+        self.assertEqual(full["modes"]["rigid_cut"], "simple")
+        self.assertEqual((full["rigid"]["cut_per_blank_by_qty"], full["rigid"]["cut_die"]), ([{"min_qty": 1, "value": 0.4}], 800))
+        self.assertEqual(price(full), price(raw))
+
+
 class Quotation(unittest.TestCase):
     def test_rigid_has_its_own_cutting_card(self):
         n = NODES["rigid_cut"]
@@ -222,11 +248,12 @@ class Quotation(unittest.TestCase):
         rc["rigid"]["cut_methods"] = ["board", "digital"]
         self.assertNotIn("rigid.cut_die", visible_paths({**rc, "modes": {**(rc.get("modes") or {}), "rigid_cut": "simple"}}))
 
-    def test_a_blank_flat_die_rate_shows_what_it_uses(self):
+    def test_rigid_rates_never_show_a_carton_rate(self):           # separate rates (user, 15 Dec): no grey "uses" from Mono carton
         bm = JS[JS.index("function blankMeans("):]
         bm = bm[:bm.index("\n}\n")]
-        self.assertIn("rigid\\.die_cut", bm)
-        self.assertIn("rigid\\.digital_cut", bm)
+        self.assertNotIn("rigid\\.die_cut", bm)
+        self.assertNotIn("rigid\\.digital_cut", bm)
+        self.assertNotIn("rigid.cut_die", bm)
 
     def test_own_rate_prices(self):
         rc = kaveri()
@@ -262,6 +289,7 @@ class SavedCards(unittest.TestCase):
 
     def test_a_rigid_only_factory_must_give_its_own_cutting_rates(self):
         rc = rigid_only()
+        rc["rigid"]["die_cut"], rc["rigid"]["digital_cut"] = {}, {}          # a new factory: nothing typed yet
         need = catalog.own_rates_needed(rc)
         for p in ("rigid.die_cut.die_base", "rigid.die_cut.cut_per_inch", "rigid.die_cut.crease_per_inch", "rigid.die_cut.setup", "rigid.die_cut.per_1000"):
             self.assertIn(p, need)
@@ -269,6 +297,10 @@ class SavedCards(unittest.TestCase):
         need = catalog.own_rates_needed(rc)
         for p in ("rigid.guillotine.per_cut", "rigid.guillotine.notch_per_1000", "rigid.vgroove.per_groove"):
             self.assertIn(p, need)
+
+    def test_a_rigid_only_factory_is_not_written_out_from_hidden_rates(self):
+        raw = {"capability": {"materials": ["rigid"]}}
+        self.assertIsNone(pricing.full_rate_card(raw)["rigid"]["die_cut"]["per_1000"])
 
     def test_a_factory_with_no_cartons_never_prices_wraps_on_carton_rates(self):     # R4: they are on no tab it has
         rc = rigid_only()

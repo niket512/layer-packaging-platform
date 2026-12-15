@@ -197,7 +197,7 @@ class Validation(unittest.TestCase):
         rc = card(qty_rates=tier("operations.die_cut.per_1000", 5000, 500), minimums={"die_cut": 3000})
         form = pricing.card_for_form(rc)
         self.assertEqual(form["qty_rates"], rc["qty_rates"])
-        self.assertEqual(form["step_minimums"], rc["step_minimums"])
+        self.assertEqual(form["step_minimums"], {**rc["step_minimums"], "rigid_die_cut": 3000})     # 15 Dec: written out as Rigid's own minimum
         self.assertEqual(pricing.validate_rate_card(form), [])
         self.assertEqual(total(TUCK, form, 60000), total(TUCK, rc, 60000))
 

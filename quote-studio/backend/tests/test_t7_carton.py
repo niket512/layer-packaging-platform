@@ -54,12 +54,12 @@ class ZeroPriceChange(unittest.TestCase):
 
 
 class CartonDieCutter(unittest.TestCase):
-    def test_blank_changes_nothing_and_a_rate_moves_only_card_and_rigid(self):
+    def test_blank_changes_nothing_and_a_rate_moves_only_card(self):
         base = kav()
         a = {k: per_box(sp, base) for k, sp in (("card", TUCK), ("litho", LITHO), ("book", BOOK))}
         rc = kav(); rc["carton"]["die_cut"]["per_1000"] = 3000
         self.assertGreater(per_box(TUCK, rc), a["card"])
-        self.assertGreater(per_box(BOOK, rc), a["book"])
+        self.assertEqual(per_box(BOOK, rc), a["book"])        # 15 Dec (user): Rigid's cutting rates are its own (written out at load)
         self.assertEqual(per_box(LITHO, rc), a["litho"])
         self.assertEqual(per_box(RSC, rc), per_box(RSC, base))               # a corrugated box keeps the shared rate
 

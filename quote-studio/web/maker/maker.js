@@ -642,15 +642,6 @@ function cartonMargins() {
 // 15 Dec (mono v3): a blank carton die rate prices on the factory's corrugated die-cutting rate: the grey placeholder says which number
 const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', crease_per_inch: 'crease_per_inch', setup: 'setup', per_1000: 'per_1000' };
 function blankMeans(path) {
-  // 15 Dec (rigid cutting): a blank rigid flat-die or digital-cutting rate prices on the carton line's, else Corrugated's: shown only where visible
-  const rdc = path.match(/^rigid\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/) || path.match(/^rigid\.digital_cut\.(setup|per_sheet)$/);
-  if (rdc) {
-    const blk = path.includes('digital') ? 'digital_cut' : 'die_cut', c = quoteTabs().includes('carton') ? get(S.draft, `carton.${blk}.${rdc[1]}`) : null;
-    const v = typeof c === 'number' ? c : quoteTabs().includes('corrugated') ? get(S.draft, `operations.${blk}.${rdc[1]}`) : null;
-    return typeof v === 'number' ? `uses ${num(v)}` : null;
-  }
-  if (path === 'rigid.cut_die' && quoteTabs().includes('carton')) { const v = get(S.draft, 'carton.die_cut.simple_die'); if (typeof v === 'number') return `uses ${num(v)}`; }
-  if (path === 'step_minimums.rigid_die_cut') { const v = quoteTabs().includes('carton') ? get(S.draft, 'step_minimums.carton_die_cut') : null; if (typeof v === 'number') return `uses ${num(v)}`; }
   const m = path.match(/^carton\.die_cut\.(die_base|cut_per_inch|crease_per_inch|setup|per_1000)$/);
   if (m && quoteTabs().includes('corrugated')) { const v = get(S.draft, `operations.die_cut.${CARTON_DIE_FROM[m[1]]}`); if (typeof v === 'number') return `uses ${num(v)}`; }
   const own = path.match(/^(?:carton|rigid)\.(finish|minimums)\.(\w+)$/);    // 15 Dec (mono v4, rigid v1): a blank own rate prices on the shared one

@@ -455,9 +455,11 @@ DEFAULT_RATE_CARD = {
         # "guillotine" (wraps cut square, corners notched by hand); separate from Mono carton's (user, 15 Dec).
         # None = what a saved card priced: the board cutter and the flat die.
         "cut_methods": None,
+        # Rigid's own rates, separate from Mono carton's (user, 15 Dec). A card that never answered is written out with the rates its wraps
+        # priced on (rigid_cut_written_out), so a saved price never moves; from the first save they are rigid's alone.
         "die_cut": {"die_base": None, "cut_per_inch": None, "crease_per_inch": None, "setup": None, "per_1000": None,
-                    "max_mm": None},      # blank rate = carton's, else corrugated's (shown grey); max_mm: longest wrap blank it takes
-        "digital_cut": {"setup": None, "per_sheet": None, "max_mm": None},     # blank rate = carton's, else corrugated's; max_mm: longest sheet
+                    "max_mm": None},      # max_mm: longest wrap blank it takes
+        "digital_cut": {"setup": None, "per_sheet": None, "max_mm": None},     # max_mm: longest press sheet
         "guillotine": {"setup": None, "per_cut": None, "notch_per_1000": None, "lift_sheets": 250, "max_mm": None},
         "vgroove": {"setup": None, "per_groove": None, "max_mm": None},
         "board_cutter_max_mm": None,      # longest board piece the board cutter takes; blank = no limit
@@ -1234,6 +1236,9 @@ def full_rate_card(rc):
     full["modes"] = node_modes(rc, full)                 # 13 Dec: which side of each tick node prices (all "detail" for a saved card)
     if isinstance(full.get("rigid"), dict) and full["rigid"].get("cut_methods") is None:
         full["rigid"]["cut_methods"] = ["board", "flat"]      # 15 Dec (rigid cutting): never answered = what it priced
+    made_ = materials_offered(full)
+    if isinstance(full.get("rigid"), dict) and "rigid" in made_ and ("carton" in made_ or "corrugated" in made_):
+        rigid_cut_written_out(full, rc)          # with neither, there is no rate it could have seen: its own are asked before publishing
     if cap.get("outside_faces") is None:                 # 14 Dec: the faces written out, worked out from the old settings (same offer)
         cap["outside_faces"] = outside_faces(full)
     if cap.get("inside_faces") is None:
@@ -3841,13 +3846,13 @@ def rigid_wrap_usable(rc, lays):
     return ok, why
 
 
-def rigid_wrap_cuts(q, rc, r, ops, full_ops, wrap_parts, rg, wpct, modes, minimums, floor):
+def rigid_wrap_cuts(q, rc, r, wrap_parts, rg, wpct, modes, floor):
     """The cost of cutting this quantity's wraps on each usable ticked method: [{method, label, machine, units, setup, run, die, die_label,
     note}]. Flat die: one one-up die per wrapped part (printed sheets are guillotined into blanks, then die-cut), the drawn rule shared out
     by wrap area, set-up a die and a run a blank, as before. Digital cutter: no die, set-up + a printed sheet. Guillotine: no die, the
     sheets cut in lifts (a cut each line between and around the blanks) + corner notching by hand a blank.
-    Rates: the Quick ₹ a blank (rigid.cut_per_blank_by_qty) on every method when the Cutting tick is on Quick; else rigid's own rate,
-    blank = the carton line's, else Corrugated's (a saved card prices exactly as before)."""
+    Rates: Rigid's own only (separate from Mono carton's; a card that never answered has them written out, rigid_cut_written_out). The
+    Quick ₹ a blank (rigid.cut_per_blank_by_qty) prices every method when the Cutting tick is on Quick and has a rate at this quantity."""
     usable, _why = rigid_wrap_usable(rc, [lay for _p, lay in wrap_parts])
     n = len(wrap_parts)
     blanks = math.ceil(q * sum(p["count"] for p, _l in wrap_parts) * (1 + wpct))
@@ -3856,25 +3861,20 @@ def rigid_wrap_cuts(q, rc, r, ops, full_ops, wrap_parts, rg, wpct, modes, minimu
     qrate = _slab_value(r.get("cut_per_blank_by_qty"), q, "value", None) if quick else None
     out = []
     if "flat" in usable:
-        own = {k: v for k, v in (r.get("die_cut") or {}).items() if _isnum(v) and k != "max_mm"}
-        mkey = "die_cut"
-        if qrate is not None:                          # the Quick: ₹ a blank, and its own die (blank = the die as before)
-            dc = {**ops["die_cut"], "setup": 0, "per_1000": qrate * 1000}
+        own = r.get("die_cut") or {}
+        dc = {k: _num(own.get(k)) for k in RIGID_DIE_KEYS}
+        mkey = "rigid_die_cut"
+        if qrate is not None:                          # the Quick: ₹ a blank, and its own die (blank = the die from the Full rates)
+            dc.update(setup=0, per_1000=qrate * 1000)
             if _isnum(r.get("cut_die")):
                 dc.update(die_base=r["cut_die"], cut_per_inch=0, crease_per_inch=0)
             mkey = None
-        elif quick:
-            dc = ops["die_cut"]                        # no Quick rate of its own: the carton (or Corrugated) Quick, as before
-        else:
-            dc = {**full_ops["die_cut"], **own}
-            if _isnum(minimums.get("rigid_die_cut")):
-                mkey = "rigid_die_cut"
         wdl = rg["dielines"]["wrap"]
         w_tot = sum(p["wrap_m2"] * p["count"] for p, _l in wrap_parts) or 1
-        die = sum(_num(dc["die_base"]) + p["wrap_m2"] * p["count"] / w_tot * INCH * (wdl["cut_m"] * _num(dc["cut_per_inch"])
-                                                                                   + wdl["crease_m"] * _num(dc["crease_per_inch"])) for p, _l in wrap_parts)
-        setup = n * _num(dc["setup"])
-        run = blanks * _num(dc["per_1000"]) / 1000
+        die = sum(dc["die_base"] + p["wrap_m2"] * p["count"] / w_tot * INCH * (wdl["cut_m"] * dc["cut_per_inch"] + wdl["crease_m"] * dc["crease_per_inch"])
+                  for p, _l in wrap_parts)
+        setup = n * dc["setup"]
+        run = blanks * dc["per_1000"] / 1000
         run = floor(mkey, setup, run) if mkey else run
         out.append({"method": "flat", "label": "Die-cut wraps", "machine": "diecut", "units": blanks, "setup": setup, "run": run, "die": die,
                     "die_label": f"Wrap die{'s' if n > 1 else ''}, {n} blank{'s' if n > 1 else ''}, {wdl['rule_m'] * INCH:,.0f} in of rule", "note": "one-up"})
@@ -3882,10 +3882,9 @@ def rigid_wrap_cuts(q, rc, r, ops, full_ops, wrap_parts, rg, wpct, modes, minimu
         if qrate is not None:
             setup, run, note = 0.0, blanks * qrate, f"₹{qrate:g} a blank"
         else:
-            own = {k: v for k, v in (r.get("digital_cut") or {}).items() if _isnum(v) and k != "max_mm"}
-            dd = {**(full_ops.get("digital_cut") or {}), **own}
+            dd = r.get("digital_cut") or {}
             setup, note = _num(dd.get("setup")), f"{sheets:,} sheets, no die"
-            run = floor("digital_cut", setup, sheets * _num(dd.get("per_sheet")))
+            run = sheets * _num(dd.get("per_sheet"))
         out.append({"method": "digital", "label": "Digital-cut wraps", "machine": "plotter", "units": sheets, "setup": setup, "run": run,
                     "die": None, "note": note})
     if "guillotine" in usable:
@@ -4092,8 +4091,6 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     rc = with_qty_rates(rc, q)                         # Q4: the factory's tiers on rigid run rates, at this quantity
     rc = with_rigid_print(rc)                          # 15 Dec: the wrap's own printing rates
     md_ = rc.get("modes") or {}                        # 15 Dec (R-D5): the carton Cutting Quick (and punching, die) apply to wraps; the carton's print and window ticks don't
-    full_ops = with_summary_rates({**rc, "modes": {k: v for k, v in md_.items() if k not in (     # 15 Dec (rigid cutting): the Full-side cutting rates
-        "carton_offset", "carton_digital", "carton_screen", "carton_window", "carton_die", "punching")}}, q, carton=True)["operations"]
     rc = {**with_summary_rates({**rc, "modes": {k: v for k, v in md_.items() if k not in ("carton_offset", "carton_digital", "carton_screen", "carton_window")}},
                                q, carton=True), "modes": md_}
     rc = with_offset_quick(rc, "rigid_offset")         # the wrap's offset Quick form
@@ -4253,7 +4250,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     # 15 Dec (rigid cutting, FACTORY_MATRIX §9): the wraps are cut by the cheapest ticked method at this quantity (rigid_wrap_cuts)
     wrap_parts = [(p, lay) for p, lay in zip(rg["parts"], lays) if lay["wrap"]]
     if wrap_parts:
-        cands = rigid_wrap_cuts(q, rc, r, ops, full_ops, wrap_parts, rg, wpct, modes, minimums, floor)
+        cands = rigid_wrap_cuts(q, rc, r, wrap_parts, rg, wpct, modes, floor)
         free_die = repeat or no_tools
         c = min(cands, key=lambda c_: c_["setup"] + c_["run"] + (0 if free_die else c_["die"] or 0)) if cands else None
         if c:
@@ -4537,6 +4534,58 @@ def bought_insert_rate(rc, kind, route=None):
     v = own.get(kind) if _isnum(own.get(kind)) else bi.get(kind)
     unit = own.get("unit") if own.get("unit") in INSERT_UNITS else bi.get("unit")
     return (v, unit if unit in INSERT_UNITS else "piece") if kind in INSERT_BOUGHT and _isnum(v) else None
+
+
+RIGID_DIE_KEYS = ("die_base", "cut_per_inch", "crease_per_inch", "setup", "per_1000")
+
+
+def rigid_cut_written_out(full, raw):
+    """15 Dec (rigid cutting, user: Rigid's cutting rates are separate from Mono carton's): each rigid flat-die, digital-cutting, minimum and
+    Quick rate a card never answered is written out as the rate its wraps priced on before: the carton line's own rate, else Corrugated's
+    (a factory with no cartons: Corrugated's only), with the Corrugated die price if that was on its Quick, and the box-count tiers that
+    applied (a rigid quote never read a sheet-count tier). The engine then reads rigid's rates only. In place on full."""
+    rr, r = (raw or {}).get("rigid") or {}, full["rigid"]
+    modes = full.get("modes") or {}
+    src = full if "carton" in materials_offered(full) else without_carton_cutting(full)
+    leg = with_carton_die(src, {"route": "rigid"})
+    dc, dd = dict(leg["operations"].get("die_cut") or {}), leg["operations"].get("digital_cut") or {}
+    if modes.get("die_cost") == "simple" and _isnum(dc.get("die_flat")):           # Corrugated's one die price (die cost Quick)
+        dc.update(die_base=dc["die_flat"], cut_per_inch=0, crease_per_inch=0)
+    own_dc, own_dd = rr.get("die_cut") or {}, rr.get("digital_cut") or {}
+    r["die_cut"] = dict(r.get("die_cut") or {})
+    r["digital_cut"] = dict(r.get("digital_cut") or {})
+    for k in RIGID_DIE_KEYS:
+        if own_dc.get(k) is None and _isnum(dc.get(k)):
+            r["die_cut"][k] = dc[k]
+    for k in ("setup", "per_sheet"):
+        if own_dd.get(k) is None and _isnum(dd.get(k)):
+            r["digital_cut"][k] = dd[k]
+    sm = full.setdefault("step_minimums", {})
+    if ((raw or {}).get("step_minimums") or {}).get("rigid_die_cut") is None and _isnum((leg.get("step_minimums") or {}).get("die_cut")):
+        sm["rigid_die_cut"] = leg["step_minimums"]["die_cut"]
+    raw_rb = (raw or {}).get("rates_by_qty") or {}
+    for k in RIGID_DIE_KEYS:              # the box-count tiers that applied, as rigid's own rates by order size (a rigid quote never read a sheet-count tier)
+        src_p, dk = f"operations.die_cut.{k}", f"rigid~die_cut~{k}"
+        if own_dc.get(k) is not None or dk in raw_rb:
+            continue
+        rows = (full.get("rates_by_qty") or {}).get(f"operations~die_cut~{k}")
+        tiers = (leg.get("qty_rates") or {}).get(src_p) if QTY_RATE_PATHS.get(src_p) == "boxes" else None
+        if not rows and tiers:
+            rows = [{"min_qty": t["min_qty"], "value": t["rate"]} for t in tiers if isinstance(t, dict) and _isnum(t.get("rate"))]
+        if rows:
+            full["rates_by_qty"] = {**(full.get("rates_by_qty") or {}), dk: copy.deepcopy(rows)}
+    if modes.get("rigid_cut") == "simple" and rr.get("cut_per_blank_by_qty") is None:   # the Quick it priced on
+        cdie, odie = (src.get("carton") or {}).get("die_cut") or {}, (src.get("operations") or {}).get("die_cut") or {}
+        if modes.get("carton_die") == "simple" and cdie.get("simple_per_sheet_by_qty"):
+            slab, die = cdie["simple_per_sheet_by_qty"], cdie.get("simple_die")
+        elif modes.get("punching") == "simple" and odie.get("simple_per_sheet_by_qty"):
+            slab, die = odie["simple_per_sheet_by_qty"], odie.get("simple_die")
+        else:
+            slab, die = None, None
+        if slab:
+            r["cut_per_blank_by_qty"] = copy.deepcopy(slab)
+            if rr.get("cut_die") is None:
+                r["cut_die"] = _num(die)
 
 
 def without_carton_cutting(rc):
@@ -4885,7 +4934,8 @@ QTY_RATE_PATHS = {
 }
 # the steps that can carry a minimum charge ("laminate" is the finishing machine key _finish_jobs uses)
 MIN_STEPS = ("slot_crease", "die_cut", "rotary_die", "digital_cut", "flexo", "offset", "screen", "folder_gluer", "rigid_machine",
-             "laminate", "varnish", "spot_uv", "foil", "emboss", "metallic_ink", "carton_die_cut", "window_patch", "screen_card")
+             "laminate", "varnish", "spot_uv", "foil", "emboss", "metallic_ink", "carton_die_cut", "window_patch", "screen_card",
+             "rigid_die_cut")
 
 
 LAMINATIONS = ("gloss_lam", "matte_lam", "soft_touch", "thermal", "pet_lam")           # films: priced per m² of sheet, "laminate" step
