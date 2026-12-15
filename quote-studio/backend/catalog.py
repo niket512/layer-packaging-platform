@@ -143,7 +143,8 @@ RATE_SECTIONS = [
          ("carton.boards", "Carton boards you stock", "table:carton_stock", "Tick each board you offer and tap the GSMs you keep. Their prices go under Quotation → Mono carton", CARD),
      ]},
     # 15 Dec (R5): for a factory with no Mono carton this card lands on the Rigid tab; the page folds it into Rigid's own Sheets and settings
-    {"id": "carton_line", "view": "factory", "tab": "carton", "also": "rigid", "merge_into": {"rigid": "rigid_sheets"}, "title": "Sheets and settings",
+    {"id": "carton_line", "view": "factory", "tab": "carton", "also": ["rigid", "corrugated"], "merge_into": {"rigid": "rigid_sheets", "corrugated": "geometry"},
+     "title": "Sheets and settings",          # 16 Dec: a corrugated-only factory that prints offset sets its press here too (its board goes through it)
      "intro": "Your sheets and press, and the margins a carton or wrap is laid out with. Set once.",
      "fields": [
          ("capability.press_sheets_in", "Sheet sizes you buy", "sizes_in", "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD_OR_RIGID),

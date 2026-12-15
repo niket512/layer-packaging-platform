@@ -86,6 +86,23 @@ class S3OneGripper(unittest.TestCase):
         self.assertIn("placeholder: lit(k) != null ? `uses ${num(lit(k))}` : ''", JS)       # S4: a blank carton margin shows what it uses
 
 
+class CorrugatedOnly(unittest.TestCase):
+    def test_a_corrugated_only_offset_factory_sets_its_press(self):      # 16 Dec (user): "are we taking it as input?"
+        sec = next(x for x in catalog.RATE_SECTIONS if x["id"] == "carton_line")
+        self.assertIn("corrugated", sec["also"])
+        self.assertEqual(sec["merge_into"]["corrugated"], "geometry")           # inside Corrugated → Sheets and settings
+        rc = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-NANDI"])
+        rc["capability"]["print_methods"] = ["none", "flexo", "offset"]
+        full = pricing.card_for_form(rc)
+        shown = {f[0] for f in sec["fields"] if catalog.shown(f[4] if len(f) > 4 else "", full)}
+        self.assertEqual(shown & {"geometry.press_gripper_mm", "capability.press_max_mm", "capability.press_min_mm"},
+                         {"geometry.press_gripper_mm", "capability.press_max_mm", "capability.press_min_mm"})
+        self.assertFalse(shown & {"capability.press_sheets_in", "carton.layout.trim_mm", "carton.layout.gap_mm"})   # carton rows stay away
+        rc["capability"]["print_methods"] = ["none", "flexo"]
+        full = pricing.card_for_form(rc)
+        self.assertFalse({f[0] for f in sec["fields"] if catalog.shown(f[4] if len(f) > 4 else "", full)} & {"geometry.press_gripper_mm"})
+
+
 class Working(unittest.TestCase):
     def test_the_sheet_length_sum_includes_the_press_gripper(self):
         rc = kav()
