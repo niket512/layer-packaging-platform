@@ -1494,6 +1494,10 @@ def h_maker_put(m, body):
         if need:
             raise ApiError(400, "Fill these in before you publish: " + ", ".join(lbl for _p, lbl in need[:8]) + (f" and {len(need) - 8} more" if len(need) > 8 else ""),
                            {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})
+    mk_ = data.get("making") if isinstance(data.get("making"), dict) else {}      # 16 Dec (Risali): a corrugation row left blank (hidden while
+    if isinstance(mk_.get("corrugation_by_qty"), list):                           # conversion is "all in") prices on the default: drop it, never refuse
+        kept = [r for r in mk_["corrugation_by_qty"] if not (isinstance(r, dict) and r.get("per_kg") is None)]
+        mk_["corrugation_by_qty"] = kept or None
     if cur.get("rates_set_at"):                      # 16 Dec (DUPLEX_KINDS_MATRIX K5): checked on every publish, not just the first
         need = catalog.paper_prices_needed(data)
         if need:
