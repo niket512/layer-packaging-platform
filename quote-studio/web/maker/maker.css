@@ -1546,3 +1546,19 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qjsheetform .qjsheetsz input { width: 76px; }
 .qjturn { display: inline-flex; align-items: center; gap: 4px; }
 .qjpartlay { margin: 4px 0; }
+
+/* 16 Dec (SHEETS_MATRIX S4): sheet sizes you buy, a small spreadsheet table */
+.sheetsz { display: grid; gap: 0; border: 1px solid var(--ink-200); border-radius: 8px; overflow: hidden; background: var(--sheet); }
+.sheetsz > .sheethead, .sheetsz .szrow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 80px; }
+.sheetsz > .sheethead > span, .sheetsz > .sheethead > span:nth-child(2) { text-align: left; }
+.sheetsz .szrow { display: grid; gap: 8px; align-items: center; padding: 6px 12px; border-top: 1px solid var(--ink-200); }
+.sheetsz > .sheethead + .szrow { border-top: 0; }
+.sheetsz .szrow input { width: 100%; min-width: 0; }
+.sheetsz .szrow.partial input { border-color: #d9a441; background: #fff8e8; }
+.sheetsz .sznote { grid-column: 1 / -1; color: #8a5a00; margin: 0; }
+.sheetsz > .btn { margin: 8px 12px; justify-self: start; }
+.sheetpressnote { margin-top: 8px; color: var(--ink-500); }
+
+/* 16 Dec (SHEETS_MATRIX S6): the Sheet sizes choice stays on one line, right-aligned in the answer column */
+.formgrid.rows .seg.sheetmode { white-space: nowrap; justify-self: end; width: max-content; }
+.formgrid.rows .seg.sheetmode button { white-space: nowrap; }

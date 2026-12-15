@@ -87,8 +87,10 @@ RATE_SECTIONS = [
     {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "capability.max_sheet_mm"], "title": "Sheets and settings",
      "intro": "How the blank is sized and laid on a sheet, the sheets your machines take, and your corrugator's settings. Set once.",
      "fields": [
-         ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take"),
-         ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "The smallest sheet your machines can feed. A smaller blank is laid out at more ups or on a bigger sheet"),
+         ("capability.corr_sheets_mode", "Sheet sizes", "sheet_mode", "Any size between your smallest and largest sheet, or only the sizes you buy"),        # SHEETS_MATRIX S6
+         ("capability.corr_sheets_in", "Sheet sizes you buy", "table:sheet_sizes_in", "Each box goes on the size with the least board a box", "capability.corr_sheets_mode=fixed"),
+         ("capability.max_sheet_mm", "Largest corrugated sheet", "mm×mm", "Width × length your machines take. Needed before you publish"),
+         ("geometry.min_sheet_mm", "Smallest corrugated sheet", "mm×mm", "The smallest sheet your machines can feed. Blank: no limit"),
          ("geometry.blank_allowance_by_ply", "Blank allowance, slotted boxes", "table:allowance_ply", "Regular slotted boxes (RSC, full-overlap, telescope): what the blank grows by on length and on width. Leave blank for 4 × board thickness"),
          ("capability.split_big_boxes", "Make long boxes in pieces", "bool", "A regular slotted box longer than your largest sheet is made in 2 or 4 pieces joined at the factory"),
          ("geometry.glue_flap_mm", "Glue flap", "mm", "Slotted boxes only. Tuck-end and die-cut styles size their own flap"),
@@ -147,9 +149,14 @@ RATE_SECTIONS = [
      "title": "Sheets and settings",          # 16 Dec: a corrugated-only factory that prints offset sets its press here too (its board goes through it)
      "intro": "Your sheets and press, and the margins a carton or wrap is laid out with. Set once.",
      "fields": [
-         ("capability.press_sheets_in", "Sheet sizes you buy", "sizes_in", "Inches, e.g. 20x30, 23x36. Each carton goes on the size with the least waste. Blank: your press size", CARD_OR_RIGID),
-         ("capability.press_max_mm", "Largest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press", "capability.print_methods~offset"),
-         ("capability.press_min_mm", "Smallest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 508 × 381 (20 × 15 in)", "capability.print_methods~offset"),
+         ("capability.press_sheets_mode", "Sheet sizes", "sheet_mode", "Only the sizes you buy, or any size between your limits", CARD_OR_RIGID),      # SHEETS_MATRIX S6
+         ("capability.press_sheets_in", "Sheet sizes you buy", "table:sheet_sizes_in", "Each carton goes on the size with the least board a carton", CARD_OR_RIGID + "&capability.press_sheets_mode!=range"),
+         ("carton.sheet_min_mm", "Smallest sheet you can get", "mm×mm", "Blank: no limit", CARD_OR_RIGID + "&capability.press_sheets_mode=range"),
+         ("carton.sheet_max_mm", "Largest sheet you can get", "mm×mm", "Blank: your machines' largest", CARD_OR_RIGID + "&capability.press_sheets_mode=range"),
+         ("capability.press_max_mm", "Largest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 1016 × 711 for a 40 × 28 in press. Needed before you publish", "capability.print_methods~offset"),
+         ("capability.press_min_mm", "Smallest sheet your press takes", "mm×mm", "Width × length in mm, e.g. 508 × 381 (20 × 15 in). Blank: no limit", "capability.print_methods~offset"),
+         ("carton.diecut_max_mm", "Die-cutter: largest sheet", "mm×mm", "For cartons not printed offset (plain, digital, screen). Blank: no limit", CARD),
+         ("carton.diecut_min_mm", "Die-cutter: smallest sheet", "mm×mm", "For cartons not printed offset. Blank: no limit", CARD),
          ("geometry.press_gripper_mm", "Offset press gripper", "mm", "The edge your offset press holds, left unprinted, added once to every sheet through it: mono cartons, rigid wraps and corrugated board printed offset", "capability.print_methods~offset"),
          ("capability.press_units", "Colours in one pass", "press_units", "4 on a 4-colour press. A job with more colours takes a second pass", "capability.print_methods~offset"),
          ("carton.layout.trim_mm", "Trim, each side", "mm", "Paper trimmed off each edge of the sheet. Blank: the value shown in grey", CARD_OR_RIGID),
@@ -201,7 +208,9 @@ RATE_SECTIONS = [
      ]},
     {"id": "rigid_sheets", "view": "factory", "tab": "rigid", "title": "Sheets and settings",
      "fields": [
-         ("rigid.board_sheet_mm", "Greyboard sheet you buy", "mm×mm", "Width × length in mm, e.g. 1016 × 762 (40 × 30 in)", RIGID),
+         ("rigid.board_sheets_mode", "Greyboard sheet sizes", "sheet_mode", "Only the sizes you buy, or any size up to your largest", RIGID),          # SHEETS_MATRIX S6
+         ("rigid.board_sheets", "Greyboard sheets you buy", "table:sheet_sizes_mm", "Each piece is cut from the sheet that wastes least", RIGID + "&rigid.board_sheets_mode!=range"),
+         ("rigid.board_range_max_mm", "Largest greyboard sheet you can get", "mm×mm", "Width × length in mm", RIGID + "&rigid.board_sheets_mode=range"),
          ("rigid.turn_in_mm", "Wrap turn-in", "mm", "Wrap folded over the edge into the box", RIGID),
          ("rigid.lid_clear_mm", "Lid clearance, each side", "mm", "Gap each side between base and lid", RIGID),
          ("rigid.wrap_gap_mm", "Gap between wraps", "mm", "Rigid wraps are cut one-up, so they need a gap. Blank: your litho-lam gap", RIGID),
@@ -999,6 +1008,7 @@ CHOICE_GROUPS = {
 }
 
 CHOICES = {
+    "sheet_mode": {"fixed": "Fixed sizes", "range": "Any size"},      # SHEETS_MATRIX S6 (help: only the sizes you buy, or any size between limits)
     "style": spec.ENUMS["style"],
     "ply": {3: "3-ply", 5: "5-ply", 7: "7-ply", 9: "9-ply"},
     "use": {"courier": "Courier and e-commerce", "retail": "Retail shelf", "gift": "Gifting", "bulk": "Bulk and industrial"},
@@ -1500,11 +1510,26 @@ def rigid_cut_needed(raw, made):
     return [p for p in need if p == "rigid.cut_per_blank_by_qty" or not _num(_raw_get(raw, p))]
 
 
+def sheets_needed(raw, made):
+    """SHEETS_MATRIX decision 2: the largest sheet of the main machine is the factory's own, never our default: the corrugated
+    sheet (makes corrugated), the offset press (prints offset), the greyboard sheets (rigid, fixed sizes)."""
+    cap = (raw or {}).get("capability") or {}
+    out = []
+    if "corrugated" in made and not pricing._pair(cap.get("max_sheet_mm")):
+        out.append("capability.max_sheet_mm")
+    if "offset" in (cap.get("print_methods") or []) and not pricing._pair(cap.get("press_max_mm")):
+        out.append("capability.press_max_mm")
+    r = (raw or {}).get("rigid") or {}
+    if "rigid" in made and r.get("board_sheets_mode") != "range" and not (r.get("board_sheets") or pricing._pair(r.get("board_sheet_mm"))):
+        out.append("rigid.board_sheets")
+    return out
+
+
 def own_rates_needed(raw):
     """15 Dec (panel matrix R4): a box type's own Surface finish, Effects and Packing rate falls back to Corrugated's. A factory that makes no
     corrugated can't see those, so each own rate it offers is needed (never a hidden value). [path], sorted."""
     made = pricing.materials_offered(raw)
-    out = rigid_cut_needed(raw, made) + duplex_needed(raw, made)
+    out = rigid_cut_needed(raw, made) + duplex_needed(raw, made) + sheets_needed(raw, made)
     if "corrugated" in made:
         return sorted(out)
     cap = (raw or {}).get("capability") or {}

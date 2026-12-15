@@ -77,7 +77,9 @@ class Wastage(unittest.TestCase):
     def test_press_sheets_read_width_first(self):            # bug 14: max and min in one orientation
         cap = pricing.DEFAULT_RATE_CARD["capability"]
         mx, mn = cap["press_max_mm"], cap["press_min_mm"]
-        self.assertEqual(mx[0] > mx[1], mn[0] > mn[1])
+        self.assertIsNone(mn)                                 # 16 Dec (SHEETS_MATRIX S3): no hidden smallest sheet
+        rc = pricing.full_rate_card({"capability": {"press_min_mm": [508, 381]}})
+        self.assertEqual(mx[0] > mx[1], rc["capability"]["press_min_mm"][0] > rc["capability"]["press_min_mm"][1])
 
 
 class Names(unittest.TestCase):

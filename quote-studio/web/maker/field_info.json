@@ -92,7 +92,7 @@
  {
   "key": "capability.press_min_mm",
   "label": "Offset press min sheet",
-  "text": "The smallest sheet your offset press can feed properly. A smaller job still runs on a sheet this size. So you pay for at least this much paper."
+  "text": "The smallest sheet your offset press can feed. A smaller layout is printed on this size. Blank: no limit."
  },
  {
   "key": "capability.min_qty",
@@ -3283,5 +3283,55 @@
   "key": "rigid.print.offset_makeready_extra",
   "label": "Make-ready, each extra colour",
   "text": "What each further colour adds. Blank: the same as the first."
+ },
+ {
+  "key": "capability.corr_sheets_mode",
+  "label": "Sheet sizes",
+  "text": "Any size between your smallest and largest corrugated sheet (cut to each job), or only the fixed sizes you buy."
+ },
+ {
+  "key": "capability.corr_sheets_in",
+  "label": "Sheet sizes you buy",
+  "text": "The corrugated sheet sizes you buy, one row each, in inches. Each box goes on the size with the least board a box."
+ },
+ {
+  "key": "capability.press_sheets_mode",
+  "label": "Sheet sizes",
+  "text": "Only the fixed sheet sizes you buy, or any size between the limits you can get (cut to each job)."
+ },
+ {
+  "key": "carton.sheet_min_mm",
+  "label": "Smallest sheet you can get",
+  "text": "The smallest carton board sheet you can get cut. Blank: no limit."
+ },
+ {
+  "key": "carton.sheet_max_mm",
+  "label": "Largest sheet you can get",
+  "text": "The largest carton board sheet you can get. Blank: your machines' largest."
+ },
+ {
+  "key": "carton.diecut_max_mm",
+  "label": "Die-cutter: largest sheet",
+  "text": "The largest sheet your die-cutter takes. Cartons not printed offset (plain, digital, screen) are limited by it, not by the offset press. Blank: no limit."
+ },
+ {
+  "key": "carton.diecut_min_mm",
+  "label": "Die-cutter: smallest sheet",
+  "text": "The smallest sheet your die-cutter can feed. Blank: no limit."
+ },
+ {
+  "key": "rigid.board_sheets_mode",
+  "label": "Greyboard sheet sizes",
+  "text": "Only the greyboard sheet sizes you buy, or any size up to the largest you can get."
+ },
+ {
+  "key": "rigid.board_sheets",
+  "label": "Greyboard sheets you buy",
+  "text": "Each greyboard size you buy, in mm. Each piece is cut from the sheet that wastes least."
+ },
+ {
+  "key": "rigid.board_range_max_mm",
+  "label": "Largest greyboard sheet you can get",
+  "text": "When any size can be had: the largest. Pieces are cut to their layout from it."
  }
 ]

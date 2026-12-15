@@ -35,7 +35,8 @@ def answered(raw):
     raw["commercial"] = {"margin_pct": 15, "charges_tools": True}           # 15 Dec (Factory matrix D3): plates and die, every type
     raw["capability"] = {"materials": ["corrugated"], "flute_combos": ["B"], "board_make": "auto", "print_methods": ["none", "flexo"],
                          "finishes": ["none"], "inserts": True, "max_colours": 2,
-                         "finishes_by_type": {"corrugated": ["none"]}, "inserts_by_type": {"corrugated": ["partition"]}}   # D1: per box type
+                         "finishes_by_type": {"corrugated": ["none"]}, "inserts_by_type": {"corrugated": ["partition"]},   # D1: per box type
+                         "max_sheet_mm": [1600, 1200]}                 # 16 Dec (SHEETS_MATRIX decision 2): the largest sheet is the factory's own
     raw["board_source"] = "reels"
     return raw
 

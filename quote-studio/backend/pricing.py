@@ -59,7 +59,10 @@ DEFAULT_RATE_CARD = {
         "split_big_boxes": True,          # C12: a slotted box too long for the sheet is made in 2 (or 4) pieces
         "litholam_seam": False,           # C12: a litho-lam top sheet over the press may be 2 sheets with a seam
         "press_max_mm": [1016, 711],      # offset press, 28 x 40 in
-        "press_min_mm": [508, 381],       # 20 x 15 in: width x length, as the max sheet (the gripper edge runs along the width)
+        "press_min_mm": None,             # SHEETS_MATRIX S3 (16 Dec): blank = no smallest sheet (was a hidden 508 x 381)
+        "press_sheets_mode": None,        # S6: "fixed" (the sizes bought) | "range" (any size between limits); None = fixed when sizes are saved
+        "corr_sheets_mode": None,         # S6 for corrugated: None / "range" = cut to size between the corrugated sheet limits | "fixed"
+        "corr_sheets_in": None,           # S6: corrugated sheet sizes bought, [[w, l] inches]
         "min_qty": 500,
         "monthly_capacity": 100000,
         "uses": ["courier", "retail", "gift", "bulk"],            # brand use cases served (spec usage keys)
@@ -398,6 +401,8 @@ DEFAULT_RATE_CARD = {
         # 15 Dec (mono v3): the carton's own sheet margins on the press sheet; blank = the geometry.press_* ones (a card saved before
         # this prices as it did). New factories are seeded 3 / 0 / 10: carton dies share cut lines, so the gap is 0.
         "layout": {"trim_mm": None, "gap_mm": None, "gripper_mm": None},
+        "sheet_min_mm": None, "sheet_max_mm": None,      # S6 range: the smallest / largest carton sheet you can get (blank = no limit)
+        "diecut_min_mm": None, "diecut_max_mm": None,    # M5: the die-cutter's sheet limits, for cartons not printed offset (blank = no limit)
         "glue_includes_cutting": None,    # 15 Dec: the Gluing summary also covers punching (one ₹ a carton); None = no
         "cut_methods": None,              # 15 Dec: the cutting methods the carton line runs: flat, rotary, digital. None = the operations the factory offers
         "rotary_die": {"die_base": None, "rule_per_inch": None, "setup": None, "per_1000": None},     # its own rotary-die rates; blank = the shared ones
@@ -416,7 +421,10 @@ DEFAULT_RATE_CARD = {
             "1.5": {"gsm": 950, "per_kg": 44}, "2.0": {"gsm": 1250, "per_kg": 42},
             "2.5": {"gsm": 1550, "per_kg": 42}, "3.0": {"gsm": 1850, "per_kg": 42},
         },
-        "board_sheet_mm": [1016, 762],    # greyboard sheet bought (40 × 30 in); pieces are guillotine-cut from it
+        "board_sheet_mm": [1016, 762],    # greyboard sheet bought (40 × 30 in); pieces are guillotine-cut from it (S6: the first of board_sheets)
+        "board_sheets": None,             # S6: greyboard sheets bought, [[w, l] mm]; None = [board_sheet_mm]
+        "board_sheets_mode": None,        # S6: "fixed" (default) | "range"
+        "board_range_max_mm": None,       # S6 range: the largest greyboard sheet you can get
         "board_waste_pct": 8,             # board lost beyond the sheet fit
         "kappa": {},                      # premium kappa board by thickness {mm: {gsm, per_kg}}; empty = not offered (R1)
         "wraps": {                        # wrap papers: ₹ per kg (needs GSM), per m², or per sheet (sheet_in), before
@@ -665,12 +673,16 @@ def validate_rate_card(rc):
     for key in CUT_BASIS_OPS:                                   # cutting run basis: a choice, or None (both, legacy)
         if (full["operations"].get(key) or {}).get("basis") not in (None,) + CUT_BASIS:
             bad.append(f"operations.{key}.basis")
-    for key in ("max_sheet_mm", "press_max_mm", "press_min_mm"):  # width × length: two sizes above zero
+    for key in ("max_sheet_mm", "press_max_mm"):  # width × length: two sizes above zero
         v = full["capability"].get(key)
         if not isinstance(v, list) or len(v) != 2 or any(isinstance(x, bool) or not isinstance(x, (int, float))
                                                          or x <= 0 for x in v):
             bad.append(f"capability.{key}")
     for p, v in (("capability.diecut_max_mm", full["capability"].get("diecut_max_mm")),            # optional [w, l] sizes
+                 ("capability.press_min_mm", full["capability"].get("press_min_mm")),
+                 ("carton.sheet_min_mm", full["carton"].get("sheet_min_mm")), ("carton.sheet_max_mm", full["carton"].get("sheet_max_mm")),
+                 ("carton.diecut_min_mm", full["carton"].get("diecut_min_mm")), ("carton.diecut_max_mm", full["carton"].get("diecut_max_mm")),
+                 ("rigid.board_range_max_mm", _rigid_rc(full).get("board_range_max_mm")),
                  ("carton.folder_gluer.min_mm", full["carton"]["folder_gluer"].get("min_mm")),
                  ("carton.folder_gluer.max_mm", full["carton"]["folder_gluer"].get("max_mm")),
                  ("rigid.machine.min_mm", _rigid_rc(full)["machine"].get("min_mm")),
@@ -743,10 +755,17 @@ def validate_rate_card(rc):
             bad.append("profile." + key)
     if pf.get("testing_lab") is not None and not isinstance(pf.get("testing_lab"), bool):
         bad.append("profile.testing_lab")
-    ps = full["capability"].get("press_sheets_in")             # mono carton sheet sizes bought: [[w, h] in inches]
-    if ps is not None and (not isinstance(ps, list) or any(not isinstance(x, list) or len(x) != 2 or any(
-            isinstance(y, bool) or not isinstance(y, (int, float)) or y <= 0 for y in x) for x in ps)):
-        bad.append("capability.press_sheets_in")
+    for p_, ps in (("capability.press_sheets_in", full["capability"].get("press_sheets_in")),     # sheet sizes bought: [[w, h]]
+                   ("capability.corr_sheets_in", full["capability"].get("corr_sheets_in")),
+                   ("rigid.board_sheets", _rigid_rc(full).get("board_sheets"))):
+        if ps is not None and (not isinstance(ps, list) or any(not isinstance(x, list) or len(x) != 2 or any(
+                isinstance(y, bool) or not isinstance(y, (int, float)) or y <= 0 for y in x) for x in ps)):
+            bad.append(p_)
+    for p_, v in (("capability.press_sheets_mode", full["capability"].get("press_sheets_mode")),
+                  ("capability.corr_sheets_mode", full["capability"].get("corr_sheets_mode")),
+                  ("rigid.board_sheets_mode", _rigid_rc(full).get("board_sheets_mode"))):
+        if v not in (None, "fixed", "range"):
+            bad.append(p_)
     sl = full["printing"].get("offset_slabs")                  # offset run by sheet slab (NEO M5)
     if sl is not None and (not isinstance(sl, dict) or any(k not in ("1000", "3000", "5000") or (v is not None and (
             isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)) for k, v in sl.items())):
@@ -2221,6 +2240,34 @@ def _geo(rc, key):
     return DEFAULT_RATE_CARD["geometry"][key] if v is None else v
 
 
+def _pair(v):
+    """A [w, l] size as typed (its orientation kept), or None when blank (SHEETS_MATRIX S3: a blank limit is no limit)."""
+    return list(v) if isinstance(v, (list, tuple)) and len(v) == 2 and all(_isnum(x) and x > 0 for x in v) else None
+
+
+def sheets_mode(rc, kind):
+    """S6: "fixed" (the sizes bought) or "range" (any size between limits) for kind carton | corrugated | greyboard."""
+    cap = rc["capability"]
+    if kind == "carton":
+        m = cap.get("press_sheets_mode")
+        return m if m in ("fixed", "range") else ("fixed" if cap.get("press_sheets_in") else "range")
+    if kind == "corrugated":
+        m = cap.get("corr_sheets_mode")
+        return "fixed" if m == "fixed" and cap.get("corr_sheets_in") else "range"
+    m = _rigid_rc(rc).get("board_sheets_mode")
+    return "range" if m == "range" and _pair(_rigid_rc(rc).get("board_range_max_mm")) else "fixed"
+
+
+def greyboard_sheets(rc):
+    """S6: the greyboard sheets a rigid box's pieces are cut from, [[w, l] mm]: the sizes bought (a card saved before: its one
+    board_sheet_mm), or the largest of the range."""
+    r = _rigid_rc(rc)
+    if sheets_mode(rc, "greyboard") == "range":
+        return [list(r["board_range_max_mm"])]
+    lst = [x for x in (r.get("board_sheets") or []) if _pair(x)]
+    return lst or [list(r.get("board_sheet_mm") or DEFAULT_RATE_CARD["rigid"]["board_sheet_mm"])]
+
+
 def offset_gripper(rc):
     """OFFSET_CORRUGATED_SHEET_MATRIX S3: the offset press's gripper edge (mm), one value for every job through the press:
     mono cartons, rigid wraps, on-flute sheets and corrugated board printed offset."""
@@ -2854,6 +2901,14 @@ def card_for_form(rc):
     BF the factory removes stays removed (C4)."""
     full = full_rate_card(rc)
     full["materials"]["paper_bf_whole"] = True
+    # SHEETS_MATRIX S6: the "Sheet sizes" choice written out as it prices today, so the page shows the right fields and a save keeps prices
+    full["capability"]["press_sheets_mode"] = sheets_mode(full, "carton")
+    full["capability"]["corr_sheets_mode"] = sheets_mode(full, "corrugated")
+    rg_s = full.get("rigid")
+    if isinstance(rg_s, dict):
+        rg_s["board_sheets_mode"] = sheets_mode(full, "greyboard")
+        if not rg_s.get("board_sheets") and rg_s["board_sheets_mode"] == "fixed":
+            rg_s["board_sheets"] = [list(x) for x in greyboard_sheets(full)]
     if flute_combos(full) is None:
         full["capability"]["flute_combos"] = derived_combos(full)
     if full["materials"].get("papers_stocked") is None:
@@ -3547,67 +3602,116 @@ def route_max_sheet(rc, route):
 
 # ---------------------------------------------------------------- layout
 
+def _sized(lays, w_in, h_in, margins, src):
+    for lay in lays:
+        lay["standard_sheet_in"] = [w_in, h_in]
+        lay["margins"] = dict(margins)
+        lay["sheet_src"] = src
+    return lays
+
+
+def _limited(lays, margins, mn, mn_src, mx=None, mx_src=None):
+    """SHEETS_MATRIX S5: each layout knows which smallest sheet (and largest) bounded it, for the working."""
+    for lay in lays:
+        lay["margins"] = dict(margins)
+        if mn and (lay["sheet_mm"][0] <= mn[0] + 0.05 or lay["sheet_mm"][1] <= mn[1] + 0.05):
+            lay["min_src"] = mn_src
+        if mx:
+            lay["max_mm"], lay["max_src"] = list(mx), mx_src
+    return lays
+
+
 def layout_options(s, rc, geo, route=None):
-    """Every sensible way to lay the blank out on a sheet this factory can run."""
+    """Every sensible way to lay the blank out on a sheet this factory can run. SHEETS_MATRIX (16 Dec): the sheet comes from the
+    factory's own "Sheet sizes" choice (S6: fixed sizes bought, or any size between limits) and fits every machine it goes
+    through (S2); a blank smallest sheet is no limit (S3); each layout names what bounded it (S5)."""
     cap = rc["capability"]
     bw, bh = geo["blank_mm"]
+    mu = _geo(rc, "max_ups")
+    mu = max(1, int(mu)) if _isnum(mu) else 24
+    corr_m = {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"), "end_trim": _geo(rc, "sheet_end_trim_mm")}
+    cmn = _pair(_geo(rc, "min_sheet_mm"))
     if s["print_method"] == "offset" and not _card(s) and s.get("route") not in ("rigid", "litholam"):
-        # OFFSET_CORRUGATED_SHEET_MATRIX (16 Dec): corrugated board printed offset is cut to its own layout with the corrugated
-        # sheet margins (S1), inside the offset press's largest and smallest sheet (S2), plus the offset press gripper (S3).
-        # Never the carton paper sizes bought, never the carton margins.
+        # OFFSET_CORRUGATED_SHEET_MATRIX: corrugated board printed offset: its own sheet and margins, inside the offset press, + the press gripper
         mx = sorted(route_max_sheet(rc, route) if route else cap["max_sheet_mm"])
-        pmx, pmn = sorted(cap["press_max_mm"]), sorted(cap["press_min_mm"])
-        mn = _geo(rc, "min_sheet_mm")
-        mn = sorted(mn) if isinstance(mn, (list, tuple)) and len(mn) == 2 and all(_isnum(x) for x in mn) else [0, 0]
-        mu = _geo(rc, "max_ups")
+        pmx, pmn = sorted(cap["press_max_mm"]), _pair(cap.get("press_min_mm"))
+        pmn = sorted(pmn) if pmn else None
+        cmn = sorted(cmn) if cmn else None
         grip = offset_gripper(rc)
-        mg_ = {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"), "end_trim": _geo(rc, "sheet_end_trim_mm"), "gripper": grip}
+        mg_ = {**corr_m, "gripper": grip, "offset_board": True}
+        top = [min(mx[0], pmx[0]), min(mx[1], pmx[1])]
         if own_ups(s.get("sheet_override")):
-            return [custom_layout(bw, bh, s["sheet_override"], mg_, [min(mx[0], pmx[0]), min(mx[1], pmx[1])])]   # UPS_EDIT_MATRIX: its own layout
-        return [{**lay, "margins": {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"), "end_trim": _geo(rc, "sheet_end_trim_mm"),
-                                    "gripper": grip, "offset_board": True}}
-                for lay in dieline.layouts(bw, bh, min(mx[0], pmx[0]), min(mx[1], pmx[1]), max(mn[0], pmn[0]), max(mn[1], pmn[1]),
-                                           gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"), gripper=grip,
-                                           end_trim=_geo(rc, "sheet_end_trim_mm"), max_ups=max(1, int(mu)) if _isnum(mu) else 24)]
-    if (s["print_method"] == "offset" and not geo.get("litho_seam")) or _card(s):   # litho-lam top sheet, or carton board, on the press
+            return [custom_layout(bw, bh, s["sheet_override"], mg_, top)]   # UPS_EDIT_MATRIX: its own layout
+        if sheets_mode(rc, "corrugated") == "fixed":       # S6: the corrugated sheet sizes bought
+            out = []
+            for w_in, h_in in cap["corr_sheets_in"]:
+                w, h = w_in * MM_PER_IN, h_in * MM_PER_IN
+                if not _too_big([w, h], top):
+                    out += _sized(dieline.layouts(bw, bh, w, h, w, h, gap=corr_m["gap"], trim=corr_m["trim"], gripper=grip,
+                                                  end_trim=corr_m["end_trim"], max_ups=mu), w_in, h_in, mg_, "corrugated sheet you buy")
+            return out
+        lo = [max((cmn or [0, 0])[0], (pmn or [0, 0])[0]), max((cmn or [0, 0])[1], (pmn or [0, 0])[1])]
+        lo_src = ("your offset press's smallest sheet" if pmn and (not cmn or pmn[0] > cmn[0] or pmn[1] > cmn[1])
+                  else "your smallest corrugated sheet")
+        return _limited(dieline.layouts(bw, bh, top[0], top[1], lo[0], lo[1], gap=corr_m["gap"], trim=corr_m["trim"], gripper=grip,
+                                        end_trim=corr_m["end_trim"], max_ups=mu), mg_, lo if any(lo) else None, lo_src)
+    if (s["print_method"] == "offset" and not geo.get("litho_seam")) or _card(s):   # carton board (any print), an on-flute sheet, or a rigid wrap
         card = _card(s) or s.get("route") == "rigid"     # 15 Dec (R-D6): a rigid wrap uses the Carton line's margins too
         ov = s.get("sheet_override")
-        press = {"gap": _press_geo(rc, "gap", card), "trim": _press_geo(rc, "trim", card), "gripper": _press_geo(rc, "gripper", card)}
+        on_press = s["print_method"] == "offset" or s.get("route") == "rigid"
+        press = {"gap": _press_geo(rc, "gap", card), "trim": _press_geo(rc, "trim", card), "gripper": _press_geo(rc, "gripper", card) if on_press else 0}
         if s.get("route") == "rigid":                     # wraps are cut one-up: their own gap (blank = the litho-lam press gap)
             wg = ((rc.get("rigid") or {}).get("wrap_gap_mm"))
             press["gap"] = wg if _isnum(wg) else _geo(rc, "press_gap_mm")
+        if on_press:                                      # S2: the offset press bounds what it prints
+            mmx, mmn, msrc = list(cap["press_max_mm"]), _pair(cap.get("press_min_mm")), "your offset press"
+        else:                                             # M5: a carton not printed offset never goes on the press: the die-cutter bounds it
+            cb_ = rc.get("carton") or {}
+            mmx, mmn, msrc = _pair(cb_.get("diecut_max_mm")), _pair(cb_.get("diecut_min_mm")), "your die-cutter"
         if own_ups(ov):
-            return [custom_layout(bw, bh, ov, press, cap["press_max_mm"])]      # UPS_EDIT_MATRIX: its own layout (card, on flute, a rigid wrap)
+            return [custom_layout(bw, bh, ov, press, mmx)]      # UPS_EDIT_MATRIX: its own layout (card, on flute, a rigid wrap)
         if card and isinstance(ov, dict) and isinstance(ov.get("sheet_mm"), (list, tuple)) and len(ov["sheet_mm"]) == 2:
             return [_override_layout(s, rc, bw, bh, ov, card=True)]        # 15 Dec: the sheet and ups typed for this carton quote
-        std = cap.get("press_sheets_in") or []
-        out = []
-        for w_in, h_in in std:                              # the factory buys standard sheet sizes
-            w, h = w_in * MM_PER_IN, h_in * MM_PER_IN
-            if any(a > b + 1 for a, b in zip(sorted((w, h)), sorted(cap["press_max_mm"]))):
-                continue
-            for lay in dieline.layouts(bw, bh, w, h, w, h, **press):
-                lay["standard_sheet_in"] = [w_in, h_in]
-                lay["margins"] = dict(press)              # 16 Dec (PRICE_WORKING_MATRIX §7): the working shows the sheet sum
-                out.append(lay)
-        if out:
-            return out
-        return [{**lay, "margins": dict(press), "press_min_mm": list(cap["press_min_mm"]), "press_max_mm": list(cap["press_max_mm"])}
-                for lay in dieline.layouts(bw, bh, *cap["press_max_mm"], *cap["press_min_mm"], **press)]
+        if sheets_mode(rc, "carton") == "fixed":         # S6: the sizes bought
+            out = []
+            for w_in, h_in in cap.get("press_sheets_in") or []:
+                w, h = w_in * MM_PER_IN, h_in * MM_PER_IN
+                if mmx and any(a > b + 1 for a, b in zip(sorted((w, h)), sorted(mmx))):
+                    continue
+                out += _sized(dieline.layouts(bw, bh, w, h, w, h, **press), w_in, h_in, press, "sheet you buy")
+            if out:
+                return out
+        cb_ = rc.get("carton") or {}                      # S6 range: any size between your limits, inside the machine's
+        smx, smn = _pair(cb_.get("sheet_max_mm")), _pair(cb_.get("sheet_min_mm"))
+        if smx or smn:                                    # the machine's limits and yours, compared small side to small side
+            big = [1e5, 1e5]
+            top = [min(a, b) for a, b in zip(sorted(mmx) if mmx else big, sorted(smx) if smx else big)]
+            lo = [max(a, b) for a, b in zip(sorted(mmn) if mmn else [0, 0], sorted(smn) if smn else [0, 0])]
+        else:                                             # the machine's own orientation, as before
+            top = list(mmx) if mmx else [1e5, 1e5]
+            lo = list(mmn) if mmn else [0, 0]
+        lo_src = f"{msrc}'s smallest sheet" if mmn and (not smn or mmn[0] >= smn[0]) else "your smallest sheet you can get"
+        return [{**lay, "press_min_mm": list(mmn) if mmn else None, "press_max_mm": list(mmx) if mmx else None}
+                for lay in _limited(dieline.layouts(bw, bh, top[0], top[1], lo[0], lo[1], **press), press, lo if any(lo) else None, lo_src,
+                                    mmx, f"{msrc}'s largest sheet")]
     ov = s.get("sheet_override")
+    corr_g = {**corr_m, "gripper": _num(_geo(rc, "sheet_gripper_mm"))}
+    mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
     if own_ups(ov):                                           # UPS_EDIT_MATRIX: the factory's own layout for this quote
-        return [custom_layout(bw, bh, ov, {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"),
-                                           "end_trim": _geo(rc, "sheet_end_trim_mm"), "gripper": _num(_geo(rc, "sheet_gripper_mm"))},
-                              route_max_sheet(rc, route) if route else cap["max_sheet_mm"])]
+        return [custom_layout(bw, bh, ov, corr_g, mx)]
     if isinstance(ov, dict) and isinstance(ov.get("sheet_mm"), (list, tuple)) and len(ov["sheet_mm"]) == 2:
         return [_override_layout(s, rc, bw, bh, ov)]          # 13 Dec (P3): the factory typed its own sheet and ups for this quote
-    mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
-    mn = _geo(rc, "min_sheet_mm")
-    mn = mn if isinstance(mn, (list, tuple)) and len(mn) == 2 and all(_isnum(x) for x in mn) else (0, 0)
-    mu = _geo(rc, "max_ups")
-    return dieline.layouts(bw, bh, *mx, *mn, gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"),
-                           gripper=_num(_geo(rc, "sheet_gripper_mm")), end_trim=_geo(rc, "sheet_end_trim_mm"),      # 14 Dec: the gripper was never applied here
-                           max_ups=max(1, int(mu)) if _isnum(mu) else 24)
+    if sheets_mode(rc, "corrugated") == "fixed":            # S6: the corrugated sheet sizes bought
+        out = []
+        for w_in, h_in in cap["corr_sheets_in"]:
+            w, h = w_in * MM_PER_IN, h_in * MM_PER_IN
+            if not _too_big([w, h], mx):
+                out += _sized(dieline.layouts(bw, bh, w, h, w, h, gap=corr_g["gap"], trim=corr_g["trim"], gripper=corr_g["gripper"],
+                                              end_trim=corr_g["end_trim"], max_ups=mu), w_in, h_in, corr_g, "corrugated sheet you buy")
+        return out
+    mn = cmn or (0, 0)
+    return _limited(dieline.layouts(bw, bh, *mx, *mn, gap=corr_g["gap"], trim=corr_g["trim"], gripper=corr_g["gripper"],
+                                    end_trim=corr_g["end_trim"], max_ups=mu), corr_g, cmn, "your smallest corrugated sheet")
 
 
 def own_ups(ov):
@@ -4255,15 +4359,20 @@ def _rigid_layouts(s, rc, rg):
     """Board pieces on the greyboard sheet and wrap blanks on the press sheet, one layout per part (least sheet per
     piece; the sheet is cut to the layout, so offcuts go to smaller pieces). None in a slot when a piece doesn't fit."""
     r = _rigid_rc(rc)
-    sw, sh = (r.get("board_sheet_mm") or DEFAULT_RATE_CARD["rigid"]["board_sheet_mm"])[:2]
+    sheets = greyboard_sheets(rc)                     # SHEETS_MATRIX S6: every sheet you buy (or the largest you can get)
+    sw, sh = sheets[0][:2]
     out = []
     for p in rg["parts"]:
         row = {"name": p["name"], "count": p["count"], "board": None, "wrap": None, "wrap_mm": p.get("wrap_mm")}
         mine = (((s.get("sheet_override") or {}).get("parts") or {}).get(p["name"]) or {})      # UPS_EDIT_MATRIX U5: a part's own layout
         if p.get("board_mm"):
-            row["board"] = (custom_layout(p["board_mm"][0], p["board_mm"][1], mine["board"], {"gap": RIGID_BOARD_GAP_MM, "trim": RIGID_BOARD_TRIM_MM}, [sw, sh])
-                            if own_ups(mine.get("board")) else
-                            dieline.best_layout(p["board_mm"][0], p["board_mm"][1], sw, sh, gap=RIGID_BOARD_GAP_MM, trim=RIGID_BOARD_TRIM_MM) or False)
+            if own_ups(mine.get("board")):
+                row["board"] = custom_layout(p["board_mm"][0], p["board_mm"][1], mine["board"], {"gap": RIGID_BOARD_GAP_MM, "trim": RIGID_BOARD_TRIM_MM},
+                                             max(sheets, key=lambda x: x[0] * x[1]))
+            else:                                     # each sheet you buy: the layout with the least board a piece wins
+                cands = [dict(l_, bought_mm=list(x[:2])) for x in sheets
+                         for l_ in [dieline.best_layout(p["board_mm"][0], p["board_mm"][1], x[0], x[1], gap=RIGID_BOARD_GAP_MM, trim=RIGID_BOARD_TRIM_MM)] if l_]
+                row["board"] = min(cands, key=lambda l_: (l_["m2_per_box"], -l_["ups"])) if cands else False
         if p.get("wrap_mm"):
             lays = layout_options({"print_method": "offset", "route": "rigid", "sheet_override": mine.get("wrap")}, rc, {"blank_mm": p["wrap_mm"]})
             row["wrap"] = min(lays, key=lambda l: (round(l["m2_per_box"] * 100, 2), -l["ups"])) if lays else False
@@ -4614,7 +4723,8 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
                    "board": ({"ups": lay["board"]["ups"], "sheet_mm": lay["board"]["sheet_mm"], "sheet_m2": lay["board"]["sheet_m2"],
                               "sheets": math.ceil(q * p["count"] / lay["board"]["ups"]), "cols": lay["board"]["cols"], "rows": lay["board"]["rows"],
                               "rotated": lay["board"]["rotated"], "margins": {"gap": RIGID_BOARD_GAP_MM, "trim": RIGID_BOARD_TRIM_MM, "gripper": 0},
-                              "override": lay["board"].get("override"), "fits": lay["board"].get("fits", True), "short_mm": lay["board"].get("short_mm")}
+                              "override": lay["board"].get("override"), "fits": lay["board"].get("fits", True), "short_mm": lay["board"].get("short_mm"),
+                              "bought_mm": lay["board"].get("bought_mm")}
                              if lay["board"] else None),
                    "wrap": ({"ups": lay["wrap"]["ups"], "sheet_mm": lay["wrap"]["sheet_mm"], "sheet_m2": lay["wrap"]["sheet_m2"],
                              "net": q * p["count"] / lay["wrap"]["ups"], "cols": lay["wrap"].get("cols"), "rows": lay["wrap"].get("rows"),
@@ -6341,7 +6451,9 @@ def _debug_trace(out, s, rc):
         sh = lay["rows"] * bh + (lay["rows"] - 1) * gap + 2 * etrim + grip
         std_in = lay.get("standard_sheet_in")
         mine = bool(lay.get("own_ups"))                  # UPS_EDIT_MATRIX U6: the factory's own layout shows the same sums, marked "yours"
-        why_up = ("your sheet" if mine else f"your {std_in[0]:g} × {std_in[1]:g} in sheet" if std_in else "your smallest sheet")
+        where_ = "Corrugated" if not card and "corrugated" in str(lay.get("min_src", "")) else "Mono carton"
+        why_up = ("your sheet" if mine else f"your {std_in[0]:g} × {std_in[1]:g} in sheet" if std_in        # SHEETS_MATRIX S5: name the limit and its place
+                  else f"{lay['min_src']}, Factory → {where_} → Sheets and settings" if lay.get("min_src") else "your smallest sheet")
         up_to = lambda got, want: (f" → {mm(want)} ({why_up}" + (f", {mm(got - want)} short" if got - want > 0.5 else "") + ")"
                                    if abs(got - want) > 0.05 else "")
         ovr = bool(lay.get("override")) and not mine     # P3: a sheet + total ups typed for this quote: no layout arithmetic to show
@@ -6654,7 +6766,7 @@ def _debug_vars_rigid(out, s, rc):
     kind = "kappa" if s.get("board_kind") == "kappa" else "greyboard"
     gk = _gb_key(s["greyboard_mm"])
     add("Board", f"{c['gb_label']}, {c['gb_kg_m2'] * 1000:,.0f} g/m²", f"₹{c['gb_per_kg']:g}/kg", f"rigid.{kind}.{gk}.per_kg")
-    add("Board sheet", "Greyboard sheet you buy", " × ".join(f"{x:g}" for x in (r.get("board_sheet_mm") or [])) + " mm", "rigid.board_sheet_mm")
+    add("Board sheet", "Greyboard sheets you buy", " · ".join(" × ".join(f"{x:g}" for x in g_) for g_ in greyboard_sheets(rc)) + " mm", "rigid.board_sheets")
     if c["board_freight_pct"]:
         add("Board freight", "Inward freight on greyboard", f"{c['board_freight_pct']:g}%", "rigid.board_freight_pct")
     add("Turn-in", "Wrap folded over each edge", f"{_num(r.get('turn_in_mm')):g} mm", "rigid.turn_in_mm")
@@ -6735,9 +6847,11 @@ def _debug_trace_rigid(out, s, rc):
         elif lay.get("press_max_mm"):
             expr += f" · the sheet is cut to this size (your press takes up to {mm(lay['press_max_mm'])})"
         return [name, expr, f"{lay['ups']} up on {mm(lay['sheet_mm'])}"]
-    bought = (_rigid_rc(rc).get("board_sheet_mm") or [])[:2]
-    rows = [["Greyboard sheet you buy", "Factory → Rigid → Sheets and settings", mm(bought)]]
-    rows += [sheet_row(f"{p['name']}: board", p["board_mm"], p["board"], bought) for p in parts if p["board"]]
+    gsheets = greyboard_sheets(rc)                    # SHEETS_MATRIX S6: every greyboard sheet you buy (or the largest you can get)
+    bought = gsheets[0][:2]
+    rows = [["Greyboard sheets" + (" (largest you can get)" if sheets_mode(rc, "greyboard") == "range" else " you buy"),
+             "Factory → Rigid → Sheets and settings", " · ".join(mm(x) for x in gsheets)]]
+    rows += [sheet_row(f"{p['name']}: board", p["board_mm"], p["board"], p["board"].get("bought_mm") or bought) for p in parts if p["board"]]
     rows += [sheet_row(f"{p['name']}: wrap", p["wrap_mm"], p["wrap"], None) for p in parts if p["wrap"]]
     rows.append("Each piece uses the layout with the least sheet a box among those that fit.")
     sec("2 · Sheet and ups", rows)

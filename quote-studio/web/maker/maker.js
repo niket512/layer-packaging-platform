@@ -992,6 +992,13 @@ function fieldInput(path, label, unit, help) {
     input = otherCharges(path);
   } else if (unit === 'table:grades') {
     input = gradesEditor(path);
+  } else if (unit === 'sheet_mode') {                // 16 Dec (SHEETS_MATRIX S6): fixed sizes or any size between limits; the other choice's fields hide, their values stay
+    const ch = S.cat.choices.sheet_mode || { fixed: 'Fixed sizes', range: 'Any size' };
+    input = el('div', { class: 'seg sheetmode', role: 'group', 'aria-label': label },
+      Object.entries(ch).map(([k, tx]) => el('button', { type: 'button', class: val === k ? 'on' : '', 'aria-pressed': String(val === k), onclick: () => change(k, true) }, tx)));
+    rowOK = true;
+  } else if (unit === 'table:sheet_sizes_in' || unit === 'table:sheet_sizes_mm') {
+    input = sheetSizesTable(path, label, unit, val, change);
   } else if (unit === 'sizes_in') {                  // mono carton board sheets bought: "20x30, 23x36" (inches)
     rowOK = true;
     const txt = Array.isArray(val) ? val.map(p => p.join('x')).join(', ') : '';
@@ -1626,6 +1633,65 @@ const slabHosts = new Set();
 function refreshSlabKg() { for (const h of slabHosts) { if (h.isConnected) h.refreshKg?.(); else slabHosts.delete(h); } }
 
 // ---------------------------------------------------------------- other charges: name, basis, ₹ (margin applies)
+// 16 Dec (SHEETS_MATRIX S3a, S4): sheet sizes a factory buys, a small spreadsheet table. Inch table: width, length (in) and the mm shown; mm table: the inches shown.
+// Rows with both numbers > 0 are saved as [w, l]; an incomplete row stays on screen (kept in SHEET_ROWS so typing survives a redraw), amber, never saved.
+const SHEET_ROWS = {};
+function sheetSizesTable(path, label, unit, val, change) {
+  const inch = unit === 'table:sheet_sizes_in', u = inch ? 'in' : 'mm';
+  const saved = () => (Array.isArray(get(S.draft, path)) ? get(S.draft, path) : []).filter(p => Array.isArray(p) && p.length === 2);
+  const key = JSON.stringify(saved());
+  let rows = SHEET_ROWS[path] && SHEET_ROWS[path].key === key ? SHEET_ROWS[path].rows : saved().map(p => ({ w: p[0], l: p[1] }));
+  SHEET_ROWS[path] = { key, rows };
+  const ok = r => Number(r.w) > 0 && Number(r.l) > 0;
+  const toMm = n => (inch ? n * 25.4 : n);
+  const pressMax = path === 'capability.press_sheets_in' ? get(S.draft, 'capability.press_max_mm') : null;
+  const sorted = r => [toMm(Number(r.w)), toMm(Number(r.l))].sort((a, b) => a - b);
+  const conv = r => (!ok(r) ? '' : inch ? `${Math.round(r.w * 25.4).toLocaleString('en-IN')} × ${Math.round(r.l * 25.4).toLocaleString('en-IN')}`
+    : `${+(r.w / 25.4).toFixed(2)} × ${+(r.l / 25.4).toFixed(2)} in`);      // UNITS_MATRIX U4: trailing zeros dropped
+  const host = el('div', { class: 'sheetsz' });
+  const persist = () => {
+    const out = rows.filter(ok).map(r => [Number(r.w), Number(r.l)]);
+    SHEET_ROWS[path].key = JSON.stringify(out);
+    change(out.length ? out : null);
+  };
+  const noteFor = (r, i) => {
+    if (!ok(r)) return '';
+    const [a, b] = sorted(r);
+    const q = x => Math.round(x * 100);
+    if (rows.some((o, j) => j !== i && ok(o) && sorted(o).map(q).join() === [a, b].map(q).join())) return 'Already listed';
+    if (Array.isArray(pressMax) && Number(pressMax[0]) > 0 && Number(pressMax[1]) > 0) {
+      const [pa, pb] = [Number(pressMax[0]), Number(pressMax[1])].sort((x, y) => x - y);
+      if (a > pa + 0.5 || b > pb + 0.5) return 'Larger than your press: not used';
+    }
+    return '';
+  };
+  const paint = () => host.querySelectorAll('.szrow').forEach((n, i) => {
+    const r = rows[i]; if (!r) return;
+    n.classList.toggle('partial', !ok(r));
+    const c = n.querySelector('.szmm'); if (c) c.textContent = conv(r);
+    const msg = noteFor(r, i), nt = n.querySelector('.sznote');
+    if (nt) { nt.textContent = msg; nt.hidden = !msg; }
+  });
+  const cell = (r, k, aria) => el('input', { type: 'number', step: 'any', min: 0, value: r[k] ?? '', 'aria-label': aria, 'data-k': k,
+    oninput: e => { r[k] = e.target.value === '' ? '' : Number(e.target.value); persist(); paint(); } });
+  function draw() {
+    host.replaceChildren(...[
+      rows.length ? sheetHeadRow(TABLE_HEADS[unit]) : null,
+      ...rows.map((r, i) => el('div', { class: 'szrow', 'data-rk': [...path.split('.'), String(i)].join('|') },
+        cell(r, 'w', `${label}, size ${i + 1}, width in ${u}`), cell(r, 'l', `${label}, size ${i + 1}, length in ${u}`),
+        el('span', { class: 'muted szmm' }, conv(r)),
+        el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove size ${i + 1}`, onclick: () => { rows.splice(i, 1); persist(); draw(); } }, 'Remove'),
+        el('div', { class: 'help onote sznote', hidden: true }))),
+      el('button', { type: 'button', class: 'btn line sm', onclick: () => {
+        rows.push({ w: '', l: '' }); draw();
+        const last = host.querySelectorAll('.szrow input[data-k=w]'); last[last.length - 1]?.focus();
+      } }, '+ Add a size')].filter(Boolean));
+    paint();
+  }
+  draw();
+  return host;
+}
+
 function otherCharges(path) {
   const rows = () => get(S.draft, path) || [];
   const host = el('div', { class: 'others' });
@@ -2689,7 +2755,7 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
   'table:duplex_white_bf': ['materials.duplex_white_back_per_kg', 'duplex, white back'] };
 const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
-  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
+  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();
@@ -3474,6 +3540,15 @@ function secBody(sec) {
 
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
   if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
+  if (sec.id === 'geometry' && sec.tab === 'corrugated') {          // 16 Dec (SHEETS_MATRIX S2): the offset press is one machine; its limits live on Mono carton
+    const by = get(S.draft, 'capability.print_methods_by_type.corrugated'), meths = Array.isArray(by) ? by : (get(S.draft, 'capability.print_methods') || []);
+    const tabs = quoteTabs(), pr = k => { const v = get(S.draft, k); return Array.isArray(v) && Number(v[0]) > 0 && Number(v[1]) > 0 ? `${num(v[0])} × ${num(v[1])} mm` : null; };
+    if (madeTypes(S.draft).includes('corrugated') && meths.includes('offset') && (tabs.includes('carton') || tabs.includes('rigid'))) {
+      const g = get(S.draft, 'geometry.press_gripper_mm');
+      body.append(el('div', { class: 'help sheetpressnote' }, `Offset press: largest ${pr('capability.press_max_mm') || 'not set'}, ${pr('capability.press_min_mm') ? 'smallest ' + pr('capability.press_min_mm') : 'no smallest sheet'}, gripper ${g != null && g !== '' ? num(g) + ' mm' : 'none'}. Set in Mono carton → Sheets and settings. `,
+        el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', 'carton_line') }, 'Open')));
+    }
+  }
   if (sec.id === 'rigid_extras') {                                  // T3: a fitting set earlier is still added; say so under the one rate
     const fit = get(S.draft, 'rigid.extras.handle_fit');
     const n = body.querySelector('[data-path="rigid.extras.rope_handle_pair"]');
