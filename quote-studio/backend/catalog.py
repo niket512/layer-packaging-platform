@@ -82,9 +82,9 @@ RATE_SECTIONS = [
      "fields": [
          ("capability.flute_combos", "Wall construction", "combos", "Tick each flute combination you make. Single wall is 3-ply, double wall 5-ply, triple wall 7-ply"),
          ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
-         ("materials.papers_stocked", "Papers you stock", "table:papers", "The GSMs you keep for each paper. Grades are checked against these", "board_source=reels|board_source=both"),
          ("capability.outside_faces", "Outside papers", "multi:outside_faces", "The papers a brand can have on the outside of a box. Brown kraft is always offered", "capability.materials~corrugated"),     # 16 Dec (FACTORY_FIRST_MATRIX F2-F4)
          ("capability.inside_faces", "Inside papers", "multi:inside_faces", "The papers a brand can have on the inside", "capability.materials~corrugated"),
+         ("materials.papers_stocked", "Papers you stock", "table:papers", "The GSMs you keep for each paper. Grades are checked against these", "board_source=reels|board_source=both"),
      ]},
     {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "capability.max_sheet_mm"], "title": "Sheets and settings",
      "intro": "How the blank is sized and laid on a sheet, the sheets your machines take, and your corrugator's settings. Set once.",
