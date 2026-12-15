@@ -3660,7 +3660,7 @@ def _override_layout(s, rc, bw, bh, ov, card=False):
             "utilisation": round(min(1.0, n * bw * bh / (w * l)), 3), "override": True, "fits": any(x["ups"] >= n for x in fit)}
 
 
-def choose_plan(s, rc, geo, board, q=None):
+def choose_plan(s, rc, geo, board, q=None, detail=None):
     """Cheapest (cutting route, board source, sheet layout) at quantity q (default: the ordered one), tooling
     included. Returns the best plan and the best price for each cutting route, for the explanation."""
     q, best, per_route = q or s["quantity"], None, {}
@@ -3672,12 +3672,17 @@ def choose_plan(s, rc, geo, board, q=None):
             lays = fit or lays                        # (more ups than the sheet takes: a new die after all)
         for src in (["carton"] if _card(s) else board_sources(rc)):
             for lay in lays:
-                landed = _at_quantity(q, s, rc, geo, lay, board, route, src)["landed_per_box"]
+                at = _at_quantity(q, s, rc, geo, lay, board, route, src)
+                landed = at["landed_per_box"]          # (price a box + one-time ÷ boxes: ranks the same as the order total)
                 key = (landed, -lay["ups"])
                 if best is None or key < best[0]:
                     best = (key, route, src, lay)
                 if route not in per_route or landed < per_route[route]:
                     per_route[route] = landed
+                    if detail is not None:             # DIE_SEPARATE_MATRIX D2: each method as price a box + one-time = order
+                        detail[route] = {"per_box": at["per_box"], "qty": q, "one_time": [{"label": o.get("label"), "key": o.get("key"), "inr": o.get("inr")}
+                                         for o in at.get("one_time") or [] if _num(o.get("inr")) > 0 and not o.get("reused")],
+                                         "order": round(at["per_box"] * q + at.get("one_time_total", 0), 2)}
     return best, per_route
 
 
@@ -4707,7 +4712,10 @@ def _quote_rigid(s, rc, maker, breaks):
     out["board_source"] = "greyboard"
     opts = [sel] if make != "both" or not rigid_machine_fits(s, rc) else [_rigid_at_quantity(q_main, s, rc, rg, lays, c) for c in ("hand", "machine")]
     out["route_options"] = sorted(({"route": "rigid_" + o["rigid"]["make"], "label": ROUTE_LABEL["rigid_" + o["rigid"]["make"]],
-                                    "landed_per_box": o["landed_per_box"]} for o in opts), key=lambda x: x["landed_per_box"])
+                                    "landed_per_box": o["landed_per_box"], "per_box": o["per_box"], "qty": o["qty"],
+                                    "one_time": [{"label": x.get("label"), "key": x.get("key"), "inr": x.get("inr")} for x in o.get("one_time") or []
+                                                 if _num(x.get("inr")) > 0 and not x.get("reused")],
+                                    "order": round(o["per_box"] * o["qty"] + o.get("one_time_total", 0), 2)} for o in opts), key=lambda x: x["landed_per_box"])
     out["routing"] = sel["routing"]
     new_die = s["design_status"] != "repeat"
     lead_days = int(_num(_rigid_rc(rc).get("lead_days"))) + (rc["commercial"]["lead"]["new_die"] if new_die else 0) + _extra_pass_days(s, rc)
@@ -4722,7 +4730,7 @@ def _quote_rigid(s, rc, maker, breaks):
 def _explain_rigid(s, rg, board, sel, rc, route_options):
     L, W, H = rg["inner_mm"]
     tot, rr = rg["totals"], sel["rigid"]
-    others = [f"{o['label']} ₹{o['landed_per_box']:.2f}" for o in route_options if o["route"] != "rigid_" + rr["make"]]
+    others = [f"{o['label']} ₹{o['order']:,.0f} order" for o in route_options if o["route"] != "rigid_" + rr["make"] and "order" in o]
     out = [
         f"Inside {L:.0f} × {W:.0f} × {H:.0f} mm → outside {rg['outer_mm'][0]:.0f} × {rg['outer_mm'][1]:.0f} × "
         f"{rg['outer_mm'][2]:.0f} mm ({rg['greyboard_mm']:g} mm greyboard).",
@@ -4883,11 +4891,13 @@ def quote(spec, rate_card, maker=None, breaks=None):
     }
     if cannot:
         return out
-    plan, per_route = choose_plan(s, rc, geo, board)
+    route_detail = {}
+    plan, per_route = choose_plan(s, rc, geo, board, detail=route_detail)
     if plan is None:                                   # C12: in pieces, or with a seam, before giving up
         geo2, why = big_box(s, rc, geo)
         if geo2:
-            plan, per_route = choose_plan(s, rc, geo2, board)
+            route_detail = {}
+            plan, per_route = choose_plan(s, rc, geo2, board, detail=route_detail)
         if plan is None:                               # the reason stays; what to do instead is a suggestion
             out.update(can_make=False, cannot=["Box is larger than the biggest sheet"], status_hint="cannot",
                        **({"suggest": why} if why else {}))
@@ -4914,7 +4924,7 @@ def quote(spec, rate_card, maker=None, breaks=None):
         out["review"] = list(out["review"]) + ["Your sheet is smaller than our blank for this design: the price follows your sheet. Check the size."]
         out["status_hint"] = "needs_review"
     out.update(layout=layout, route=route, board_source=src,
-               route_options=[{"route": r, "label": ROUTE_LABEL[r], "landed_per_box": round(v, 2)}
+               route_options=[{"route": r, "label": ROUTE_LABEL[r], "landed_per_box": round(v, 2), **route_detail.get(r, {})}
                               for r, v in sorted(per_route.items(), key=lambda x: x[1])])
 
     q_main = s["quantity"]
@@ -4923,10 +4933,11 @@ def quote(spec, rate_card, maker=None, breaks=None):
     def at_break(q):                                   # every break re-plans: more boxes can justify more ups
         if q == q_main:
             return _at_quantity(q, s, rc, geo, layout, board, route, src)
-        p_, _r = choose_plan(s, rc, geo, board, q)
+        d_ = {}
+        p_, _r = choose_plan(s, rc, geo, board, q, detail=d_)
         _k, r_, src_, lay_ = p_
         return {**_at_quantity(q, s, rc, geo, lay_, board, r_, src_), "plan": {"route": r_, "ups": lay_["ups"], "board_source": src_,
-                "layout": lay_, "route_options": [{"route": r, "label": ROUTE_LABEL[r], "landed_per_box": round(v, 2)}     # 13 Dec: for
+                "layout": lay_, "route_options": [{"route": r, "label": ROUTE_LABEL[r], "landed_per_box": round(v, 2), **d_.get(r, {})}     # 13 Dec: for
                                                   for r, v in sorted(_r.items(), key=lambda x: x[1])]}}        # the debug working at this quantity
     out["breaks"] = [at_break(q) for q in br]
     out["selected"] = next(b for b in out["breaks"] if b["qty"] == q_main)
@@ -6158,7 +6169,7 @@ def cost_split(cost, other_rows, lines, q, margin_label="Margin"):
 
 def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
     L, W, H = geo["inner_mm"]
-    others = [f"{r['label']} ₹{r['landed_per_box']:.2f}" for r in route_options if r["route"] != route]
+    others = [f"{r['label']} ₹{r['order']:,.0f}" for r in route_options if r["route"] != route and "order" in r]
     out = [
         f"Inside {L:.0f} × {W:.0f} × {H:.0f} mm → outside {geo['outer_mm'][0]:.0f} × {geo['outer_mm'][1]:.0f} × {geo['outer_mm'][2]:.0f} mm "
         f"({geo['caliper_mm']} mm board).",
@@ -6171,7 +6182,7 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
         + ("bought as corrugated sheets." if src == "sheets" else "carton board sheets." if src == "carton"
            else "made from paper reels."),
         f"Cutting: {ROUTE_LABEL[route]}, the cheapest this factory offers at {s['quantity']:,} boxes"
-        + (f" (landed per box: {'; '.join(others)})." if others else "."),
+        + (f" (order with one-time: {'; '.join(others)})." if others else "."),
         f"{sel['sheets']:,} sheets for {sel['qty']:,} boxes. {sel['wastage']['text']}"
         + (f" ({sel['wastage']['detail']})" if sel["wastage"].get("detail") else "")
         + f"; about {sel['machine_hours']} machine hours."
@@ -6315,9 +6326,7 @@ def _debug_trace(out, s, rc):
             ["Your sheet", f"{mm(lay['typed_sheet_mm'][0])} × {mm(lay['typed_sheet_mm'][1])} mm typed, smaller than the blanks need",
              f"priced on {mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} mm"] if mine and lay.get("typed_sheet_mm") and not lay.get("fits") else None,
             ["Sheet area", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} ÷ 1,000,000", f"{f(lay['sheet_m2'], 4)} m²"],
-            None if ovr else _ups_tried(out, s, rc, sel),
-            ["Cutting route (cheapest)", " vs ".join(f"{o['label']} {rs(o['landed_per_box'])}" for o in out.get("route_options") or []),
-             ROUTE_LABEL.get(out['route'], out['route'])]])
+            None if ovr else _ups_tried(out, s, rc, sel)])
     if not card and board.get("layers"):
         rows = []
         for l_ in board["layers"]:
@@ -6376,6 +6385,25 @@ def _debug_trace(out, s, rc):
     return secs
 
 
+def _short_one(o):
+    return {"die": "die", "plates": "plates"}.get(o.get("key")) or (o.get("label") or "").split(",")[0].lower()
+
+
+def _method_rows(out, sel, rs):
+    """DIE_SEPARATE_MATRIX P3/D2: each cutting (or making) method this quote could use, as an order: price a box × boxes +
+    each one-time = order. The cheapest order is the one used. Die and plates are never spread over the boxes here."""
+    opts = [o for o in (out.get("route_options") or []) if "order" in o]
+    used = out.get("route")
+    if len(opts) < 2 or str(used).startswith("rigid_"):     # (a rigid box compares hand and machine making in section 6)
+        return []
+    word = "Cutting"
+    rows = []
+    for o in sorted(opts, key=lambda x: x["order"]):
+        expr = f"{rs(o['per_box'])} × {o['qty']:,} boxes" + "".join(f" + {_short_one(x)} {rs(x['inr'], 0)}" for x in o.get("one_time") or [])
+        rows.append([f"{word}: {o['label']}" + (" (used, the cheapest order)" if o["route"] == used else ""), expr, rs(o["order"], 0)])
+    return rows
+
+
 def _debug_tail(out, s, rc, sec, b=None, note=None, extra=()):
     """6 · Cost of each step, 7 · Margin and price, 8 · Order: shared by every box type (16 Dec, PRICE_WORKING_MATRIX W1).
     note(routing row) may give a row's own expression; extra: rows shown under the steps (what the engine compared)."""
@@ -6419,6 +6447,7 @@ def _debug_tail(out, s, rc, sec, b=None, note=None, extra=()):
         rows = [["Wastage", f"{rs(pre)} × {wpct:g}%", rs(pre * wpct / 100)],
                 ["Profit", f"{rs(pre)} × {mpct:g}%", rs(pre * mpct / 100)],
                 ["Price a box", f"{rs(pre)} × {mult}" + "".join(f" + {rs(l_['per_box'])} {l_['label'].lower()}" for l_ in extra), rs(sel["per_box"])]]
+    rows += _method_rows(out, sel, rs)                # DIE_SEPARATE_MATRIX P3: the methods compared, as orders, beside the price
     mj = min_job_for_type(rc, s)
     if mj:
         rows.append(["Minimum job check", f"{rs(sel['per_box'] if wrow else pre * k)} × {q:,} = {rs((sel['per_box'] if wrow else pre * k) * q, 0)} vs {rs(mj, 0)}", "top-up added" if any(l_["key"] == "min_job" for l_ in extra) else "no top-up"])
@@ -6427,7 +6456,7 @@ def _debug_tail(out, s, rc, sec, b=None, note=None, extra=()):
     tm = out.get("terms") or {}
     sec("8 · Order", [
         ["Boxes", f"{rs(sel['per_box'])} × {q:,}", rs(sel["order_value"], 0)],
-        ["One-time", " + ".join(f"{o_['label']} {rs(o_['inr'], 0)}" for o_ in one), rs(sel["one_time_total"], 0)] if one else None,
+        *[[o_["label"], "one-time" + (" (you hold it: not charged)" if o_.get("reused") else ""), rs(o_["inr"], 0)] for o_ in one],   # P5: each on its own line
         ["Freight", tm.get("freight_basis") or "", rs(tm["freight"], 0)] if tm.get("freight") else None,
         ["Before GST", f"{rs(sel['order_value'], 0)} + {rs(sel['one_time_total'], 0)}" + (f" + {rs(tm['freight'], 0)}" if tm.get("freight") else ""), rs(tm.get("total_before_gst", 0), 0)] if tm else None,
         ["With GST", f"{rs(tm.get('total_before_gst', 0), 0)} × (1 + {tm.get('gst_pct')}%)", rs(tm.get("total_with_gst", 0), 0)] if tm else None])
@@ -6774,10 +6803,13 @@ def _ups_tried(out, s, rc, sel):
         lays = sorted(layout_options(s, rc, out["geometry"], route), key=lambda l: l["ups"])
         if len(lays) < 2:
             return None
-        got = [(l["ups"], l["sheet_mm"], _at_quantity(q, s, rc, out["geometry"], l, out["board"], route, src)["landed_per_box"]) for l in lays]
+        def order(l):                                  # DIE_SEPARATE_MATRIX P4: boxes + one-time, never tooling spread a box
+            a_ = _at_quantity(q, s, rc, out["geometry"], l, out["board"], route, src)
+            return a_["per_box"] * q + a_.get("one_time_total", 0)
+        got = [(l["ups"], l["sheet_mm"], order(l)) for l in lays]
         best = min(got, key=lambda x: (x[2], -x[0]))
         sz = lambda m: f"{m[0]:.0f} × {m[1]:.0f} mm"                       # 16 Dec: each option named by its sheet
-        return ["Ups tried (landed ₹ a box, tooling spread)", " · ".join(f"{u} up on {sz(m)} ₹{v:,.2f}" for u, m, v in got),
+        return ["Ups tried (order total)", " · ".join(f"{u} up on {sz(m)} ₹{v:,.0f}" for u, m, v in got),
                 f"{best[0]} up on {sz(best[1])} (cheapest)"]
     except Exception:                                 # the working never breaks over this line
         return None

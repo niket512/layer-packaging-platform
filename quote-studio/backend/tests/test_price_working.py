@@ -116,6 +116,39 @@ class SheetSums(unittest.TestCase):
                             self.assertIn("gripper", r[1], r)
 
 
+class DieSeparate(unittest.TestCase):                    # DIE_SEPARATE_MATRIX (approved 16 Dec 2026)
+    def rc(self):
+        rc = kaveri()
+        rc["carton"]["cut_methods"] = ["flat", "rotary", "digital"]
+        return rc
+
+    def test_methods_compared_as_orders_beside_the_price(self):
+        for q in (300, 2000):
+            out, w, _rc = working("carton", q, self.rc())
+            rows = [r for r in w["7 · Margin and price"]["rows"] if r[0].startswith("Cutting: ")]
+            self.assertGreaterEqual(len(rows), 2)
+            names = [r[0] for r in w["7 · Margin and price"]["rows"]]
+            self.assertEqual(names.index(rows[0][0]), names.index("Price a box") + 1)          # right after the price
+            used = [r for r in rows if "(used" in r[0]]
+            self.assertEqual(len(used), 1)
+            self.assertEqual(money(used[0][2]), min(money(r[2]) for r in rows))
+            sel = out["selected"]
+            self.assertAlmostEqual(money(used[0][2]), sel["per_box"] * sel["qty"] + sel["one_time_total"], delta=1)
+            for r in rows:                                                                      # price a box × boxes + one-time = order
+                nums = [float(x.replace(",", "")) for x in re.findall(r"₹([\d,.]+)", r[1])]
+                boxes = float(re.search(r"× ([\d,]+) boxes", r[1]).group(1).replace(",", ""))
+                self.assertAlmostEqual(nums[0] * boxes + sum(nums[1:]), money(r[2]), delta=len(nums) + 1, msg=r)
+        self.assertFalse(any(r and r[0].startswith("Cutting route") for r in working("carton", 300, self.rc())[1]["2 · Sheet and ups"]["rows"]))
+
+    def test_no_tooling_spread_a_box_on_the_factory_screens(self):
+        js = (Path(__file__).resolve().parents[2] / "web" / "maker" / "maker.js").read_text()
+        self.assertNotIn("With die, plates", js)
+        self.assertNotIn("landed per box", (Path(__file__).resolve().parents[1] / "pricing.py").read_text())
+        out, w, _rc = working("corrugated", 1000)
+        one = [r for r in w["8 · Order"]["rows"] if r[1].startswith("one-time")]
+        self.assertAlmostEqual(sum(money(r[2]) for r in one), out["selected"]["one_time_total"], delta=len(one))
+
+
 class CartonBoard(unittest.TestCase):
     def test_board_per_m2_from_gsm_and_rupees_a_kg(self):
         rc = kaveri()
@@ -138,7 +171,7 @@ class CartonBoard(unittest.TestCase):
 
     def test_ups_tried_names_each_sheet(self):
         _o, w, _rc = working("carton")
-        ups = row(w["2 · Sheet and ups"], "Ups tried (landed ₹ a box, tooling spread)")
+        ups = row(w["2 · Sheet and ups"], "Ups tried (order total)")          # 16 Dec (DIE_SEPARATE_MATRIX P4): never tooling spread a box
         self.assertRegex(ups[1], r"\d+ up on \d+ × \d+ mm ₹")
 
 

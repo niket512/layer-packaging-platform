@@ -5510,8 +5510,10 @@ function rigidLayoutControl(q) {
 function priceCard(q) {
   const sel = q.selected, T = q.test || {}, terms = q.terms;
   const spread = sel.one_time.length && sel.one_time.every(o => o.included);
-  const pb = adj(sel.per_box), oneT = spread ? 0 : sel.one_time_total;
-  const order = pb * sel.qty, before = order + oneT;
+  const pb = adj(sel.per_box);
+  const order = pb * sel.qty;
+  const otLines = spread ? [] : sel.one_time.filter(o => o.inr > 0 && !o.reused);   // P1: one line per one-time item
+  const oneT = otLines.reduce((t, o) => t + o.inr, 0), before = order + oneT;
   const assumed = (T.assumed || []).length ? el('div', { class: 'tassumed small' }, el('b', {}, 'We assumed: '),
     T.assumed.map((a, i) => el('span', { title: a.why }, `${i ? ' · ' : ''}${a.label.toLowerCase()} ${a.value}`))) : null;
   return el('div', { class: 'panel-card tprice qjpricecard' },
@@ -5523,12 +5525,13 @@ function priceCard(q) {
         Q.adjust ? el('div', { class: 'small qjadjnote' }, `This quote ${signed(Q.adjust)} · rates give ${inr(sel.per_box, 2)}`) : null),
       el('dl', { class: 'tp-sum' },
         el('dt', {}, 'Boxes'), el('dd', { class: 'num' }, inr(order, 0)),
-        el('dt', {}, 'Die, plates (one-time)'), el('dd', { class: 'num' }, spread ? 'In box price' : inr(oneT, 0)),
+        ...(spread ? [el('dt', { class: 'muted small' }, 'Die and plates included in the box price (your setting)'), el('dd', {})]
+          : otLines.flatMap(o => [el('dt', {}, o.key === 'die' ? 'Die' : o.key === 'plates' ? 'Plates' : o.label), el('dd', { class: 'num' }, inr(o.inr, 0))])),
         el('dt', {}, `Before GST (${terms.gst_pct}%)`), el('dd', { class: 'num' }, el('b', {}, inr(before, 0))))),
     q.breaks?.length > 1 ? el('table', { class: 'tbreaks' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'With die, plates'))),
-      el('tbody', {}, q.breaks.map(b => el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
-        el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(adj(b.per_box) + (spread ? 0 : b.one_time_total / b.qty), 2)))))) : null,
+      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, 'Per box'), el('th', {}, 'Boxes'), el('th', {}, 'Order with one-time'))),
+      el('tbody', {}, q.breaks.map(b => { const bx = adj(b.per_box) * b.qty; return el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
+        el('td', { class: 'num' }, inr(adj(b.per_box), 2)), el('td', { class: 'num' }, inr(bx, 0)), el('td', { class: 'num' }, inr(bx + (spread ? 0 : b.one_time_total), 0))); }))) : null,
     T.factor && T.factor !== 1 ? el('p', { class: 'small tp-cal' }, `Includes calibration ×${T.factor.toFixed(3)} (without: ${inr(T.uncalibrated_per_box, 2)}).`) : null,
     assumed,
     q.review.length ? el('div', { class: 'flags' }, q.review.map(r => el('div', { class: 'flag' }, r))) : null,
