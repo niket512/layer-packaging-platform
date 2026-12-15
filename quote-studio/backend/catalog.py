@@ -1649,6 +1649,16 @@ def blank_paths(raw):
                 continue
             if not isinstance(_raw_get(raw, f"capability.{key_}_by_type.{ty}"), list):
                 out.append([["capability", f"{key_}_by_type", ty], None])
+    # 16 Dec (NEW_FACTORY_PREFILL_AUDIT, user: "remove the default values"): a new factory's machines, rigid stock and sheets start
+    # unchosen; only paths the saved card doesn't hold (a published factory never gets these: blank is served before the first publish)
+    for path_, repl in (("operations.slot_crease.offered", False), ("operations.die_cut.offered", False), ("operations.strip.offered", False),
+                        ("operations.side_glue.offered", False), ("carton.folder_gluer.crash_lock", False),      # the folder-gluer stays: it asks the pasting rate
+                        ("carton.folder_gluer.corner_gluing", False), ("carton.strip_offered", False), ("rigid.cut_methods", []),
+                        ("capability.rigid.linings", []), ("rigid.boards", []), ("capability.max_sheet_mm", None),
+                        ("rigid.board_sheets", None), ("rigid.board_sheet_mm", None), ("capability.split_big_boxes", False),
+                        ("making.conversion_includes_cutting", False), ("making.conversion_includes_joining", False)):
+        if _raw_get(raw, path_) is None:
+            out.append([path_.split("."), repl])
     for k_ in ("outside_faces", "inside_faces"):              # 16 Dec (DUPLEX_KINDS, NEW_FACTORY_START): papers start as brown kraft only
         if not isinstance(_raw_get(raw, f"capability.{k_}"), list):
             out.append([["capability", k_], ["kraft"]])
