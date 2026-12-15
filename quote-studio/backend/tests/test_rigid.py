@@ -334,8 +334,9 @@ class Validation(unittest.TestCase):
 
     def test_bad_values_are_refused(self):
         bad = {"rigid.greyboard": {"9.0": {"gsm": 900, "per_kg": 40}}, "rigid.board_sheet_mm": [0, 700],
+               "rigid.boards": [{"kind": "greyboard", "mm": 9, "gsm": 900, "per_kg": 40}],             # 16 Dec: rows, 0.5–6 mm
                "rigid.wraps": {"art": {"unit": "sheet", "rate": 90}}, "rigid.turn_in_mm": 60,
-               "capability.rigid.make": "robot", "capability.rigid.greyboard": ["4.0"],
+               "capability.rigid.make": "robot", "capability.rigid.greyboard": ["9.0"],
                "capability.rigid.wraps": ["silk"], "capability.rigid.closures": ["zip"],
                "capability.designs_by_material": {"rigid": ["0201"]}, "rigid.hand.wrap_per_shell": {"m": -1},
                "rigid.machine.setup": "lots"}
@@ -355,10 +356,10 @@ class Validation(unittest.TestCase):
 
 class BriefFields(unittest.TestCase):
     def test_clean_and_pricing_spec(self):
-        self.assertEqual(spec.clean("greyboard_mm", "2.2"), 2.0)
-        self.assertEqual(spec.clean("greyboard_mm", 2.3), 2.5)
+        self.assertEqual(spec.clean("greyboard_mm", "2.24"), 2.2)          # 16 Dec (RIGID_BOARDS_MATRIX R3): to 0.1 mm
+        self.assertEqual(spec.clean("greyboard_mm", 2.3), 2.3)
         with self.assertRaises(ValueError):
-            spec.clean("greyboard_mm", 5)
+            spec.clean("greyboard_mm", 7)                                   # 0.5–6 mm
         self.assertEqual(spec.clean("wrap", "kraft"), "kraft")
         self.assertEqual(spec.clean("closure", "magnet"), "magnet")
         self.assertEqual(spec.clean("material", "rigid"), "rigid")
@@ -394,7 +395,7 @@ class RateCardForm(unittest.TestCase):
         self.assertNotIn("rigid", catalog.quote_tabs(MAKERS["MK-LAKEVIEW"]))
         self.assertEqual(catalog.quote_tabs(MAKERS["MK-KAVERI"]), ["corrugated", "carton", "rigid"])
         vis = catalog.visible_fields(IVORY, "quote") + catalog.visible_fields(IVORY, "factory")
-        for p in ("rigid.greyboard", "rigid.wraps", "rigid.hand.board_cut_per_piece", "capability.rigid.make", "rigid.min_qty"):      # (13 Dec: Ivory prices hand work by labour time, so the per-piece wrapping rate is not asked)
+        for p in ("rigid.boards", "rigid.wraps", "rigid.hand.board_cut_per_piece", "capability.rigid.make", "rigid.min_qty"):      # (13 Dec: Ivory prices hand work by labour time, so the per-piece wrapping rate is not asked)
             self.assertIn(p, vis)
         self.assertNotIn("rigid.machine.setup", vis)                       # Ivory works by hand
         self.assertIn("rigid.machine.setup", catalog.visible_fields(card(**{"capability.rigid.make": "both"}), "quote"))
@@ -411,7 +412,7 @@ class RateCardForm(unittest.TestCase):
         self.assertIsNone(catalog.section_home(sec["offset"], MAKERS["MK-NANDI"]))
 
     def test_every_rigid_field_has_a_short_definition(self):
-        keys = self.PATHS + ["rigid.greyboard.*.gsm", "rigid.greyboard.*.per_kg", "rigid.wraps.*.gsm",
+        keys = self.PATHS + ["rigid.boards", "rigid.wraps.*.gsm",
                              "rigid.wraps.*.unit", "rigid.wraps.*.rate"]
         self.assertGreaterEqual(len(self.PATHS), 25)
         for k in keys:

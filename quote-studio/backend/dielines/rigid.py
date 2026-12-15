@@ -54,7 +54,7 @@ DESIGNS = {
 
 FLAP_DESIGNS = ("R-BOOK", "R-FOLD", "R-DOOR")     # a hinged cover flap (two doors on R-DOOR): magnet or ribbon tie closure
 HINGE_STRIP = 30.0          # R-HINGE: the paper strip glued across the back of base and lid, mm deep
-BOARD_MM = (1.5, 3.0)       # greyboard thickness range
+BOARD_MM = (0.5, 6.0)       # board thickness range (RIGID_BOARDS_MATRIX R3, 16 Dec: any thickness the factory stocks; was 1.5–3)
 TURN_IN = 15.0
 TURN_IN_MM = (5.0, 40.0)
 LID_CLEAR = 1.0

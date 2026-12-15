@@ -209,8 +209,6 @@ RATE_SECTIONS = [
      ]},
     {"id": "rigid_stock", "view": "factory", "tab": "rigid", "title": "What you stock",
      "fields": [
-         ("capability.rigid.greyboard", "Greyboard you stock", "multi:rigid_greyboard", "Thicknesses brands can pick. Give each its price under Quotation", RIGID),
-         ("capability.rigid.kappa", "Kappa board you stock", "multi:rigid_greyboard", "Thicknesses of premium kappa board brands can pick. Give each its price under Quotation", RIGID),
          ("capability.rigid.wraps", "Wrap papers", "multi:rigid_wrap", "Art and kraft are printed; textured, coloured, leather-feel and velvet take foil only", RIGID),
      ]},
     {"id": "rigid_sheets", "view": "factory", "tab": "rigid", "title": "Sheets and settings",
@@ -454,10 +452,8 @@ RATE_SECTIONS = [
     {"id": "rigid_board", "view": "quote", "tab": "rigid", "title": "Greyboard",
      "intro": "Board pieces are guillotine-cut from your sheet and priced by weight.",
      "fields": [
-         ("rigid.greyboard", "Greyboard by thickness", "table:rigid_greyboard",
-          "GSM and ₹ per kg delivered for each thickness you stock", RIGID),
-         ("rigid.kappa", "Kappa board by thickness", "table:rigid_kappa",
-          "Optional. Premium kappa board; leave blank if you don't offer it", RIGID),
+         ("rigid.boards", "Boards you stock", "table:rigid_boards",
+          "One row a board: greyboard or kappa, thickness, GSM and ₹ per kg delivered. Mark the default for each thickness", RIGID),     # RIGID_BOARDS_MATRIX
      ]},
     {"id": "rigid_wrap", "view": "quote", "tab": "rigid", "title": "Wrap paper",
      "intro": "The paper wrapped round each piece, before printing. Print and lamination use your offset and finishing rates.",
@@ -623,7 +619,7 @@ ESSENTIALS = [
     "printing.offset_plate", "printing.offset_makeready", "printing.offset_slabs",
     "carton.folder_gluer.setup", "carton.folder_gluer.per_1000",
     # Rigid
-    "rigid.greyboard", "rigid.wraps", "rigid.hand.wrap_per_shell", "rigid.hand.assembly_per_box",
+    "rigid.boards", "rigid.wraps", "rigid.hand.wrap_per_shell", "rigid.hand.assembly_per_box",
     "rigid.machine.per_shell", "rigid.extras.magnet_pair",
     # For every box type
     "commercial.margin_pct",
@@ -643,7 +639,7 @@ MONTHLY = [        # Q7: every mill price (what is bought by the kg, m² or shee
     # mono carton
     "carton.boards",
     # rigid
-    "rigid.greyboard", "rigid.kappa", "rigid.wraps", "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2",
+    "rigid.boards", "rigid.wraps", "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2",
 ]
 
 # The name a factory's people say for a field, shown in brackets beside the official label (maker.js lab()). First cut from
@@ -676,7 +672,7 @@ TRADE_NAMES = {
     "capability.carton_backings": "folding cartons",
     "capability.inserts_by_type.corrugated": "dividers",
     "commercial.tooling": "tooling",
-    "rigid.greyboard": "chipboard",
+    "rigid.boards": "chipboard",
     "rigid.hand.wrap_per_shell": "shell = lid or base",
     "rigid.hand.corner_stay_per_shell": "corner pasting",
 }
@@ -1323,7 +1319,7 @@ START_NEEDED = {
     "capability.flute_combos", "board_source",
     "capability.press_max_mm", "capability.press_units", "commercial.charges_tools",
     "printing.offset_plate", "printing.offset_makeready", "printing.offset_per_1000",     # 15 Dec (mono v5): the offset row a factory answers (no hidden make-ready)
-    "capability.rigid.make", "capability.rigid.greyboard", "capability.rigid.wraps", "capability.rigid.closures",
+    "capability.rigid.make", "capability.rigid.wraps", "capability.rigid.closures",
     "capability.rigid.inserts",
     "capability.print_methods_by_type.corrugated", "capability.print_methods_by_type.carton", "capability.print_methods_by_type.rigid",
     "carton.cut_methods", "capability.max_colours",
@@ -1337,7 +1333,7 @@ START_NEEDED = {
     # mill prices (founder, 13 Dec: needed)
     "materials.paper_bf", "materials.starch_per_kg",
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
-    "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.greyboard", "rigid.wraps",
+    "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.boards", "rigid.wraps",
     # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box
     "operations.die_cut.simple_per_sheet_by_qty",
     "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty",          # 15 Dec (mono v3): a carton's punching and pasting, a first column from 1 box
@@ -1349,7 +1345,7 @@ START_OPTIONAL = {      # has a typical value, but leaving it alone is a valid a
     "capability.litholam_seam", "capability.litholam_make", "capability.white_inside", "materials.inside_paper",
     "materials.kraft_shade_extra", "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_back", "bought_inserts.unit",
     "commercial.tooling_margin", "commercial.freight.unit", "commercial.sample_unit", "capability.extras_metallic",
-    "finishing.metallic_paper_unit", "making.pasting_unit", "rigid.hand.minutes", "rigid.kappa",
+    "finishing.metallic_paper_unit", "making.pasting_unit", "rigid.hand.minutes",
 }
 START_OP_OPTIONAL = {"per_kg", "max_sheet_mm", "pin_spacing_mm", "gi_per_kg", "copper_per_kg", "nickel_per_kg", "wire_gsm"}
 
@@ -1427,6 +1423,8 @@ def _met(path, raw):
     if path == "carton.boards":
         return isinstance(v, dict) and any(isinstance(b, dict) and b.get("offered") is not False and _num(b.get("per_kg"))
                                            and b.get("gsm") for b in v.values())
+    if path == "rigid.boards":                                  # RIGID_BOARDS_MATRIX R7: at least one greyboard row with GSM and price
+        return any(b["kind"] == "greyboard" for b in pricing.rigid_boards(pricing.full_rate_card(raw)))
     if path in ("rigid.greyboard", "rigid.wraps"):
         cap = "capability.rigid.greyboard" if path == "rigid.greyboard" else "capability.rigid.wraps"
         key = "per_kg" if path == "rigid.greyboard" else "rate"
@@ -1569,7 +1567,7 @@ def onboarding_status(raw):
 
 
 SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty", "rigid.cut_per_blank_by_qty"}
-_TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"}
+_TABLE_START = {"materials.paper_bf", "making.corrugation_by_qty", "carton.boards", "rigid.boards", "rigid.wraps"}
 
 
 def blank_paths(raw):

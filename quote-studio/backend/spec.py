@@ -217,8 +217,8 @@ def clean(key, v):
         if not pricing.CARTON_GSM_RANGE[0] <= v <= pricing.CARTON_GSM_RANGE[1]:
             raise ValueError("gsm")
         return v
-    if key == "greyboard_mm":                       # rigid board thickness, to the half millimetre
-        v = round(float(v) * 2) / 2
+    if key == "greyboard_mm":                       # rigid board thickness, to 0.1 mm (RIGID_BOARDS_MATRIX R3; was half millimetres)
+        v = round(float(v), 1)
         if not pricing.rigid_geo.BOARD_MM[0] <= v <= pricing.rigid_geo.BOARD_MM[1]:
             raise ValueError("greyboard")
         return v

@@ -380,7 +380,7 @@ class RigidStockAndOptions(unittest.TestCase):
     def test_r1_a_kappa_thickness_unticked_in_factory_is_not_offered(self):
         rc = self.kaveri()
         self.assertEqual(set(pricing.kappa_offered(rc)), {"1.5", "2.0", "2.5"})          # priced under Quotation → Board
-        rc["capability"]["rigid"]["kappa"] = ["1.5", "2.5"]                              # 2 mm unticked in Factory → What you stock
+        rc["rigid"]["boards"] = [b for b in rc["rigid"]["boards"] if not (b["kind"] == "kappa" and b["mm"] == 2.0)]   # 16 Dec: its row removed
         self.assertEqual(pricing.kappa_offered(rc), ["1.5", "2.5"])
         q = pricing.quote({**self.LID, "board_kind": "kappa", "greyboard_mm": 2.0}, rc)
         self.assertFalse(q["can_make"])
@@ -399,11 +399,10 @@ class RigidStockAndOptions(unittest.TestCase):
         self.assertEqual(form["capability"]["rigid"]["kappa"], pricing.kappa_offered(pricing.full_rate_card(rc)))
         self.assertEqual(pricing.kappa_offered(form), pricing.kappa_offered(pricing.full_rate_card(rc)))      # a save keeps the offer
 
-    def test_r1_kappa_is_ticked_in_factory_and_only_priced_in_quotation(self):
-        where = {f[0]: (s["id"], f[2]) for s in fsecs() for f in s["fields"]}
-        self.assertEqual(where["capability.rigid.kappa"], ("rigid_stock", "multi:rigid_greyboard"))
-        self.assertIn("table:rigid_kappa", [f[2] for s in fsecs("quote") for f in s["fields"] if f[0] == "rigid.kappa"])
-        self.assertIn("(get(S.draft, 'capability.rigid.kappa') || [])", JS)          # the Quotation table shows only the ticked thicknesses
+    def test_r1_kappa_is_ticked_in_factory_and_only_priced_in_quotation(self):       # 16 Dec (RIGID_BOARDS_MATRIX): the rows are the stock
+        where = {f[0]: (s["id"], f[2]) for s in fsecs() + fsecs("quote") for f in s["fields"]}
+        self.assertNotIn("capability.rigid.kappa", where)
+        self.assertEqual(where["rigid.boards"][1], "table:rigid_boards")
 
     # ---- R2: inside linings
     BOOK = {"design": "R-BOOK", "material": "rigid", "inner_dims": [200, 150, 75], "greyboard_mm": 2.0, "wrap": "art", "closure": "magnet",

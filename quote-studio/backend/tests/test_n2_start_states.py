@@ -34,7 +34,7 @@ class Catalog(unittest.TestCase):
         m = catalog.start_map()
         self.assertEqual(m["commercial.margin_pct"], "needed")                       # margin: needed
         for p in ("materials.paper_bf", "materials.starch_per_kg", "board_rates.ply_3", "board_rates.ply_5",
-                  "making.corrugation_by_qty", "carton.boards", "rigid.greyboard", "rigid.wraps"):
+                  "making.corrugation_by_qty", "carton.boards", "rigid.boards", "rigid.wraps"):
             self.assertEqual(m[p], "needed", p)                                        # mill prices: needed
 
     def test_the_set_once_sections_start_as_once(self):

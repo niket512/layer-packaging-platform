@@ -342,7 +342,7 @@ TREE = [
     # Shop-floor order. Printing, Surface finish, Effects, Lining, Closures, Inserts and Packing are rigid's own cards: a blank rate
     # uses the shared one (a saved card prices as it did); "Same as Corrugated / Mono carton" copies them in. Cutting is the carton's
     # (a pointer when the factory makes cartons). Set-once rows are under Factory → Rigid boxes.
-    G("rigid_board", "Board", "rigid", [L("rigid.greyboard"), L("rigid.kappa"), NEW("rigid.board_freight_pct", "Inward freight on board", "%")]),
+    G("rigid_board", "Board", "rigid", [L("rigid.boards"), NEW("rigid.board_freight_pct", "Inward freight on board", "%")]),
     G("rigid_wrap", "Wrap paper", "rigid", [L("rigid.wraps"), L("rigid.printed_wrap_per_sheet")]),
     # 15 Dec (panel matrix M5): the wrap's own printing, one rate table as Corrugated and Mono carton (maker.js rigidPrintSheet)
     G("rigid_print", "Printing", "rigid", [
@@ -541,6 +541,7 @@ TREE = [
 # Inputs Quotation no longer offers (litho-lam left the factory tabs on 13 Dec; "New or reorder" is being removed). The keys
 # stay in saved cards and are read as before; they have no place in the tree.
 RETIRED = [
+    "rigid.greyboard", "rigid.kappa", "capability.rigid.greyboard", "capability.rigid.kappa",   # 16 Dec (RIGID_BOARDS_MATRIX): one rows table, rigid.boards
     "materials.top_sheet_per_kg", "materials.top_sheet_gsm",       # 16 Dec: never read (the pasting rates moved to Mono carton → Pasting onto flute)
     "capability.litholam_seam", "capability.litholam_make", "capability.offset_on_board",
     "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it

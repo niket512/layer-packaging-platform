@@ -80,7 +80,7 @@ class TestEssentials(unittest.TestCase):
         self.assertEqual(len(catalog.ESSENTIALS), len(set(catalog.ESSENTIALS)))
         self.assertEqual(len(catalog.MONTHLY), len(set(catalog.MONTHLY)))
         mills = [p for p in catalog.ESSENTIALS if p.startswith(("materials.paper_bf", "board_rates.ply_", "carton.boards",
-                                                                 "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.wraps"))]
+                                                                 "materials.top_sheet_per_kg", "rigid.boards", "rigid.wraps"))]
         self.assertTrue(mills and set(mills) <= set(catalog.MONTHLY), mills)
 
     def test_board_grades_are_not_essentials(self):
@@ -88,7 +88,7 @@ class TestEssentials(unittest.TestCase):
 
     def test_monthly_holds_only_mill_prices(self):
         allowed = ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade", "materials.white_top_by_bf", "materials.duplex_",
-                   "materials.starch_per_kg", "board_rates.", "carton.boards", "materials.top_sheet_per_kg", "rigid.greyboard", "rigid.kappa",
+                   "materials.starch_per_kg", "board_rates.", "carton.boards", "materials.top_sheet_per_kg", "rigid.boards",
                    "rigid.wraps", "rigid.inside.")
         for p in catalog.MONTHLY:
             self.assertTrue(p.startswith(allowed), p)
@@ -112,7 +112,7 @@ class TestEssentials(unittest.TestCase):
     def test_rigid_mill_prices_are_monthly_only_for_rigid_makers(self):
         # greyboard ₹/kg and wrap rates join the Monthly price update in the Rigid tab; a card that doesn't make rigid
         # never sees them (their section has no tab there)
-        for p in ("rigid.greyboard", "rigid.wraps"):
+        for p in ("rigid.boards", "rigid.wraps"):
             self.assertIn(p, catalog.MONTHLY)
             sec = owner(p)
             for mid in ("MK-IVORY", "MK-KAVERI"):

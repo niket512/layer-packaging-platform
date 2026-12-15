@@ -427,6 +427,7 @@ DEFAULT_RATE_CARD = {
         },
         "board_sheet_mm": [1016, 762],    # greyboard sheet bought (40 × 30 in); pieces are guillotine-cut from it (S6: the first of board_sheets)
         "board_sheets": None,             # S6: greyboard sheets bought, [[w, l] mm]; None = [board_sheet_mm]
+        "boards": None,                   # RIGID_BOARDS_MATRIX B1: [{kind, mm, gsm, per_kg, name, default}]; None = from greyboard / kappa (as before)
         "board_sheets_mode": None,        # S6: "fixed" (default) | "range"
         "board_range_max_mm": None,       # S6 range: the largest greyboard sheet you can get
         "board_waste_pct": 8,             # board lost beyond the sheet fit
@@ -1060,6 +1061,12 @@ def _rigid_problems(full):
                                                          and all(_isnum(x) and x > 0 for x in v["sheet_in"])) \
                     or v.get("hand_factor") is not None and not (_isnum(v["hand_factor"]) and 0.5 <= v["hand_factor"] <= 5):
                 bad.append(f"rigid.wraps.{k}")
+    bd = r.get("boards")                               # RIGID_BOARDS_MATRIX B1: each row a kind, a thickness, a GSM above 0 and a price
+    if bd is not None and (not isinstance(bd, list) or any(not isinstance(x, dict) or x.get("kind", "greyboard") not in RIGID_BOARD_KINDS
+            or _gb_key(x.get("mm")) is None or not rigid_geo.BOARD_MM[0] <= float(x["mm"]) <= rigid_geo.BOARD_MM[1]
+            or (x.get("gsm") is not None and not (_isnum(x["gsm"]) and x["gsm"] > 0))
+            or (x.get("per_kg") is not None and not (_isnum(x["per_kg"]) and x["per_kg"] >= 0)) for x in bd)):
+        bad.append("rigid.boards")
     kp = r.get("kappa")
     if kp is not None and not isinstance(kp, dict):
         bad.append("rigid.kappa")
@@ -2957,6 +2964,9 @@ def card_for_form(rc):
         full["capability"]["flute_combos"] = derived_combos(full)
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
+    rg_r = full.get("rigid")                               # RIGID_BOARDS_MATRIX B4: the boards written out as rows, so a save keeps every price
+    if isinstance(rg_r, dict) and not isinstance(rg_r.get("boards"), list):
+        rg_r["boards"] = board_rows_for_form(full)
     rg_ = (full.get("capability") or {}).get("rigid")      # 15 Dec (R1): the kappa thicknesses it prices today, written out, so a save keeps the offer
     if isinstance(rg_, dict) and rg_.get("kappa") is None:
         rg_["kappa"] = kappa_offered(full)
@@ -3983,42 +3993,108 @@ def _rigid_cap(rc):
     return c if isinstance(c, dict) else DEFAULT_RATE_CARD["capability"]["rigid"]
 
 
-def greyboards_offered(rc):
-    """Greyboard thicknesses this factory stocks (keys like "2.0"), thinnest first: ticked in capability.rigid.greyboard
-    and priced in rigid.greyboard."""
-    rates = _rigid_rc(rc).get("greyboard") or {}
-    have = {_gb_key(k): v for k, v in rates.items() if isinstance(v, dict) and _isnum(v.get("gsm")) and v["gsm"] > 0}
-    want = [_gb_key(x) for x in (_rigid_cap(rc).get("greyboard") or [])]
-    return sorted({k for k in want if k in have}, key=float)
+def rigid_boards(rc):
+    """RIGID_BOARDS_MATRIX B1: every rigid board the factory stocks, [{i, kind, key, mm, gsm, per_kg, name, default}], usable rows only
+    (GSM above 0, a price). A card saved before (no rows) reads its ticked and priced greyboard and kappa thicknesses, one default row
+    each (B4), so it prices as before."""
+    r = _rigid_rc(rc)
+    rows = r.get("boards")
+    out = []
+    if isinstance(rows, list):
+        for i, x in enumerate(rows):
+            if not isinstance(x, dict) or x.get("kind", "greyboard") not in RIGID_BOARD_KINDS or _gb_key(x.get("mm")) is None:
+                continue
+            if not (_isnum(x.get("gsm")) and x["gsm"] > 0 and _isnum(x.get("per_kg")) and x["per_kg"] >= 0):
+                continue
+            out.append({"i": i, "kind": x.get("kind", "greyboard"), "key": _gb_key(x["mm"]), "mm": round(float(x["mm"]), 1),
+                        "gsm": x["gsm"], "per_kg": x["per_kg"], "name": (x.get("name") or "").strip()[:40], "default": bool(x.get("default"))})
+    else:
+        for key in _legacy_offered(rc, "greyboard"):
+            g = _legacy_rate(rc, "greyboard", key)
+            out.append({"i": len(out), "kind": "greyboard", "key": key, "mm": float(key), "gsm": g["gsm"], "per_kg": g["per_kg"], "name": "", "default": True})
+        for key in _legacy_offered(rc, "kappa"):
+            g = _legacy_rate(rc, "kappa", key)
+            out.append({"i": len(out), "kind": "kappa", "key": key, "mm": float(key), "gsm": g["gsm"], "per_kg": g["per_kg"], "name": "", "default": True})
+    for kind in RIGID_BOARD_KINDS:                    # B2: one default a thickness; the first row when none is marked
+        for key in {b["key"] for b in out if b["kind"] == kind}:
+            same = [b for b in out if b["kind"] == kind and b["key"] == key]
+            if not any(b["default"] for b in same):
+                same[0]["default"] = True
+            seen = False
+            for b in same:
+                b["default"], seen = (b["default"] and not seen), seen or b["default"]
+    return out
 
 
-def greyboard_rate(rc, key):
-    rates = _rigid_rc(rc).get("greyboard") or {}
-    for k, v in rates.items():
-        if _gb_key(k) == key and isinstance(v, dict):
-            return v
-    return DEFAULT_RATE_CARD["rigid"]["greyboard"].get(key) or DEFAULT_RATE_CARD["rigid"]["greyboard"]["2.0"]
+def board_rows_for_form(rc):
+    """B4: a card saved before, as the rows the page edits: each ticked greyboard thickness (priced or still blank) and each kappa
+    thickness it offers, one default row each, with its GSM and ₹/kg as saved."""
+    out = []
+    gb_rates = _rigid_rc(rc).get("greyboard") or {}
+    for t in sorted({_gb_key(x) for x in (_rigid_cap(rc).get("greyboard") or []) if _gb_key(x)}, key=float):
+        v = next((v for k, v in gb_rates.items() if _gb_key(k) == t and isinstance(v, dict)), {})
+        out.append({"kind": "greyboard", "mm": float(t), "gsm": v.get("gsm"), "per_kg": v.get("per_kg"), "name": "", "default": True})
+    for t in _legacy_offered(rc, "kappa"):
+        g = _legacy_rate(rc, "kappa", t)
+        out.append({"kind": "kappa", "mm": float(t), "gsm": g["gsm"], "per_kg": g["per_kg"], "name": "", "default": True})
+    return out
 
 
-def kappa_offered(rc):
-    """Kappa thicknesses priced in rigid.kappa (keys like "2.0"), thinnest first; empty = kappa not offered.
-    15 Dec (R1): when the factory ticked the thicknesses it stocks (capability.rigid.kappa), only those that are also priced."""
+def _legacy_offered(rc, kind):
+    if kind == "greyboard":
+        rates = _rigid_rc(rc).get("greyboard") or {}
+        have = {_gb_key(k) for k, v in rates.items() if isinstance(v, dict) and _isnum(v.get("gsm")) and v["gsm"] > 0}
+        return sorted({_gb_key(x) for x in (_rigid_cap(rc).get("greyboard") or [])} & have, key=float)
     rates = _rigid_rc(rc).get("kappa") or {}
-    priced = {_gb_key(k) for k, v in rates.items() if _gb_key(k) and isinstance(v, dict)
-              and _isnum(v.get("gsm")) and v["gsm"] > 0 and _isnum(v.get("per_kg"))}
-    ticked = ((rc.get("capability") or {}).get("rigid") or {}).get("kappa")
+    priced = {_gb_key(k) for k, v in rates.items() if _gb_key(k) and isinstance(v, dict) and _isnum(v.get("gsm")) and v["gsm"] > 0}
+    ticked = (((rc or {}).get("capability") or {}).get("rigid") or {}).get("kappa")
     if isinstance(ticked, list):
         priced &= {_gb_key(x) for x in ticked}
     return sorted(priced, key=float)
 
 
-def rigid_board_rate(rc, key, kind=None):
-    """{gsm, per_kg} of the rigid board: kappa from rigid.kappa when asked and priced there, else greyboard."""
-    if kind == "kappa":
-        for k, v in (_rigid_rc(rc).get("kappa") or {}).items():
-            if _gb_key(k) == key and isinstance(v, dict) and _isnum(v.get("gsm")) and v["gsm"] > 0:
-                return v
-    return greyboard_rate(rc, key)
+def _legacy_rate(rc, kind, key):
+    for k, v in (_rigid_rc(rc).get(kind) or {}).items():
+        if _gb_key(k) == key and isinstance(v, dict):
+            return {"gsm": _num(v.get("gsm")), "per_kg": _num(v.get("per_kg"))}
+    return dict(DEFAULT_RATE_CARD["rigid"]["greyboard"].get(key) or DEFAULT_RATE_CARD["rigid"]["greyboard"]["2.0"])
+
+
+def greyboards_offered(rc):
+    """Greyboard thicknesses this factory stocks (keys like "2.0"), thinnest first (RIGID_BOARDS_MATRIX: from its board rows)."""
+    return sorted({b["key"] for b in rigid_boards(rc) if b["kind"] == "greyboard"}, key=float)
+
+
+def greyboard_rate(rc, key):
+    """{gsm, per_kg} of the default greyboard at this thickness (the insert board too); our typical when none is stocked."""
+    b = board_row(rc, key, "greyboard")
+    if b:
+        return {"gsm": b["gsm"], "per_kg": b["per_kg"]}
+    return DEFAULT_RATE_CARD["rigid"]["greyboard"].get(key) or DEFAULT_RATE_CARD["rigid"]["greyboard"]["2.0"]
+
+
+def kappa_offered(rc):
+    """Kappa thicknesses this factory stocks (keys like "2.0"), thinnest first; empty = kappa not offered."""
+    return sorted({b["key"] for b in rigid_boards(rc) if b["kind"] == "kappa"}, key=float)
+
+
+def board_row(rc, key, kind="greyboard", grade=None):
+    """B2: the board a rigid quote uses: the row Quote a job picked (grade = its row number) when it is that kind and thickness,
+    else the default row of that kind and thickness. None when none is stocked."""
+    rows = [b for b in rigid_boards(rc) if b["kind"] == kind and b["key"] == key]
+    if isinstance(grade, int) and not isinstance(grade, bool):
+        pick = [b for b in rows if b["i"] == grade]
+        if pick:
+            return pick[0]
+    return next((b for b in rows if b["default"]), rows[0] if rows else None)
+
+
+def rigid_board_rate(rc, key, kind=None, grade=None):
+    """{gsm, per_kg, name} of the rigid board: kappa when asked and stocked at that thickness, else greyboard."""
+    b = (board_row(rc, key, "kappa", grade) if kind == "kappa" else None) or board_row(rc, key, "greyboard", grade)
+    if b:
+        return {"gsm": b["gsm"], "per_kg": b["per_kg"], "name": b["name"], "i": b["i"], "kind": b["kind"]}
+    return dict(greyboard_rate(rc, key))
 
 
 def wrap_m2_rate(wr):
@@ -4121,7 +4197,7 @@ def rigid_geometry_for(s, rc=None):
     """dielines/rigid.py for a normalised rigid spec, with the factory's turn-in, lid clearance and board GSM."""
     r = _rigid_rc(rc)
     key = _gb_key(s.get("greyboard_mm")) or "2.0"
-    gb = rigid_board_rate(rc, key, s.get("board_kind"))
+    gb = rigid_board_rate(rc, key, s.get("board_kind"), s.get("board_grade"))
     wr = (r.get("wraps") or {}).get(s.get("wrap")) or {}
     d = s.get("design")
     closure = (s.get("closure") if s.get("closure") in ("magnet", "ribbon", "none") else "none") if d in RIGID_FLAP else None
@@ -4151,7 +4227,7 @@ def rigid_board(s, rc):
     """The greyboard and wrap of a rigid spec, in the shape board_build() returns (label, kg/m², ₹/m² ...)."""
     key = _gb_key(s.get("greyboard_mm")) or "2.0"
     kappa = s.get("board_kind") == "kappa"
-    gb = rigid_board_rate(rc, key, s.get("board_kind"))
+    gb = rigid_board_rate(rc, key, s.get("board_kind"), s.get("board_grade"))
     gsm, per_kg = _num(gb.get("gsm")), _num(gb.get("per_kg"))
     wrap = s.get("wrap") or "art"
     wr = (_rigid_rc(rc).get("wraps") or {}).get(wrap) or {}
@@ -4161,15 +4237,15 @@ def rigid_board(s, rc):
                 "kg_m2": round(gsm / 1000, 4), "inr_m2": round(gsm / 1000 * per_kg, 3), "corr_kg_m2": 0.0,
                 "corr_inr_m2": 0.0, "caliper_mm": float(key), "wrap": wrap, "wrap_label": WRAP_LABEL.get(wrap, wrap),
                 "wrap_gsm": _num(wr.get("gsm")) or None,
-                "layers": [{"role": f"Kappa board {float(key):g} mm", "gsm": gsm, "per_kg": per_kg, "corrugated": False}],
-                "grade_label": f"{float(key):g} mm kappa board", "board_label": "Kappa board",
+                "layers": [{"role": f"Kappa board {float(key):g} mm" + (f" {gb['name']}" if gb.get("name") else ""), "gsm": gsm, "per_kg": per_kg, "corrugated": False}],
+                "grade_label": f"{float(key):g} mm " + (f"{gb['name']} " if gb.get("name") else "") + "kappa board", "board_label": "Kappa board", "board_row": gb.get("i"),
                 "label": f"{float(key):g} mm kappa board, {WRAP_LABEL.get(wrap, wrap)} wrap"}
     return {"material": "rigid", "route": "rigid", "ply": None, "flute": "none", "strength": None,
             "greyboard_mm": float(key), "gsm": gsm, "per_kg": per_kg, "kg_m2": round(gsm / 1000, 4),
             "inr_m2": round(gsm / 1000 * per_kg, 3), "corr_kg_m2": 0.0, "corr_inr_m2": 0.0, "caliper_mm": float(key),
             "wrap": wrap, "wrap_label": WRAP_LABEL.get(wrap, wrap), "wrap_gsm": _num(wr.get("gsm")) or None,
-            "layers": [{"role": f"Greyboard {float(key):g} mm", "gsm": gsm, "per_kg": per_kg, "corrugated": False}],
-            "grade_label": f"{float(key):g} mm greyboard", "board_label": "Greyboard",
+            "layers": [{"role": f"Greyboard {float(key):g} mm" + (f" {gb['name']}" if gb.get("name") else ""), "gsm": gsm, "per_kg": per_kg, "corrugated": False}],
+            "grade_label": f"{float(key):g} mm " + (f"{gb['name']} " if gb.get("name") else "") + "greyboard", "board_label": "Greyboard", "board_row": gb.get("i"),
             "label": f"{float(key):g} mm greyboard, {WRAP_LABEL.get(wrap, wrap)} wrap"}
 
 

@@ -3368,5 +3368,10 @@
   "key": "capability.cutoff_max_mm",
   "label": "Corrugator: longest cut-off",
   "text": "The longest sheet length your corrugator cuts. Blank: your largest corrugated sheet."
+ },
+ {
+  "key": "rigid.boards",
+  "label": "Boards you stock",
+  "text": "Each rigid board you stock, one row each: greyboard or kappa, thickness, GSM and ₹ per kg delivered. Mark one default for each thickness; brands get the default, Quote a job can pick any."
  }
 ]

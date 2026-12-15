@@ -1577,7 +1577,8 @@ def test_options(rc):
                      closures=["none"] + pricing.rigid_closures(rc), inserts=["none"] + pricing.rigid_inserts(rc),
                      prints=["none"] + [m for m in prints if m in ("offset", "digital", "screen")],
                      board_kinds=["greyboard"] + (["kappa"] if pricing.kappa_offered(rc) else []),
-                     insides=["none"] + pricing.rigid_inside_offered(rc))
+                     insides=["none"] + pricing.rigid_inside_offered(rc),
+                     boards=[{k: b[k] for k in ("i", "kind", "mm", "gsm", "per_kg", "name", "default")} for b in pricing.rigid_boards(rc)])   # RIGID_BOARDS_MATRIX R5
         else:
             styles = sorted({d["base"] for d in t["designs"]} | ({"mailer", "rsc", "tuck_end"} if not codes else set()))
             t["boards"] = {st: pricing.board_options(rc, st) for st in styles}
@@ -1677,7 +1678,7 @@ def test_brief(fields, rc):
     ov = fields.get("sheet_override") if isinstance(fields, dict) else None
     faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
     sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade", "inner_dims_typed",
-                                                                               "leftover_charged")}
+                                                                               "leftover_charged", "board_grade")}
                                    if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
     full = pricing.full_rate_card(rc)                  # 16 Dec: the same lists Quote a job offers (test_options reads the full card)
@@ -1693,6 +1694,8 @@ def test_brief(fields, rc):
     if faces.get("inside_face") not in pricing.inside_faces(full):
         faces.pop("inside_face", None)
     keep = {"leftover_charged": False} if isinstance(fields, dict) and fields.get("leftover_charged") is False else {}    # 16 Dec: Quote a job's tick
+    if isinstance(fields, dict) and isinstance(fields.get("board_grade"), int) and not isinstance(fields["board_grade"], bool):
+        keep["board_grade"] = fields["board_grade"]      # RIGID_BOARDS_MATRIX R5: the board row Quote a job picked
     return ({**sp, **faces, **keep, **({"sheet_override": ov} if ov else {})}), assumed
 
 

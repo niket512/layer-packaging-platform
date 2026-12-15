@@ -247,8 +247,8 @@ class Invalid(unittest.TestCase):
             dict(design="R-LID", inner_mm=[0, 150, 75]),
             dict(design="R-LID", inner_mm=[-200, 150, 75]),
             dict(design="R-LID", inner_mm=[2000, 150, 75]),
-            dict(design="R-LID", inner_mm=[200, 150, 75], greyboard_mm=1.0),
-            dict(design="R-LID", inner_mm=[200, 150, 75], greyboard_mm=4),
+            dict(design="R-LID", inner_mm=[200, 150, 75], greyboard_mm=0.3),      # 16 Dec: 0.5–6 mm
+            dict(design="R-LID", inner_mm=[200, 150, 75], greyboard_mm=7),
             dict(design="R-LID", inner_mm=[200, 150, 75], turn_in_mm=2),
             dict(design="R-LID", inner_mm=[200, 150, 75], turn_in_mm=60),
             dict(design="R-LID", inner_mm=[200, 150, 75], lid_clear_mm=-1),

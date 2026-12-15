@@ -970,12 +970,8 @@ function fieldInput(path, label, unit, help) {
       el('span', { class: 'muted small' }, f === 1 ? 'None applied' : `Your prices are ${f > 1 ? 'raised' : 'lowered'} ${Math.abs((f - 1) * 100).toFixed(1)}%`),
       f === 1 ? null : el('button', { type: 'button', class: 'btn line sm', onclick: () => change(1, true) }, 'Reset to ×1'),
       el('button', { type: 'button', class: 'linkish small', onclick: () => go('test') }, 'Quote a job'));
-  } else if (unit === 'table:rigid_greyboard') {
-    input = rigidGreyboard(path);
   } else if (unit === 'table:rigid_wraps') {
     input = rigidWraps(path);
-  } else if (unit === 'table:rigid_kappa') {
-    input = rigidKappa(path);
   } else if (unit === 'table:rigid_minutes') {
     input = rigidMinutes(path);
   } else if (unit === 'table:rigid_make_by_design') {      // 15 Dec (rigid v1): making ₹ a box, one row per design made
@@ -1007,6 +1003,8 @@ function fieldInput(path, label, unit, help) {
     rowOK = true;
   } else if (unit === 'table:sheet_sizes_in' || unit === 'table:sheet_sizes_mm') {
     input = sheetSizesTable(path, label, unit, val, change);
+  } else if (unit === 'table:rigid_boards') {        // RIGID_BOARDS_MATRIX R1: one row a board (kind, thickness, GSM, ₹/kg, name, default)
+    input = rigidBoardsTable(path, label);
   } else if (unit === 'sizes_in') {                  // mono carton board sheets bought: "20x30, 23x36" (inches)
     rowOK = true;
     const txt = Array.isArray(val) ? val.map(p => p.join('x')).join(', ') : '';
@@ -1346,41 +1344,6 @@ function rigidPut(path, k, prop, v) {
 }
 // a refused row (the server names the row, e.g. rigid.greyboard.2.0) marks its inputs; a refused cell only itself
 const rowBad = (path, k, prop) => (S.errPaths.includes(`${path}.${k}`) || S.errPaths.includes(`${path}.${k}.${prop}`) ? 'bad' : null);
-function rigidGreyboard(path) {
-  const rows = rigidRows(path, 'capability.rigid.greyboard', 'rigid_greyboard');
-  const head = (t, k, a) => el('span', { class: 'lrow' }, t, infoBtn(`${path}.*.${k}`, a));
-  const cell = (r, prop, unit, aria) => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: r.row[prop] ?? '',
-    class: rowBad(path, r.k, prop), 'aria-label': `${r.lab} greyboard, ${aria}`,
-    oninput: e => rigidPut(path, r.k, prop, numOrNull(e.target.value)) }), el('em', {}, unit));
-  if (!rows.length) return el('p', { class: 'muted small' }, 'Tick the greyboard you stock under Factory & capability first.');
-  return el('div', { class: 'rtable rgb' },
-    el('div', { class: 'rrow head muted small' }, el('span', {}, 'Thickness'), head('GSM', 'gsm', 'greyboard GSM'), head('₹/kg', 'per_kg', 'greyboard rate, ₹/kg')),
-    rows.map(r => el('div', { class: 'rrow', 'data-rk': [...path.split('.'), r.k].join('|') }, el('b', {}, r.lab), cell(r, 'gsm', 'GSM', 'GSM'), cell(r, 'per_kg', '₹/kg', 'rupees per kg'))));
-}
-// kappa board (R1, 12 Dec): optional, one row per thickness; a blank row means kappa isn't offered at that thickness
-function rigidKappa(path) {
-  // 15 Dec (R1): the thicknesses ticked in Factory → Rigid → What you stock; Quotation holds only their prices
-  const ths = (get(S.draft, 'capability.rigid.kappa') || []).map(String).sort((a, b) => Number(a) - Number(b));
-  if (!ths.length) return el('p', { class: 'muted small' }, 'Tick the kappa board you stock under ',
-    el('button', { type: 'button', class: 'linkish small', onclick: () => go('factory', 'rigid_stock') }, 'Factory & capability → Rigid → What you stock'), ' first. It is optional.');
-  const table = get(S.draft, path) || {};
-  const head = (t, k, a) => el('span', { class: 'lrow' }, t, infoBtn(`${path}.*.${k}`, a));
-  const cell = (k, lab, prop, unit, aria) => el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0,
-    value: (table[Object.keys(table).find(x => sameKey(x, k)) ?? k] || {})[prop] ?? '', class: rowBad(path, k, prop),
-    'aria-label': `${lab} kappa board, ${aria}`, oninput: e => {
-      const v = numOrNull(e.target.value);
-      const t2 = get(S.draft, path) && typeof get(S.draft, path) === 'object' ? get(S.draft, path) : (setp(S.draft, path, {}), get(S.draft, path));
-      const key = Object.keys(t2).find(x => sameKey(x, k)) ?? k;
-      const row = t2[key] && typeof t2[key] === 'object' ? t2[key] : (t2[key] = {});
-      if (v === null) delete row[prop]; else row[prop] = v;
-      if (!Object.keys(row).length) delete t2[key];          // a cleared row: kappa not offered at this thickness
-      saveDraft(); livePreview();
-    } }), el('em', {}, unit));
-  const lab = k => (S.cat.choices.rigid_greyboard || {})[k] || `${k} mm`;
-  return el('div', { class: 'rtable rgb' },
-    el('div', { class: 'rrow head muted small' }, el('span', {}, 'Thickness'), head('GSM', 'gsm', 'kappa GSM'), head('₹/kg', 'per_kg', 'kappa rate, ₹/kg')),
-    ths.map(k => el('div', { class: 'rrow', 'data-rk': [...path.split('.'), Object.keys(table).find(x => sameKey(x, k)) ?? k].join('|') }, el('b', {}, lab(k)), cell(k, lab(k), 'gsm', 'GSM', 'GSM'), cell(k, lab(k), 'per_kg', '₹/kg', 'rupees per kg'))));
-}
 // labour minutes a box by rigid design (R7.2): one cell per rigid design the factory makes; blank = per-piece rates
 // 15 Dec (rigid v1): a saved "Making, all in" rate by quantity: the grey placeholder of a design with no rate of its own
 function rigidMakeQtyRate() {
@@ -1694,6 +1657,78 @@ function sheetSizesTable(path, label, unit, val, change) {
         rows.push({ w: '', l: '' }); draw();
         const last = host.querySelectorAll('.szrow input[data-k=w]'); last[last.length - 1]?.focus();
       } }, '+ Add a size')].filter(Boolean));
+    paint();
+  }
+  draw();
+  return host;
+}
+
+// RIGID_BOARDS_MATRIX R1: the boards a rigid factory stocks, one row each. Rows with a kind and a thickness are saved (a blank GSM or ₹/kg stays on file; the price ignores it until filled).
+// Exactly one default per kind + thickness; a half-typed row lives in SHEET_ROWS so a redraw keeps it.
+function rigidBoardsTable(path, label) {
+  const saved = () => (Array.isArray(get(S.draft, path)) ? get(S.draft, path) : []).filter(r => r && typeof r === 'object');
+  const key = JSON.stringify(saved());
+  let rows = SHEET_ROWS[path] && SHEET_ROWS[path].key === key ? SHEET_ROWS[path].rows
+    : saved().map(r => ({ kind: r.kind || 'greyboard', mm: r.mm ?? '', gsm: r.gsm ?? '', per_kg: r.per_kg ?? '', name: r.name || '', default: !!r.default }));
+  SHEET_ROWS[path] = { key, rows };
+  const host = el('div', { class: 'sheetsz' });
+  const hasMm = r => Number(r.mm) > 0;
+  const filled = r => Number(r.gsm) > 0 && Number(r.per_kg) > 0;
+  const same = (a, b) => a.kind === b.kind && hasMm(a) && hasMm(b) && Number(a.mm) === Number(b.mm);
+  const kinds = (S.cat.choices || {}).rigid_board_kind || { greyboard: 'Greyboard', kappa: 'Kappa' };
+  const tidy = () => {            // one default for each kind + thickness: none ticked -> the first row; several -> the first ticked
+    const seen = [];
+    for (const r of rows) {
+      if (!hasMm(r)) continue;
+      const g = seen.find(x => same(x.r, r));
+      if (!g) seen.push({ r, d: r.default ? r : null });
+      else if (r.default && g.d) r.default = false;
+      else if (r.default) g.d = r;
+    }
+    for (const g of seen) if (!g.d) g.r.default = true;
+    for (const g of seen) rows.filter(r => same(r, g.r) && r !== g.d).forEach(r => { r.default = false; });
+  };
+  const persist = () => {
+    tidy();
+    const out = rows.filter(r => r.kind && hasMm(r)).map(r => ({ kind: r.kind, mm: Number(r.mm),
+      gsm: Number(r.gsm) > 0 ? Number(r.gsm) : null, per_kg: Number(r.per_kg) > 0 ? Number(r.per_kg) : null, name: String(r.name || '').trim(), default: !!r.default }));
+    SHEET_ROWS[path].key = JSON.stringify(out);
+    setp(S.draft, path, out.length ? out : null); saveDraft(); livePreview();
+  };
+  const noteFor = (r, i) => {
+    if (hasMm(r) && (Number(r.mm) < 0.5 || Number(r.mm) > 6)) return '0.5–6 mm';
+    if (hasMm(r) && Number(r.gsm) > 0 && rows.some((o, j) => j !== i && same(o, r) && Number(o.gsm) === Number(r.gsm))) return 'Already listed';
+    return '';
+  };
+  const paint = () => host.querySelectorAll('.szrow').forEach((n, i) => {
+    const r = rows[i]; if (!r) return;
+    n.classList.toggle('partial', !filled(r));
+    const dr = n.querySelector('input[type=radio]'); if (dr) dr.checked = !!r.default;
+    const msg = noteFor(r, i), nt = n.querySelector('.sznote');
+    if (nt) { nt.textContent = msg; nt.hidden = !msg; }
+  });
+  const ncell = (r, k, aria, attrs = {}) => el('input', { type: 'number', step: 'any', min: 0, value: r[k] ?? '', 'aria-label': aria, 'data-k': k, ...attrs,
+    oninput: e => { r[k] = e.target.value === '' ? '' : Number(e.target.value); persist(); paint(); } });
+  function draw() {
+    tidy();
+    host.replaceChildren(...[
+      rows.length ? sheetHeadRow(TABLE_HEADS['table:rigid_boards'], 'rbhead') : null,
+      ...rows.map((r, i) => el('div', { class: 'szrow rbrow', 'data-rk': [...path.split('.'), String(i)].join('|') },
+        el('select', { 'aria-label': `${label}, board ${i + 1}, kind`, 'data-k': 'kind', onchange: e => { r.kind = e.target.value; persist(); draw(); } },
+          Object.entries(kinds).map(([v, l]) => el('option', { value: v, selected: r.kind === v }, l))),
+        ncell(r, 'mm', `${label}, board ${i + 1}, thickness in mm`, { step: 0.1, onchange: () => draw() }),
+        ncell(r, 'gsm', `${label}, board ${i + 1}, GSM`),
+        ncell(r, 'per_kg', `${label}, board ${i + 1}, rupees per kg`),
+        el('input', { type: 'text', maxlength: 40, value: r.name || '', 'aria-label': `${label}, board ${i + 1}, name (optional)`, 'data-k': 'name',
+          oninput: e => { r.name = e.target.value; persist(); } }),
+        el('input', { type: 'radio', checked: !!r.default, 'aria-label': `Board ${i + 1} is the default for its kind and thickness`,
+          onclick: () => { if (!hasMm(r)) { draw(); return; } rows.forEach(o => { if (same(o, r)) o.default = o === r; }); persist(); paint(); } }),
+        el('button', { type: 'button', class: 'btn ghost sm', 'aria-label': `Remove board ${i + 1}`, onclick: () => { rows.splice(i, 1); persist(); draw(); } }, 'Remove'),
+        el('div', { class: 'help onote sznote', hidden: true }))),
+      el('button', { type: 'button', class: 'btn line sm', onclick: () => {
+        rows.push({ kind: 'greyboard', mm: '', gsm: '', per_kg: '', name: '', default: false }); draw();
+        const last = host.querySelectorAll('.szrow input[data-k=mm]'); last[last.length - 1]?.focus();
+      } }, '+ Add a board')].filter(Boolean));
     paint();
   }
   draw();
@@ -2795,7 +2830,7 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
   'table:duplex_white_bf': ['materials.duplex_white_back_per_kg', 'duplex, white back'] };
 const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
-  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:reels_in': ['Reel width (in)', 'In mm', ''], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
+  'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:reels_in': ['Reel width (in)', 'In mm', ''], 'table:rigid_boards': ['Board', 'Thickness (mm)', 'GSM', '₹/kg', 'Name', 'Default', ''], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
   const tabs = quoteTabs();
@@ -4848,6 +4883,7 @@ function testState() {
     t.closure = keep(t.closure, clos, keep({ 'R-BOOK': 'magnet', 'R-FOLD': 'magnet', 'R-DOOR': 'magnet', 'R-DRAW': 'ribbon' }[t.design] || 'none', clos, 'none'));
     t.insert = keep(t.insert, to.inserts, 'none');
     t.board_kind = keep(t.board_kind, to.board_kinds || ['greyboard'], 'greyboard');
+    if (!Number.isInteger(t.board_grade) || !boardGrades(to, t).some(b => b.i === t.board_grade)) delete t.board_grade;      // RIGID_BOARDS_MATRIX R5: only a grade of this kind and thickness
     t.inside_wrap = keep(t.inside_wrap, to.insides || ['none'], 'none');
     t.prints = to.prints;
   } else {
@@ -4920,6 +4956,7 @@ function testFields() {
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
     if (t.board_kind && t.board_kind !== 'greyboard') f.board_kind = t.board_kind;
+    if (Number.isInteger(t.board_grade)) f.board_grade = t.board_grade;
     if (t.inside_wrap && t.inside_wrap !== 'none') f.inside_wrap = t.inside_wrap;
     return f;
   }
@@ -4942,7 +4979,7 @@ const sizeOk = t => [t.l, t.w, t.h].every(v => Number(v) > 0) && Number(t.quanti
 // Keys follow POST …/test (BUILD.md contract); inner_dims → size, quantity_breaks → breaks, material → type.
 const FORM_KEYS = ['design', 'style', 'quantity', 'ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'outside_face', 'inside_face', 'print_method', 'print_colours', 'print_sides',
   'coverage', 'finish', 'extras', 'insert', 'items_per_box', 'features', 'design_status', 'backing', 'carton_board', 'carton_gsm',
-  'greyboard_mm', 'wrap', 'closure', 'pantone', 'foil_sq_in', 'inside_colour', 'board_kind', 'inside_wrap', 'pincode', 'city', 'needed_in_days', 'sample', 'artwork'];
+  'greyboard_mm', 'board_grade', 'wrap', 'closure', 'pantone', 'foil_sq_in', 'inside_colour', 'board_kind', 'inside_wrap', 'pincode', 'city', 'needed_in_days', 'sample', 'artwork'];
 const NOT_FORM = new Set(['board', 'material', 'type', 'inner_dims', 'quantity_breaks', 'dims_unit', 'units', 'dims_side', 'board_gsm', 'gsm', 'bf', 'board_bf', 'gsm_layers', 'bf_layers']);
 const gsmList = v => (Array.isArray(v) ? v : String(v ?? '').split(/[^\d.]+/)).map(Number).filter(n => n >= 60 && n <= 600);
 function closestGrade(gsms, grades) {
@@ -5284,6 +5321,11 @@ function jobGradeRows(t, to, flute) {
       : el('button', { type: 'button', class: 'btn line sm', onclick: saveAs }, 'Save as a grade'));
 }
 
+// RIGID_BOARDS_MATRIX R5: the stocked boards of the form's kind and thickness, the default first
+function boardGrades(to, t) {
+  const kind = t.board_kind || 'greyboard', mm = Number(t.greyboard_mm);
+  return (to.boards || []).filter(b => (b.kind || 'greyboard') === kind && Number(b.mm) === mm).sort((a, b) => (b.default ? 1 : 0) - (a.default ? 1 : 0));
+}
 function testForm(t) {
   const type = S.testType, o = S.testOpts, to = o[type], card = type === 'carton' && t.backing === 'card';
   const E = S.cat.enums, C = S.cat.choices || {};
@@ -5340,9 +5382,15 @@ function testForm(t) {
   let boardGroup;
   if (type === 'rigid') {
     const clos = to.closures.filter(c => c !== 'magnet' || MAGNET_BOXES.has(t.design));
+    const grades = boardGrades(to, t);
+    if (!grades.some(b => b.i === t.board_grade)) delete t.board_grade;
     boardGroup = [
       el('div', { class: 'row2' }, fld('Greyboard', 'test.greyboard_mm', sel('greyboard_mm', to.greyboards.map(g => [g, mmIn(g)]), { num: true }), 'greyboard_mm'),
         fld('Wrap paper', 'test.wrap', sel('wrap', labels(to.wraps, E.wrap)), 'wrap')),
+      grades.length > 1 ? el('div', { class: 'row2' }, fld('Board grade', 'test.board_grade', el('select', { 'aria-label': 'Board grade',
+        onchange: e => { t.board_grade = Number(e.target.value); changed('board_grade'); } },
+      grades.map(b => el('option', { value: b.i, selected: (Number.isInteger(t.board_grade) ? t.board_grade : grades[0].i) === b.i },
+        `${Number(b.gsm).toLocaleString('en-IN')} GSM · ₹${num(b.per_kg)}/kg${b.name ? ' · ' + b.name : ''}${b.default ? ' (default)' : ''}`))), 'board_grade')) : null,
       el('div', { class: 'row2' }, fld('Closure', 'test.closure', sel('closure', labels(clos, E.closure)), 'closure'),
         fld('Insert', 'test.insert', sel('insert', labels(to.inserts, E.insert)), 'insert')),
       to.board_kinds.length > 1 || to.insides.length > 1 ? el('div', { class: 'row2' },
