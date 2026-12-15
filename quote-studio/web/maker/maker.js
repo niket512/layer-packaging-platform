@@ -3192,12 +3192,20 @@ function rangeStartBox(x, aria, rateLabel, takenBy, apply) {
     onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); e.target.dataset.done = '1'; commit(e.target, true); } },
     onchange: e => { if (e.target.dataset.done) { delete e.target.dataset.done; return; } commit(e.target, false); } });
 }
+// 17 Dec: one range a start (a list saved with the same range twice, by the bug fixed today, keeps one)
+const uniqRanges = arr => { const seen = new Set(); return arr.filter(x => { const k = Number(x?.min_qty); if (seen.has(k)) return false; seen.add(k); return true; }); };
+// "+ range" while the new range still waits for its rate: go to that range's rate box (it never adds a second one)
+function focusPendingRange(label, x, word) {
+  const want = `${label}, from ${num(x.min_qty)} ${word}`;
+  const n = [...document.querySelectorAll('input')].find(z => z.getAttribute('aria-label') === want);
+  if (n) { n.scrollIntoView({ block: 'center' }); n.focus(); toast('Type this range\'s rate first, then add the next one.'); }
+}
 function rangeSpec(path) {
   const legacy = q4Tiers(path), key = legacy ? 'rate' : 'value', rk = `rates_by_qty.${bqKey(path)}`;
   const raw = () => (legacy ? (S.draft.qty_rates || {})[path] : get(S.draft, rk)) || [];
   return { legacy, key, word: legacy && qtyBasis(path) !== 'boxes' ? 'sheets' : 'boxes',
     get: () => raw().filter(x => x && x[key] != null).sort((a, b) => a.min_qty - b.min_qty),
-    set: list => { if (legacy) { const q = S.draft.qty_rates ||= {}; if (list.length) q[path] = list; else delete q[path]; } else setp(S.draft, rk, list); saveDraft(); livePreview(); } };
+    set: list => { list = uniqRanges(list); if (legacy) { const q = S.draft.qty_rates ||= {}; if (list.length) q[path] = list; else delete q[path]; } else setp(S.draft, rk, list); saveDraft(); livePreview(); } };
 }
 const rangeable = path => (S.cat.box_rate_roots || []).some(r => path.startsWith(r)) && !/plate|block|setup|makeready|die_|_die|minimum|pantone|labour|_day|segregation|step_minimums|film/.test(path) || q4Tiers(path);
 // the lines under a row: [{from, val, rm}] as elements given a builder; plus the note and the "+ range" button
@@ -3207,18 +3215,19 @@ function rangeLines(path, label, build) {
   const note = items.length ? `up to ${num(Number(items[0][0].min_qty) - 1)}` : '1+';
   const prevOf = i => (i ? items[i - 1][0][sp.key] : get(S.draft, path));
   const plus = el('button', { type: 'button', class: 'linkbtn qplus', 'aria-label': `Add a range to ${label}`, onclick: () => {
-    if (pendRange.has(path)) return;
+    if (pendRange.has(path)) { focusPendingRange(label, pendRange.get(path), sp.word); return; }
     const last = items.length ? Number(items[items.length - 1][0].min_qty) : 1;
     pendRange.set(path, { min_qty: nextSlabStart(last, 2), [sp.key]: null }); render();
   } }, '+ range');
-  const lines = items.map(([x, isPend], i) => {
+  const lines = items.map(([x, isPend0], i) => {
+    let isPend = isPend0;                              // 17 Dec: new only until its first save
     const from = rangeStartBox(x, `Range ${i + 2} starts at, ${sp.word}`, n => `${label}, from ${num(n)} ${sp.word}`,
       to => items.some(([y]) => y !== x && Number(y.min_qty) === to), to => { x.min_qty = to; if (!isPend) sp.set(sp.get()); });
     const val = el('input', { type: 'number', step: 'any', min: 0, value: x[sp.key] ?? '', placeholder: prevOf(i) != null ? String(prevOf(i)) : '', 'aria-label': `${label}, from ${num(x.min_qty)} ${sp.word}`,
       oninput: e => {
         const v = numOrNull(e.target.value);
         x[sp.key] = v;
-        if (isPend) { if (v != null) { pendRange.delete(path); sp.set([...sp.get(), x]); } } else { saveDraft(); livePreview(); }
+        if (isPend) { if (v != null) { isPend = false; pendRange.delete(path); sp.set([...sp.get(), x]); } } else { saveDraft(); livePreview(); }
       } });
     const rm = el('button', { type: 'button', class: 'iconbtn qrm', title: 'Remove this range', 'aria-label': `Remove the range from ${num(x.min_qty)}`,
       onclick: () => { if (isPend) pendRange.delete(path); else sp.set(sp.get().filter(y => y !== x)); render(); } }, '✕');
@@ -3518,7 +3527,7 @@ function treeQty(l, idle) {
   const store = l.qty ? l.path : `rates_by_qty.${bqKey(l.path)}`, base = l.qty ? l.base : l.path, key = l.qty ? l.key : 'value';
   if (!l.qty && q4Tiers(l.path)) { const f = fieldInput(l.path, l.label, l.unit, ''); return f && idle ? greyOut(f) : f; }      // a saved card's older sheet tiers keep their table
   const slabsNow = () => (Array.isArray(get(S.draft, store)) ? get(S.draft, store) : []).filter(x => x && x[key] != null).sort((a, b) => a.min_qty - b.min_qty);
-  const saveSlabs = arr => { setp(S.draft, store, arr.length ? arr : (Array.isArray(dflt(store)) || !l.qty ? [] : null)); saveDraft(); livePreview(); };
+  const saveSlabs = arr => { arr = uniqRanges(arr); setp(S.draft, store, arr.length ? arr : (Array.isArray(dflt(store)) || !l.qty ? [] : null)); saveDraft(); livePreview(); };     // 17 Dec: never one range twice
   const unitEm = () => el('em', {}, l.unit);
   // ---- the first range
   let first, extras = slabsNow();
@@ -3556,12 +3565,13 @@ function treeQty(l, idle) {
     const n1 = lines[0] ? Number(lines[0][0].min_qty) : null;
     lab1.append(el('span', { class: 'qany muted small' }, n1 ? `up to ${num(n1 - 1)}` : '1+'));
     lab1.append(el('button', { type: 'button', class: 'linkbtn qplus', 'aria-label': `Add a range to ${l.label}`, onclick: () => {
-      if (pendQ.has(l.path)) return;
+      if (pendQ.has(l.path)) { focusPendingRange(l.label, pendQ.get(l.path), 'boxes'); return; }      // 17 Dec: the new range waiting for its rate
       const last = lines.length ? Number(lines[lines.length - 1][0].min_qty) : 1;
       pendQ.set(l.path, { min_qty: nextSlabStart(last, 2), [key]: null }); render();
     } }, '+ range'));
   }
-  const rows = lines.map(([x, isPend], i) => {
+  const rows = lines.map(([x, isPend0], i) => {
+    let isPend = isPend0;                              // 17 Dec (user: "2 subsequent ranges are linked"): new only until its first save
     const prev = i ? lines[i - 1][0][key] : (base ? get(S.draft, base) : (extras[0] ? null : null));
     const from = rangeStartBox(x, `Range ${i + 2} starts at, boxes`, n => `${l.label}, from ${num(n)} boxes`,
       to => lines.some(([y]) => y !== x && Number(y.min_qty) === to), to => { x.min_qty = to; if (!isPend) saveSlabs(slabsNow()); });
@@ -3569,7 +3579,7 @@ function treeQty(l, idle) {
       oninput: e => {
         const v = numOrNull(e.target.value);
         x[key] = v;
-        if (isPend) { if (v != null) { pendQ.delete(l.path); saveSlabs([...slabsNow(), x]); } } else { saveDraft(); livePreview(); }
+        if (isPend) { if (v != null) { isPend = false; pendQ.delete(l.path); saveSlabs([...slabsNow(), x]); } } else { saveDraft(); livePreview(); }
       } });
     const rm = el('button', { type: 'button', class: 'iconbtn qrm', title: 'Remove this range', 'aria-label': `Remove the range from ${num(x.min_qty)}`,
       onclick: () => { if (isPend) pendQ.delete(l.path); else saveSlabs(slabsNow().filter(y => y !== x)); render(); } }, '✕');
