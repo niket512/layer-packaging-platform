@@ -225,6 +225,15 @@ RATE_SECTIONS = [
          ("rigid.cover_overhang_len_mm", "Cover overhang, length (each end)", "mm", "How far a book, collapsible or double-door cover stands past the tray at each end. Blank: 3", RIGID),      # O1
          ("rigid.cover_overhang_dep_mm", "Cover overhang, depth (front)", "mm", "How far the cover stands past the tray at the front. Blank: 3", RIGID),
          ("rigid.hinge_play_mm", "Hinge play", "mm", "Hinge gap = 2 × board thickness + this play, so the cover folds shut without straining the wrap. Blank: 1", RIGID),      # H1
+         # 17 Dec (RIGID_SIX_MATRIX K1-K6): construction values, blank = today's
+         ("rigid.lid_depth_min_mm", "Partial lid depth, at least", "mm", "A partial lid (lid and base, shoulder box) is this deep at least. Blank: 20", RIGID),
+         ("rigid.lid_depth_pct", "Partial lid depth, share of box height", "%", "Or this share of the box height, whichever is deeper. Blank: 30", RIGID),
+         ("rigid.liner_inset_mm", "Cover liner inset", "mm", "How far the inside liner of a book, collapsible or double-door cover stops short of its edges. Blank: 3", RIGID),
+         ("rigid.neck_show_mm", "Shoulder band showing", "mm", "Shoulder box: the band of collar that shows between lid and base when closed. Blank: 8", RIGID),
+         ("rigid.neck_glue_mm", "Shoulder collar glued inside", "mm", "Shoulder box: how far the collar wrap is carried down inside the base. Blank: 10", RIGID),
+         ("rigid.hinge_strip_mm", "Hinge strip depth", "mm", "Hinged-lid box: the paper strip glued across the back of lid and base. Blank: 30", RIGID),
+         ("rigid.ribbon_tie_mm", "Ribbon tie, each", "mm", "A ribbon-tie closure: the length of each of its two ties. Blank: 250", RIGID),
+         ("rigid.ribbon_pull_mm", "Drawer pull ribbon", "mm", "The ribbon loop that pulls a drawer out. Blank: 80", RIGID),
          ("rigid.lid_clear_mm", "Lid clearance, each side", "mm", "Gap each side between base and lid", RIGID),
          ("rigid.wrap_gap_mm", "Gap between wraps", "mm", "Rigid wraps are cut one-up, so they need a gap. Blank: your litho-lam gap", RIGID),
      ]},
@@ -1775,7 +1784,16 @@ def _val_text(v, path):
     return str(v)
 
 
-def assumptions(raw, box):
+RIGID_USES = {      # 17 Dec: the rigid settings each design uses (the Quote a job note lists only these)
+    "rigid.lid_clear_mm": ("R-LID", "R-LIDF", "R-HINGE", "R-DRAW", "R-NECK"), "rigid.sleeve_overlap_mm": ("R-DRAW", "R-NECK"),
+    "rigid.cover_overhang_len_mm": ("R-BOOK", "R-FOLD", "R-DOOR"), "rigid.cover_overhang_dep_mm": ("R-BOOK", "R-FOLD", "R-DOOR"),
+    "rigid.hinge_play_mm": ("R-BOOK", "R-FOLD", "R-DOOR"), "rigid.lid_depth_min_mm": ("R-LID", "R-NECK"), "rigid.lid_depth_pct": ("R-LID", "R-NECK"),
+    "rigid.liner_inset_mm": ("R-BOOK", "R-FOLD", "R-DOOR"), "rigid.neck_show_mm": ("R-NECK",), "rigid.neck_glue_mm": ("R-NECK",),
+    "rigid.hinge_strip_mm": ("R-HINGE",), "rigid.ribbon_tie_mm": ("R-BOOK", "R-FOLD", "R-DOOR"), "rigid.ribbon_pull_mm": ("R-DRAW",),
+}
+
+
+def assumptions(raw, box, design=None):
     """[{path, label, value}] the price for this box type rests on, because the factory left them blank: machines, walls, board source and
     the sheet and making settings at our typical values. Each path is the field to fill (Quote a job links to it)."""
     raw = raw or {}
@@ -1801,10 +1819,18 @@ def assumptions(raw, box):
             out.append({"path": "capability.rigid.make", "label": "Made by", "value": "hand"})
         for p_, lbl_, v_ in (("rigid.corner_tab_mm", "Corner overlap", "10 mm"), ("rigid.sleeve_overlap_mm", "Sleeve and collar glue overlap", "15 mm"),
                              ("rigid.cover_overhang_len_mm", "Cover overhang, length", "3 mm"), ("rigid.cover_overhang_dep_mm", "Cover overhang, depth", "3 mm"),
-                             ("rigid.hinge_play_mm", "Hinge play", "1 mm")):
-            if not _num(_raw_get(raw, p_)):                      # 17 Dec (RIGID_WRAPS C5)
+                             ("rigid.hinge_play_mm", "Hinge play", "1 mm"), ("rigid.lid_depth_min_mm", "Partial lid depth, at least", "20 mm"),
+                             ("rigid.lid_depth_pct", "Partial lid depth, share of height", "30%"), ("rigid.liner_inset_mm", "Cover liner inset", "3 mm"),
+                             ("rigid.neck_show_mm", "Shoulder band showing", "8 mm"), ("rigid.neck_glue_mm", "Shoulder collar glued inside", "10 mm"),
+                             ("rigid.hinge_strip_mm", "Hinge strip depth", "30 mm"), ("rigid.ribbon_tie_mm", "Ribbon tie, each", "250 mm"),
+                             ("rigid.ribbon_pull_mm", "Drawer pull ribbon", "80 mm")):
+            if design and p_ in RIGID_USES and design not in RIGID_USES[p_]:
+                continue                                         # not used by this design
+            if not _num(_raw_get(raw, p_)):                      # 17 Dec (RIGID_WRAPS C5, RIGID_SIX)
                 out.append({"path": p_, "label": lbl_, "value": v_})
     for p in ASSUMED_FIELDS.get(box, []):
+        if design and p in RIGID_USES and design not in RIGID_USES[p]:
+            continue                                             # 17 Dec: a setting this design doesn't use
         v = _raw_get(raw, p)
         if v is None or (p.endswith("blank_allowance_by_ply") and not any(_num(x) for r in (v or {}).values() if isinstance(r, dict) for x in r.values())):
             d = _default_of(p)

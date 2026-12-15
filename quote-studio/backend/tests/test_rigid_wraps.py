@@ -120,5 +120,38 @@ class Overhang(unittest.TestCase):                                     # 17 Dec 
         self.assertIn("rigid.cover_overhang_len_mm", pricing.validate_rate_card(k))
 
 
+class Six(unittest.TestCase):                                          # 17 Dec (RIGID_SIX_MATRIX K1-K6)
+    def test_each_value_moves_its_design_only(self):
+        for d, key, v in (("R-LID", "lid_depth_min_mm", 60), ("R-BOOK", "liner_inset_mm", 10), ("R-DRAW", "ribbon_pull_mm", 300),
+                          ("R-NECK", "neck_show_mm", 20), ("R-HINGE", "hinge_strip_mm", 80)):
+            k = card()
+            k["capability"]["rigid"].setdefault("closures", ["magnet", "ribbon", "handles"])
+            if key == "ribbon_pull_mm":                                    # ribbon length counts when ribbon is priced per metre (In detail)
+                k.setdefault("rigid", {}).setdefault("extras", copy.deepcopy(pricing.full_rate_card(k)["rigid"]["extras"]))["ribbon_per_m"] = 20
+                k.setdefault("modes", {})["rigid_closures"] = "detail"
+            sp = {**LID, "design": d, "inner_dims": [200, 150, 120]}
+            a = per_box(pricing.quote(sp, k))
+            k.setdefault("rigid", {})[key] = v
+            self.assertNotEqual(per_box(pricing.quote(sp, k)), a, (d, key))
+            other = {**LID, "design": "R-LIDF" if d != "R-LIDF" else "R-BOOK", "inner_dims": [200, 150, 120]}
+            if key not in ("lid_depth_min_mm", "ribbon_pull_mm"):
+                self.assertEqual(per_box(pricing.quote(other, k)), per_box(pricing.quote(other, card())), (d, key))
+
+    def test_blank_is_today_and_bad_refused(self):
+        k = card(); k.setdefault("rigid", {}).update(lid_depth_min_mm=20, lid_depth_pct=30, liner_inset_mm=3)
+        self.assertEqual(per_box(pricing.quote({**LID, "design": "R-BOOK"}, k)), per_box(pricing.quote({**LID, "design": "R-BOOK"}, card())))
+        k["rigid"]["lid_depth_pct"] = 500
+        self.assertIn("rigid.lid_depth_pct", pricing.validate_rate_card(k))
+
+    def test_note_lists_the_designs_own(self):
+        raw = {"capability": {"materials": ["rigid"]}}
+        book = [a["path"] for a in catalog.assumptions(raw, "rigid", "R-BOOK")]
+        lid = [a["path"] for a in catalog.assumptions(raw, "rigid", "R-LID")]
+        self.assertIn("rigid.liner_inset_mm", book)
+        self.assertNotIn("rigid.lid_clear_mm", book)
+        self.assertIn("rigid.lid_depth_min_mm", lid)
+        self.assertNotIn("rigid.liner_inset_mm", lid)
+
+
 if __name__ == "__main__":
     unittest.main()

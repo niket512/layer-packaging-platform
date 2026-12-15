@@ -459,6 +459,9 @@ DEFAULT_RATE_CARD = {
         "cover_overhang_len_mm": None,    # O1: book / collapsible / double-door cover past the tray at each end; None = 3
         "cover_overhang_dep_mm": None,    # O1: the same at the front (depth); None = 3
         "hinge_play_mm": None,            # H1: the play over 2 × board in a cover's hinge gap; None = 1
+        # 17 Dec (RIGID_SIX_MATRIX K1-K6): construction values; None = today's (dielines/rigid.py K_DEFAULTS)
+        "lid_depth_min_mm": None, "lid_depth_pct": None, "liner_inset_mm": None, "neck_show_mm": None, "neck_glue_mm": None,
+        "hinge_strip_mm": None, "ribbon_tie_mm": None, "ribbon_pull_mm": None,
         "lid_clear_mm": 1.0,              # gap each side between the base and the lid (or sleeve)
         "hand": {
             "wrap_per_shell": {"s": 3, "m": 5, "l": 8},   # gluing and wrapping one piece, by wrap size: s < 0.06 m²,
@@ -1171,6 +1174,11 @@ def _rigid_problems(full):
     c_ = r.get("lid_clear_mm")
     if _isnum(c_) and c_ > 5:
         bad.append("rigid.lid_clear_mm")
+    for rk_, kk_ in RIGID_K.items():                                         # 17 Dec (RIGID_SIX K1-K6)
+        v_ = r.get(rk_)
+        lo_, hi_ = rigid_geo.K_RANGE[kk_]
+        if v_ is not None and (isinstance(v_, bool) or not _isnum(v_) or not lo_ <= (v_ / 100 if rk_ == "lid_depth_pct" else v_) <= hi_):
+            bad.append(f"rigid.{rk_}")
     for k_, hi_ in (("corner_tab_mm", 30), ("sleeve_overlap_mm", 40), ("cover_overhang_len_mm", 15), ("cover_overhang_dep_mm", 15), ("hinge_play_mm", 5)):         # 17 Dec (RIGID_WRAPS C1 / C2 / O1)
         v_ = r.get(k_)
         if v_ is not None and (isinstance(v_, bool) or not _isnum(v_) or not 0 <= v_ <= hi_):
@@ -4529,6 +4537,10 @@ def _norm_rigid(s, rc):
         s.pop("magnet_pairs", None)
 
 
+RIGID_K = {"lid_depth_min_mm": "lid_min", "lid_depth_pct": "lid_share", "liner_inset_mm": "liner_inset", "neck_show_mm": "neck_show",
+           "neck_glue_mm": "neck_glue", "hinge_strip_mm": "hinge_strip", "ribbon_tie_mm": "ribbon_tie", "ribbon_pull_mm": "ribbon_pull"}      # K1-K6
+
+
 def magnet_designs(codes):
     """M1: {design: magnet pairs it has by default} for the rigid designs with a magnet closure."""
     out = {}
@@ -4560,6 +4572,9 @@ def rigid_geometry_for(s, rc=None):
     c = r.get("lid_clear_mm") if _isnum(r.get("lid_clear_mm")) else rigid_geo.LID_CLEAR
     ov = {k: r[k] for k in ("corner_tab_mm", "sleeve_overlap_mm") if _isnum(r.get(k))}      # C1 / C2: the factory's own, else 10 / 15
     ol_, od_ = r.get("cover_overhang_len_mm"), r.get("cover_overhang_dep_mm")                 # O1: else 3 / 3
+    k_ = {kk: (r[rk] / 100 if rk == "lid_depth_pct" else r[rk]) for rk, kk in RIGID_K.items() if _isnum(r.get(rk))}      # K1-K6
+    if k_:
+        ov["construction"] = k_
     if _isnum(r.get("hinge_play_mm")):                                                          # H1: else 1
         ov["hinge_play_mm"] = r["hinge_play_mm"]
     if _isnum(ol_) or _isnum(od_):

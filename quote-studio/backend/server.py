@@ -1951,7 +1951,7 @@ def h_maker_test(m, body):
     q["test"] = {"spec": sp, "assumed": assumed, "factor": f, "uncalibrated_per_box": None,
                  "box_type": pricing.box_type(q["spec"]) if q.get("spec") else None}
     try:                                              # 17 Dec (FACTORY_SCREEN_MATRIX N2): what this price rests on that the factory hasn't said
-        q["test"]["factory_assumed"] = catalog.assumptions(rc, q["test"]["box_type"]) if q["test"]["box_type"] else []
+        q["test"]["factory_assumed"] = catalog.assumptions(rc, q["test"]["box_type"], (q.get("spec") or {}).get("design")) if q["test"]["box_type"] else []
     except Exception:
         q["test"]["factory_assumed"] = []
     if q.get("can_make") and (q.get("board") or {}).get("layers") and q.get("geometry") and (q.get("spec") or {}).get("route") in ("corrugated", "litholam"):

@@ -656,7 +656,10 @@ const SELECTS = ['conversion_mode', 'duplex_back', 'inside_paper', 'method', 'to
 // a cleared box is null (the server keeps the default); anything typed, 0 included, is kept as typed
 const numOrNull = v => (v === '' ? null : Number(v));
 // fields whose default depends on the box: an empty box means "the default", shown as a placeholder
-const BLANK_MEANS = { 'geometry.blank_allowance_mm': '4 × thickness', 'materials.print_wastage_pct': 'Same as board',
+const BLANK_MEANS = { 'geometry.blank_allowance_mm': '4 × thickness',
+  'rigid.corner_tab_mm': '10', 'rigid.sleeve_overlap_mm': '15', 'rigid.cover_overhang_len_mm': '3', 'rigid.cover_overhang_dep_mm': '3', 'rigid.hinge_play_mm': '1',      // 17 Dec: today's values
+  'rigid.lid_depth_min_mm': '20', 'rigid.lid_depth_pct': '30', 'rigid.liner_inset_mm': '3', 'rigid.neck_show_mm': '8', 'rigid.neck_glue_mm': '10',
+  'rigid.hinge_strip_mm': '30', 'rigid.ribbon_tie_mm': '250', 'rigid.ribbon_pull_mm': '80', 'materials.print_wastage_pct': 'Same as board',
   'materials.lamination_wastage_pct': 'Same as print',
   'carton.die.base': 'Your die rate', 'carton.die.rule_per_inch': 'Your die rates', 'carton.hand_glue_per_box': 'Not offered',
   'commercial.freight.local': 'At actuals', 'commercial.freight.state': 'At actuals', 'commercial.freight.national': 'At actuals',

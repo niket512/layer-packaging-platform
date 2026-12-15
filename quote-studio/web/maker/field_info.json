@@ -1400,6 +1400,46 @@
   "text": "A cover's hinge gap is 2 × the board thickness plus this play, so it folds shut without straining the wrap. It widens the cover wrap. 1 mm is typical."
  },
  {
+  "key": "rigid.lid_depth_min_mm",
+  "label": "Partial lid depth, at least",
+  "text": "A partial lid (lid and base, shoulder box) is at least this deep. It sets the lid board and wrap. 20 mm is typical."
+ },
+ {
+  "key": "rigid.lid_depth_pct",
+  "label": "Partial lid depth, share of box height",
+  "text": "Or this share of the box height, whichever is deeper. 30% is typical."
+ },
+ {
+  "key": "rigid.liner_inset_mm",
+  "label": "Cover liner inset",
+  "text": "How far the inside liner of a book, collapsible or double-door cover stops short of its edges. 3 mm is typical."
+ },
+ {
+  "key": "rigid.neck_show_mm",
+  "label": "Shoulder band showing",
+  "text": "Shoulder box: the band of collar that shows between lid and base when closed. 8 mm is typical."
+ },
+ {
+  "key": "rigid.neck_glue_mm",
+  "label": "Shoulder collar glued inside",
+  "text": "Shoulder box: how far the collar wrap carries down inside the base. 10 mm is typical."
+ },
+ {
+  "key": "rigid.hinge_strip_mm",
+  "label": "Hinge strip depth",
+  "text": "Hinged-lid box: the paper strip glued across the back of lid and base. 30 mm is typical."
+ },
+ {
+  "key": "rigid.ribbon_tie_mm",
+  "label": "Ribbon tie, each",
+  "text": "A ribbon-tie closure: the length of each of its two ties. 250 mm is typical."
+ },
+ {
+  "key": "rigid.ribbon_pull_mm",
+  "label": "Drawer pull ribbon",
+  "text": "The ribbon loop that pulls a drawer out. 80 mm is typical."
+ },
+ {
   "key": "capability.rigid.wrap_gsms",
   "label": "Wrap paper GSMs",
   "text": "The GSMs you keep for each wrap paper. With more than one, a brand picks the GSM (lightest first); a ₹/kg wrap is priced on its weight."
