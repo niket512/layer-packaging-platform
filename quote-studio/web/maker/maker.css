@@ -1604,3 +1604,4 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 [data-view="factory"] .field.row > .seg { margin: 4px 8px; }
 .field.row .pair > .pairin input { text-align: right; }
 .marginsrow .marg em { font-style: normal; }
+.gtable td.gc.nobf { text-align: center; color: var(--ink-400); }

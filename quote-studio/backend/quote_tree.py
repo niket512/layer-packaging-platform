@@ -73,7 +73,7 @@ TREE = [
             L("materials.kraft_shade_extra"),
             L("materials.white_top_per_kg"),      # 16 Dec (DUPLEX_KINDS M10): white-top's own price
             L("materials.duplex_grey_per_kg"), L("materials.duplex_white_back_per_kg"),      # 16 Dec (DUPLEX_KINDS): each back its own price
-            L("materials.white_top_by_bf"), L("materials.duplex_grey_by_bf"), L("materials.duplex_white_by_bf"),      # 14 Dec: the papers' prices by BF, drawn by paperRows
+            L("materials.white_top_by_bf"), L("materials.duplex_grey_by_gsm"), L("materials.duplex_white_by_gsm"),      # 14 Dec: the papers' prices by BF, drawn by paperRows
             NEW("board_rates.white_top_pct", "White board bought as sheets, extra", "%", when=WHITE + "&board_source=sheets"),
             T("paper_extras", "Paper extras", "corrugated", note="Kraft only; take-up and starch GSM are set once under Factory & capability", when=REELS, detail=[
                 L("materials.paper_gsm_extra"),

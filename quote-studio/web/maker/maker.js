@@ -942,7 +942,8 @@ function fieldInput(path, label, unit, help) {
   } else if (BF_TABLES[unit]) {      // C3: a paper's ₹/kg by BF (white-top, duplex grey back, duplex white back); blank = that paper's flat rate
     const [flatPath, what] = BF_TABLES[unit];
     const flat = get(S.draft, flatPath);              // 16 Dec (DUPLEX_KINDS K4): each paper's own price, never another's
-    const bfs = Object.keys(get(S.draft, 'materials.paper_bf') || {}).sort((x, y) => x - y);
+    const wtb = Object.keys(get(S.draft, 'materials.papers_stocked.white_top_bf') || {});      // 17 Dec (TOP_PAPERS W2): white-top's own BFs
+    const bfs = (unit === 'table:white_top_bf' && wtb.length ? wtb : Object.keys(get(S.draft, 'materials.paper_bf') || {})).sort((x, y) => x - y);
     input = el('div', {}, el('div', { class: 'bfgrid' }, bfs.map(bf => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), bf].join('|') },
       el('span', {}, `${bf} BF`),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[bf] ?? '', placeholder: flat ?? '', class: cellBad(`${path}.${bf}`),
@@ -950,6 +951,18 @@ function fieldInput(path, label, unit, help) {
         oninput: e => { const v = numOrNull(e.target.value); const t = { ...(get(S.draft, path) || {}) };
           if (v == null) delete t[bf]; else t[bf] = v; setp(S.draft, path, t); saveDraft(); livePreview(); } }),
       el('em', {}, '₹/kg paper'))))));
+  } else if (unit === 'table:duplex_grey_gsm' || unit === 'table:duplex_white_gsm') {      // 17 Dec (TOP_PAPERS D2): duplex ₹/kg by GSM band; blank = the flat price
+    const white = unit === 'table:duplex_white_gsm', flat = get(S.draft, white ? 'materials.duplex_white_back_per_kg' : 'materials.duplex_grey_per_kg');
+    const old = Object.values(get(S.draft, white ? 'materials.duplex_white_by_bf' : 'materials.duplex_grey_by_bf') || {}).filter(v => typeof v === 'number');
+    const avg = old.length ? Math.round(old.reduce((a, b) => a + b, 0) / old.length * 100) / 100 : null;
+    input = el('div', {}, el('div', { class: 'bfgrid' }, Object.entries(DUPLEX_BANDS).map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
+      el('span', {}, t),
+      el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[k] ?? '', placeholder: avg ?? flat ?? '', class: cellBad(`${path}.${k}`),
+        'aria-label': `Duplex, ${white ? 'white' : 'grey'} back, ${t}, rupees per kg`,
+        oninput: e => { const v = numOrNull(e.target.value); const t2 = { ...(get(S.draft, path) || {}) };
+          if (v == null) delete t2[k]; else t2[k] = v; setp(S.draft, path, t2); saveDraft(); livePreview(); } }),
+      el('em', {}, '₹/kg'))))),
+      avg != null ? el('p', { class: 'help' }, `Your prices by BF from before price at their average, ₹${num(avg)}/kg, until you fill these. Duplex has no BF.`) : null);
   } else if (unit === 'table:allowance_ply') {      // C10: what the blank grows by, by ply (blank = 4 × board thickness)
     const plies = (get(S.draft, 'capability.plies') || [3, 5]).map(Number);
     const rowsP = [3, 5, 7].filter(p => p === 3 || plies.some(x => x >= p));
@@ -1296,6 +1309,7 @@ function blankFirst(what, apply) {
 }
 const CARTON_QUICK = [200, 230, 250, 280, 300, 350, 400];
 const KRAFT_QUICK = [100, 120, 140, 150, 180, 200];
+const DUPLEX_QUICK = [200, 230, 250, 280, 300, 350, 400];      // 17 Dec (TOP_PAPERS D1): duplex board is sold about 200-400 GSM
 
 // ---------------------------------------------------------------- mono carton boards: GSM chips (own ₹/kg), ₹/kg, offered
 // 15 Dec (Factory matrix D2): Quotation holds only the prices of the boards stocked in Factory: ₹/kg a board, and a GSM's own ₹/kg
@@ -1448,7 +1462,7 @@ function rigidWraps(path) {
 
 // ---------------------------------------------------------------- papers you stock (TAB3 item 1): GSMs per paper, own ₹/kg
 function papersStocked(path) {
-  blankFirst('papers', () => setp(S.draft, path, { kraft: {}, white_top: [], duplex: [], prices: {} }));   // T6: a new factory ticks what it stocks
+  blankFirst('papers', () => setp(S.draft, path, { kraft: {}, white_top: [], white_top_bf: {}, duplex: [], prices: {} }));   // T6: a new factory ticks what it stocks
   const fresh = !everPublished();
   const ps = () => get(S.draft, path) || {};
   const bfs = [...new Set([...Object.keys(get(S.draft, 'materials.paper_bf') || {}), ...Object.keys(ps().kraft || {})])].sort((a, b) => a - b);
@@ -1458,6 +1472,8 @@ function papersStocked(path) {
     if (paper === 'kraft') {
       (cur.kraft ||= {})[bf] = gsms;
       (cur.prices.kraft ||= {})[bf] = prices;
+    } else if (paper === 'white_top_bf') {                 // 17 Dec (TOP_PAPERS W1): white-top by its own BF; priced by BF under Quotation
+      (cur.white_top_bf ||= {})[bf] = gsms;
     } else { cur[paper] = gsms; if (!paper.startsWith('duplex_')) cur.prices[paper] = prices; }      // a back's own GSM prices are not kept (M6: the old ones show in Quotation)
     setp(S.draft, path, cur);
     saveDraft(); livePreview();
@@ -1466,9 +1482,9 @@ function papersStocked(path) {
   const faces = new Set([...(get(S.draft, 'capability.outside_faces') || []), ...(get(S.draft, 'capability.inside_faces') || [])]);
   const dupKinds = [['duplex_grey', 'Duplex, grey back', 'materials.duplex_grey_per_kg'], ['duplex_white', 'Duplex, white back', 'materials.duplex_white_back_per_kg']].filter(([k]) => faces.has(k));
   const row = (title, paper, bf, base) => el('div', { class: 'psrow' }, el('b', { class: 'pst' }, title),
-    gsmChips({ gsms: paper === 'kraft' ? (ps().kraft || {})[bf] || [] : ps()[paper] || (paper.startsWith('duplex_') ? ps().duplex : null) || [],      // a back's own list, else the old one duplex list
-      prices: paper === 'kraft' ? ps().prices?.kraft?.[bf] || {} : ps().prices?.[paper] || {}, base,
-      quick: KRAFT_QUICK, range: [60, 500], label: title, ownPrice: false, suggest: fresh, onChange: (g, p) => write(paper, bf, g, p) }));
+    gsmChips({ gsms: paper === 'kraft' ? (ps().kraft || {})[bf] || [] : paper === 'white_top_bf' ? (ps().white_top_bf || {})[bf] || [] : ps()[paper] || (paper.startsWith('duplex_') ? ps().duplex : null) || [],      // a back's own list, else the old one duplex list
+      prices: paper === 'kraft' ? ps().prices?.kraft?.[bf] || {} : paper === 'white_top_bf' ? {} : ps().prices?.[paper] || {}, base,
+      quick: paper.startsWith('duplex') ? DUPLEX_QUICK : KRAFT_QUICK, range: [60, 500], label: title, ownPrice: false, suggest: fresh, onChange: (g, p) => write(paper, bf, g, p) }));
   const pb = get(S.draft, 'materials.paper_bf') || {};
   const ownPrices = () => Object.entries(ps().prices || {}).some(([k, v]) => k === 'kraft'
     ? Object.values(v || {}).some(o => Object.keys(o || {}).length) : Object.keys(v || {}).length);   // a GSM priced on its own, from before
@@ -1488,6 +1504,30 @@ function papersStocked(path) {
     toast(`${b} BF added. Price it under Quotation → Paper prices.`);
   };
   addIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBf(); } });
+  // 17 Dec (TOP_PAPERS W1): white-top by its own BF, like kraft (a GSM list saved before stays as "any BF" until emptied)
+  const wtSet = next => { const cur = clone(ps()) || {}; cur.white_top_bf = next; setp(S.draft, path, cur); saveDraft(); livePreview(); render(); };
+  const wtIn = el('input', { type: 'number', min: 10, max: 45, step: 1, placeholder: 'BF', 'aria-label': 'White-top BF to add', style: { width: '5em' } });
+  const addWt = v => {
+    const b = Math.round(Number(v ?? wtIn.value));
+    if (!(b >= 10 && b <= 45)) { toast('BF between 10 and 45'); return; }
+    if (String(b) in (ps().white_top_bf || {})) { toast(`White-top ${b} BF is already listed`); return; }
+    wtSet({ ...(ps().white_top_bf || {}), [b]: [] });
+  };
+  wtIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addWt(); } });
+  const wtRows = () => {
+    if (!faces.has('white_top') && !Object.keys(ps().white_top_bf || {}).length) return [];
+    const wb = ps().white_top_bf || {}, keys = Object.keys(wb).sort((a, b) => a - b);
+    const quick = [16, 18, 20, 22].filter(b => !(String(b) in wb));
+    return [
+      ...keys.map(bf => { const r = row(`White-top ${bf} BF`, 'white_top_bf', bf, get(S.draft, `materials.white_top_by_bf.${bf}`) ?? get(S.draft, 'materials.white_top_per_kg'));
+        r.classList.add('bfx');
+        r.append(el('button', { type: 'button', class: 'iconbtn psx', title: 'Remove this BF', 'aria-label': `Remove white-top ${bf} BF`, onclick: () => { const n = { ...wb }; delete n[bf]; wtSet(n); } }, '✕'));
+        return r; }),
+      (ps().white_top || []).length ? row('White-top, any BF (from before)', 'white_top', null, get(S.draft, 'materials.white_top_per_kg')) : null,
+      el('div', { class: 'chips bfbar psadd' }, wtIn, el('button', { type: 'button', class: 'chip', onclick: () => addWt() }, '+ Add white-top BF'),
+        ...quick.map(b => el('button', { type: 'button', class: 'chip sug', onclick: () => addWt(b) }, `+ ${b} BF`))),
+    ];
+  };
   return el('div', { class: 'papers' },
     el('div', { class: 'psgroup muted small' }, 'Kraft, by BF'),
     bfs.map(bf => { const r = row(`${bf} BF`, 'kraft', bf, pb[bf]);
@@ -1496,7 +1536,7 @@ function papersStocked(path) {
       return r; }),
     el('div', { class: 'chips bfbar psadd' }, addIn, el('button', { type: 'button', class: 'chip', onclick: addBf }, '+ Add BF')),
     el('div', { class: 'psgroup muted small' }, 'Top papers'),
-    row('White-top', 'white_top', null, get(S.draft, 'materials.white_top_per_kg')),
+    ...wtRows(),
     ...dupKinds.map(([k, t, flatP]) => row(t, k, null, get(S.draft, flatP))),      // 16 Dec (DUPLEX_KINDS M1): a row for each duplex back offered
     dupKinds.length ? null : el('p', { class: 'muted small' }, 'Duplex: tick a grey or white back under Outside / Inside papers to stock it.'),
     ownPrices() ? el('p', { class: 'muted small' }, 'A GSM shown with a ₹ price carries its own price from before and still uses it.',
@@ -1508,7 +1548,7 @@ function stockWarnings() {
   const ps = get(S.draft, 'materials.papers_stocked');
   const box = el('div', { id: 'stockwarn' });
   if (!ps || typeof ps !== 'object') return box;
-  const stocked = [...Object.values(ps.kraft || {}), ps.white_top || [], ps.duplex || [], ps.duplex_grey || [], ps.duplex_white || []].some(l => (l || []).length);
+  const stocked = [...Object.values(ps.kraft || {}), ...Object.values(ps.white_top_bf || {}), ps.white_top || [], ps.duplex || [], ps.duplex_grey || [], ps.duplex_white || []].some(l => (l || []).length);
   if (!stocked) { box.append(el('div', { class: 'gnote plain', role: 'note' }, 'Tap the GSMs of the papers you stock. Until you do, we do not check your grades against your stock.')); return box; }
   const grades = get(S.draft, 'materials.grades') || {}, plies = plyMade(), white = (get(S.draft, 'capability.board_colours') || ['kraft', 'white']).includes('white');
   const out = [];
@@ -1516,15 +1556,18 @@ function stockWarnings() {
     if (!g || g.offered === false || g.top_gsm == null) continue;
     const title = layup(g, 3) + ' GSM', kind = f => (String(f).startsWith('duplex') ? f : f === 'white_top' ? 'white_top' : 'kraft');      // 16 Dec (DUPLEX_KINDS M8): each back
     const top = gradeFace(g, 'o');
+    const wtb = Object.keys(ps.white_top_bf || {}).map(Number).sort((a, b) => a - b);      // 17 Dec (TOP_PAPERS W4): nearest white-top BF, tie up
+    const near = bf => (wtb.length ? wtb.reduce((b, x) => (Math.abs(x - bf) < Math.abs(b - bf) || (Math.abs(x - bf) === Math.abs(b - bf) && x > b) ? x : b)) : bf);
     const papers = [[kind(top), g.top_bf, g.top_gsm, 'top liner']];
-    if (white && top === 'kraft') papers.push(['white_top', g.top_bf, g.top_gsm, 'top liner (white board)']);
+    if (white && top === 'kraft') papers.push(['white_top', near(Number(g.top_bf)), g.top_gsm, 'top liner (white board)']);
     papers.push(['kraft', g.medium_bf, g.medium_gsm, 'flute paper'], [kind(gradeFace(g, 'i')), g.inner_bf, g.inner_gsm, 'inner liner']);
     if (plies.some(p => p >= 5)) papers.push(['kraft', midVal(g, 'middle', 'bf'), midVal(g, 'middle', 'gsm'), 'middle liner']);
     if (plies.some(p => p >= 7)) papers.push(['kraft', midVal(g, 'middle2', 'bf'), midVal(g, 'middle2', 'gsm'), '2nd middle liner']);
     for (const [paper, bf, gsm, layer] of papers) {
       if (gsm === '' || gsm == null) continue;
-      const have = paper === 'kraft' ? (ps.kraft || {})[String(Number(bf))] || [] : ps[paper] || (paper.startsWith('duplex') ? ps.duplex : null) || [];
-      const what = `${gsm} GSM ${paper === 'kraft' ? bf + ' BF kraft' : paper === 'duplex_white' ? 'duplex, white back' : paper.startsWith('duplex') ? 'duplex, grey back' : 'white-top'}`;
+      const wtOwn = paper === 'white_top' && wtb.length;
+      const have = paper === 'kraft' ? (ps.kraft || {})[String(Number(bf))] || [] : wtOwn ? (ps.white_top_bf || {})[String(Number(bf))] || [] : ps[paper] || (paper.startsWith('duplex') ? ps.duplex : null) || [];
+      const what = `${gsm} GSM ${paper === 'kraft' ? bf + ' BF kraft' : paper === 'duplex_white' ? 'duplex, white back' : paper.startsWith('duplex') ? 'duplex, grey back' : wtOwn ? bf + ' BF white-top' : 'white-top'}`;
       if (!have.map(Number).includes(Number(gsm))) {
         const k = `${title}|${what}`, hit_ = out.find(x => x.k === k);
         hit_ ? hit_.layers.push(layer) : out.push({ k, title, what, layers: [layer] });
@@ -1943,9 +1986,11 @@ const middleNote = () => { try { return localStorage.getItem(`snaplogo.maker.mid
 // C5: a grade's bursting strength (BS kg/cm²) per ply. Our estimate (GSM × BF / 1000 per liner, flute paper at half)
 // shows as the placeholder; the factory's own figure names the grade. Soft warning above +25%; "Suggest papers".
 const SUGGEST_GSMS = [100, 120, 140, 150, 180, 200, 230, 250, 300];
+const DUPLEX_STRENGTH_BF = 12;      // pricing.DUPLEX_STRENGTH_BF (17 Dec, TOP_PAPERS D4)
 function gradeLiners(g, val, ply) {
-  const top = [Number(val(g, 'top', 'liner', 'gsm')), Number(val(g, 'top', 'liner', 'bf'))];
-  const inner = [Number(val(g, 'inner', 'liner', 'gsm')), Number(val(g, 'inner', 'liner', 'bf'))];
+  const bfOf = (side, layer) => (gradeFace(g, side).startsWith('duplex') ? DUPLEX_STRENGTH_BF : Number(val(g, layer, 'liner', 'bf')));
+  const top = [Number(val(g, 'top', 'liner', 'gsm')), bfOf('o', 'top')];
+  const inner = [Number(val(g, 'inner', 'liner', 'gsm')), bfOf('i', 'inner')];
   const mid = [Number(g.middle_gsm ?? inner[0]), Number(g.middle_bf ?? inner[1])];
   const mid2 = [Number(g.middle2_gsm ?? mid[0]), Number(g.middle2_bf ?? mid[1])];
   const n = Math.floor((ply - 1) / 2);
@@ -2159,7 +2204,9 @@ function gradesEditor(path) {
     const stocked = (layer, bf) => { const ps = get(S.draft, 'materials.papers_stocked') || {};
       const f = layer === 'top' ? gradeFace(g, 'o') : layer === 'inner' ? gradeFace(g, 'i') : 'kraft';
       const kind = f.startsWith('duplex') ? 'duplex' : f === 'white_top' ? 'white_top' : 'kraft';
+      if (kind === 'white_top' && Object.keys(ps.white_top_bf || {}).length) return (ps.white_top_bf || {})[String(Number(bf))] || [];      // 17 Dec (W3)
       return (kind === 'kraft' ? (ps.kraft || {})[String(Number(bf))] : ps[kind]) || []; };
+    const faceOf = layer => (layer === 'top' ? gradeFace(g, 'o') : layer === 'inner' ? gradeFace(g, 'i') : 'kraft');
     const paperSel = (layer, side) => {
       const prop = side === 'o' ? 'top_paper' : 'inner_paper', cur = gradeFace(g, side), choices = S.cat.choices[prop] || {};
       // 16 Dec (FACTORY_FIRST F2, decision 4): only the papers Factory offers on that face; one it doesn't stays listed, amber, and still prices
@@ -2172,15 +2219,18 @@ function gradesEditor(path) {
     const cells = ({ layer, title, legacy, mid }) => {
       const value = what => (mid ? midVal(g, layer, what) : val(g, layer, legacy, what));
       const dl = el('datalist', { id: `dl-${key}-${layer}` }, stocked(layer, value('bf')).map(x => el('option', { value: x })));
-      const nums = ['gsm', 'bf'].map(what => el('td', { class: 'gc' }, el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
+      // 17 Dec (TOP_PAPERS D3, W3): a duplex layer has no BF ("–", not asked); a white-top layer's BF lists white-top's stocked BFs
+      const face = faceOf(layer), noBf = face.startsWith('duplex');
+      const wtl = face === 'white_top' ? el('datalist', { id: `dlb-${key}-${layer}` }, Object.keys(get(S.draft, 'materials.papers_stocked.white_top_bf') || {}).map(x => el('option', { value: x }))) : null;
+      const nums = ['gsm', 'bf'].map(what => (what === 'bf' && noBf) ? el('td', { class: 'gc nobf', title: 'Duplex has no BF: priced by GSM, its strength is a fixed duplex value' }, '–') : el('td', { class: 'gc' }, el('input', { type: 'number', step: 'any', min: what === 'gsm' ? 60 : 10, max: what === 'gsm' ? 500 : 45,
         value: value(what), placeholder: what === 'gsm' ? 'GSM' : 'BF', ...(mid ? { 'data-mid': `${layer} ${what}` } : {}),
-        ...(what === 'gsm' ? { list: dl.id } : {}),
+        ...(what === 'gsm' ? { list: dl.id } : wtl ? { list: wtl.id } : {}),
         class: cellBad(`${path}.${key}.${layer}_${what}`) || cellBad(`${path}.${key}`),
         'aria-label': `${gname(key, g)} ${title} ${what.toUpperCase()}`, oninput: e => {
           edit(key, `${layer}_${what}`, numOrNull(e.target.value)); refresh(e.target);
           if (what === 'bf') dl.replaceChildren(...stocked(layer, e.target.value).map(x => el('option', { value: x })));
           const w = document.getElementById('stockwarn'); if (w) w.replaceWith(stockWarnings());
-        } }), what === 'gsm' ? dl : null));
+        } }), what === 'gsm' ? dl : wtl));
       return [layer === 'top' ? paperSel(layer, 'o') : layer === 'inner' ? paperSel(layer, 'i') : null, ...nums].filter(Boolean);
     };
     const bs = bsRow(path, key, g, val, plies);
@@ -2960,9 +3010,10 @@ function rowsGrid(kids, cls = '') {                       // a run of plain rows
   if ([...g.children].some(boxRow)) first?.before(sheetHeadRow(rowsHeadCols(), S.view === 'factory' ? 'answers' : ''));
   return g;
 }
+const DUPLEX_BANDS = { lt250: 'Below 250 GSM', '250_350': '250–350 GSM', gt350: 'Above 350 GSM' };      // pricing.DUPLEX_BANDS
 const BF_TABLES = { 'table:white_top_bf': ['materials.white_top_per_kg', 'white-top'], 'table:duplex_grey_bf': ['materials.duplex_grey_per_kg', 'duplex, grey back'],
   'table:duplex_white_bf': ['materials.duplex_white_back_per_kg', 'duplex, white back'] };
-const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
+const TABLE_HEADS = { 'table:white_top_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_white_bf': ['Grade', 'Price', 'Unit'], 'table:duplex_grey_gsm': ['GSM', 'Price', 'Unit'], 'table:duplex_white_gsm': ['GSM', 'Price', 'Unit'], 'table:gsm_extra': ['Paper', 'Extra', 'Unit'], 'table:shade_extra': ['Shade you stock', 'Extra', 'Unit'],
   'table:caliper': ['Board', 'Thickness', 'Unit'], 'table:sheet_sizes_in': ['Width (in)', 'Length (in)', 'In mm', ''], 'table:sheet_sizes_mm': ['Width (mm)', 'Length (mm)', 'In inches', ''], 'table:reels_in': ['Reel width (in)', 'In mm', ''], 'table:rigid_boards': ['Board', 'Thickness (mm)', 'GSM', 'Name', 'Default', ''], 'table:rigid_board_prices': ['Board', 'Price'], 'table:rigid_bands': ['Piece size', 'Rate', 'Unit'], 'table:rigid_minutes': ['Design', 'Minutes', 'Unit'], 'table:rigid_make_by_design': ['Design', 'Rate', 'Unit'] };
 function openMonthly() { S.view = 'monthly'; S.open = null; store('snaplogo.maker.view', 'monthly'); S.scrollTo = 'mupd'; }
 function curTab() {
@@ -3565,7 +3616,7 @@ const insideConv = c => (punchInside() && ((c.op && PUNCH_OPS.includes(c.op) && 
   || (joinInside() && ((c.op && JOIN_OPS.includes(c.op) && c.field === 'per_box') || c.path === 'making.joint_per_box'));
 let grpTitle = '';
 // 14 Dec: the papers a factory buys besides plain kraft: one row each for the papers it offers as an outside or inside face
-const PAPER_LEAVES = new Set(['materials.white_top_by_bf', 'materials.duplex_grey_by_bf', 'materials.duplex_white_by_bf', 'materials.kraft_shades', 'materials.kraft_shade_extra', 'materials.white_top_per_kg', 'materials.duplex_per_kg', 'materials.duplex_back',
+const PAPER_LEAVES = new Set(['materials.white_top_by_bf', 'materials.duplex_grey_by_bf', 'materials.duplex_white_by_bf', 'materials.duplex_grey_by_gsm', 'materials.duplex_white_by_gsm', 'materials.kraft_shades', 'materials.kraft_shade_extra', 'materials.white_top_per_kg', 'materials.duplex_per_kg', 'materials.duplex_back',
   'materials.duplex_white_back_per_kg', 'materials.duplex_grey_per_kg']);
 function paperRows(idle) {
   const u = usedFaces(), offered = new Set([...(get(S.draft, 'capability.outside_faces') || []), ...(get(S.draft, 'capability.inside_faces') || []), ...u.o, ...u.i]);
@@ -3573,8 +3624,8 @@ function paperRows(idle) {
   if (offered.has('golden')) add('materials.kraft_shade_extra.golden', 'Golden kraft, extra over natural', '+₹/kg');
   // 16 Dec (DUPLEX_KINDS_MATRIX K3, M10): each paper offered: its own ₹/kg (needed), then by BF (optional; a blank BF uses that price)
   if (offered.has('white_top')) { add('materials.white_top_per_kg', 'White-top kraft', '₹/kg'); add('materials.white_top_by_bf', 'White-top kraft, by BF (optional)', 'table:white_top_bf'); }
-  if (offered.has('duplex_grey')) { add('materials.duplex_grey_per_kg', 'Duplex, grey back', '₹/kg'); add('materials.duplex_grey_by_bf', 'Duplex, grey back, by BF (optional)', 'table:duplex_grey_bf'); }
-  if (offered.has('duplex_white')) { add('materials.duplex_white_back_per_kg', 'Duplex, white back', '₹/kg'); add('materials.duplex_white_by_bf', 'Duplex, white back, by BF (optional)', 'table:duplex_white_bf'); }
+  if (offered.has('duplex_grey')) { add('materials.duplex_grey_per_kg', 'Duplex, grey back', '₹/kg'); add('materials.duplex_grey_by_gsm', 'Duplex, grey back, by GSM (optional)', 'table:duplex_grey_gsm'); }
+  if (offered.has('duplex_white')) { add('materials.duplex_white_back_per_kg', 'Duplex, white back', '₹/kg'); add('materials.duplex_white_by_gsm', 'Duplex, white back, by GSM (optional)', 'table:duplex_white_gsm'); }
   const own = get(S.draft, 'materials.papers_stocked.prices.duplex') || {}, ownG = Object.keys(own).filter(g => own[g] != null);
   if ((offered.has('duplex_grey') || offered.has('duplex_white')) && ownG.length)        // M6: an own GSM price from before, still used until cleared
     rows.push(el('div', { class: 'field row' }, el('div', { class: 'lrow' }, el('label', {}, 'Duplex, your own GSM prices from before')),

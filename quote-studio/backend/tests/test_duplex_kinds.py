@@ -18,8 +18,8 @@ class OwnPrice(unittest.TestCase):
     def test_each_back_its_own_price(self):
         m = pricing.full_rate_card(card(["kraft", "duplex_grey", "duplex_white"], duplex_grey_per_kg=52, duplex_white_back_per_kg=61))["materials"]
         self.assertEqual((pricing.duplex_rate(m, "grey"), pricing.duplex_rate(m, "white")), (52, 61))
-        m["duplex_white_by_bf"] = {"18": 64}
-        self.assertEqual((pricing.duplex_rate(m, "white", 18), pricing.duplex_rate(m, "white", 20)), (64, 61))
+        m["duplex_white_by_gsm"] = {"250_350": 64}                       # 17 Dec (TOP_PAPERS D2): by GSM band, never by BF
+        self.assertEqual((pricing.duplex_rate(m, "white", gsm=300), pricing.duplex_rate(m, "white", gsm=230)), (64, 61))
 
     def test_a_back_with_no_price_never_takes_the_other(self):
         m = pricing.full_rate_card(card(["kraft", "duplex_grey", "duplex_white"], duplex_grey_per_kg=52))["materials"]

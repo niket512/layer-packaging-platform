@@ -257,9 +257,9 @@ RATE_SECTIONS = [
          ("materials.kraft_shade_extra", "Kraft shade premium", "table:shade_extra",
           "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", "capability.outside_faces~golden&" + REELS),     # 16 Dec (FACTORY_FIRST F3): golden is chosen in Factory
          ("materials.white_top_by_bf", "White-top price by BF", "table:white_top_bf", "Blank BF = your white-top liner price", REELS),
-         ("materials.duplex_grey_by_bf", "Duplex, grey back, price by BF", "table:duplex_grey_bf", "Blank BF = your flat grey-back duplex price",
+         ("materials.duplex_grey_by_gsm", "Duplex, grey back, price by GSM", "table:duplex_grey_gsm", "Duplex has no BF: its price moves with GSM. Blank = your flat grey-back duplex price",      # 17 Dec (TOP_PAPERS D2)
           REELS + "&capability.outside_faces~duplex_grey|capability.inside_faces~duplex_grey"),
-         ("materials.duplex_white_by_bf", "Duplex, white back, price by BF", "table:duplex_white_bf", "Blank BF = your flat white-back duplex price",
+         ("materials.duplex_white_by_gsm", "Duplex, white back, price by GSM", "table:duplex_white_gsm", "Duplex has no BF: its price moves with GSM. Blank = your flat white-back duplex price",
           REELS + "&capability.outside_faces~duplex_white|capability.inside_faces~duplex_white"),
          ("materials.white_top_per_kg", "White-top kraft", "₹/kg", "Needed while you offer it. A blank BF below uses this", "capability.outside_faces~white_top|capability.inside_faces~white_top&" + REELS),     # 16 Dec (DUPLEX_KINDS M10)
          ("materials.duplex_per_kg", "Duplex liner (one price, before 16 Dec)", "₹/kg", "Each back now has its own price", REELS),     # 16 Dec (DUPLEX_KINDS): read only on cards not yet written out
@@ -636,7 +636,7 @@ ESSENTIALS = [
 MONTHLY = [        # Q7: every mill price (what is bought by the kg, m² or sheet and moves with the market); a mirror, never a move
     # corrugated
     "materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade_extra",          # 16 Dec (FACTORY_FIRST): stock ticks are not prices
-    "materials.white_top_per_kg", "materials.white_top_by_bf", "materials.duplex_grey_per_kg", "materials.duplex_grey_by_bf", "materials.duplex_white_back_per_kg", "materials.duplex_white_by_bf",     # 16 Dec (DUPLEX_KINDS): each paper's own price
+    "materials.white_top_per_kg", "materials.white_top_by_bf", "materials.duplex_grey_per_kg", "materials.duplex_grey_by_gsm", "materials.duplex_white_back_per_kg", "materials.duplex_white_by_gsm",     # 16 Dec (DUPLEX_KINDS): each paper's own price
     "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "board_rates.inward_freight_pct",
     # mono carton
@@ -1341,7 +1341,7 @@ START_NEEDED = {
 START_OPTIONAL = {      # has a typical value, but leaving it alone is a valid answer
     "profile.testing_lab", "profile.certifications", "profile.samples", "capability.pantone", "capability.extras",
     "capability.litholam_seam", "capability.litholam_make", "capability.white_inside", "materials.inside_paper",
-    "materials.kraft_shade_extra", "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_back", "bought_inserts.unit",
+    "materials.kraft_shade_extra", "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_grey_by_gsm", "materials.duplex_white_by_gsm", "materials.duplex_back", "bought_inserts.unit",
     "commercial.tooling_margin", "commercial.freight.unit", "commercial.sample_unit", "capability.extras_metallic",
     "finishing.metallic_paper_unit", "making.pasting_unit", "rigid.hand.minutes",
 }
@@ -1484,11 +1484,12 @@ def duplex_needed(raw, made):
     m = (raw or {}).get("materials") or {}
     out = []                                               # 16 Dec (DUPLEX_KINDS_MATRIX K5): each back offered, its own price (or every BF priced)
     bfs = list(m.get("paper_bf") or {}) if isinstance(m.get("paper_bf"), dict) else []
-    for kind, flat, tab in (("duplex_grey", "duplex_grey_per_kg", "duplex_grey_by_bf"), ("duplex_white", "duplex_white_back_per_kg", "duplex_white_by_bf")):
+    for kind, flat, tab in (("duplex_grey", "duplex_grey_per_kg", "duplex_grey_by_gsm"), ("duplex_white", "duplex_white_back_per_kg", "duplex_white_by_gsm")):
         if kind not in duplex_kinds_used(raw):
             continue
-        t = m.get(tab) if isinstance(m.get(tab), dict) else {}
-        if not (_num(m.get(flat)) or _num(m.get("duplex_per_kg")) or (bfs and all(_num(t.get(b)) for b in bfs))):
+        t = m.get(tab) if isinstance(m.get(tab), dict) else {}           # 17 Dec (TOP_PAPERS D2): every GSM band priced counts as its price
+        old = m.get(tab.replace("_gsm", "_bf")) if isinstance(m.get(tab.replace("_gsm", "_bf")), dict) else {}      # D5: old by-BF rows price at their average
+        if not (_num(m.get(flat)) or _num(m.get("duplex_per_kg")) or all(_num(t.get(b)) for b in pricing.DUPLEX_BANDS) or any(_num(x) for x in old.values())):
             out.append(f"materials.{flat}")
     return out
 

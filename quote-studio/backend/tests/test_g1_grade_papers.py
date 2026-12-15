@@ -90,28 +90,80 @@ class GradePapers(unittest.TestCase):
         self.assertEqual(pricing.outside_faces(rc), ["kraft", "white_top"])
 
 
-class DuplexByBf(unittest.TestCase):
-    def test_duplex_price_follows_the_liner_bf(self):
-        base = {"top_paper": "duplex_grey", "top_bf": 18}
+class DuplexByGsm(unittest.TestCase):        # 17 Dec (TOP_PAPERS_MATRIX D2, D4, D5): duplex has no BF
+    def test_duplex_price_follows_the_gsm_band(self):
+        base = {"top_paper": "duplex_grey", "top_bf": 18, "top_gsm": 300}
         rc = pricing.full_rate_card({"capability": {"plies": [3], "board_colours": ["kraft"]},
-                                     "materials": {"duplex_grey_per_kg": 60, "duplex_grey_by_bf": {"18": 75}, "grades": {"standard": base}}})
+                                     "materials": {"duplex_grey_per_kg": 60, "duplex_grey_by_gsm": {"250_350": 75}, "grades": {"standard": base}}})
         flat = pricing.full_rate_card({"capability": {"plies": [3], "board_colours": ["kraft"]},
                                        "materials": {"duplex_grey_per_kg": 60, "grades": {"standard": base}}})
         self.assertGreater(inr(rc), inr(flat))
-        self.assertEqual(pricing.duplex_rate(rc["materials"], "grey", 18), 75)
-        self.assertEqual(pricing.duplex_rate(rc["materials"], "grey", 22), 60)         # a BF left blank: the flat price
+        self.assertEqual(pricing.duplex_rate(rc["materials"], "grey", gsm=300), 75)
+        self.assertEqual(pricing.duplex_rate(rc["materials"], "grey", gsm=230), 60)     # a band left blank: the flat price
 
-    def test_each_back_has_its_own_table(self):
-        m = pricing.full_rate_card({"materials": {"duplex_white_back_per_kg": 66, "duplex_white_by_bf": {"20": 80}, "duplex_grey_by_bf": {"20": 70}}})["materials"]
-        self.assertEqual((pricing.duplex_rate(m, "white", 20), pricing.duplex_rate(m, "grey", 20)), (80, 70))
+    def test_each_back_has_its_own_bands(self):
+        m = pricing.full_rate_card({"materials": {"duplex_white_back_per_kg": 66, "duplex_white_by_gsm": {"lt250": 80}, "duplex_grey_by_gsm": {"lt250": 70}}})["materials"]
+        self.assertEqual((pricing.duplex_rate(m, "white", gsm=230), pricing.duplex_rate(m, "grey", gsm=230)), (80, 70))
+
+    def test_old_by_bf_rows_price_at_their_average(self):                    # D5
+        m = pricing.full_rate_card({"materials": {"duplex_grey_per_kg": 60, "duplex_grey_by_bf": {"18": 70, "22": 80}}})["materials"]
+        self.assertEqual(pricing.duplex_rate(m, "grey", gsm=300), 75)
 
     def test_an_old_card_without_the_tables_prices_as_before(self):
         m = pricing.full_rate_card({"materials": {"duplex_per_kg": 55}})["materials"]
-        self.assertEqual(pricing.duplex_rate(m, None, 18), pricing.duplex_rate(m, None))
+        self.assertEqual(pricing.duplex_rate(m, None, gsm=300), pricing.duplex_rate(m, None))
 
-    def test_a_negative_price_is_refused(self):
-        rc = pricing.full_rate_card({"materials": {"duplex_grey_by_bf": {"18": -5}}})
-        self.assertIn("materials.duplex_grey_by_bf.18", pricing.validate_rate_card(rc))
+    def test_a_negative_or_unknown_band_is_refused(self):
+        rc = pricing.full_rate_card({"materials": {"duplex_grey_by_gsm": {"lt250": -5, "x": 3}}})
+        bad = pricing.validate_rate_card(rc)
+        self.assertIn("materials.duplex_grey_by_gsm.lt250", bad)
+        self.assertIn("materials.duplex_grey_by_gsm.x", bad)
+
+    def test_duplex_strength_never_borrows_kraft_bf(self):                   # D4
+        import copy, catalog
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        k["capability"]["outside_faces"] = ["kraft", "duplex_grey"]
+        k["materials"]["duplex_grey_per_kg"] = 50
+        q = pricing.quote({"style": "rsc", "inner_dims": [250, 180, 80], "ply": 3, "quantity": 1000, "print_method": "none", "outside_face": "duplex_grey"}, k)
+        self.assertTrue(q["can_make"], q.get("cannot"))
+        top = next(l for l in q["board"]["layers"] if l.get("paper") == "duplex")
+        self.assertEqual(top["bf"], pricing.DUPLEX_STRENGTH_BF)
+
+
+class WhiteTopOwnBf(unittest.TestCase):      # W3 / W4 / W5
+    def card(self, wt_bf=None, top="kraft", colour="white"):
+        m = {"white_top_per_kg": 55, "white_top_by_bf": {"16": 52, "22": 60},
+             "grades": {"standard": {"top_paper": top, "top_bf": 18, "top_gsm": 150, "medium_gsm": 120, "medium_bf": 18, "inner_gsm": 150, "inner_bf": 18}}}
+        if wt_bf is not None:
+            m["papers_stocked"] = {"kraft": {"18": [120, 150]}, "white_top_bf": wt_bf}
+        return {"capability": {"plies": [3], "board_colours": ["kraft", "white"], "outside_faces": ["kraft", "white_top"]}, "materials": m}
+
+    def test_nearest_white_top_bf_tie_goes_up(self):
+        self.assertEqual(pricing.white_top_bf_for({"papers_stocked": {"white_top_bf": {"16": [150], "20": [150]}}}, 18), 20)
+        self.assertEqual(pricing.white_top_bf_for({"papers_stocked": {"white_top_bf": {"16": [150], "22": [150]}}}, 18), 16)
+        self.assertEqual(pricing.white_top_bf_for({}, 18), 18)                                   # an old card: the grade's BF
+
+    def wt_layer(self, card):
+        import copy, catalog
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        for kk in ("capability", "materials"):
+            for x, v in card[kk].items():
+                k[kk][x] = v
+        q = pricing.quote({"style": "rsc", "inner_dims": [250, 180, 80], "ply": 3, "quantity": 1000, "print_method": "none", "outside_face": "white_top"}, k)
+        self.assertTrue(q["can_make"], q.get("cannot"))
+        return next(l for l in q["board"]["layers"] if l.get("paper") == "white_top")
+
+    def test_white_board_on_a_kraft_grade_uses_the_nearest_white_top_bf(self):     # W4
+        l = self.wt_layer(self.card({"16": [150], "22": [150]}))
+        self.assertEqual((l["bf"], l["per_kg"]), (16, 52))
+
+    def test_an_old_card_keeps_the_grade_bf(self):                                   # W5: as today
+        l = self.wt_layer(self.card(None))
+        self.assertEqual(l["bf"], 18)
+
+    def test_validation_takes_the_bf_rows(self):
+        self.assertNotIn("materials.papers_stocked", pricing.validate_rate_card(self.card({"16": [150], "22": [200]})))
+        self.assertIn("materials.papers_stocked", pricing.validate_rate_card(self.card({"x": [150]})))
 
 
 if __name__ == "__main__":

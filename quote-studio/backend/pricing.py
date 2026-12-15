@@ -107,6 +107,8 @@ DEFAULT_RATE_CARD = {
         "white_top_by_bf": {},            # C3: white-top ₹/kg by BF ({bf: ₹}); a blank or missing row = white_top_per_kg
         "duplex_grey_by_bf": {},          # 14 Dec: grey-back duplex ₹/kg by BF ({bf: ₹}); a blank or missing row = the flat grey-back price
         "duplex_white_by_bf": {},         # the same for white-back duplex
+        "duplex_grey_by_gsm": {},         # 17 Dec (TOP_PAPERS D2): grey-back duplex ₹/kg by GSM band ({lt250|250_350|gt350: ₹}); blank = the flat price
+        "duplex_white_by_gsm": {},        # the same for white-back duplex
         "duplex_grey_per_kg": None,       # 14 Dec: grey-back duplex ₹/kg; None = duplex_per_kg
         "duplex_per_kg": None,            # C3: duplex liner ₹/kg (grey back); None = top_sheet_per_kg, as before
         "duplex_back": "grey",            # C3: the duplex stocked: grey back | white back
@@ -1193,6 +1195,12 @@ def _paper_problems(full):
     elif isinstance(wt, dict):
         bad += [f"materials.white_top_by_bf.{k}" for k, v in wt.items()
                 if not str(k).isdigit() or (v is not None and (not _isnum(v) or v < 0))]
+    for f in ("duplex_grey_by_gsm", "duplex_white_by_gsm"):          # 17 Dec (TOP_PAPERS D2)
+        t = m.get(f)
+        if t is not None and not isinstance(t, dict):
+            bad.append(f"materials.{f}")
+        elif isinstance(t, dict):
+            bad += [f"materials.{f}.{k}" for k, v in t.items() if k not in DUPLEX_BANDS or (v is not None and (isinstance(v, bool) or not _isnum(v) or v < 0))]
     for f in ("duplex_grey_by_bf", "duplex_white_by_bf"):
         t = m.get(f)
         if t is not None and not isinstance(t, dict):
@@ -1774,7 +1782,7 @@ def _isnum(x):
 
 def _papers_ok(ps):
     """papers_stocked: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]}, GSMs in the grade range."""
-    if not isinstance(ps, dict) or any(k not in ("kraft", "white_top", "duplex", "duplex_grey", "duplex_white", "prices") for k in ps):
+    if not isinstance(ps, dict) or any(k not in ("kraft", "white_top", "white_top_bf", "duplex", "duplex_grey", "duplex_white", "prices") for k in ps):
         return False
     pr = ps.get("prices", {})
     rate_ok = lambda d: isinstance(d, dict) and all(str(k).isdigit() and (v is None or _isnum(v) and v >= 0)
@@ -1786,9 +1794,9 @@ def _papers_ok(ps):
     if not all(rate_ok(pr.get(k, {})) for k in ("white_top", "duplex")):
         return False
     gsm_ok = lambda lst: isinstance(lst, list) and all(_isnum(x) and GSM_RANGE[0] <= x <= GSM_RANGE[1] for x in lst)
-    kr = ps.get("kraft", {})
-    if not isinstance(kr, dict) or any(not str(b).isdigit() or not gsm_ok(v) for b, v in kr.items()):
-        return False
+    for kr in (ps.get("kraft", {}), ps.get("white_top_bf", {})):     # 17 Dec (TOP_PAPERS W1): white-top by its own BF, like kraft
+        if not isinstance(kr, dict) or any(not str(b).isdigit() or not gsm_ok(v) for b, v in kr.items()):
+            return False
     return all(gsm_ok(ps.get(k, [])) for k in ("white_top", "duplex", "duplex_grey", "duplex_white"))
 GRADE_LAYERS = ("top_gsm", "top_bf", "medium_gsm", "medium_bf", "inner_gsm", "inner_bf")
 GRADE_MIDDLE = ("middle_gsm", "middle_bf", "middle2_gsm", "middle2_bf")     # optional, 5/7/9-ply middle liners
@@ -2263,11 +2271,16 @@ def stock_warnings(rc):
         except (KeyError, TypeError, ValueError):
             continue
         for paper, bf, gsm, layer in papers:
-            have = (ps.get("kraft") or {}).get(str(int(bf)), []) if paper == "kraft" else ps.get(paper) or []
+            if paper == "white_top" and white_top_bfs(rc["materials"]):       # 17 Dec (TOP_PAPERS W1): white-top by its own BF
+                if g.get("top_paper") != "white_top" or "white board" in layer:
+                    bf = white_top_bf_for(rc["materials"], bf)
+                have = (ps.get("white_top_bf") or {}).get(str(int(bf)), [])
+            else:
+                have = (ps.get("kraft") or {}).get(str(int(bf)), []) if paper == "kraft" else ps.get(paper) or []
             if paper == "duplex" and not have:                # 16 Dec (DUPLEX_KINDS M1): a list for each back
                 have = (ps.get("duplex_grey") or []) + (ps.get("duplex_white") or [])
             if gsm not in have:
-                what = f"{gsm:g} GSM {bf:g} BF kraft" if paper == "kraft" else f"{gsm:g} GSM {TOP_PAPERS[paper].lower()}"
+                what = f"{gsm:g} GSM {bf:g} BF kraft" if paper == "kraft" else f"{gsm:g} GSM {bf:g} BF white-top kraft" if paper == "white_top" and white_top_bfs(rc["materials"]) else f"{gsm:g} GSM {TOP_PAPERS[paper].lower()}"
                 out.append({"grade": key, "layer": layer, "paper": paper, "bf": bf, "gsm": gsm,
                             "text": f"{grade_label(rc, key, 3 if 3 in plies else max(plies))}: {layer.lower()} {what} isn't in your stocked papers"})
     return out
@@ -2655,17 +2668,48 @@ def white_top_rate(m, bf):
     return v if _isnum(v) else m["white_top_per_kg"]
 
 
-def duplex_rate(m, back=None, bf=None):
+DUPLEX_BANDS = {"lt250": "Below 250 GSM", "250_350": "250–350 GSM", "gt350": "Above 350 GSM"}     # 17 Dec (TOP_PAPERS D2)
+DUPLEX_STRENGTH_BF = 12        # 17 Dec (TOP_PAPERS D4): duplex has no BF; its liner counts at this, for every factory (to confirm with a mill test certificate)
+
+
+def duplex_band(gsm):
+    return None if not _isnum(gsm) else "lt250" if gsm < 250 else "250_350" if gsm <= 350 else "gt350"
+
+
+def white_top_bfs(m):
+    """17 Dec (TOP_PAPERS W1): the BFs the factory stocks white-top in (papers_stocked.white_top_bf); [] = an old card (no own BF)."""
+    ps = m.get("papers_stocked") if isinstance(m.get("papers_stocked"), dict) else {}
+    wb = ps.get("white_top_bf") if isinstance(ps.get("white_top_bf"), dict) else {}
+    out = []
+    for b in wb:
+        try:
+            out.append(int(b))
+        except (TypeError, ValueError):
+            pass
+    return sorted(out)
+
+
+def white_top_bf_for(m, bf):
+    """W4: a white-top layer on a kraft grade: the stocked white-top BF nearest the grade's (the higher on a tie); none stocked = the grade's."""
+    bfs = white_top_bfs(m)
+    if not bfs or not _isnum(bf):
+        return bf
+    return min(bfs, key=lambda b: (abs(b - bf), -b))
+
+
+def duplex_rate(m, back=None, bf=None, gsm=None):
     """C3: duplex ₹/kg: white back (when stocked and priced) → duplex_per_kg → the top sheet price (old cards).
     back ("grey" | "white", 14 Dec): the back a brief names, priced on its own; None = the card's one back, as before.
     bf (14 Dec): the liner's BF; a price for that BF in the back's table (duplex_grey_by_bf / duplex_white_by_bf) wins, blank = the flat price."""
-    tab = m.get("duplex_white_by_bf" if (back or m.get("duplex_back")) == "white" else "duplex_grey_by_bf")
-    try:
-        v = tab.get(str(int(bf))) if isinstance(tab, dict) and bf is not None else None
-    except (TypeError, ValueError):
-        v = None
+    white_ = (back or m.get("duplex_back")) == "white"
+    band = m.get("duplex_white_by_gsm" if white_ else "duplex_grey_by_gsm")          # 17 Dec (TOP_PAPERS D2): by GSM band, never by BF
+    v = band.get(duplex_band(gsm)) if isinstance(band, dict) else None
     if _isnum(v):
         return v
+    tab = m.get("duplex_white_by_bf" if white_ else "duplex_grey_by_bf")                 # D5: by-BF rows saved before 17 Dec: their average
+    rows = [x for x in tab.values() if _isnum(x)] if isinstance(tab, dict) else []
+    if rows:
+        return round(sum(rows) / len(rows), 2)
     kind = back or ("white" if m.get("duplex_back") == "white" else "grey")       # 16 Dec (DUPLEX_KINDS_MATRIX K4): each back its own price
     flat = m.get("duplex_white_back_per_kg" if kind == "white" else "duplex_grey_per_kg")
     if _isnum(flat):
@@ -2878,17 +2922,19 @@ def board_build(s, rc):
             layers.append({"role": "Printed top sheet", "gsm": cb_["gsm"], "per_kg": cb_["layers"][0]["per_kg"], "corrugated": False,
                            "board_label": cb_["grade_label"]})
         elif i == 0 and top_kind == "duplex":
-            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, obk, bf)),
+            layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": DUPLEX_STRENGTH_BF, "per_kg": own("duplex", bf, gsm, duplex_rate(m, obk, gsm=gsm)),
                            "corrugated": True, "paper": "duplex"})
         elif i == 0 and top_kind == "white_top":
-            layers.append({"role": "White-top liner", "gsm": gsm, "bf": bf, "per_kg": own("white_top", bf, gsm, white_top_rate(m, bf)),
+            wbf = bf if gface == "white_top" else white_top_bf_for(m, bf)          # W3 / W4: its own BF
+            layers.append({"role": "White-top liner", "gsm": gsm, "bf": wbf, "per_kg": own("white_top", wbf, gsm, white_top_rate(m, wbf) + (light(gsm) if white_top_bfs(m) else 0)),
                            "corrugated": True, "paper": "white_top"})
         elif i == n_liners - 1 and i and inside == "duplex":           # C2: white inside, priced at that paper's rate
-            layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, ibk, bf)),
+            layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": DUPLEX_STRENGTH_BF, "per_kg": own("duplex", bf, gsm, duplex_rate(m, ibk, gsm=gsm)),
                            "corrugated": True, "paper": "duplex", "inside": True})
         elif i == n_liners - 1 and i and inside == "white_top":
-            layers.append({"role": "White-top inner liner", "gsm": gsm, "bf": bf,
-                           "per_kg": own("white_top", bf, gsm, white_top_rate(m, bf)), "corrugated": True,
+            wbf = bf if grade.get("inner_paper") == "white_top" else white_top_bf_for(m, bf)
+            layers.append({"role": "White-top inner liner", "gsm": gsm, "bf": wbf,
+                           "per_kg": own("white_top", wbf, gsm, white_top_rate(m, wbf) + (light(gsm) if white_top_bfs(m) else 0)), "corrugated": True,
                            "paper": "white_top", "inside": True})
         else:
             per_kg = own("kraft", bf, gsm, _bf_rate(m["paper_bf"], bf) + light(gsm))
