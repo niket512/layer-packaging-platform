@@ -793,7 +793,8 @@ const hasBlankLeaf = v => (v && typeof v === 'object' ? Object.values(v).some(ha
 // 16 Dec (PUBLISH_BLOCKERS B1, B2): Carton boards and Wrap papers are answered by the rows the factory stocks; rows it doesn't never count
 const stockedRows = (p, v) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
-  if (p === 'carton.boards') return Object.fromEntries(Object.entries(v).filter(([, b]) => b && b.offered !== false && (Array.isArray(b.gsm) ? b.gsm.length : b.gsm)));
+  if (p === 'carton.boards') return Object.fromEntries(Object.entries(v).filter(([, b]) => b && b.offered !== false && (Array.isArray(b.gsm) ? b.gsm.length : b.gsm))
+    .map(([k, b]) => [k, b.price_by === 'gsm' ? { gsm_prices: Object.fromEntries((b.gsm || []).map(g => [g, (b.gsm_prices || {})[g] ?? null])) } : { per_kg: b.per_kg ?? null }]));      // 17 Dec (PRICE_BASIS): the switch's side only
   if (p === 'rigid.wraps') { const t = (get(S.draft, 'capability.rigid.wraps') || []).map(String); return Object.fromEntries(Object.entries(v).filter(([k]) => t.includes(String(k)))); }
   return v;
 };
@@ -1332,15 +1333,24 @@ function cartonBoardPrices(path) {
     const gsms = (Array.isArray(b.gsm) ? b.gsm : String(b.gsm ?? '').split(/[,\s]+/)).map(Number).filter(x => x > 0).sort((a, c) => a - c);
     const kg = el('input', { type: 'number', step: 'any', min: 0, value: b.per_kg ?? '', 'aria-label': `${b.label || k}, rupees per kg`, class: cellBad(`${path}.${k}.per_kg`),
       oninput: e => { setp(S.draft, `${path}.${k}.per_kg`, numOrNull(e.target.value)); save(); } });
-    const own = gsms.map(g => el('label', { class: 'gsmown' }, el('span', { class: 'muted small' }, `${g} GSM`),
-      el('input', { type: 'number', step: 'any', min: 0, value: (b.gsm_prices || {})[g] ?? '', placeholder: b.per_kg != null ? `uses ${num(b.per_kg)}` : '', 'aria-label': `${b.label || k} ${g} GSM, own rupees per kg`,
+    const mode = b.price_by === 'gsm' ? 'gsm' : 'one';      // 17 Dec (PRICE_BASIS S1): One rate | By GSM
+    const pick = to => {
+      if (to === mode) return;
+      if (to === 'gsm' && typeof b.per_kg === 'number') { const gp = { ...(b.gsm_prices || {}) }; for (const g of gsms) if (typeof gp[g] !== 'number') gp[g] = b.per_kg; setp(S.draft, `${path}.${k}.gsm_prices`, gp); }
+      setp(S.draft, `${path}.${k}.price_by`, to); save(); render();
+    };
+    const sw = el('div', { class: 'seg sheetmode cbsw', role: 'group', 'aria-label': `${b.label || k}: price` }, [['one', 'One rate'], ['gsm', 'By GSM']].map(([m_, t]) =>
+      el('button', { type: 'button', class: mode === m_ ? 'on' : '', 'aria-pressed': String(mode === m_), onclick: () => pick(m_) }, t)));
+    const own = mode === 'one' ? [el('span', { class: 'muted small' }, 'One rate for every GSM')] : gsms.map(g => el('label', { class: 'gsmown' }, el('span', { class: 'muted small' }, `${g} GSM`),
+      el('input', { type: 'number', step: 'any', min: 0, value: (b.gsm_prices || {})[g] ?? '', class: cellBad(`${path}.${k}.gsm_prices.${g}`), 'aria-label': `${b.label || k} ${g} GSM, own rupees per kg`,
         oninput: e => { const cur = { ...(get(S.draft, `${path}.${k}.gsm_prices`) || {}) }; const v = numOrNull(e.target.value);
           if (v == null) delete cur[g]; else cur[g] = v; setp(S.draft, `${path}.${k}.gsm_prices`, cur); save(); } })));
-    return el('div', { class: 'cbrow' }, el('b', {}, b.label || k), el('div', { class: 'gsmowns' }, own), el('div', { class: 'unit' }, kg, el('em', {}, '₹/kg')));
+    return el('div', { class: 'cbrow' }, el('div', { class: 'cbname' }, el('b', {}, b.label || k), sw), el('div', { class: 'gsmowns' }, own),
+      mode === 'one' ? el('div', { class: 'unit' }, kg, el('em', {}, '₹/kg')) : el('span', { class: 'muted' }, '–'));
   };
   return el('div', { class: 'cboards' }, el('div', { class: 'cbrow head muted small' },
-    el('span', {}, 'Board'), el('span', { class: 'lrow' }, 'A GSM\'s own ₹/kg', infoBtn(`${path}.*.gsm_prices`, 'GSM price')), el('span', { class: 'lrow' }, '₹/kg', infoBtn(`${path}.*.per_kg`, 'board rate, ₹/kg'))),
-    boards.map(row), el('p', { class: 'muted small' }, 'Blank GSM price: the board\'s ₹/kg. Which boards and GSMs you stock: Factory & capability → Mono carton.'));
+    el('span', {}, 'Board'), el('span', { class: 'lrow' }, '₹/kg by GSM', infoBtn(`${path}.*.gsm_prices`, 'GSM price')), el('span', { class: 'lrow' }, '₹/kg, one rate', infoBtn(`${path}.*.per_kg`, 'board rate, ₹/kg'))),
+    boards.map(row), el('p', { class: 'muted small' }, 'Each board: one rate for every GSM, or a rate for each GSM. Which boards and GSMs you stock: Factory & capability → Mono carton.'));
 }
 function cartonBoards(path) {
   blankFirst('boards', () => {                       // T6: a new factory ticks its own GSMs; a board with none is not offered yet
@@ -3681,9 +3691,25 @@ function paperRows(idle) {
   const rows = [], add = (path, label, unit) => { const f = treeField({ path, label, unit }, idle); if (f) rows.push(f); };
   if (offered.has('golden')) add('materials.kraft_shade_extra.golden', 'Golden kraft, extra over natural', '+₹/kg');
   // 16 Dec (DUPLEX_KINDS_MATRIX K3, M10): each paper offered: its own ₹/kg (needed), then by BF (optional; a blank BF uses that price)
-  if (offered.has('white_top')) { add('materials.white_top_per_kg', 'White-top kraft', '₹/kg'); add('materials.white_top_by_bf', 'White-top kraft, by BF (optional)', 'table:white_top_bf'); }
-  if (offered.has('duplex_grey')) { add('materials.duplex_grey_per_kg', 'Duplex, grey back', '₹/kg'); add('materials.duplex_grey_by_gsm', 'Duplex, grey back, by GSM (optional)', 'table:duplex_grey_gsm'); }
-  if (offered.has('duplex_white')) { add('materials.duplex_white_back_per_kg', 'Duplex, white back', '₹/kg'); add('materials.duplex_white_by_gsm', 'Duplex, white back, by GSM (optional)', 'table:duplex_white_gsm'); }
+  // 17 Dec (PRICE_BASIS S1-S4): each paper's switch, One rate | By BF / By GSM; only the chosen way is shown
+  const basis = (paper, name, flat, tab, unit, by) => {
+    const mode = get(S.draft, `materials.price_by.${paper}`) || 'one';
+    const rowsOf = () => (paper === 'white_top' ? (Object.keys(get(S.draft, 'materials.papers_stocked.white_top_bf') || {}).length ? Object.keys(get(S.draft, 'materials.papers_stocked.white_top_bf')) : Object.keys(get(S.draft, 'materials.paper_bf') || {})) : Object.keys(DUPLEX_BANDS));
+    const pick = to => {
+      if (to === mode) return;
+      if (to !== 'one') { const one = get(S.draft, flat), t = { ...(get(S.draft, tab) || {}) };      // S4: every row starts at the one rate
+        if (typeof one === 'number') for (const r of rowsOf()) if (typeof t[r] !== 'number') t[r] = one;
+        setp(S.draft, tab, t); }
+      setp(S.draft, `materials.price_by.${paper}`, to); saveDraft(); livePreview(); render();
+    };
+    rows.push(el('div', { class: 'field row basisrow', 'data-path': `materials.price_by.${paper}` }, el('div', { class: 'lrow' }, el('label', {}, `${name}: price`)),
+      el('div', { class: 'seg sheetmode', role: 'group', 'aria-label': `${name}: price` }, [['one', 'One rate'], [by, by === 'bf' ? 'By BF' : 'By GSM']].map(([k, t]) =>
+        el('button', { type: 'button', class: mode === k ? 'on' : '', 'aria-pressed': String(mode === k), onclick: () => pick(k) }, t)))));
+    if (mode === 'one') add(flat, name, '₹/kg'); else add(tab, `${name}, ${by === 'bf' ? 'by BF' : 'by GSM'}`, unit);
+  };
+  if (offered.has('white_top')) basis('white_top', 'White-top kraft', 'materials.white_top_per_kg', 'materials.white_top_by_bf', 'table:white_top_bf', 'bf');
+  if (offered.has('duplex_grey')) basis('duplex_grey', 'Duplex, grey back', 'materials.duplex_grey_per_kg', 'materials.duplex_grey_by_gsm', 'table:duplex_grey_gsm', 'gsm');
+  if (offered.has('duplex_white')) basis('duplex_white', 'Duplex, white back', 'materials.duplex_white_back_per_kg', 'materials.duplex_white_by_gsm', 'table:duplex_white_gsm', 'gsm');
   const own = get(S.draft, 'materials.papers_stocked.prices.duplex') || {}, ownG = Object.keys(own).filter(g => own[g] != null);
   if ((offered.has('duplex_grey') || offered.has('duplex_white')) && ownG.length)        // M6: an own GSM price from before, still used until cleared
     rows.push(el('div', { class: 'field row' }, el('div', { class: 'lrow' }, el('label', {}, 'Duplex, your own GSM prices from before')),

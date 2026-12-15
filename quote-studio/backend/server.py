@@ -1524,7 +1524,7 @@ def h_maker_put(m, body):
         kept = [r for r in mk_["corrugation_by_qty"] if not (isinstance(r, dict) and r.get("per_kg") is None)]
         mk_["corrugation_by_qty"] = kept or None
     if cur.get("rates_set_at") and part != "factory":     # 16 Dec (K5): every prices publish (a new paper ticked in Factory waits for its price)
-        need = catalog.paper_prices_needed(data)
+        need = catalog.paper_prices_needed(data) + catalog.basis_rows_needed(data)      # 17 Dec (PRICE_BASIS S6): a row added in Factory is asked
         if need:
             raise ApiError(400, "Price these papers before you publish: " + ", ".join(lbl for _p, lbl in need),
                            {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})

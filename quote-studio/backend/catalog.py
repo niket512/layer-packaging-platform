@@ -1418,9 +1418,11 @@ def _met(path, raw):
         return True                                        # 15 Dec: punching is inside the pasting rate
     if path in SLAB_VALUE_PATHS:                            # a quantity row: answered when its first column has a number
         return isinstance(v, list) and any(isinstance(sl, dict) and _num(sl.get("value")) for sl in v)
-    if path == "carton.boards":
-        return isinstance(v, dict) and any(isinstance(b, dict) and b.get("offered") is not False and _num(b.get("per_kg"))
-                                           and b.get("gsm") for b in v.values())
+    if path == "carton.boards":                         # 17 Dec (PRICE_BASIS S2 / S3): each board stocked, on its own switch; By GSM rows are asked one by one
+        stocked = [b for b in v.values() if isinstance(b, dict) and b.get("offered") is not False and b.get("gsm")] if isinstance(v, dict) else []
+        return bool(stocked) and all(b.get("price_by") == "gsm" or _num(b.get("per_kg")) for b in stocked)
+    if path == "materials.white_top_per_kg" and pricing.price_by((raw or {}).get("materials") or {}, "white_top") == "bf":
+        return True                                     # on By BF each BF row is asked instead (basis_rows_needed)
     if path == "rigid.boards":                                  # RIGID_BOARDS_MATRIX R7: at least one greyboard row with GSM and price
         return any(b["kind"] == "greyboard" for b in pricing.rigid_boards(pricing.full_rate_card(raw)))
     if path in ("rigid.greyboard", "rigid.wraps"):
@@ -1486,6 +1488,8 @@ def duplex_needed(raw, made):
     bfs = list(m.get("paper_bf") or {}) if isinstance(m.get("paper_bf"), dict) else []
     for kind, flat, tab in (("duplex_grey", "duplex_grey_per_kg", "duplex_grey_by_gsm"), ("duplex_white", "duplex_white_back_per_kg", "duplex_white_by_gsm")):
         if kind not in duplex_kinds_used(raw):
+            continue
+        if pricing.price_by(m, kind) == "gsm":           # 17 Dec (PRICE_BASIS S3): its bands are asked one by one (basis_rows_needed)
             continue
         t = m.get(tab) if isinstance(m.get(tab), dict) else {}           # 17 Dec (TOP_PAPERS D2): every GSM band priced counts as its price
         old = m.get(tab.replace("_gsm", "_bf")) if isinstance(m.get(tab.replace("_gsm", "_bf")), dict) else {}      # D5: old by-BF rows price at their average
@@ -1617,11 +1621,36 @@ def print_rates_needed(raw, made):
     return [p for m in ticked for p in CORR_PRINT_RATES.get(m, ()) if not _num(_raw_get(raw, p))]
 
 
+def basis_rows_needed(raw):
+    """17 Dec (PRICE_BASIS S3, S6): a paper or board priced by its table: every row of it is needed (one a BF or GSM stocked, or a GSM band),
+    on a first publish and on every prices publish after (a BF or GSM added in Factory later is asked). [(path, label)]."""
+    made = pricing.materials_offered(raw)
+    m = (raw or {}).get("materials") or {}
+    full = pricing.full_rate_card(raw)
+    out = []
+    faces = set((full["capability"].get("outside_faces") or []) + (full["capability"].get("inside_faces") or []))
+    reels = ((raw or {}).get("board_source") or "reels") in ("reels", "both")
+    if "corrugated" in made and reels:
+        if "white_top" in faces and pricing.price_by(m, "white_top") == "bf":
+            t = m.get("white_top_by_bf") if isinstance(m.get("white_top_by_bf"), dict) else {}
+            out += [(f"materials.white_top_by_bf.{r}", f"White-top kraft, {r} BF") for r in pricing.price_rows(full["materials"], "white_top") if not _num(t.get(r))]
+        for kind, tab, name in (("duplex_grey", "duplex_grey_by_gsm", "Duplex, grey back"), ("duplex_white", "duplex_white_by_gsm", "Duplex, white back")):
+            if kind in duplex_kinds_used(raw) and pricing.price_by(m, kind) == "gsm":
+                t = m.get(tab) if isinstance(m.get(tab), dict) else {}
+                out += [(f"materials.{tab}.{b}", f"{name}, {lbl}") for b, lbl in pricing.DUPLEX_BANDS.items() if not _num(t.get(b))]
+    if "carton" in made:
+        for k, b in ((_raw_get(raw, "carton.boards") or {}).items() if isinstance(_raw_get(raw, "carton.boards"), dict) else []):
+            if isinstance(b, dict) and b.get("offered") is not False and b.get("price_by") == "gsm":
+                gp = b.get("gsm_prices") if isinstance(b.get("gsm_prices"), dict) else {}
+                out += [(f"carton.boards.{k}.gsm_prices.{g:g}", f"{b.get('label') or k}, {g:g} GSM") for g in (b.get("gsm") or []) if _num(g) and not _num(gp.get(f"{g:g}"))]
+    return out
+
+
 def own_rates_needed(raw):
     """15 Dec (panel matrix R4): a box type's own Surface finish, Effects and Packing rate falls back to Corrugated's. A factory that makes no
     corrugated can't see those, so each own rate it offers is needed (never a hidden value). [path], sorted."""
     made = pricing.materials_offered(raw)
-    out = rigid_cut_needed(raw, made) + duplex_needed(raw, made) + sheets_needed(raw, made) + print_rates_needed(raw, made)
+    out = rigid_cut_needed(raw, made) + duplex_needed(raw, made) + sheets_needed(raw, made) + print_rates_needed(raw, made) + [p for p, _l in basis_rows_needed(raw)]
     ina = inactive_paths(pricing.full_rate_card(raw))     # 16 Dec (PUBLISH_BLOCKERS B5): a greyed rate is never needed
     if "corrugated" in made:
         return sorted(p for p in out if p not in ina)

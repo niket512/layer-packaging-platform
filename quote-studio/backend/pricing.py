@@ -109,6 +109,7 @@ DEFAULT_RATE_CARD = {
         "duplex_white_by_bf": {},         # the same for white-back duplex
         "duplex_grey_by_gsm": {},         # 17 Dec (TOP_PAPERS D2): grey-back duplex ₹/kg by GSM band ({lt250|250_350|gt350: ₹}); blank = the flat price
         "duplex_white_by_gsm": {},        # the same for white-back duplex
+        "price_by": None,                 # 17 Dec (PRICE_BASIS S1): {white_top: one|bf, duplex_grey / duplex_white: one|gsm}; None = as before
         "duplex_grey_per_kg": None,       # 14 Dec: grey-back duplex ₹/kg; None = duplex_per_kg
         "duplex_per_kg": None,            # C3: duplex liner ₹/kg (grey back); None = top_sheet_per_kg, as before
         "duplex_back": "grey",            # C3: the duplex stocked: grey back | white back
@@ -1008,6 +1009,8 @@ def validate_rate_card(rc):
         if gp is not None and (not isinstance(gp, dict) or any(not str(k).isdigit() or not (v is None or _isnum(v) and v >= 0)
                                                                for k, v in gp.items())):
             bad.append(f"carton.boards.{key}.gsm_prices")
+        if isinstance(bd, dict) and bd.get("price_by") not in (None, "one", "gsm"):      # 17 Dec (PRICE_BASIS)
+            bad.append(f"carton.boards.{key}.price_by")
     bad += _paper_problems(full)                                 # C2-C5: BF list, white-top by BF, duplex, inside
     for key, g in full["materials"]["grades"].items():          # every grade, the factory's own ones too
         p = f"materials.grades.{key}"
@@ -1207,6 +1210,9 @@ def _paper_problems(full):
     elif isinstance(wt, dict):
         bad += [f"materials.white_top_by_bf.{k}" for k, v in wt.items()
                 if not str(k).isdigit() or (v is not None and (not _isnum(v) or v < 0))]
+    pb_ = m.get("price_by")                                           # 17 Dec (PRICE_BASIS S1)
+    if pb_ is not None and (not isinstance(pb_, dict) or any(k not in PRICE_BY or v not in PRICE_BY[k] for k, v in pb_.items())):
+        bad.append("materials.price_by")
     for f in ("duplex_grey_by_gsm", "duplex_white_by_gsm"):          # 17 Dec (TOP_PAPERS D2)
         t = m.get(f)
         if t is not None and not isinstance(t, dict):
@@ -2670,8 +2676,21 @@ def bf_listed(paper_bf, bf):
     return min(higher) if higher else max(rates)
 
 
+PRICE_BY = {"white_top": ("one", "bf"), "duplex_grey": ("one", "gsm"), "duplex_white": ("one", "gsm")}      # 17 Dec (PRICE_BASIS S1)
+
+
+def price_by(m, paper):
+    """PRICE_BASIS S1: how a paper is priced: "one" (one rate) or "bf" / "gsm" (its table); None = a card from before (table, blank = one rate)."""
+    pb = m.get("price_by") if isinstance(m.get("price_by"), dict) else {}
+    v = pb.get(paper)
+    return v if v in PRICE_BY.get(paper, ()) else None
+
+
 def white_top_rate(m, bf):
-    """C3: white-top ₹/kg at a BF: the factory's row for that BF (materials.white_top_by_bf), blank = the flat rate."""
+    """C3: white-top ₹/kg at a BF: the factory's row for that BF (materials.white_top_by_bf), blank = the flat rate.
+    17 Dec (PRICE_BASIS): on "one rate" the table is never read."""
+    if price_by(m, "white_top") == "one":
+        return m["white_top_per_kg"]
     tab = m.get("white_top_by_bf")
     try:
         v = tab.get(str(int(bf))) if isinstance(tab, dict) else None
@@ -2768,11 +2787,12 @@ def duplex_rate(m, back=None, bf=None, gsm=None):
     back ("grey" | "white", 14 Dec): the back a brief names, priced on its own; None = the card's one back, as before.
     bf (14 Dec): the liner's BF; a price for that BF in the back's table (duplex_grey_by_bf / duplex_white_by_bf) wins, blank = the flat price."""
     white_ = (back or m.get("duplex_back")) == "white"
-    band = m.get("duplex_white_by_gsm" if white_ else "duplex_grey_by_gsm")          # 17 Dec (TOP_PAPERS D2): by GSM band, never by BF
+    one_ = price_by(m, "duplex_white" if white_ else "duplex_grey") == "one"      # 17 Dec (PRICE_BASIS): one rate: no table read
+    band = None if one_ else m.get("duplex_white_by_gsm" if white_ else "duplex_grey_by_gsm")          # 17 Dec (TOP_PAPERS D2): by GSM band, never by BF
     v = band.get(duplex_band(gsm)) if isinstance(band, dict) else None
     if _isnum(v):
         return v
-    tab = m.get("duplex_white_by_bf" if white_ else "duplex_grey_by_bf")                 # D5: by-BF rows saved before 17 Dec: their average
+    tab = None if one_ else m.get("duplex_white_by_bf" if white_ else "duplex_grey_by_bf")       # D5: by-BF rows saved before 17 Dec: their average
     rows = [x for x in tab.values() if _isnum(x)] if isinstance(tab, dict) else []
     if rows:
         return round(sum(rows) / len(rows), 2)
@@ -2889,7 +2909,7 @@ def carton_board(s, rc):
     b = bd.get(key) or DEFAULT_RATE_CARD["carton"]["boards"].get(key) or DEFAULT_RATE_CARD["carton"]["boards"]["gd2"]
     gsm = float(s.get("carton_gsm") or 350)
     per_kg = b.get("per_kg") if isinstance(b.get("per_kg"), (int, float)) else 0
-    own = (b.get("gsm_prices") or {}).get(f"{gsm:g}") if isinstance(b.get("gsm_prices"), dict) else None
+    own = (b.get("gsm_prices") or {}).get(f"{gsm:g}") if isinstance(b.get("gsm_prices"), dict) and b.get("price_by") != "one" else None
     if _isnum(own):                                   # this GSM's own ₹/kg (a chip price), else the board's
         per_kg = own
     label = b.get("label") or key
@@ -3139,6 +3159,46 @@ def derived_combos(rc):
     return [c for c in COMBO_ORDER if c in out]
 
 
+def price_rows(m, paper):
+    """PRICE_BASIS S3: the table rows a paper is priced by: white-top its stocked BFs (else the kraft BFs), duplex the GSM bands."""
+    if paper == "white_top":
+        return [str(b) for b in white_top_bfs(m)] or sorted((str(k) for k in (m.get("paper_bf") or {})), key=lambda x: int(x) if str(x).isdigit() else 0)
+    return list(DUPLEX_BANDS)
+
+
+def _write_price_basis(full):
+    """S5: a card opens on the way it prices today: the table when any row has a price, else one rate. On the table, each blank row is
+    written out with the one rate it priced at (so nothing is hidden and no price moves). Carton boards the same, by GSM."""
+    m = full["materials"]
+    pb = dict(m.get("price_by") or {}) if isinstance(m.get("price_by"), dict) else {}
+    for paper, tab, flat in (("white_top", "white_top_by_bf", "white_top_per_kg"), ("duplex_grey", "duplex_grey_by_gsm", "duplex_grey_per_kg"),
+                             ("duplex_white", "duplex_white_by_gsm", "duplex_white_back_per_kg")):
+        t = dict(m.get(tab) or {}) if isinstance(m.get(tab), dict) else {}
+        if pb.get(paper) not in PRICE_BY[paper]:
+            old = m.get(tab.replace("_gsm", "_bf")) if paper != "white_top" and isinstance(m.get(tab.replace("_gsm", "_bf")), dict) else {}
+            pb[paper] = PRICE_BY[paper][1] if any(_isnum(x) for x in t.values()) or any(_isnum(x) for x in old.values()) else "one"
+        if pb[paper] != "one":
+            back = None if paper == "white_top" else paper.split("_")[1]
+            for r in price_rows(m, paper):
+                if not _isnum(t.get(r)):
+                    v = white_top_rate(m, int(r)) if paper == "white_top" else duplex_rate({**m, "price_by": {}}, back, gsm={"lt250": 200, "250_350": 300, "gt350": 400}[r])
+                    if _isnum(v):
+                        t[r] = v
+            m[tab] = t
+    m["price_by"] = pb
+    for b in (full.get("carton") or {}).get("boards", {}).values():
+        if not isinstance(b, dict):
+            continue
+        gp = dict(b.get("gsm_prices") or {}) if isinstance(b.get("gsm_prices"), dict) else {}
+        if b.get("price_by") not in ("one", "gsm"):
+            b["price_by"] = "gsm" if any(_isnum(x) for x in gp.values()) else "one"
+        if b["price_by"] == "gsm" and _isnum(b.get("per_kg")):
+            for g in (b.get("gsm") or []) if isinstance(b.get("gsm"), list) else []:
+                if _isnum(g) and not _isnum(gp.get(f"{g:g}")):
+                    gp[f"{g:g}"] = b["per_kg"]
+            b["gsm_prices"] = gp
+
+
 def card_for_form(rc):
     """The full card the workspace edits: an old card's wall construction written out as ticks (same offered set),
     and its paper stock derived from the grades. Its BF list is written out whole (same rows, same prices), so a
@@ -3158,6 +3218,7 @@ def card_for_form(rc):
         if isinstance(full["capability"].get("rigid"), dict) and rc_cr.get("make") is None:
             full["capability"]["rigid"]["make"] = None
     full["materials"]["paper_bf_whole"] = True
+    _write_price_basis(full)                              # 17 Dec (PRICE_BASIS S5): the switch, as it prices today
     # SHEETS_MATRIX S6: the "Sheet sizes" choice written out as it prices today, so the page shows the right fields and a save keeps prices
     full["capability"]["press_sheets_mode"] = sheets_mode(full, "carton")
     full["capability"]["corr_sheets_mode"] = sheets_mode(full, "corrugated")
@@ -6855,7 +6916,7 @@ def _debug_trace(out, s, rc):
         l_ = (board.get("layers") or [{}])[0]
         g_, pk = l_.get("gsm", 0), l_.get("per_kg", 0)
         bdef = (((rc.get("carton") or {}).get("boards") or {}).get(board.get("carton_board")) or {})
-        own_g = isinstance(bdef.get("gsm_prices"), dict) and _isnum(bdef["gsm_prices"].get(f"{g_:g}"))
+        own_g = bdef.get("price_by") != "one" and isinstance(bdef.get("gsm_prices"), dict) and _isnum(bdef["gsm_prices"].get(f"{g_:g}"))
         base = g_ * pk / 1000
         sh, fr = cbd.get("sheeting") or 0, cbd.get("freight_pct") or 0
         tot_m2 = (base + cbd["kg_m2"] * sh) * (1 + fr / 100)
@@ -7006,7 +7067,7 @@ def _debug_vars(out, s, rc):
         add("t", "Board thickness, from the carton board GSM", f"{geo['caliper_mm']:g} mm", "=")
         l0, bk = (board.get("layers") or [{}])[0], board.get("carton_board")       # 16 Dec (W3): the board and its price
         bdef = (((rc.get("carton") or {}).get("boards") or {}).get(bk) or {})
-        own_g = isinstance(bdef.get("gsm_prices"), dict) and _isnum(bdef["gsm_prices"].get(f"{l0.get('gsm', 0):g}"))
+        own_g = bdef.get("price_by") != "one" and isinstance(bdef.get("gsm_prices"), dict) and _isnum(bdef["gsm_prices"].get(f"{l0.get('gsm', 0):g}"))
         add("Board", f"{board.get('board_label') or bk}, {l0.get('gsm', 0):g} GSM", f"₹{l0.get('per_kg', 0):g}/kg",
             f"carton.boards.{bk}.gsm_prices.{l0.get('gsm', 0):g}" if own_g else f"carton.boards.{bk}.per_kg")
         cbd = (sel.get("calc") or {}).get("board") or {}

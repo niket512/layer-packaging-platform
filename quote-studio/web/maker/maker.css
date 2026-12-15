@@ -1616,3 +1616,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qjliner { display: flex; align-items: center; gap: 6px; }
 .qjliner input { width: 84px; }
 .qjliner em { font-style: normal; color: var(--ink-500); font-size: 12.5px; }
+/* 17 Dec (PRICE_BASIS): each paper's and board's One rate | By BF / By GSM switch */
+.cboards .cbname { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.cboards .cbsw button { height: 28px; font-size: 12.5px; padding: 0 10px; }
+[data-view="quote"] .field.row.basisrow > .seg { grid-column: 2 / 4; justify-self: start; margin: 4px 8px; }

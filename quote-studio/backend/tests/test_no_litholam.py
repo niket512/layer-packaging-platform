@@ -90,7 +90,7 @@ class L3OnFluteIsVisible(unittest.TestCase):
         a = per_box(q)
         r = copy.deepcopy(k); r["materials"].update(top_sheet_gsm=999, top_sheet_per_kg=999)
         self.assertEqual(per_box(pricing.quote(FLUTE, r)), a)              # the hidden values are never read
-        r = copy.deepcopy(k); r["carton"]["boards"]["gd2"]["per_kg"] = 90
+        r = copy.deepcopy(k); r["carton"]["boards"]["gd2"].update(per_kg=90, price_by="one")      # 17 Dec (PRICE_BASIS): on one rate
         self.assertGreater(per_box(pricing.quote(FLUTE, r)), a)            # the factory's own board price is
 
     def test_the_briefs_board_and_gsm_are_kept(self):
