@@ -149,6 +149,19 @@ class DieSeparate(unittest.TestCase):                    # DIE_SEPARATE_MATRIX (
         self.assertAlmostEqual(sum(money(r[2]) for r in one), out["selected"]["one_time_total"], delta=len(one))
 
 
+class BoardPriceSum(unittest.TestCase):
+    def test_the_board_price_row_is_its_own_sum(self):      # 16 Dec (user): "where is this 0.673 coming from?"
+        flute = {"design": "TUCK", "material": "carton", "backing": "flute", "inner_dims": [60, 60, 150], "print_method": "offset",
+                 "print_colours": 4, "carton_board": "gd2", "carton_gsm": 300}
+        for spec in (SPECS["corrugated"], flute, {**SPECS["corrugated"], "strength": "heavy"}, {**SPECS["corrugated"], "ply": 5, "flute": "BC"}):
+            rc = kaveri()
+            out = pricing.quote({**spec, "quantity": 1000}, rc)
+            drc = pricing.with_carton_die(pricing.effective_card(rc), out["spec"])
+            r = row({x["title"]: x for x in pricing.debug_trace(out, out["spec"], drc)}["3 · Board per m²"], "Board price")
+            self.assertNotIn("×", r[1], r)
+            self.assertAlmostEqual(sum(float(x) for x in r[1].split(" + ")), money(r[2]), delta=0.002, msg=r)
+
+
 class CartonBoard(unittest.TestCase):
     def test_board_per_m2_from_gsm_and_rupees_a_kg(self):
         rc = kaveri()
