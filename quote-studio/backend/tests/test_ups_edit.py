@@ -69,8 +69,14 @@ class E3Fit(unittest.TestCase):
         self.assertFalse(L["fits"])
         self.assertEqual(L["short_mm"], [round(L["need_mm"][0] - 900, 1), round(L["need_mm"][1] - 600, 1)])
         self.assertEqual(q["status_hint"], "needs_review")
-        self.assertIn("the price follows your layout", q["review"][-1])
+        self.assertIn("priced on the sheet the blanks need", q["review"][-1])
         self.assertIn("short on the width", JS)
+        self.assertEqual(L["sheet_mm"], L["need_mm"])                       # 16 Dec (user): never priced on less board than the blanks take
+        self.assertEqual(L["typed_sheet_mm"], [900, 600])
+        need_only = priced({**SPECS["corrugated"], "sheet_override": {"cols": 3, "rows": 2, "rotated": False}})
+        self.assertEqual(q["selected"]["per_box"], need_only["selected"]["per_box"])
+        bigger = priced({**SPECS["corrugated"], "sheet_override": {"cols": 3, "rows": 2, "rotated": False, "sheet_mm": [1300, 900]}})
+        self.assertEqual(bigger["layout"]["sheet_mm"], [1300, 900])                # a bigger typed sheet is theirs to use
 
     def test_bad_input_is_ignored(self):
         for ov in ({"cols": 0, "rows": 2}, {"cols": 2.5, "rows": 1}, {"cols": 50, "rows": 50}, {"cols": 2, "rows": 1, "sheet_mm": [10, 10]}):
@@ -109,6 +115,8 @@ class U5EveryType(unittest.TestCase):
         first = next(iter(parts))
         q2 = priced({**RIGID, "sheet_override": {"parts": {first: {"board": {"cols": 1, "rows": 1, "rotated": False, "sheet_mm": [100, 100]}}}}})
         self.assertEqual(q2["status_hint"], "needs_review")
+        q3 = priced({**RIGID, "sheet_override": {"parts": {first: {"board": {"cols": 1, "rows": 1, "rotated": False}}}}})
+        self.assertEqual(q2["selected"]["per_box"], q3["selected"]["per_box"])      # the small typed sheet prices as the sheet the piece needs
         self.assertIn("if (rigid && q.selected?.calc?.parts) host.append(rigidLayoutControl(q));", JS)
 
     def test_on_flute_and_every_type_send_it(self):

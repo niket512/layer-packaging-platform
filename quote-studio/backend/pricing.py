@@ -3621,13 +3621,16 @@ def custom_layout(bw, bh, ov, margins, max_mm=None):
     need = [cols * a + (cols - 1) * gap + 2 * trim, rows * b + (rows - 1) * gap + 2 * et + grip]
     t_ = ov.get("sheet_mm")
     typed = isinstance(t_, (list, tuple)) and len(t_) == 2 and all(_isnum(x) and x >= 50 for x in t_)
-    sheet = [float(t_[0]), float(t_[1])] if typed else need
-    short = [max(0.0, need[0] - sheet[0]), max(0.0, need[1] - sheet[1])]
+    mine = [float(t_[0]), float(t_[1])] if typed else need
+    short = [max(0.0, need[0] - mine[0]), max(0.0, need[1] - mine[1])]
+    # 16 Dec (user): a typed sheet smaller than its blanks need is priced on the sheet they need, never on less board than they take
+    sheet = [max(mine[0], need[0]), max(mine[1], need[1])]
     n = cols * rows
     area = sheet[0] * sheet[1] / 1e6
     return {"ups": n, "cols": cols, "rows": rows, "rotated": rot, "sheet_mm": [round(sheet[0], 1), round(sheet[1], 1)],
             "sheet_m2": round(area, 4), "m2_per_box": round(area / n, 5), "utilisation": round(min(1.0, n * bw * bh / (sheet[0] * sheet[1])), 3),
-            "override": True, "own_ups": True, "sheet_typed": typed, "need_mm": [round(x, 1) for x in need],
+            "override": True, "own_ups": True, "sheet_typed": typed, "typed_sheet_mm": [round(x, 1) for x in mine] if typed else None,
+            "need_mm": [round(x, 1) for x in need],
             "short_mm": [round(x, 1) for x in short], "fits": max(short) <= 0.5,
             "margins": {"gap": gap, "trim": trim, "end_trim": et, "gripper": grip},
             # 16 Dec (user): a layout bigger than the largest sheet the machine runs (or the sheet bought) is refused, never priced
@@ -4695,7 +4698,7 @@ def _quote_rigid(s, rc, maker, breaks):
         return out
     short = [l["name"] for l in lays for k in ("board", "wrap") if isinstance(l.get(k), dict) and l[k].get("own_ups") and not l[k].get("fits")]
     if short:                                          # UPS_EDIT_MATRIX E3: a part's own layout that doesn't fit still prices; flagged
-        out["review"] = list(out.get("review") or []) + [f"Your layout for {', '.join(short)} doesn't fit the sheet: the price follows your layout. Check it."]
+        out["review"] = list(out.get("review") or []) + [f"Your layout for {', '.join(short)} doesn't fit the sheet you typed: priced on the sheet the pieces need. Check it."]
         out["status_hint"] = "needs_review"
     out["breaks"] = [_rigid_at_quantity(q, s, rc, rg, lays) for q in br]
     sel = out["selected"] = next(b for b in out["breaks"] if b["qty"] == q_main)
@@ -4894,6 +4897,8 @@ def quote(spec, rate_card, maker=None, breaks=None):
         out["status_hint"] = "needs_review"
     _, route, src, layout = plan
     if layout.get("too_big"):                          # 16 Dec (user): their layout can't run on the machine at all
+        if layout.get("sheet_typed"):
+            layout = {**layout, "sheet_mm": layout.get("typed_sheet_mm") or layout["sheet_mm"]} if _too_big(layout.get("typed_sheet_mm") or [0, 0], layout["max_mm"]) else {**layout, "sheet_typed": False}
         out.update(can_make=False, status_hint="cannot", layout=layout,
                    cannot=[(f"Your sheet is {layout['sheet_mm'][0]:g} × {layout['sheet_mm'][1]:g} mm" if layout.get("sheet_typed") else
                             f"Your layout needs a {layout['sheet_mm'][0]:g} × {layout['sheet_mm'][1]:g} mm sheet")
@@ -4901,8 +4906,9 @@ def quote(spec, rate_card, maker=None, breaks=None):
                            + ("Use a smaller sheet" if layout.get("sheet_typed") else "Fewer across or along, or turn the blank")])
         return out
     if layout.get("own_ups") and not layout.get("fits"):     # UPS_EDIT_MATRIX E3
+        ts = layout.get("typed_sheet_mm") or layout["sheet_mm"]
         out["review"] = list(out["review"]) + [f"Your layout needs {layout['need_mm'][0]:g} × {layout['need_mm'][1]:g} mm; your sheet is "
-                                               f"{layout['sheet_mm'][0]:g} × {layout['sheet_mm'][1]:g}: the price follows your layout. Check it."]
+                                               f"{ts[0]:g} × {ts[1]:g}: priced on the sheet the blanks need. Check it."]
         out["status_hint"] = "needs_review"
     elif layout.get("override") and not layout.get("fits"):
         out["review"] = list(out["review"]) + ["Your sheet is smaller than our blank for this design: the price follows your sheet. Check the size."]
@@ -6306,6 +6312,8 @@ def _debug_trace(out, s, rc):
             None if ovr else ["Sheet length", f"{lay['rows']} × {mm(bh)} + ({lay['rows']} − 1) × {mm(gap)} gap + 2 × {mm(etrim)} "
              + ("end trim" if etrim != trim else "trim") + (f" + {mm(grip)} gripper (the edge the press holds)" if grip else ""), f"{mm(sh)} mm"
              + up_to(sh, lay["sheet_mm"][1])],
+            ["Your sheet", f"{mm(lay['typed_sheet_mm'][0])} × {mm(lay['typed_sheet_mm'][1])} mm typed, smaller than the blanks need",
+             f"priced on {mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} mm"] if mine and lay.get("typed_sheet_mm") and not lay.get("fits") else None,
             ["Sheet area", f"{mm(lay['sheet_mm'][0])} × {mm(lay['sheet_mm'][1])} ÷ 1,000,000", f"{f(lay['sheet_m2'], 4)} m²"],
             None if ovr else _ups_tried(out, s, rc, sel),
             ["Cutting route (cheapest)", " vs ".join(f"{o['label']} {rs(o['landed_per_box'])}" for o in out.get("route_options") or []),

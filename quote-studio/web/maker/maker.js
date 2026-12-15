@@ -5448,10 +5448,11 @@ function layoutForm({ lay, ov, unit, sheetToo = true, onSet, onClear }) {
 }
 function fitNote(lay, unit) {            // E3 / U4
   if (!lay?.own_ups || lay.fits !== false) return null;
-  const [nw, nl] = lay.need_mm, [w, l] = lay.sheet_mm, [sw_, sl_] = lay.short_mm;
+  const [nw, nl] = lay.need_mm, [w, l] = lay.typed_sheet_mm || lay.sheet_mm, [sw_, sl_] = lay.short_mm;
   const f = v => `${lenIn(v, unit)} ${unit}`;
   return el('p', { class: 'warnline small' }, `${lay.cols} × ${lay.rows} needs ${f(nw)} × ${f(nl)}; your sheet is ${f(w)} × ${f(l)}: `
-    + [sw_ > 0.5 ? `${f(sw_)} short on the width` : null, sl_ > 0.5 ? `${f(sl_)} short on the length` : null].filter(Boolean).join(', ') + '. Priced as you set it, flagged to check.');
+    + [sw_ > 0.5 ? `${f(sw_)} short on the width` : null, sl_ > 0.5 ? `${f(sl_)} short on the length` : null].filter(Boolean).join(', ')
+    + `. Priced on the sheet the blanks need (${f(lay.sheet_mm[0])} × ${f(lay.sheet_mm[1])}), flagged to check.`);
 }
 function sheetControl(q) {
   const t = S.tests[S.testType], lay = q.layout, unit = t.unit === 'mm' ? 'mm' : 'in';
