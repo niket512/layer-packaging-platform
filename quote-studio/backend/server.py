@@ -165,7 +165,7 @@ def fit_check(b):
     return ok
 
 
-PRINT_WORD = {"flexo": "flexo", "offset": "offset (full colour, litho-laminated)", "digital": "digitally",
+PRINT_WORD = {"flexo": "flexo", "offset": "offset (full colour)", "digital": "digitally",
               "screen": "screen print"}
 MADE_WORD = {"corrugated": "corrugated boxes", "carton": "mono cartons", "rigid": "rigid boxes"}
 

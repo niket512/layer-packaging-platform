@@ -1711,13 +1711,16 @@ def materials_offered(rc):
     return ["corrugated"] + (["carton"] if "offset" in (cap.get("print_methods") or []) else [])
 
 
+LITHOLAM_OFFERED = True      # 16 Dec (user): litho-lam is not offered (it left the factory tabs on 13 Dec). Its keys stay in saved cards, unread
+
+
 def backings_offered(rc):
     """How this factory makes mono cartons: card (its carton line) and/or flute (litho-lam). Old cards: flute when
-    it prints offset."""
+    it prints offset. 16 Dec: flute only while LITHOLAM_OFFERED (a saved "on flute" tick no longer makes a route)."""
     cap = (rc or {}).get("capability") or {}
     if "carton" not in materials_offered(rc):
         return []
-    return _backings(cap)
+    return [b for b in _backings(cap) if b != "flute" or LITHOLAM_OFFERED]
 
 
 def _backings(cap):
@@ -2301,17 +2304,25 @@ def _norm_material(s, rc):
     if mat is None:
         if allowed == ["card"]:
             mat, bk = "carton", "card"
-        elif s["print_method"] == "offset" and not (offset_on_board(rc) and "corrugated" in allowed):
+        elif LITHOLAM_OFFERED and s["print_method"] == "offset" and not (offset_on_board(rc) and "corrugated" in allowed):
             mat, bk = "carton", "flute"
+        elif s["print_method"] == "offset" and "corrugated" not in allowed and "card" in allowed:     # 16 Dec: was litho-lam: the carton line's
+            mat, bk = "carton", "card"
         else:
+            mat = "corrugated"
+    if mat == "carton" and bk == "flute" and not LITHOLAM_OFFERED:    # 16 Dec: no litho-lam: a carton is the carton line's,
+        bk = "card" if "card" in allowed else None                     # or (a design that is only made on flute) a corrugated box
+        if bk is None and "corrugated" in allowed:
             mat = "corrugated"
     if mat == "carton" and bk is None:
         offered = routes_offered(rc if rc is not None else DEFAULT_RATE_CARD)
         bk = "card" if "card" in allowed and ("card" in offered or not ("litholam" in offered and "litholam" in allowed)) \
             else "flute"
     if mat == "carton" and bk == "card" and "card" not in allowed and "litholam" in allowed:
-        bk = "flute"
-    if mat == "corrugated" and s["print_method"] == "offset" and not offset_on_board(rc):
+        bk = "flute" if LITHOLAM_OFFERED else None
+        if bk is None:
+            mat = "corrugated"
+    if LITHOLAM_OFFERED and mat == "corrugated" and s["print_method"] == "offset" and not offset_on_board(rc):
         mat, bk = "carton", "flute"
     if mat == "corrugated":
         bk = None
@@ -2577,7 +2588,7 @@ def board_build(s, rc):
     ofc = ofc if ofc in OUTSIDE_FACES else None
     ifc = ifc if ifc in INSIDE_FACES else None
     grade = grade_at(pick_grade(rc, s["strength"], ply, ofc, ifc), ply)
-    litholam = s["print_method"] == "offset"
+    litholam = s["print_method"] == "offset" and s.get("route") == "litholam"     # 16 Dec: offset on board prints the top liner, no sheet
     flutes = _flutes(ply, flute)
     paper = grade.get("top_paper", "kraft")
     flute_rate = {}
@@ -3214,8 +3225,10 @@ def check(s, rc, geo):
     pm = s["print_method"]
     mine = print_methods_for(rc, route)                  # 15 Dec: what this box type prints (a card with one list: the same on every type)
     if pm != "none" and pm not in mine:
-        cannot.append({"flexo": "No flexo printing", "offset": "No offset / litho-lam printing",
+        cannot.append({"flexo": "No flexo printing", "offset": "No offset printing",
                        "digital": "No digital printing", "screen": "No screen printing"}[pm])
+    elif pm == "offset" and route == "corrugated" and not offset_on_board(rc):     # 16 Dec: no litho-lam: offset on board, or not at all
+        cannot.append("No offset printing on corrugated board")
     mxc = (rc.get("carton") or {}).get("max_colours") if carton and _isnum((rc.get("carton") or {}).get("max_colours")) else cap["max_colours"]
     if (pm in ("flexo", "screen") or pm == "offset" and pm in mine) and s["print_colours"] > mxc:     # 15 Dec: cartons may have their own limit
         cannot.append(f"Prints up to {mxc:g} colours")

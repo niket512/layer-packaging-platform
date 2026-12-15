@@ -37,7 +37,7 @@ ENUMS = {
     "board_colour": {"kraft": "Brown kraft", "white": "White"},
     "kraft_shade": {"natural": "Natural brown", "golden": "Golden"},   # kraft board only; missing = natural
     "print_look": {"none": "No print", "logo": "Logo or text, 1–2 colours", "full": "Full-colour design"},
-    "print_method": {"none": "No print", "flexo": "Flexo", "offset": "Offset, litho-laminated",
+    "print_method": {"none": "No print", "flexo": "Flexo", "offset": "Offset",
                      "digital": "Digital", "screen": "Screen print"},
     "print_sides": {"outside": "Outside", "both": "Outside and inside"},
     "coverage": {"logo": "Logo only", "partial": "Part of the surface", "full": "Full surface"},
