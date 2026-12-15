@@ -1590,8 +1590,9 @@ def test_options(rc):
                 t["carton_boards"] = [{"key": k, "label": spec.ENUMS["carton_board"].get(k, k),
                                        "gsm": sorted(g for g in allb[k].get("gsm") or [] if pricing._isnum(g))}
                                       for k in pricing.carton_boards(rc)]
+                cprints = pricing.print_methods_for(rc, "card")          # 16 Dec (M6): on flute prints what the Mono carton tab prints
                 t["prints_by_backing"] = {"card": [m for m in prints if m in ("offset", "digital")] or ["offset"],
-                                          "flute": ["offset"]}
+                                          "flute": ["none"] + [m for m in cprints if m in ("offset", "digital", "screen")]}
         out["types"].append(mat)
         out[mat] = t
     return out

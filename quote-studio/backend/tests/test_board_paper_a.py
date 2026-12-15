@@ -107,8 +107,9 @@ class WhiteTopDuplex(unittest.TestCase):
 
     def test_duplex_own_rate(self):
         rc = with_(self.rc, **{"materials.grades.standard.top_paper": "duplex"})
-        ts = pricing.full_rate_card(rc)["materials"]["top_sheet_per_kg"]
-        self.assertEqual(self.top(rc), ts)                                       # blank = the top sheet price
+        self.assertEqual(self.top(rc), 0)                                        # 16 Dec (C4): blank = no price, never the hidden top sheet's
+        full = pricing.full_rate_card(rc)
+        self.assertIn("No price for duplex paper", pricing.quote({**RSC}, full)["cannot"])
         self.assertEqual(self.top(with_(rc, **{"materials.duplex_per_kg": 41})), 41)
         wb = with_(rc, **{"materials.duplex_per_kg": 41, "materials.duplex_back": "white", "materials.duplex_white_back_per_kg": 55})
         self.assertEqual(self.top(wb), 55)

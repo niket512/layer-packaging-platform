@@ -175,7 +175,7 @@ def made_of(b0, H, rc, eff, base):
             bo.append(o)
         out["backing"] = bo
         out["backing_single"] = bo[0]["label"] if len(bo) == 1 else None
-    if cur["route"] == "card":
+    if cur["route"] in ("card", "litholam"):          # 16 Dec (M3): an on-flute carton's printed sheet is a carton board too
         boards = P.carton_boards(rc)
         default_board = boards[0] if boards else None
         bopts = []
@@ -206,7 +206,7 @@ def made_of(b0, H, rc, eff, base):
             gopts.append(o)
         out["carton"] = {"boards": bopts, "gsm": gopts, "board": cur["carton_board"], "gsm_now": cur["carton_gsm"],
                          "caliper_mm": P.carton_caliper(cur, rc)}
-        if eff.get("usage") == "courier":
+        if eff.get("usage") == "courier" and cur["route"] == "card":
             out["note"] = "Needs an outer shipper by courier"
     return out, cur
 
@@ -285,12 +285,12 @@ def board_view(b, H):
     margin = 1.5 if eff.get("fragility") == "high" else 1.25 if eff.get("usage") == "courier" else 1.0
     want_kg = kg * margin
     colour = eff.get("board_colour") or "kraft"
-    litholam = eff.get("print_method") == "offset"
     cur_s = P.norm_spec(H.spec.pricing_spec(eff))
     cur = (cur_s["ply"], cur_s["flute"], cur_s["strength"])
     base = H.cheapest(eff, b.get("maker_id"))
     opts = P.board_options(rc, style)
     mo, mcur = made_of(b0, H, rc, eff, base)
+    litholam = mcur["route"] == "litholam"         # 16 Dec (L1): the route, never the print method (corrugated offset prints on the board)
     if mcur["route"] == "rigid":                  # rigid: board, wrap, closure and insert rows; no corrugated cards
         cur_r = {k: mcur.get(k) for k in ("greyboard_mm", "wrap", "closure", "insert", "board_kind", "inside_wrap")}
         offered = {"greyboard": [float(k) for k in P.greyboards_offered(rc)], "wraps": P.wraps_offered(rc),
@@ -453,7 +453,7 @@ def board_view(b, H):
         o["recommended"] = o["value"] == rec_grade
         gd = P.grade_of(rc, o["value"])
         hk = o.get("holds_kg")
-        o["desc"] = ((f"Printed top {rc['materials'].get('top_sheet_gsm', 280):g} GSM · " if litholam else "")
+        o["desc"] = ((f"Printed sheet {mcur['carton_gsm']:g} GSM · " if litholam and mcur.get('carton_gsm') else "")
                      + P.grade_bf(gd, cur[0]) + (f" · up to {_round_kg(hk):g} kg" if hk else ""))
         if o["recommended"]:
             o["reason"] = reasons.strength_reason(rsn, o["value"])

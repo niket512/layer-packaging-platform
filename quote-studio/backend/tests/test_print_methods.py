@@ -30,7 +30,7 @@ MAKERS = dict(catalog.DEMO_MAKERS)
 ROOT = Path(__file__).resolve().parents[2]
 INFO = {e["key"]: e for e in json.loads((ROOT / "web" / "maker" / "field_info.json").read_text())}
 LITHO = {"design": "0427", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "offset", "print_colours": 4,
-         "finish": "gloss_lam", "quantity_breaks": [1000, 5000]}
+         "finish": "gloss_lam", "quantity_breaks": [1000, 5000], "material": "carton", "backing": "flute"}  # 16 Dec (LITHOLAM_OFF_MATRIX): litho-lam is a mono carton on flute (corrugated offset prints on board)
 ALL_PRINT = ["none", "flexo", "offset", "digital", "screen"]
 
 

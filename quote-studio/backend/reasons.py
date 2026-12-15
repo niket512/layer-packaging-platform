@@ -84,7 +84,8 @@ def _stack_high(eff):
 
 
 def _litholam(eff):
-    return eff.get("print_method") == "offset"
+    """16 Dec (L1): a mono carton on flute; offset on a corrugated box prints on the board itself."""
+    return eff.get("material") == "carton" and eff.get("backing") == "flute"
 
 
 def _band(eff):

@@ -2937,7 +2937,7 @@ function printSheet() {
   return cfgSheet(PRINT_COLS, [
     { label: 'Flexo', when: 'capability.print_methods~flexo', run: 'run', per: '1,000 sheets, a colour', min: 'step_minimums.flexo',
       cells: { plate: ['printing.flexo_plate_per_cm2', '₹/cm²'], ready: ['printing.flexo_makeready', '₹/colour'], run: ['printing.flexo_per_1000'], billmin: ['printing.flexo_min_sheets', 'sheets'], other: ['printing.flexo_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
-    { label: 'Offset on board', when: 'capability.offset_on_board', run: 'run', per: '1,000 sheets, a colour',
+    { label: 'Offset on board', when: 'capability.print_methods_by_type.corrugated~offset', run: 'run', per: '1,000 sheets, a colour',     // 16 Dec (C1): the one control
       cells: { plate: ['printing.board_offset_plate', '₹/colour'], ready: ['printing.board_offset_setup', '₹/colour'], run: ['printing.board_offset_per_1000'], billmin: ['printing.board_offset_min_sheets', 'sheets'],
         other: ['printing.board_offset_pantone_setup', 'Pantone ₹/job', 'capability.pantone_by_type.corrugated'] } },
     { label: 'Digital', when: 'capability.print_methods~digital', run: 'run', per: 'm² of sheet',
@@ -4714,7 +4714,7 @@ function testState() {
     finish: 'none', extras: [], insert: 'none', items_per_box: 1, features: [], design_status: 'new', actual: '', yours: {}, oneYours: {} };
   for (const k of ['pincode', 'city', 'needed_in_days', 'sample', 'artwork', 'foil_sq_in']) t[k] ??= '';
   t.yours ||= {}; t.oneYours ||= {}; t.extras ||= []; t.features ||= []; t.unit = t.unit === 'in' ? 'in' : 'mm';
-  if (type === 'carton') t.backing = keep(t.backing, to.backings, to.backings[0] || 'flute');
+  if (type === 'carton') t.backing = keep(t.backing, to.backings, to.backings[0] || 'card');      // 16 Dec (B6): never a hidden "on flute"
   const ds = testDesigns(type, t), codes = ds.map(d => d.code);
   if (codes.length) t.design = keep(t.design, codes, TEST_FIRST[type].find(c => codes.includes(c)) || codes[0]);
   else { t.design = null; t.style = keep(t.style, TEST_STYLES[type] || ['telescope']); }
@@ -4799,7 +4799,7 @@ function testFields() {
   }
   Object.assign(f, { insert: t.insert, items_per_box: Number(t.items_per_box) || 1, features: t.features });
   if (type === 'carton') f.backing = t.backing;
-  if (type === 'carton' && t.backing === 'card') return Object.assign(f, { carton_board: t.carton_board, carton_gsm: t.carton_gsm });
+  if (type === 'carton') return Object.assign(f, { carton_board: t.carton_board, carton_gsm: t.carton_gsm });      // 16 Dec (M3): on flute too
   Object.assign(f, { ply: t.ply, strength: t.strength });
   if (t.flute) f.flute = t.flute;
   if (type === 'corrugated') f.board_colour = t.board_colour;
@@ -5130,7 +5130,7 @@ function testForm(t) {
   const unitSeg = el('div', { class: 'seg qjunit', role: 'group', 'aria-label': 'Size unit' }, ['mm', 'in'].map(u => el('button', { type: 'button',
     class: t.unit === u ? 'on' : '', 'aria-pressed': t.unit === u ? 'true' : 'false', onclick: () => { if (t.unit !== u) { t.unit = u; changed(null, true); } } }, u)));
   const boxGroup = [
-    type === 'carton' && to.backings.length ? fld('Made as', 'capability.carton_backings', sel('backing', labels(to.backings, { card: 'Card only', flute: 'On flute (litho-lam)' }), { redraw: true }), 'backing') : null,
+    type === 'carton' && to.backings.length ? fld('Made as', 'capability.carton_backings', sel('backing', labels(to.backings, { card: 'Card only', flute: 'On flute' }), { redraw: true }), 'backing') : null,
     ds.length ? fld('Design', 'test.design', designSel, 'design')
       : el('div', {}, fld('Box style', 'test.style', sel('style', labels(TEST_STYLES[type] || ['telescope'], E.style), { redraw: true }), 'style'),
         el('p', { class: 'muted small' }, 'No designs ticked yet. ', el('button', { type: 'button', class: 'linkish small', onclick: () => go('designs') }, 'Tick your designs'))),
@@ -5157,6 +5157,8 @@ function testForm(t) {
     boardGroup = [el('div', { class: 'row2' },
       fld('Carton board', 'carton.boards.*.per_kg', sel('carton_board', to.carton_boards.map(c => [c.key, c.label]), { redraw: true }), 'carton_board'),
       fld('GSM', 'carton.boards.*.gsm', sel('carton_gsm', (cb?.gsm || []).map(g => [g, `${g} GSM`]), { num: true }), 'carton_gsm'))];
+  } else if (type === 'carton' && !to.backings.length) {           // 16 Dec (LITHOLAM_OFF_MATRIX B6): neither Card nor On flute ticked
+    boardGroup = [el('p', { class: 'muted small' }, 'Tick Card or On flute under Factory → Mono carton to quote mono cartons.')];
   } else {
     boardGroup = [
       el('div', { class: 'row2' },
@@ -5167,6 +5169,12 @@ function testForm(t) {
       type === 'corrugated' && (to.outside_faces || []).length > 1 ? fld('Outside paper', 'test.outside_face', sel('outside_face', (to.outside_faces || []).map(k => [k, (C.outside_faces || {})[k] || k]), { redraw: true }), 'outside_face') : null,
       type === 'corrugated' && (to.inside_faces || []).length > 1 ? fld('Inside paper', 'test.inside_face', sel('inside_face', (to.inside_faces || []).map(k => [k, (C.inside_faces || {})[k] || k]), { redraw: true }), 'inside_face') : null,
     ];
+    if (type === 'carton' && t.backing === 'flute') {             // 16 Dec (M3): on flute, the printed sheet is the brief's carton board and GSM
+      const cb = to.carton_boards.find(c => c.key === t.carton_board);
+      boardGroup.unshift(el('div', { class: 'row2' },
+        fld('Printed sheet: board', 'carton.boards.*.per_kg', sel('carton_board', to.carton_boards.map(c => [c.key, c.label]), { redraw: true }), 'carton_board'),
+        fld('GSM', 'carton.boards.*.gsm', sel('carton_gsm', (cb?.gsm || []).map(g => [g, `${g} GSM`]), { num: true }), 'carton_gsm')));
+    }
   }
   const pr = t.print_method !== 'none', can = orderCan(t);
   const LAM = ['matte_lam', 'gloss_lam', 'soft_touch', 'thermal', 'pet_lam'].filter(x => o.finishes.includes(x)),
@@ -5411,6 +5419,7 @@ function briefLine(q) {
   const box = d ? (/^\d/.test(d.code) ? `${d.code} ${d.name}` : d.name) : E.style[s.style] || s.style;
   const board = s.route === 'rigid' ? `${s.greyboard_mm} mm greyboard, ${E.wrap[s.wrap] || s.wrap}`
     : s.route === 'card' ? `${E.carton_board[s.carton_board] || s.carton_board} ${s.carton_gsm} GSM`
+      : s.route === 'litholam' ? `${E.carton_board[s.carton_board] || s.carton_board} ${s.carton_gsm} GSM on ${s.flute}-flute`
       : q.board?.label || `${s.ply}-ply ${s.flute}`;
   const print = s.print_method === 'none' ? 'no print' : `${printLabels(s.route === 'rigid' ? 'rigid' : s.material, s.backing)[s.print_method] || s.print_method}, ${s.print_colours} colour${s.print_colours > 1 ? 's' : ''}`;
   const extra = [s.finish && s.finish !== 'none' ? E.finish[s.finish] : null, ...(s.extras || []).map(x => S.cat.choices?.extras?.[x] || x),

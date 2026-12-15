@@ -34,7 +34,7 @@ class MathFixes(unittest.TestCase):
 
     def test_litholam_counts_one_glue_line_less(self):
         rc = pricing.full_rate_card(MK["MK-KAVERI"])
-        s = pricing.norm_spec({**MAILER, "print_method": "offset", "print_colours": 4}, rc)
+        s = pricing.norm_spec({**MAILER, "print_method": "offset", "print_colours": 4, "material": "carton", "backing": "flute"}, rc)  # 16 Dec (LITHOLAM_OFF_MATRIX): litho-lam is a mono carton on flute (corrugated offset prints on board)
         starch = next(l for l in pricing.board_build(s, rc)["layers"] if l["role"] == "Starch")
         self.assertEqual(starch["gsm"], rc["materials"]["starch_gsm"] * 1)
 

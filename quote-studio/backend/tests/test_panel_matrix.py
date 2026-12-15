@@ -15,7 +15,7 @@ JS = (Path(__file__).resolve().parents[2] / "web" / "maker" / "maker.js").read_t
 MATRIX = {
     "corrugated": [("board", "list"), ("conversion", "qf"), ("printing", "table"), ("corr_finish", "table"), ("corr_effects", "table"),
                    ("punching", "qf"), ("carton_window", "pointer"), ("corr_inserts", "table"), ("corr_packing", "qf")],
-    "carton": [("carton_board", "list"), ("carton_print", "table"), ("carton_finish", "table"), ("carton_effects", "table"), ("carton_die", "qf"),
+    "carton": [("carton_board", "list"), ("carton_print", "table"), ("carton_finish", "table"), ("carton_effects", "table"), ("carton_flute_paste", "qf"), ("carton_die", "qf"),
                ("carton_window", "qf"), ("carton_glue", "qf"), ("carton_inserts", "table"), ("carton_packing", "qf")],
     "rigid": [("rigid_board", "list"), ("rigid_wrap", "list"), ("rigid_print", "table"), ("rigid_finish", "table"), ("rigid_effects", "table"),
               ("rigid_cut", "qf"), ("rigid_making", "qf"), ("rigid_lining", "list"), ("rigid_closures", "qf"), ("rigid_inserts", "table"),

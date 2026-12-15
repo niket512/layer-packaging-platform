@@ -381,12 +381,9 @@ def suggest(v, prints=None, routes=None):
         mat = v.get("material") or (s.get("material") or (None,))[0]
         if mat == "carton" and v.get("backing") is None:
             opts = [b for b, r in (("card", "card"), ("flute", "litholam")) if r in avail]
-            if opts:
-                ships = usage in ("courier", "bulk") or (usage is not None or band is not None) and kg > 0.5 \
-                    and not retail_light
-                pick = "flute" if ships and "flute" in opts else "card" if "card" in opts else opts[0]
-                put("backing", pick, "on flute it ships safe by courier" if pick == "flute"
-                    else "card only is the lightest and cheapest for a shelf")
+            if opts:                                   # 16 Dec (B2): card where offered; how it ships doesn't change a mono carton
+                pick = "card" if "card" in opts else opts[0]
+                put("backing", pick, "card only is the lightest and cheapest" if pick == "card" else "made on flute at this factory")
     eff.update({k: x[0] for k, x in s.items()})
     mat_now = eff.get("material")
     # look → print route
@@ -417,7 +414,7 @@ def suggest(v, prints=None, routes=None):
     elif look == "full":
         m = _pick_print(["offset", "digital", "flexo"] if q >= 500 else ["digital", "offset", "flexo"], prints)
         if m == "offset":
-            put("print_method", "offset", "full colour at 500+ boxes is printed offset and laminated to the board"
+            put("print_method", "offset", "full colour at 500+ boxes is printed offset"
                 if q >= 500 else "printed offset: this factory has no digital press")
         elif m == "digital":
             put("print_method", "digital", "digital print is cheapest for full colour under 500 boxes"
@@ -624,7 +621,7 @@ def _field_options(slot, brief):
     if slot == "look":
         return chips("print_look", kind="cards", hints={"none": "Plain kraft or white, lowest cost",
                                                         "logo": "Flexo print, low cost",
-                                                        "full": "Photos, solid colours, litho-lam or digital"})
+                                                        "full": "Photos, solid colours: offset or digital"})
     if slot == "finish":
         return chips("finish", only=BRAND_CHAT_FINISHES)
     if slot == "insert":

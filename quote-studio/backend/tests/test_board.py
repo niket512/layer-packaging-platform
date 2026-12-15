@@ -156,11 +156,19 @@ class Endpoint(unittest.TestCase):
         self.check_board(d)
         self.assertTrue(all(c["flute"] in ("E", "B", "C") for c in d["ladder"]))
 
-    def test_litholam_hides_board_colour(self):
+    def test_corrugated_offset_keeps_board_colour(self):          # 16 Dec (L1): offset prints on the board's own liner, so its colour shows
         d = board(brief("MK-KAVERI", print_look="full"))
         self.check_board(d)
+        self.assertFalse(d["litholam"])
+        self.assertTrue(d["colour"])
+
+    def test_on_flute_hides_board_colour(self):
+        d = board(brief("MK-KAVERI", material="carton", backing="flute", print_look="full"))
+        self.check_board(d)
+        self.assertTrue(d["litholam"])
         self.assertEqual(d["colour"], [])
         self.assertTrue(all(c["metrics"]["print"] == "crisp" for c in d["ladder"]))
+        self.assertTrue(d["made_of"].get("carton", {}).get("boards"))           # M3: the printed sheet's board and GSM are asked
 
     def test_users_own_board_gets_a_card(self):
         bid = brief("MK-NANDI", ply=5, flute="BC", strength="standard")

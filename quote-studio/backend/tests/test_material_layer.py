@@ -123,7 +123,14 @@ class ZeroPriceChange(unittest.TestCase):
         self.assertGreater(made, 300)             # the set really prices, not just "can't make"
 
     def test_old_brief_without_material_is_derived(self):
-        s = pricing.norm_spec({"design": "0427", "print_method": "offset"})
+        # 16 Dec (LITHOLAM_OFF_MATRIX C1): an old offset brief is offset printed on the board where the factory prints offset on
+        # corrugated, else (no carton line) a mono carton on flute
+        k = pricing.full_rate_card(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        s = pricing.norm_spec({"design": "0427", "print_method": "offset"}, k)
+        self.assertEqual((s["material"], s["backing"], s["route"]), ("corrugated", None, "corrugated"))
+        k["capability"]["print_methods_by_type"]["corrugated"] = ["none", "flexo"]
+        k["capability"]["carton_backings"] = ["flute"]
+        s = pricing.norm_spec({"design": "0427", "print_method": "offset"}, k)
         self.assertEqual((s["material"], s["backing"], s["route"]), ("carton", "flute", "litholam"))
         s = pricing.norm_spec({"design": "0427", "print_method": "flexo"})
         self.assertEqual((s["material"], s["backing"], s["route"]), ("corrugated", None, "corrugated"))

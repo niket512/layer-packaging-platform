@@ -100,7 +100,7 @@ class PrintingPerBoxType(unittest.TestCase):
 class Placement(unittest.TestCase):
     def test_the_carton_tab_reads_in_shop_floor_order(self):
         ids = [n["id"] for n in quote_tree.TREE if n["tab"] == "carton"]
-        self.assertEqual(ids, ["carton_board", "carton_print", "carton_finish", "carton_effects", "carton_die", "carton_window", "carton_glue",
+        self.assertEqual(ids, ["carton_board", "carton_print", "carton_finish", "carton_effects", "carton_flute_paste", "carton_die", "carton_window", "carton_glue",
                                "carton_inserts", "carton_packing"])          # 15 Dec (panel matrix): Wastage and Other charges are overlays
 
     def test_set_once_settings_are_in_factory_not_quotation(self):

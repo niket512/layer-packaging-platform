@@ -74,8 +74,8 @@ class Grades(unittest.TestCase):
         self.assertTrue(pricing.grade_label(rc, "g3").startswith("150/"))
 
     def test_top_paper(self):
-        for paper, rate_key in (("white_top", "white_top_per_kg"), ("duplex", "top_sheet_per_kg")):
-            rc = pricing.full_rate_card({"materials": {"grades": {"wt": {"top_paper": paper}}}})
+        for paper, rate_key in (("white_top", "white_top_per_kg"), ("duplex", "duplex_per_kg")):     # 16 Dec (C4): duplex at its own price
+            rc = pricing.full_rate_card({"materials": {"grades": {"wt": {"top_paper": paper}}, "duplex_per_kg": 41}})
             b = pricing.board_build(pricing.norm_spec({**MAILER, "strength": "wt"}, rc), rc)
             self.assertEqual(b["layers"][0]["per_kg"], rc["materials"][rate_key])
             self.assertEqual(pricing.board_layers(b)[0]["colour"], "white")

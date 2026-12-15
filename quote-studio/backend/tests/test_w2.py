@@ -18,8 +18,8 @@ def card(**cap):
 
 
 class OffsetOnBoard(unittest.TestCase):
-    def test_off_by_default_offset_is_still_litholam(self):
-        self.assertEqual(pricing.quote(OFF, MAKERS["MK-KAVERI"])["spec"]["route"], "litholam")
+    def test_offset_with_the_chip_ticked_prints_on_board(self):              # 16 Dec (C1/C2): never litho-lam on corrugated
+        self.assertEqual(pricing.quote(OFF, MAKERS["MK-KAVERI"])["spec"]["route"], "corrugated")
 
     def test_on_offset_stays_on_corrugated_with_no_top_sheet_or_pasting(self):
         q = pricing.quote({**OFF, "material": "corrugated"}, card(offset_on_board=True))

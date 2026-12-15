@@ -14,10 +14,13 @@ will draw (phase P2).
 # ---------------------------------------------------------------- builders (plain dicts, JSON-safe)
 
 
-def L(path, qty=False, label=None, unit=None, key="value", base=None, always=False):
+def L(path, qty=False, label=None, unit=None, key="value", base=None, always=False, when=None):
     """An input that exists today. qty: one cell per quantity column, stored as slabs [{min_qty, <key>}]; base: the single
-    value the first column writes (its own leaf, drawn inside the row). label/unit: only where today's catalog has none."""
-    return {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "always": always}
+    value the first column writes (its own leaf, drawn inside the row). label/unit: only where today's catalog has none. when: its own show condition."""
+    d = {"path": path, "qty": qty, "label": label, "unit": unit, "key": key, "base": base, "always": always}
+    if when:
+        d["when"] = when
+    return d
 
 
 def NEW(path, label, unit, qty=False, key="value", base=None, when=None, always=False):
@@ -120,7 +123,7 @@ TREE = [
             NEW("printing.board_offset_extra_pass", "Second pass on the press", "₹/job"),
             NEW("printing.board_offset_pantone_setup", "Pantone ink, each", "₹/job", when="capability.pantone_by_type.corrugated"),
             NEW("printing.board_heavy_coverage_pct", "Heavy coverage (full-bleed print), extra", "% of the run"),
-        ], when="capability.offset_on_board"),
+        ], when="capability.print_methods_by_type.corrugated~offset"),     # 16 Dec (C1): the one control
         G("digital", "Digital printing", "corrugated", [
             L("printing.digital_per_m2"), L("printing.digital_setup"), L("printing.digital_white_per_m2"),
         ]),
@@ -270,6 +273,14 @@ TREE = [
                   NEW("carton.finish.foil_min_block", "Foil block minimum", "₹")]),
     ]),
 
+    # 16 Dec (LITHOLAM_OFF_MATRIX M5): a mono carton made On flute: its printed sheet pasted onto flute board. Quick: ₹ a carton; Full: the
+    # pasting rate (₹/m² or a sheet), set-up and minimum. The same keys litho-lam used, so a saved value keeps its price
+    T("carton_flute_paste", "Pasting onto flute", "carton", when="capability.materials~carton&capability.carton_backings~flute",
+      summary=[NEW("making.litholam_per_box_by_qty", "Pasting onto flute, a carton", "₹ a carton", qty=True)],
+      detail=[L("making.pasting_unit", label="Pasting priced"), L("making.pasting_per_m2", label="Pasting onto flute"),
+              L("making.litholam_setup", label="Pasting set-up"), NEW("step_minimums.litholam", "Pasting minimum", "₹/job"),
+              L("making.litholam_setup_sheets", label="Pasting set-up sheets", unit="sheets", always=True,
+                  when="materials.wastage.mode!=cost&materials.wastage.mode!=stage")]),
     T("carton_die", "Cutting", "carton",          # 15 Dec (rigid cutting): Rigid has its own Cutting card (rigid_cut)
       # 15 Dec: each method's rows show only when it is ticked in Factory → Carton line (none ticked = flat die, as the engine prices it)
       summary=[NEW("carton.die_cut.simple_per_sheet_by_qty", "Punching, per sheet", "₹ a sheet", qty=True),
@@ -529,8 +540,8 @@ TREE = [
 # Inputs Quotation no longer offers (litho-lam left the factory tabs on 13 Dec; "New or reorder" is being removed). The keys
 # stay in saved cards and are read as before; they have no place in the tree.
 RETIRED = [
-    "materials.top_sheet_per_kg", "materials.top_sheet_gsm", "making.pasting_unit", "making.pasting_per_m2", "making.litholam_setup",
-    "making.litholam_setup_sheets", "capability.litholam_seam", "capability.litholam_make",
+    "materials.top_sheet_per_kg", "materials.top_sheet_gsm",       # 16 Dec: never read (the pasting rates moved to Mono carton → Pasting onto flute)
+    "capability.litholam_seam", "capability.litholam_make", "capability.offset_on_board",
     "commercial.repeat_discount_pct", "materials.wastage_pct",      # the old flat % of sheets is kept for cards already on it
     "capability.white_inside", "materials.inside_paper",             # 14 Dec: replaced by the inside papers a factory offers (capability.inside_faces)
     "operations.die_cut.die_flat",    # 15 Dec (panel matrix): the "Die cost: one price" tick left the page; a saved one is written out as the die price

@@ -148,7 +148,7 @@ class TestOptions(unittest.TestCase):
         k = server.h_maker_test_options(["MK-KAVERI"], {})
         self.assertEqual(k["types"], ["corrugated", "carton", "rigid"])
         self.assertEqual(k["carton"]["backings"], ["card", "flute"])
-        self.assertNotIn("offset", k["corrugated"]["prints"])      # offset on flute is a mono carton
+        self.assertIn("offset", k["corrugated"]["prints"])         # 16 Dec (C1): Kaveri ticks Offset on board
         self.assertTrue(all("0427" != d["code"] or "litholam" in d["routes"] for d in k["carton"]["designs"]))
         n = server.h_maker_test_options(["MK-NANDI"], {})
         self.assertEqual(n["corrugated"]["prints"], ["none", "flexo"])

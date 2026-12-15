@@ -20,7 +20,7 @@ import spec
 REELS = "board_source=reels|board_source=both"
 SHEETS = "board_source=sheets|board_source=both"
 CARD = "capability.materials~carton&capability.carton_backings~card"
-LITHO = "capability.print_methods~offset&capability.carton_backings~flute"
+LITHO = "capability.materials~carton&capability.carton_backings~flute"      # 16 Dec: on flute, printed or not
 RIGID = "capability.materials~rigid"
 CARD_OR_RIGID = "capability.materials~carton|capability.materials~rigid&capability.carton_backings~card|capability.materials~rigid"   # 15 Dec: wraps use the carton press
 RIGID_MACHINE = "capability.rigid.make=machine|capability.rigid.make=both"
@@ -46,8 +46,8 @@ RATE_SECTIONS = [
      "fields": [
          ("capability.materials", "What you make", "multi:material", "Switch on each one you make. Each adds its own rates."),
          ("capability.carton_backings", "Mono cartons", "multi:backing",
-          "Card is your carton line (duplex, FBB). If you make no corrugated, litho-lam (offset sheet on E/F flute) is ticked here.",
-          "capability.materials~carton&capability.materials!~corrugated"),
+          "Card: your carton line (duplex, FBB). On flute: the printed carton board pasted onto E/F flute board.",
+          "capability.materials~carton"),
      ]},
     # "Slotting and joints you run" and "Cutting and extras you run" were removed (TAB3 item 5): the operations a factory
     # runs are implied by the designs it ticks (pricing.design_ops); their switches live in Quotation's "More operations".
@@ -62,7 +62,6 @@ RATE_SECTIONS = [
      "intro": "What you print on corrugated board. Give each method its rates under Quotation → Corrugated.",
      "fields": [
          ("capability.print_methods_by_type.corrugated", "Printing on corrugated", "multi:print_method_corr", "Tick what you print on corrugated board", "capability.materials~corrugated"),
-         ("capability.offset_on_board", "Offset printing straight on board", "bool", "Your offset press prints onto corrugated board (no top sheet)", "capability.print_methods_by_type.corrugated~offset"),
          ("capability.max_colours", "Colours at most", "colours", "Corrugated jobs with more colours don't reach you", "capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset|capability.print_methods_by_type.corrugated~screen"),
          ("capability.pantone_by_type.corrugated", "Pantone (exact brand colour)", "bool", "Brands asking for an exact brand colour reach you", "capability.print_methods_by_type.corrugated~flexo|capability.print_methods_by_type.corrugated~offset"),
      ]},
@@ -339,7 +338,6 @@ RATE_SECTIONS = [
     {"id": "litholam", "view": "quote", "tab": "corrugated", "line": "flute", "title": "Litho-lam (offset top sheet)",
      "intro": "Your offset-printed top sheet, pasted onto flute board. Offset printing rates are just below.",
      "fields": [
-         ("materials.top_sheet_gsm", "Litho-lam top sheet", "GSM", "Duplex or art board you print offset", LITHO),
          ("making.pasting_unit", "Litho-lam pasting priced", "pasting_unit", "Per m² of board, or per press sheet", LITHO),
          ("making.pasting_per_m2", "Litho-lam pasting", "₹/m²", "Laminating the printed sheet to flute", LITHO),
          ("making.litholam_setup", "Litho-lam set-up", "₹/job", "Once per order: glue and roller set-up. Blank if it's in your pasting rate", LITHO),
@@ -1016,7 +1014,7 @@ CHOICES = {
     "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
     "certification": {"fsc": "FSC", "iso9001": "ISO 9001", "food": "Food grade (FSSC, BRC)", "pharma": "Pharma GMP", "other": "Other"},
     "sample": {"plotter": "Plotter sample", "printed": "Printed sample", "none": "No samples"},
-    "backing": {"card": "Card (duplex, FBB)"},          # litho-lam is no longer offered in the form (a card that holds it keeps it)
+    "backing": {"card": "Card (duplex, FBB)", "flute": "On flute (printed sheet pasted on E/F flute)"},     # 16 Dec (M1): both again
     "finish": {"none": "None", "gloss_lam": "Gloss lamination", "matte_lam": "Matte lamination", "soft_touch": "Soft-touch lamination",
                "thermal": "Thermal lamination", "varnish": "Water-based coating (aqueous varnish)", "uv_varnish": "UV varnish", "drip_off": "Drip-off UV",
                "food_grade": "Food-grade coating", "uv_matte": "UV matte coating", "pet_lam": "PET lamination"},
@@ -1073,7 +1071,8 @@ SAMPLE_SPECS = [
      "spec": {"style": "mailer", "inner_dims": [250, 180, 80], "ply": 3, "flute": "E", "print_method": "flexo",
               "print_colours": 1, "coverage": "logo", "quantity": 1000}},
     {"id": "litho_mailer", "tab": "carton", "backing": "flute", "label": "Full-colour mailer", "detail": "309 × 223 × 49 mm, litho-lam 4-colour, gloss",
-     "spec": {"style": "mailer", "inner_dims": [309, 223, 49], "ply": 3, "flute": "E", "print_method": "offset",
+     "spec": {"style": "mailer", "material": "carton", "backing": "flute", "carton_board": "gd2", "carton_gsm": 300,     # 16 Dec: a mono carton on flute
+              "inner_dims": [309, 223, 49], "ply": 3, "flute": "E", "print_method": "offset",
               "print_colours": 4, "finish": "gloss_lam", "quantity": 1000, "board_colour": "white"}},
     {"id": "mono_carton", "tab": "carton", "backing": "card", "label": "Mono carton", "detail": "60 × 60 × 150 mm reverse tuck, 300 GSM duplex, 4-colour offset",
      "spec": {"design": "TUCK", "material": "carton", "backing": "card", "carton_board": "gd2", "carton_gsm": 300,
@@ -1141,7 +1140,7 @@ DEMO_MAKERS = [
         "finishing": {"gloss_lam_per_m2": 8},
         "commercial": {"margin_pct": 12},
         # mono cartons on its offset line: board ₹/kg are mid-band Q2-2026 rates (research/box-types/materials.csv)
-        "carton": {"boards": {"gd2": {"per_kg": 40, "gsm": [250, 300, 350, 400]},
+        "carton": {"boards": {"gd2": {"per_kg": 40, "gsm": [250, 285, 300, 350, 400], "gsm_prices": {"285": 46}},   # 285 GSM at ₹46: the real quote's printed top sheet (16 Dec: it moved here from the hidden litho-lam setting)
                               "wb": {"per_kg": 48, "gsm": [300, 350]},
                               "fbb": {"per_kg": 80, "gsm": [250, 300, 350]},
                               "sbs": {"per_kg": 82, "offered": False},
@@ -1459,6 +1458,18 @@ EFFECT_KEYS = {"spot_uv": ("spot_uv_block", "spot_uv_per_m2"), "cold_foil": ("co
                "textured": ("textured_block", "textured_per_1000"), "foil": ("foil_per_1000", "foil_block")}
 
 
+def duplex_needed(raw, made):
+    """16 Dec (LITHOLAM_OFF_MATRIX C4): duplex stocked with no price of its own anywhere (flat, by back, by BF) is needed before
+    publishing; it no longer falls back to the hidden litho-lam top-sheet price."""
+    if "corrugated" not in made:
+        return []
+    m = (raw or {}).get("materials") or {}
+    stocked = ((m.get("papers_stocked") or {}).get("duplex") or []) if isinstance(m.get("papers_stocked"), dict) else []
+    priced = any(_num(m.get(k)) for k in ("duplex_per_kg", "duplex_grey_per_kg", "duplex_white_back_per_kg")) \
+        or any(_num(v) for t in ("duplex_grey_by_bf", "duplex_white_by_bf") for v in ((m.get(t) or {}).values() if isinstance(m.get(t), dict) else []))
+    return ["materials.duplex_per_kg"] if stocked and not priced else []
+
+
 def rigid_cut_needed(raw, made):
     """15 Dec (rigid cutting): a ticked rigid cutting machine's rates with nothing visible to fall back on. Guillotine and V-groover: always
     (no one else has them). Flat die and digital cutter: only with no Mono carton or Corrugated tab (their rates are the grey "uses")."""
@@ -1491,7 +1502,7 @@ def own_rates_needed(raw):
     """15 Dec (panel matrix R4): a box type's own Surface finish, Effects and Packing rate falls back to Corrugated's. A factory that makes no
     corrugated can't see those, so each own rate it offers is needed (never a hidden value). [path], sorted."""
     made = pricing.materials_offered(raw)
-    out = rigid_cut_needed(raw, made)
+    out = rigid_cut_needed(raw, made) + duplex_needed(raw, made)
     if "corrugated" in made:
         return sorted(out)
     cap = (raw or {}).get("capability") or {}

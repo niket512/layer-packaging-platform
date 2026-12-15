@@ -15,8 +15,9 @@ def card(**cap):
 
 class QuoteJob(unittest.TestCase):
     def test_offset_only_when_printed_on_board(self):
-        self.assertNotIn("offset", server.test_options(card())["corrugated"]["prints"])
-        self.assertIn("offset", server.test_options(card(offset_on_board=True))["corrugated"]["prints"])
+        self.assertIn("offset", server.test_options(card())["corrugated"]["prints"])                       # 16 Dec (C1): the chip decides
+        self.assertNotIn("offset", server.test_options(card(print_methods=["none", "flexo"]))["corrugated"]["prints"])
+        self.assertNotIn("offset", server.test_options(card(print_methods=["none", "flexo"], offset_on_board=True))["corrugated"]["prints"])
 
     def test_offset_on_board_prices(self):
         rc = card(offset_on_board=True)

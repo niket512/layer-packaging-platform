@@ -54,7 +54,7 @@ class Rest(unittest.TestCase):
         rows = {f[0] for s in catalog.RATE_SECTIONS for f in s["fields"]}
         self.assertNotIn("capability.board_make", rows)
         self.assertNotIn("capability.board_make", catalog.START_NEEDED)
-        self.assertEqual(catalog.CHOICES["backing"], {"card": "Card (duplex, FBB)"})
+        self.assertEqual(set(catalog.CHOICES["backing"]), {"card", "flute"})          # 16 Dec (M1): On flute is ticked again, for mono cartons
         corr = next(s for s in catalog.RATE_SECTIONS if s["id"] == "corr_stock")
         self.assertNotIn("capability.carton_backings", [f[0] for f in corr["fields"]])
 

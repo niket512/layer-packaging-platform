@@ -17,7 +17,10 @@ import spec  # noqa: E402
 
 LITHO = dict(catalog.DEMO_MAKERS)["MK-KAVERI"]
 REF = {"style": "mailer", "inner_dims": [309, 223, 49], "ply": 3, "flute": "E", "print_method": "offset",
-       "print_colours": 4, "finish": "gloss_lam", "quantity": 1000}
+       "print_colours": 4, "finish": "gloss_lam", "quantity": 1000,
+       # 16 Dec (LITHOLAM_OFF_MATRIX decision 6): the same litho-lam mailer, now named what it is: a mono carton on flute; its printed
+       # sheet is the brief's board: the quote's 285 GSM duplex top, at ₹46/kg, now on Kaveri's board list instead of a hidden setting
+       "material": "carton", "backing": "flute", "carton_board": "gd2", "carton_gsm": 285}
 ACTUAL = {1000: {"box": 17, "printing": 3, "finish": 3.5}, 5000: {"box": 16.5, "printing": 1.5, "finish": 3.5},
           10000: {"box": 16, "printing": 1.4, "finish": 3.5}}
 

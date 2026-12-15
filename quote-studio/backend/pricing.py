@@ -125,7 +125,7 @@ DEFAULT_RATE_CARD = {
         "starch_gsm": 8,                  # per glue line
         "starch_per_kg": 30,              # ₹/kg of corrugating starch
         "top_sheet_gsm": 280,             # printed duplex/art top sheet for litho-lam
-        "top_sheet_per_kg": 46,
+        "top_sheet_per_kg": 46,           # 16 Dec: no longer read (an on-flute carton's printed sheet is the brief's carton board)
         "wastage_pct": 5,                 # old cards: one flat %, used when wastage.mode is "flat"
         "scrap_per_kg": None,             # 15 Dec: what a scrap dealer pays for board waste, ₹/kg; None = no scrap credit
         "scrap_recovery_pct": None,       # 15 Dec: the share of the waste that is sold (a % wastage is credited only when both are set)
@@ -173,6 +173,7 @@ DEFAULT_RATE_CARD = {
         "conversion_per_kg": None,        # constant mode: one conversion rate, ₹ per kg of board run (corrugation, slotting,
                                           # creasing, cutting, joining); printing, finishing, packing and tooling stay as they are
         "pasting_per_m2": 7,              # litho-lam: printed sheet onto single-face flute (₹/m², or ₹/sheet: pasting_unit)
+        "litholam_per_box_by_qty": None,  # 16 Dec (LITHOLAM_OFF_MATRIX M5): Pasting onto flute, Quick: ₹ a carton [{min_qty, value}]
         "pasting_unit": "m2",             # litho-lam pasting rate per m² of board (today) | per press sheet ("sheet")
         "litholam_setup": None,           # litho-lam set-up per job (glue, rollers, first sheets); None = none
         "litholam_setup_sheets": None,    # litho-lam set-up sheets per job (wastage); None = none
@@ -783,7 +784,8 @@ def validate_rate_card(rc):
         if not _isnum(q_) or q_ < 1 or not _isnum(m_) or m_ < 0:
             bad.append(f"commercial.margin_by_qty.{i}")
     # 15 Dec (mono v3): slabs by quantity on the carton summaries, and the new numbers, each blank or 0 and up
-    for p_, rows_, vk in (("carton.glue_per_box_by_qty", full["carton"].get("glue_per_box_by_qty"), "value"),
+    for p_, rows_, vk in (("making.litholam_per_box_by_qty", full["making"].get("litholam_per_box_by_qty"), "value"),
+                          ("carton.glue_per_box_by_qty", full["carton"].get("glue_per_box_by_qty"), "value"),
                           ("carton.die_cut.simple_per_sheet_by_qty", (full["carton"].get("die_cut") or {}).get("simple_per_sheet_by_qty"), "value")):
         if rows_ is not None and (not isinstance(rows_, list) or not all(
                 isinstance(r_, dict) and _isnum(r_.get("min_qty")) and r_["min_qty"] >= 1 and _isnum(r_.get(vk)) and r_[vk] >= 0 for r_ in rows_)):
@@ -2198,9 +2200,11 @@ def family_allowance(rc, s):
 
 
 def offset_on_board(rc):
-    """13 Dec: the factory prints offset straight onto corrugated board (its own rates), so offset on a corrugated
-    box stays on the corrugated route instead of becoming litho-lam."""
-    return bool(((rc or {}).get("capability") or {}).get("offset_on_board"))
+    """The factory prints offset straight onto corrugated board (its Offset on board rates). 16 Dec (LITHOLAM_OFF_MATRIX C1): read from
+    the one control, offset ticked under Factory → Corrugated → Printing; the old "straight on board" row is never read."""
+    cap = (rc or {}).get("capability") or {}
+    by = cap.get("print_methods_by_type")
+    return "offset" in ((by or {}).get("corrugated") or cap.get("print_methods") or [])
 
 
 def allowance_for(rc, ply):
@@ -2304,40 +2308,31 @@ def _norm_material(s, rc):
     if mat is None:
         if allowed == ["card"]:
             mat, bk = "carton", "card"
-        elif LITHOLAM_OFFERED and s["print_method"] == "offset" and not (offset_on_board(rc) and "corrugated" in allowed):
-            mat, bk = "carton", "flute"
-        elif s["print_method"] == "offset" and "corrugated" not in allowed and "card" in allowed:     # 16 Dec: was litho-lam: the carton line's
-            mat, bk = "carton", "card"
+        elif s["print_method"] == "offset" and not (offset_on_board(rc) and "corrugated" in allowed) \
+                and any(r_ in allowed and r_ in routes_offered(rc if rc is not None else DEFAULT_RATE_CARD) for r_ in ("litholam", "card")):
+            mat = "carton"                             # 16 Dec (L1/L2): no material named: offset is a mono carton (card, or on flute) unless printed on board
         else:
-            mat = "corrugated"
-    if mat == "carton" and bk == "flute" and not LITHOLAM_OFFERED:    # 16 Dec: no litho-lam: a carton is the carton line's,
-        bk = "card" if "card" in allowed else None                     # or (a design that is only made on flute) a corrugated box
-        if bk is None and "corrugated" in allowed:
             mat = "corrugated"
     if mat == "carton" and bk is None:
         offered = routes_offered(rc if rc is not None else DEFAULT_RATE_CARD)
         bk = "card" if "card" in allowed and ("card" in offered or not ("litholam" in offered and "litholam" in allowed)) \
             else "flute"
     if mat == "carton" and bk == "card" and "card" not in allowed and "litholam" in allowed:
-        bk = "flute" if LITHOLAM_OFFERED else None
-        if bk is None:
-            mat = "corrugated"
-    if LITHOLAM_OFFERED and mat == "corrugated" and s["print_method"] == "offset" and not offset_on_board(rc):
-        mat, bk = "carton", "flute"
+        bk = "flute"
+    # 16 Dec (L1): a corrugated box printed offset stays corrugated (printed on the board, or refused); it never becomes litho-lam
     if mat == "corrugated":
         bk = None
     route = ROUTE_OF[(mat, bk)]
-    if route == "litholam" and s["print_method"] != "offset":
-        s["print_method"] = "offset"
-        s["print_colours"] = s.get("print_colours") or 4
-    s.update(material=mat, backing=bk, route=route)
-    if route != "card":
+    s.update(material=mat, backing=bk, route=route)       # 16 Dec (M6): on flute, the print asked is the print priced
+    if route not in ("card", "litholam"):
         s.pop("carton_board", None)
         s.pop("carton_gsm", None)
         return
-    if s["print_method"] == "flexo":                       # carton print is offset; colours carry over
-        s["print_method"] = "offset"
-    s["flute"] = "none"
+    if route == "card":
+        if s["print_method"] == "flexo":                   # carton print is offset; colours carry over
+            s["print_method"] = "offset"
+        s["flute"] = "none"
+    # 16 Dec (M2/M3): a card carton's board, and an on-flute carton's printed sheet: the brief's carton board and GSM
     boards = carton_boards(rc if rc is not None else DEFAULT_RATE_CARD)
     allb = (rc if rc is not None else DEFAULT_RATE_CARD).get("carton", {}).get("boards") or {}
     if s.get("carton_board") not in boards:
@@ -2421,7 +2416,7 @@ def duplex_rate(m, back=None, bf=None):
         return m["duplex_grey_per_kg"]
     if back is None and m.get("duplex_back") == "white" and _isnum(m.get("duplex_white_back_per_kg")):
         return m["duplex_white_back_per_kg"]
-    return m["duplex_per_kg"] if _isnum(m.get("duplex_per_kg")) else m["top_sheet_per_kg"]
+    return m["duplex_per_kg"] if _isnum(m.get("duplex_per_kg")) else None     # 16 Dec (C4): never the hidden top-sheet price
 
 
 OUTSIDE_FACES = {"kraft": "Brown kraft", "golden": "Golden kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back",
@@ -2588,7 +2583,7 @@ def board_build(s, rc):
     ofc = ofc if ofc in OUTSIDE_FACES else None
     ifc = ifc if ifc in INSIDE_FACES else None
     grade = grade_at(pick_grade(rc, s["strength"], ply, ofc, ifc), ply)
-    litholam = s["print_method"] == "offset" and s.get("route") == "litholam"     # 16 Dec: offset on board prints the top liner, no sheet
+    litholam = s.get("route") == "litholam"          # 16 Dec: on flute only (offset on board prints the top liner); printed or not
     flutes = _flutes(ply, flute)
     paper = grade.get("top_paper", "kraft")
     flute_rate = {}
@@ -2624,9 +2619,10 @@ def board_build(s, rc):
         inside = None if ip == "kraft" or ip not in INSIDE_FACES else FACE_KIND[ip]
         ibk = FACE_BACK.get(ip)
     for i, (gsm, bf) in enumerate(liners):
-        if i == 0 and litholam:
-            layers.append({"role": "Printed top sheet", "gsm": m["top_sheet_gsm"], "per_kg": m["top_sheet_per_kg"],
-                           "corrugated": False})
+        if i == 0 and litholam:                       # 16 Dec (M2): the brief's carton board and GSM at the factory's carton board price
+            cb_ = carton_board(s, rc)
+            layers.append({"role": "Printed top sheet", "gsm": cb_["gsm"], "per_kg": cb_["layers"][0]["per_kg"], "corrugated": False,
+                           "board_label": cb_["grade_label"]})
         elif i == 0 and top_kind == "duplex":
             layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": bf, "per_kg": own("duplex", bf, gsm, duplex_rate(m, obk, bf)),
                            "corrugated": True, "paper": "duplex"})
@@ -2672,6 +2668,9 @@ def board_build(s, rc):
         extra_out["inside_paper"] = inside
     if unlisted:                                             # C4: a BF the factory doesn't list
         extra_out["bf_notes"] = [f"{b:g} BF priced at your {bf_listed(m['paper_bf'], b):g} BF rate" for b in unlisted]
+    for l_ in layers:                                        # 16 Dec (C4): a paper with no price of its own (duplex): refused, never a hidden one
+        if l_.get("per_kg") is None:
+            l_["per_kg"], l_["no_price"] = 0, True
     bs = grade_bs(grade, ply)
     if bs is not None:                                       # C5: the factory's own BS for this grade at this ply
         extra_out["bs"] = bs
@@ -3270,7 +3269,7 @@ def check(s, rc, geo):
     _moq_review(review, s["quantity"], cap["min_qty"], rules)
     if carton and s["quantity"] >= cap["min_qty"]:
         _moq_review(review, s["quantity"], cmoq, rules, "carton ")
-    if carton and joint_ops_for(s) and outside_folder_gluer(geo, rc) \
+    if carton and "card" in routes_offered(rc) and joint_ops_for(s) and outside_folder_gluer(geo, rc) \
             and not ((rc.get("modes") or {}).get("carton_glue") == "simple" and (rc.get("carton") or {}).get("glue_per_box_by_qty")) \
             and ((rc.get("carton") or {}).get("hand_glue_per_box") is None or "lock_bottom" in joint_ops_for(s)):
         review.append("Blank is outside your folder-gluer sizes")
@@ -4719,6 +4718,8 @@ def quote(spec, rate_card, maker=None, breaks=None):
     geo = geometry_for(s, rc)
     board = board_build(s, rc)
     cannot, review = check(s, rc, geo)
+    if any(l_.get("no_price") for l_ in board.get("layers") or []):
+        cannot.append("No price for duplex paper")
     out = {
         "maker": maker or {"name": rc["profile"].get("name") or "Your factory", "city": rc["profile"].get("city")},
         "spec": s, "geometry": geo, "board": board, "layout": None,
@@ -5042,7 +5043,7 @@ QTY_RATE_PATHS = {
     "rigid.hand.assembly_per_box": "boxes",
 }
 # the steps that can carry a minimum charge ("laminate" is the finishing machine key _finish_jobs uses)
-MIN_STEPS = ("slot_crease", "die_cut", "rotary_die", "digital_cut", "flexo", "offset", "screen", "folder_gluer", "rigid_machine",
+MIN_STEPS = ("litholam", "slot_crease", "die_cut", "rotary_die", "digital_cut", "flexo", "offset", "screen", "folder_gluer", "rigid_machine",
              "laminate", "varnish", "spot_uv", "foil", "emboss", "metallic_ink", "carton_die_cut", "window_patch", "screen_card",
              "rigid_die_cut")
 
@@ -5242,8 +5243,9 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     elif src == "sheets":
         material = area * sheet_board_rate(s, rc, board)
         calc["board"] = {"kind": "sheets", "area": area, "inr_m2": sheet_board_rate(s, rc, board), "material": material}
-        if pm == "offset" and s["route"] == "litholam":          # printed top sheet on bought board
-            material += area * m["top_sheet_gsm"] / 1000 * m["top_sheet_per_kg"]
+        if s["route"] == "litholam":                  # the printed sheet (the brief's carton board) on bought board
+            ts_ = next((l_ for l_ in board.get("layers") or [] if l_.get("role") == "Printed top sheet"), None)
+            material += area * ts_["gsm"] / 1000 * ts_["per_kg"] if ts_ else 0
         box += material
         add("bought", material)
         op("Buy corrugated sheets", "corrugator", sheets, 0, material, board["label"])
@@ -5273,10 +5275,17 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             add("sheet_pasting", paste)
             op("Paste board", "paster", sheets * lines, 0, paste, f"{lines} pasted layer{'s' if lines > 1 else ''}"
                + (f" · {_num(m.get('pasting_waste_pct')):g}% pasting waste" if _num(m.get("pasting_waste_pct")) else ""))
-    if pm == "offset" and not carton and s["route"] == "litholam":
-        lpaste = litholam_paste(mk, area, sheets)
-        box += lpaste
-        add("pasting", lpaste)
+    if s["route"] == "litholam":                      # 16 Dec (M5): pasting onto flute, its own card on the Mono carton tab
+        qp = _slab_value(mk.get("litholam_per_box_by_qty"), q, "value", None) if md.get("carton_flute_paste") == "simple" else None
+        if qp is not None:                            # Quick: ₹ a carton, set-up and minimum inside
+            lsetup, lrun, lnote = 0.0, q * qp, f"₹{qp:g} a carton"
+        else:
+            lsetup = _num(mk.get("litholam_setup"))
+            lrun = floor("litholam", lsetup, litholam_paste(mk, area, sheets) - lsetup)
+            lnote = "per press sheet" if mk.get("pasting_unit") == "sheet" else "per m² of board"
+        box += lsetup + lrun
+        add("pasting", lsetup + lrun)
+        op("Paste onto flute", "litholam_hand" if rc["capability"].get("litholam_make") == "hand" else "litholam", sheets, lsetup, lrun, lnote, "litholam")
 
     # printing
     psum = _print_summary(rc, s, carton, pm, q)
@@ -5305,7 +5314,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                                      **({"pantone_setup": pr["board_offset_pantone_setup"]} if _isnum(pr.get("board_offset_pantone_setup")) else {}),
                                      **({"offset_per_1000": pr["board_offset_per_1000"], "offset_slabs": None} if _isnum(pr.get("board_offset_per_1000")) else {}),
                                      **({"offset_min_sheets": pr["board_offset_min_sheets"]} if _isnum(pr.get("board_offset_min_sheets")) else {})}
-        pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
+        pj = _print_job(pm, cols, 1 if inside else sides, psheets, parea, sheet_m2, pr_, card=carton or s["route"] == "litholam",     # 16 Dec (M6): Mono carton's rates
+                        pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
         if direct and s.get("coverage") == "full" and _num(pr.get("board_heavy_coverage_pct")):      # 15 Dec: heavy coverage on board offset
             pj["run"] *= 1 + _num(pr["board_heavy_coverage_pct"]) / 100
             pj["note"] = (pj["note"] + " · " if pj["note"] else "") + f"+{_num(pr['board_heavy_coverage_pct']):g}% heavy coverage"
@@ -5334,11 +5344,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             white = parea * _num(wrate) * sides          # white under colour on brown kraft (15 Dec: a carton's own rate first)
             printing += white
             op("White underlay", "digital", psheets * sides, 0, white, "white ink on kraft", None)
-        if pm == "offset" and not carton and not direct:
-            op("Offset print top sheet", "offset", psheets * (1 if inside else sides), pj["setup"], pj["run"], pj["note"], "offset")
-            op("Litho-laminate to flute", "litholam_hand" if rc["capability"].get("litholam_make") == "hand" else "litholam",
-               sheets, _num(mk.get("litholam_setup")), litholam_paste(mk, area, sheets) - _num(mk.get("litholam_setup")),
-               "per press sheet" if mk.get("pasting_unit") == "sheet" else "", "litholam")
+        if s["route"] == "litholam" and not carton:
+            op(pj["label"] + " top sheet", pm, psheets * (1 if inside else sides), pj["setup"], pj["run"], pj["note"], pm)
             if inside:
                 print_area_cm2 = geo["net_m2"] * 1e4 * COVERAGE.get(s["coverage"], 0.3) * ups
                 mr, run = pr["flexo_makeready"], max(psheets, _num(pr.get("flexo_min_sheets"))) * pr["flexo_per_1000"] / 1000
@@ -5744,7 +5751,7 @@ def paste_lines(s, rc):
     if (rc.get("capability") or {}).get("board_make") != "single_facer" or s.get("route") in ("card", "rigid"):
         return 0
     n = {3: 1, 5: 2, 7: 3, 9: 4}.get(int(s.get("ply") or 3), 1)
-    return max(0, n - (1 if s.get("print_method") == "offset" else 0))
+    return max(0, n - (1 if s.get("route") == "litholam" else 0))      # 16 Dec: on flute only (offset on board has no extra sheet)
 
 
 def litholam_paste(mk, area, sheets):

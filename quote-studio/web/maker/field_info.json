@@ -756,23 +756,23 @@
  },
  {
   "key": "making.pasting_per_m2",
-  "label": "Litho-lam pasting",
-  "text": "Litho-lam pasting is gluing the printed top sheet onto single-face board (flute with one liner) on a laminating machine. This is its cost per square metre of sheet."
+  "label": "Pasting onto flute",
+  "text": "Gluing the printed carton sheet onto flute board (flute with one liner) for a mono carton made on flute. Your cost per square metre of sheet."
  },
  {
   "key": "making.pasting_unit",
-  "label": "Litho-lam pasting priced",
-  "text": "Whether your litho-lam pasting rate is per m² of board or per press sheet pasted."
+  "label": "Pasting priced",
+  "text": "Whether your pasting-onto-flute rate is per m² of board or per press sheet pasted."
  },
  {
   "key": "making.litholam_setup",
-  "label": "Litho-lam set-up",
+  "label": "Pasting set-up",
   "text": "Once per order: glue and roller set-up and first sheets on the laminator. Blank if it is in your pasting rate."
  },
  {
   "key": "making.litholam_setup_sheets",
-  "label": "Litho-lam set-up sheets",
-  "text": "Printed sheets spoilt while setting up each litho-lam job, added to the sheets bought and printed. Blank for none."
+  "label": "Pasting set-up sheets",
+  "text": "Printed sheets spoilt while setting up each pasting job, added to the sheets bought and printed. Blank for none."
  },
  {
   "key": "capability.litholam_make",
@@ -3253,5 +3253,15 @@
   "key": "rigid.min_job_value",
   "label": "Rigid minimum job value",
   "text": "Small rigid orders are topped up to this. Blank uses your minimum job value."
+ },
+ {
+  "key": "making.litholam_per_box_by_qty",
+  "label": "Pasting onto flute, a carton",
+  "text": "Quick rate: what pasting the printed sheet onto flute costs you for one mono carton, by cartons ordered. Set-up included."
+ },
+ {
+  "key": "step_minimums.litholam",
+  "label": "Pasting minimum",
+  "text": "The least you charge for pasting sheets onto flute, set-up and run together. A small job that would cost less is billed this amount; bigger jobs are unaffected. Blank: no minimum."
  }
 ]

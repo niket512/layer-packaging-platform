@@ -26,7 +26,8 @@ SNAPSHOT = ROOT.parent / "quote-studio-snapshots" / "2026-12-12-before-sheet-pas
 MAKERS = dict(catalog.DEMO_MAKERS)
 INFO = {e["key"]: e for e in json.loads((ROOT / "web" / "maker" / "field_info.json").read_text())}
 REELS = with_(MAKERS["MK-NANDI"], **{"board_source": "reels"})
-LITHO = {"design": "0427", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "offset", "print_colours": 4}
+LITHO = {"design": "0427", "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "offset", "print_colours": 4,
+         "material": "carton", "backing": "flute"}  # 16 Dec (LITHOLAM_OFF_MATRIX): litho-lam is a mono carton on flute (corrugated offset prints on board)
 
 
 def run_snapshot(payload):
