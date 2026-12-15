@@ -88,9 +88,10 @@ class FactoryTick(unittest.TestCase):
 
 class PageFiles(unittest.TestCase):
     def test_page_markers(self):
-        for needle in ("backing_tick:", "!~", "const ALSO_CORRUGATED", "'litholam', 'offset'", "Litho-lam is printed offset",
-                       "Tick litho-lam under Corrugated board"):
+        for needle in ("backing_tick:", "!~", "const ALSO_CORRUGATED", "'litholam', 'offset'"):
             self.assertIn(needle, JS)
+        for gone in ("Litho-lam is printed offset", "Tick litho-lam under Corrugated board"):       # 16 Dec: stale since litho-lam left corrugated
+            self.assertNotIn(gone, JS)
 
 
 if __name__ == "__main__":

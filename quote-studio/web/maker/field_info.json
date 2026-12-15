@@ -496,18 +496,18 @@
  },
  {
   "key": "geometry.press_trim_mm",
-  "label": "Press sheet trim",
-  "text": "Press sheet trim is the margin cut off each edge of a printed sheet to remove rough edges and colour bars."
+  "label": "On-flute press: trim",
+  "text": "Trimmed off each edge of the printed sheet for a mono carton on flute."
  },
  {
   "key": "geometry.press_gap_mm",
-  "label": "Press gap between blanks",
-  "text": "The space left between blanks on one press sheet. It lets each be cut cleanly and lets the print run slightly past the edge."
+  "label": "On-flute press: gap between blanks",
+  "text": "The gap between blanks on the printed sheet for a mono carton on flute."
  },
  {
   "key": "geometry.press_gripper_mm",
-  "label": "Press gripper margin",
-  "text": "The strip along the front edge of a sheet that the press clamps (grippers) hold to pull it through. Nothing can be printed there, so it is extra paper on every sheet."
+  "label": "Offset press gripper",
+  "text": "The edge your offset press holds, left unprinted. Added once to every sheet through the press: mono cartons, rigid wraps and corrugated board printed offset. 8–12 mm is typical."
  },
  {
   "key": "materials.wastage.mode",
@@ -2388,11 +2388,6 @@
   "key": "carton.layout.gap_mm",
   "label": "Gap between cartons",
   "text": "Space between neighbouring cartons on the sheet. Usually 0, because carton dies share a cut line. Blank: your litho-lam press margin is used."
- },
- {
-  "key": "carton.layout.gripper_mm",
-  "label": "Gripper",
-  "text": "The edge the press holds, left unprinted. Blank: your litho-lam press margin is used."
  },
  {
   "key": "carton.charges_tools",

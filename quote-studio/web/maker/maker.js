@@ -632,12 +632,12 @@ function cartonMargins() {
   const set = (path, v) => { setp(S.draft, path, v); saveDraft(); livePreview(); };
   const lit = k => get(S.draft, `geometry.press_${k}_mm`);
   const cell = (k, label) => { const path = `carton.layout.${k}_mm`, v = get(S.draft, path);
-    return el('label', { class: 'marg1' }, el('span', {}, label), el('input', { type: 'number', min: 0, step: 'any', value: v ?? '', placeholder: lit(k) != null ? String(lit(k)) : '',
+    return el('label', { class: 'marg1' }, el('span', {}, label), el('input', { type: 'number', min: 0, step: 'any', value: v ?? '', placeholder: lit(k) != null ? `uses ${num(lit(k))}` : '',
       'aria-label': `${label}, mm`, 'data-path': path, oninput: e => set(path, numOrNull(e.target.value)) })); };
   return el('div', { class: 'field row marginsrow', 'data-path': 'carton.layout.trim_mm' },
     el('div', { class: 'lrow' }, el('label', {}, quoteTabs().includes('carton') ? 'Sheet margins for cartons' : 'Sheet margins'), infoBtn('carton.layout.gap_mm', 'the gap between cartons')),
-    el('div', { class: 'marg' }, cell('trim', 'Trim'), cell('gap', 'Gap'), cell('gripper', 'Gripper'), el('em', {}, 'mm')),
-    el('div', { class: 'help equiv' }, 'Carton dies share cut lines, so the gap is usually 0. Blank: your litho-lam press margin.'));
+    el('div', { class: 'marg' }, cell('trim', 'Trim'), cell('gap', 'Gap'), el('em', {}, 'mm')),
+    el('div', { class: 'help equiv' }, 'Carton dies share cut lines, so the gap is usually 0. Blank: the value in grey. The gripper is your Offset press gripper.'));
 }
 // 15 Dec (mono v3): a blank carton die rate prices on the factory's corrugated die-cutting rate: the grey placeholder says which number
 const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', crease_per_inch: 'crease_per_inch', setup: 'setup', per_1000: 'per_1000' };
@@ -3460,17 +3460,13 @@ function secBody(sec) {
   const inCarton = homeOf(sec) === 'carton' && sec.tab !== 'carton';    // flute board, litho-lam only
   const skip = new Set(inCarton ? sec.corrugated_only || [] : []);
   const handOff = sec.id === 'rigid_hand' ? (handMode() === 'labour' ? HAND_PIECE : HAND_LABOUR) : [];
-  const MARG = ['carton.layout.trim_mm', 'carton.layout.gap_mm', 'carton.layout.gripper_mm'];
+  const MARG = ['carton.layout.trim_mm', 'carton.layout.gap_mm'];        // 16 Dec (OFFSET_CORRUGATED_SHEET_MATRIX M4): the gripper is the offset press's own row
   const fields = list => list.filter(f => shown(f[4]) && !skip.has(f[0]) && !handOff.includes(f[0]) && !(sec.id === 'carton_line' && MARG.slice(1).includes(f[0])))
     .map(f => { tiersOff = !!sec.ess; try { return sec.id === 'carton_line' && f[0] === MARG[0] ? cartonMargins() : fieldInput(...f); } finally { tiersOff = false; } });
   const body = sec.ess ? essLinks(sec.fields.filter(f => shown(f[4]))) : (gridView() ? rowsGrid(fields(sec.fields)) : el('div', { class: 'formgrid' }, fields(sec.fields)));
 
   if (sec.id === 'rigid_hand' && body.childElementCount) body.prepend(handSwitch());
   if (!sec.ess && body.childElementCount) { const lr = looksRight(sec); if (lr) body.append(lr); }
-  if (sec.id === 'corr_printing' && (get(S.draft, 'capability.print_methods') || []).includes('offset') && !quoteTabs().some(t => t === 'carton' || t === 'rigid'))
-    body.append(el('p', { class: 'warnline wide' }, 'Offset prints litho-lam sheets and mono cartons. Tick litho-lam under Corrugated board, or Mono carton under What you make, to give offset rates.'));
-  if (sec.id === 'corr_stock' && sec.view === 'factory' && backings().includes('flute') && !(get(S.draft, 'capability.print_methods') || []).includes('offset'))
-    body.append(el('p', { class: 'warnline wide' }, 'Litho-lam is printed offset. Tick Offset under What you print to give its rates.'));
   if (sec.id === 'rigid_extras') {                                  // T3: a fitting set earlier is still added; say so under the one rate
     const fit = get(S.draft, 'rigid.extras.handle_fit');
     const n = body.querySelector('[data-path="rigid.extras.rope_handle_pair"]');
@@ -3568,7 +3564,7 @@ const GROUP_TITLE = { top: 'Your factory', common: 'For every box type' };
 const PRINT_ORDER = { corrugated: ['flexo', 'board_offset', 'digital', 'screen', 'litholam', 'offset'], carton: ['offset', 'digital_card', 'screen', 'digital'], rigid: ['offset', 'digital_card', 'digital'] };
 const MAKE_BORROW = { rigid: ['carton_cutter'], carton: ['bought_inserts'] };
 const PRINT_BORROW = { corrugated: [], carton: ['screen'], rigid: ['offset', 'digital_card'] };
-const ALSO_CORRUGATED = { offset: { title: 'Offset printing for litho-lam', intro: 'Prints your litho-lam sheets. Set-up is paid once per order; run cost is per 1,000 sheets.' } };
+const ALSO_CORRUGATED = { offset: { title: 'Offset press', intro: 'Prints corrugated board offset. Set-up is paid once per order; run cost is per 1,000 sheets.' } };
 const ALSO_RIGID = {
   carton_cutter: { title: 'Die-cutting, wraps', intro: 'Your die-cutter for rigid wraps. Blank uses your corrugated die-cutting rates.' },
   carton_line: { title: 'Offset press', intro: 'The press your rigid wraps print on.' },

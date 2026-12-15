@@ -1426,7 +1426,8 @@ def h_maker_create(_, body):
     data.setdefault("modes", {k: "simple" for k in quote_tree.TICK_IDS if k not in quote_tree.MIRROR})
     data.setdefault("making", {}).setdefault("conversion_mode", "constant")
     data.setdefault("commercial", {}).setdefault("margin_on", "basic")
-    data.setdefault("carton", {}).setdefault("layout", {"trim_mm": 3, "gap_mm": 0, "gripper_mm": 10})   # 15 Dec (mono v3): carton dies share cut lines
+    data.setdefault("carton", {}).setdefault("layout", {"trim_mm": 3, "gap_mm": 0})   # 15 Dec (mono v3): carton dies share cut lines
+    data.setdefault("geometry", {}).setdefault("press_gripper_mm", 10)        # 16 Dec (OFFSET_CORRUGATED_SHEET_MATRIX M4): the offset press's gripper
     data.setdefault("rigid", {}).setdefault("wrap_gap_mm", pricing.DEFAULT_RATE_CARD["geometry"]["press_gap_mm"])   # 15 Dec (rigid v1): wraps are cut one-up, with a gap
     cap0 = data.setdefault("capability", {})                 # 15 Dec: print methods per box type; a new factory given one list starts with it on every type
     if isinstance(cap0.get("print_methods"), list) and not isinstance(cap0.get("print_methods_by_type"), dict):

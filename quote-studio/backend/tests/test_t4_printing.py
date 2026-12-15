@@ -67,7 +67,8 @@ class PageFiles(unittest.TestCase):
         self.assertIn("carton: ['screen'], rigid: ['offset', 'digital_card']", JS)
 
     def test_offset_note(self):
-        self.assertIn("Tick litho-lam under Corrugated board, or Mono carton under What you make, to give offset rates.", JS)
+        self.assertNotIn("Tick litho-lam under Corrugated board", JS)         # 16 Dec: corrugated offset prints on the board on its own
+        self.assertIn("title: 'Offset press', intro: 'Prints corrugated board offset.", JS)
 
     def test_the_rigid_hand_off_no_longer_repeats_printing(self):
         self.assertNotIn("'Offset printing', `${r(g('printing.offset_plate'))}", JS)

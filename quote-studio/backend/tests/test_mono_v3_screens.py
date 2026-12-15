@@ -105,7 +105,7 @@ class Placement(unittest.TestCase):
 
     def test_set_once_settings_are_in_factory_not_quotation(self):
         where = {f[0]: s["view"] for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        for p in ("capability.press_sheets_in", "carton.layout.trim_mm", "carton.layout.gap_mm", "carton.layout.gripper_mm", "carton.glue_flap_mm",
+        for p in ("capability.press_sheets_in", "carton.layout.trim_mm", "carton.layout.gap_mm", "geometry.press_gripper_mm", "carton.glue_flap_mm",
                   "carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm"):            # 15 Dec (Factory matrix D3): plates-and-die moved to Profit and terms
             self.assertEqual(where[p], "factory", p)
         quote_paths = {l["path"] for l in quote_tree.leaves(catalog.QUOTE_TREE)}
@@ -126,7 +126,8 @@ class Placement(unittest.TestCase):
         self.assertEqual((fin["lam_unit"], fin["coat_unit"]), ("sqin100", "sqin100"))
         # the same price as our typical per-m² rate
         self.assertAlmostEqual(pricing.lam_rate_m2(fin, "gloss_lam"), pricing.DEFAULT_RATE_CARD["finishing"]["gloss_lam_per_m2"], delta=0.05)
-        self.assertEqual(out["data"]["carton"]["layout"], {"trim_mm": 3, "gap_mm": 0, "gripper_mm": 10})
+        self.assertEqual({k: v for k, v in out["data"]["carton"]["layout"].items() if v is not None}, {"trim_mm": 3, "gap_mm": 0})
+        self.assertEqual(out["data"]["geometry"]["press_gripper_mm"], 10)              # 16 Dec (M4): the offset press's own gripper
 
 
 if __name__ == "__main__":

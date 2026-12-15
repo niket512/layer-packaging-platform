@@ -1198,6 +1198,11 @@ def full_rate_card(rc):
     converted from their old fields, so nothing published earlier changes its prices."""
     rc = rc or {}
     full = deep_merge(DEFAULT_RATE_CARD, rc)
+    cg = ((rc.get("carton") or {}).get("layout") or {}).get("gripper_mm")      # M5: a carton gripper typed before is the offset press's
+    if _isnum(cg) and not _isnum((rc.get("geometry") or {}).get("press_gripper_mm")):
+        full["geometry"]["press_gripper_mm"] = cg
+    if isinstance((full.get("carton") or {}).get("layout"), dict):
+        full["carton"]["layout"]["gripper_mm"] = None
     old_fn = rc.get("finishing") or {}
     if "lam_unit" not in old_fn and ("gloss_lam_per_m2" in old_fn or "matte_lam_per_m2" in old_fn):
         full["finishing"]["lam_unit"] = "m2"         # saved before lamination was priced per sq inch: rates are per m²
@@ -2210,9 +2215,17 @@ def _geo(rc, key):
     return DEFAULT_RATE_CARD["geometry"][key] if v is None else v
 
 
+def offset_gripper(rc):
+    """OFFSET_CORRUGATED_SHEET_MATRIX S3: the offset press's gripper edge (mm), one value for every job through the press:
+    mono cartons, rigid wraps, on-flute sheets and corrugated board printed offset."""
+    return _num(_geo(rc, "press_gripper_mm"))
+
+
 def _press_geo(rc, key, card=False):
     """A press-sheet margin ("trim", "gap" or "gripper", in mm). A mono carton reads carton.layout.<key>_mm first; a blank one,
     and litho-lam, use geometry.press_<key>_mm."""
+    if key == "gripper":
+        return offset_gripper(rc)                         # S3: one gripper for the press (a saved carton one was moved onto it)
     if card:
         v = (((rc or {}).get("carton") or {}).get("layout") or {}).get(key + "_mm")
         if _isnum(v):
@@ -3532,6 +3545,21 @@ def layout_options(s, rc, geo, route=None):
     """Every sensible way to lay the blank out on a sheet this factory can run."""
     cap = rc["capability"]
     bw, bh = geo["blank_mm"]
+    if s["print_method"] == "offset" and not _card(s) and s.get("route") not in ("rigid", "litholam"):
+        # OFFSET_CORRUGATED_SHEET_MATRIX (16 Dec): corrugated board printed offset is cut to its own layout with the corrugated
+        # sheet margins (S1), inside the offset press's largest and smallest sheet (S2), plus the offset press gripper (S3).
+        # Never the carton paper sizes bought, never the carton margins.
+        mx = sorted(route_max_sheet(rc, route) if route else cap["max_sheet_mm"])
+        pmx, pmn = sorted(cap["press_max_mm"]), sorted(cap["press_min_mm"])
+        mn = _geo(rc, "min_sheet_mm")
+        mn = sorted(mn) if isinstance(mn, (list, tuple)) and len(mn) == 2 and all(_isnum(x) for x in mn) else [0, 0]
+        mu = _geo(rc, "max_ups")
+        grip = offset_gripper(rc)
+        return [{**lay, "margins": {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"), "end_trim": _geo(rc, "sheet_end_trim_mm"),
+                                    "gripper": grip, "offset_board": True}}
+                for lay in dieline.layouts(bw, bh, min(mx[0], pmx[0]), min(mx[1], pmx[1]), max(mn[0], pmn[0]), max(mn[1], pmn[1]),
+                                           gap=_geo(rc, "sheet_gap_mm"), trim=_geo(rc, "sheet_trim_mm"), gripper=grip,
+                                           end_trim=_geo(rc, "sheet_end_trim_mm"), max_ups=max(1, int(mu)) if _isnum(mu) else 24)]
     if (s["print_method"] == "offset" and not geo.get("litho_seam")) or _card(s):   # litho-lam top sheet, or carton board, on the press
         card = _card(s) or s.get("route") == "rigid"     # 15 Dec (R-D6): a rigid wrap uses the Carton line's margins too
         ov = s.get("sheet_override")
@@ -6182,9 +6210,9 @@ def _debug_trace(out, s, rc):
         # 16 Dec (user: "509 → 519, why?"): the sum shows every margin the layout used: the press gripper (added once to the
         # length) and the end trim; an arrow is left only where a standard or minimum sheet is bigger, and it says which
         mg = lay.get("margins")
-        if mg:                                           # a press sheet: the margins the layout itself used
+        if mg:                                           # the margins the layout itself used (a press sheet, or corrugated printed offset)
             gap, trim, grip = mg.get("gap", 0), mg.get("trim", 0), mg.get("gripper", 0) or 0
-            etrim = trim
+            etrim = mg["end_trim"] if _isnum(mg.get("end_trim")) else trim
         else:
             gap, trim = _geo(rc, "sheet_gap_mm"), _geo(rc, "sheet_trim_mm")
             et_ = _geo(rc, "sheet_end_trim_mm")
