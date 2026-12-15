@@ -189,6 +189,8 @@ RATE_SECTIONS = [
          ("rigid.cut_methods", "Cutting machines", "multi:rigid_cut", "Each one you tick is priced at its rates under Quotation → Rigid → Cutting", RIGID),
          ("rigid.board_cutter_max_mm", "Board cutter: longest piece", "mm", "A box with a longer board piece doesn't reach you. Blank: no limit", RIGID + "&rigid.cut_methods~board"),
          ("rigid.vgroove.max_mm", "V-groover: longest groove", "mm", "Longer grooves are scored by hand. Blank: no limit", RIGID + "&rigid.cut_methods~vgroove"),
+         ("rigid.die_cut.max_mm", "Flat die: longest wrap blank", "mm", "A longer wrap blank is cut another way. Blank: no limit", RIGID + "&rigid.cut_methods~flat"),
+         ("rigid.digital_cut.max_mm", "Digital cutter: longest sheet", "mm", "A longer press sheet is cut another way. Blank: no limit", RIGID + "&rigid.cut_methods~digital"),
          ("rigid.guillotine.max_mm", "Guillotine: longest cut", "mm", "A press sheet longer than this is not cut on it. Blank: no limit", RIGID + "&rigid.cut_methods~guillotine"),
          ("rigid.guillotine.lift_sheets", "Guillotine: sheets a lift", "sheets", "Sheets cut together in one stack", RIGID + "&rigid.cut_methods~guillotine"),
      ]},
@@ -786,15 +788,17 @@ def _machines():
         _mc("rigid_machine", "Machine line", "An automatic line glues and wraps the board pieces.", "Long runs within the line's sizes",
             {"path": "capability.rigid.make", "make": "machine"}, ["rigid.machine.min_mm", "rigid.machine.max_mm"],
             ["rigid.machine.setup", "rigid.machine.per_shell", "step_minimums.rigid_machine"]),
-        # 15 Dec (rigid cutting, FACTORY_MATRIX §9): greyboard and wrap cutting. The flat die and digital cutter are the carton line's (one machine
-        # each, decision 4): ticked here only when the factory makes no cartons; otherwise a pointer line (maker.js SHARED_CUTTERS)
+        # 15 Dec (rigid cutting, FACTORY_MATRIX §9): greyboard and wrap cutting, all rigid's own ticks (rigid.cut_methods), separate from
+        # Mono carton's machines (user, 15 Dec)
         _mc("board_cutter", "Board cutter", "A board cutter or guillotine cuts the greyboard pieces from the sheet.", "Every rigid box",
             {"path": "rigid.cut_methods", "member": "board"}, ["rigid.board_cutter_max_mm"], ["rigid.hand.board_cut_setup", "rigid.hand.board_cut_per_piece"]),
         _mc("vgroove", "V-grooving machine", "Cuts the V-grooves a one-piece tray, sleeve or collar folds on.",
             "Grooves up to its length; without it they are scored by hand", {"path": "rigid.cut_methods", "member": "vgroove"}, ["rigid.vgroove.max_mm"],
             ["rigid.vgroove.setup", "rigid.vgroove.per_groove"]),
-        _op_mc("die_cut", {"path": "carton.cut_methods", "member": "flat"}, rates=["rigid.die_cut.die_base", "rigid.die_cut.setup", "rigid.die_cut.per_1000"]),
-        _op_mc("digital_cut", {"path": "carton.cut_methods", "member": "digital"}, rates=["rigid.digital_cut.setup", "rigid.digital_cut.per_sheet"]),
+        _mc("die_cut", "Die punching (flat die)", "A platen or Bobst cuts each wrap blank with a steel-rule die.", "Wraps at any run length; a die is made once",
+            {"path": "rigid.cut_methods", "member": "flat"}, ["rigid.die_cut.max_mm"], ["rigid.die_cut.die_base", "rigid.die_cut.setup", "rigid.die_cut.per_1000"]),
+        _mc("digital_cut", "Digital cutting (no die)", "A flatbed cutter cuts the wraps from the printed sheet with no die.", "Short runs and samples",
+            {"path": "rigid.cut_methods", "member": "digital"}, ["rigid.digital_cut.max_mm"], ["rigid.digital_cut.setup", "rigid.digital_cut.per_sheet"]),
         _mc("guillotine", "Guillotine for wraps", "Cuts the printed sheet into square wrap blanks; the corners are notched by hand.", "Short runs with no die",
             {"path": "rigid.cut_methods", "member": "guillotine"}, ["rigid.guillotine.max_mm", "rigid.guillotine.lift_sheets"],
             ["rigid.guillotine.setup", "rigid.guillotine.per_cut", "rigid.guillotine.notch_per_1000"]),
@@ -1038,7 +1042,8 @@ CHOICES = {
     "kraft_shade": {"natural": "Natural (NS)", "golden": "Golden (GY)"},
     "outside_faces": pricing.OUTSIDE_FACES, "inside_faces": pricing.INSIDE_FACES,      # 14 Dec: the papers on the outside / inside of a box
     "rigid_make": {"hand": "By hand", "machine": "Machine line", "both": "Both (use the cheaper)"},
-    "rigid_cut": {"board": "Board cutter", "vgroove": "V-grooving machine", "guillotine": "Guillotine for wraps"},
+    "rigid_cut": {"board": "Board cutter", "vgroove": "V-grooving machine", "flat": "Die punching (flat die)", "digital": "Digital cutting (no die)",
+                  "guillotine": "Guillotine for wraps"},
     "rigid_greyboard": {"1.5": "1.5 mm", "2.0": "2 mm", "2.5": "2.5 mm", "3.0": "3 mm"},
     "rigid_lining": {"paper": "Paper inside", "gold": "Gold paper inside"},
     "rigid_wrap": {"art": "Art paper (printed)", "kraft": "Kraft paper (printed)", "texture": "Speciality paper (coloured or textured, foil only)",

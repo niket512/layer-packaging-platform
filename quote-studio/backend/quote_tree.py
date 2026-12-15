@@ -387,11 +387,11 @@ TREE = [
                   NEW("rigid.finish.foil_min_block", "Foil block minimum", "₹")]),
     ]),
     # 15 Dec (rigid cutting, FACTORY_MATRIX §9): rigid's own Cutting. Quick: ₹ a wrap blank + a wrap die; Full: a group a machine, each shown while
-    # its machine is ticked in Factory → Rigid → Machines you run (the flat die and digital cutter are the carton line's, carton.cut_methods).
+    # its machine is ticked in Factory → Rigid → Machines you run (rigid.cut_methods: its own machines, separate from Mono carton's).
     # Greyboard and V-grooving price on both sides of the tick (they are not wrap cutting) and sit inside a Quick Making rate.
     T("rigid_cut", "Cutting", "rigid",
       summary=[NEW("rigid.cut_per_blank_by_qty", "Wrap cutting, a blank", "₹ a blank", qty=True),
-               NEW("rigid.cut_die", "Wrap die, one-time, each", "₹", when=CUT_FLAT)],
+               NEW("rigid.cut_die", "Wrap die, one-time, each", "₹", when="rigid.cut_methods~flat")],
       detail=[G("rigid_cut_board", "Greyboard", "rigid", [
                   L("rigid.hand.board_cut_setup", always=True), L("rigid.hand.board_cut_per_piece", always=True),
               ], when=RIGID_OWN_MAKING + "&rigid.cut_methods~board"),
@@ -403,10 +403,10 @@ TREE = [
                   NEW("rigid.die_cut.die_base", "Die, fixed part", "₹"), NEW("rigid.die_cut.cut_per_inch", "Cutting rule", "₹/inch"),
                   NEW("rigid.die_cut.crease_per_inch", "Creasing rule", "₹/inch"), NEW("rigid.die_cut.setup", "Die-cutting set-up", "₹/job"),
                   NEW("rigid.die_cut.per_1000", "Die-cutting run", "₹/1,000 blanks"), NEW("step_minimums.rigid_die_cut", "Die-cutting minimum", "₹/job"),
-              ], when=CUT_FLAT),
+              ], when="rigid.cut_methods~flat"),
               G("rigid_digital_cut", "Digital cutting", "rigid", [
                   NEW("rigid.digital_cut.setup", "Digital cutting set-up", "₹/job"), NEW("rigid.digital_cut.per_sheet", "Digital cutting", "₹ a sheet"),
-              ], when="carton.cut_methods~digital"),
+              ], when="rigid.cut_methods~digital"),
               G("rigid_guillotine", "Guillotine", "rigid", [
                   NEW("rigid.guillotine.setup", "Guillotine set-up", "₹/job"), NEW("rigid.guillotine.per_cut", "Guillotine", "₹ a cut"),
                   NEW("rigid.guillotine.notch_per_1000", "Corner notching", "₹/1,000 blanks"),

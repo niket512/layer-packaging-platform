@@ -3052,7 +3052,7 @@
  {
   "key": "rigid.cut_methods",
   "label": "Cutting machines",
-  "text": "The machines you cut greyboard and wraps on. Each one you tick is priced at its rates under Quotation → Rigid → Cutting."
+  "text": "The machines you cut greyboard and wraps on, separate from your Mono carton machines. Each one you tick is priced at its rates under Quotation → Rigid → Cutting."
  },
  {
   "key": "rigid.board_cutter_max_mm",
@@ -3148,5 +3148,15 @@
   "key": "rigid.guillotine.notch_per_1000",
   "label": "Corner notching",
   "text": "Rupees for notching the corners of 1,000 wrap blanks by hand."
+ },
+ {
+  "key": "rigid.die_cut.max_mm",
+  "label": "Flat die: longest wrap blank",
+  "text": "The longest wrap blank your platen takes, in mm. A longer blank is cut on another machine you tick, or the box doesn't reach you. Blank means no limit."
+ },
+ {
+  "key": "rigid.digital_cut.max_mm",
+  "label": "Digital cutter: longest sheet",
+  "text": "The longest press sheet your digital cutter takes, in mm. A longer sheet is cut on another machine you tick. Blank means no limit."
  }
 ]

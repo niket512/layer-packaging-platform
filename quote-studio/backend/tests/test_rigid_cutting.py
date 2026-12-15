@@ -1,8 +1,8 @@
 """Rigid cutting: machines in Factory, its own Cutting card in Quotation (FACTORY_MATRIX.md §9, approved 15 Dec 2026).
 
-Decisions (all four as recommended): without a V-groover the grooves are scored by hand inside board cutting; guillotine notching is
-priced per 1,000 blanks; the Quick side is ₹ a wrap blank; the flat die (and the digital cutter) is one machine, ticked under Mono carton
-when the factory makes cartons, with a pointer on Rigid."""
+Decisions: without a V-groover the grooves are scored by hand inside board cutting; guillotine notching is priced per 1,000 blanks;
+the Quick side is ₹ a wrap blank. Decision 4 changed by the user (15 Dec): Rigid's flat die and digital cutter are its own ticks, separate
+from Mono carton's."""
 import copy
 import sys
 import unittest
@@ -48,9 +48,8 @@ class Factory(unittest.TestCase):
         keys = [m["key"] for m in catalog.MACHINES["rigid"]]
         self.assertEqual(keys, ["rigid_hand", "rigid_machine", "board_cutter", "vgroove", "die_cut", "digital_cut", "guillotine"])
         tick = {m["key"]: m["tick"] for m in catalog.MACHINES["rigid"]}
-        self.assertEqual(tick["die_cut"], {"path": "carton.cut_methods", "member": "flat"})          # decision 4: one flat die
-        self.assertEqual(tick["digital_cut"], {"path": "carton.cut_methods", "member": "digital"})
-        for k, member in (("board_cutter", "board"), ("vgroove", "vgroove"), ("guillotine", "guillotine")):
+        for k, member in (("board_cutter", "board"), ("vgroove", "vgroove"), ("die_cut", "flat"), ("digital_cut", "digital"),
+                          ("guillotine", "guillotine")):
             self.assertEqual(tick[k], {"path": "rigid.cut_methods", "member": member})
 
     def test_each_machine_has_its_size_limit_on_its_card(self):
@@ -58,12 +57,14 @@ class Factory(unittest.TestCase):
         self.assertEqual(lim["board_cutter"], ["rigid.board_cutter_max_mm"])
         self.assertEqual(lim["vgroove"], ["rigid.vgroove.max_mm"])
         self.assertEqual(lim["guillotine"], ["rigid.guillotine.max_mm", "rigid.guillotine.lift_sheets"])
+        self.assertEqual(lim["die_cut"], ["rigid.die_cut.max_mm"])
+        self.assertEqual(lim["digital_cut"], ["rigid.digital_cut.max_mm"])
 
-    def test_shared_cutters_are_a_pointer_on_rigid_when_the_factory_makes_cartons(self):
+    def test_rigid_cutters_are_its_own_ticks_on_every_factory(self):
         mc = JS[JS.index("function machineCards("):]
         mc = mc[:mc.index("\n}\n")]
-        self.assertIn("SHARED_CUTTERS", mc)
-        self.assertIn("Flat die and digital cutter: ticked under Mono carton → Machines you run.", mc)
+        self.assertNotIn("SHARED_CUTTERS", mc)
+        self.assertNotIn("ticked under Mono carton", mc)
 
     def test_setting_a_member_tick_keeps_the_machine_list_order_of_its_path(self):
         sm = JS[JS.index("function setMachine("):]
@@ -74,7 +75,7 @@ class Factory(unittest.TestCase):
 class EveryTickChangesAPriceOrARefusal(unittest.TestCase):       # F5
     def test_board_cutter(self):
         rc = kaveri()
-        rc["rigid"]["cut_methods"] = ["vgroove"]
+        rc["rigid"]["cut_methods"] = ["vgroove", "flat"]
         self.assertIn("No way to cut greyboard", price(rc))
 
     def test_board_cutter_limit(self):
@@ -88,7 +89,7 @@ class EveryTickChangesAPriceOrARefusal(unittest.TestCase):       # F5
         rc = kaveri()
         rc["rigid"]["vgroove"] = {"setup": 200, "per_groove": 0.5}
         before = price(rc)
-        rc["rigid"]["cut_methods"] = ["board", "vgroove"]
+        rc["rigid"]["cut_methods"] = ["board", "vgroove", "flat"]
         r = routing(rc)
         self.assertEqual(r["V-groove board"]["units"], 8000)          # lid and base, 4 grooves each, 1,000 boxes
         self.assertGreater(price(rc), before)
@@ -98,20 +99,20 @@ class EveryTickChangesAPriceOrARefusal(unittest.TestCase):       # F5
     def test_vgroove_counts_a_sleeves_folds(self):
         rc = kaveri()
         rc["rigid"]["vgroove"] = {"setup": 0, "per_groove": 1}
-        rc["rigid"]["cut_methods"] = ["board", "vgroove"]
+        rc["rigid"]["cut_methods"] = ["board", "vgroove", "flat"]
         self.assertEqual(routing(rc, DRAW)["V-groove board"]["units"], 7000)     # tray shell 4 + sleeve 3
 
     def test_no_wrap_cutter_refuses(self):
         rc = kaveri()
-        rc["carton"]["cut_methods"] = ["rotary"]
+        rc["rigid"]["cut_methods"] = ["board"]
         self.assertIn("No way to cut rigid wraps", price(rc))
 
     def test_flat_die_unticked_moves_to_the_digital_cutter(self):
         rc = kaveri()
-        rc["carton"]["cut_methods"] = ["flat", "digital"]
+        rc["rigid"]["cut_methods"] = ["board", "flat", "digital"]
         rc["rigid"]["digital_cut"] = {"setup": 100, "per_sheet": 50}   # dear: the flat die stays cheaper
         self.assertIn("Die-cut wraps", routing(rc))
-        rc["carton"]["cut_methods"] = ["digital"]
+        rc["rigid"]["cut_methods"] = ["board", "digital"]
         r = routing(rc)
         self.assertNotIn("Die-cut wraps", r)
         self.assertIn("Digital-cut wraps", r)
@@ -119,7 +120,7 @@ class EveryTickChangesAPriceOrARefusal(unittest.TestCase):       # F5
 
     def test_the_cheapest_ticked_method_cuts_the_wraps(self):
         rc = kaveri()
-        rc["rigid"]["cut_methods"] = ["board", "guillotine"]
+        rc["rigid"]["cut_methods"] = ["board", "flat", "guillotine"]
         rc["rigid"]["guillotine"] = {"setup": 0, "per_cut": 0.01, "notch_per_1000": 1}
         r = routing(rc)
         self.assertIn("Guillotine-cut wraps", r)
@@ -127,7 +128,6 @@ class EveryTickChangesAPriceOrARefusal(unittest.TestCase):       # F5
 
     def test_guillotine_cuts_and_notching(self):
         rc = kaveri()
-        rc["carton"]["cut_methods"] = []
         rc["rigid"]["cut_methods"] = ["board", "guillotine"]
         rc["rigid"]["guillotine"] = {"setup": 100, "per_cut": 2, "notch_per_1000": 300, "lift_sheets": 250}
         r = routing(rc)["Guillotine-cut wraps"]
@@ -137,20 +137,55 @@ class EveryTickChangesAPriceOrARefusal(unittest.TestCase):       # F5
 
     def test_guillotine_limit_skips_it(self):
         rc = kaveri()
-        rc["carton"]["cut_methods"] = []
         rc["rigid"]["cut_methods"] = ["board", "guillotine"]
         rc["rigid"]["guillotine"] = {"setup": 100, "per_cut": 2, "notch_per_1000": 300, "max_mm": 200}
         self.assertIn("Wrap too large for your cutters", price(rc))
 
     def test_a_ticked_cutter_with_no_rate_is_not_used(self):
         rc = kaveri()
-        rc["carton"]["cut_methods"] = []
         rc["rigid"]["cut_methods"] = ["board", "guillotine"]
         self.assertIn("No cutting rate for rigid wraps", price(rc))
+
+    def test_flat_and_digital_limits(self):
+        rc = kaveri()
+        rc["rigid"]["cut_methods"] = ["board", "flat", "digital"]
+        rc["rigid"]["die_cut"] = {"max_mm": 300}                       # the base wrap blank is 388 mm: only the digital cutter takes it
+        r = routing(rc)
+        self.assertNotIn("Die-cut wraps", r)
+        self.assertIn("Digital-cut wraps", r)
+        rc["rigid"]["digital_cut"] = {"max_mm": 300}
+        self.assertIn("Wrap too large for your cutters", price(rc))
 
     def test_every_rigid_machine_is_covered(self):
         covered = {"rigid_hand", "rigid_machine", "board_cutter", "vgroove", "die_cut", "digital_cut", "guillotine"}
         self.assertEqual({m["key"] for m in catalog.MACHINES["rigid"]}, covered)
+
+
+class SeparateFromMonoCarton(unittest.TestCase):        # 15 Dec: the user asked for Rigid's cutters to work on their own
+    TUCK = {"design": "TUCK", "material": "carton", "backing": "card", "inner_dims": [60, 60, 150], "quantity": 5000, "print_method": "none"}
+
+    def test_mono_carton_ticks_do_not_reach_rigid(self):
+        rc = kaveri()
+        a = routing(rc)
+        rc["carton"]["cut_methods"] = ["rotary"]                       # flat die unticked on Mono carton
+        self.assertEqual(routing(rc), a)
+        rc["carton"]["cut_methods"] = []
+        self.assertEqual(routing(rc), a)
+
+    def test_rigid_ticks_do_not_reach_mono_carton(self):
+        rc = kaveri()
+        a = price(rc, self.TUCK)
+        rc["rigid"]["cut_methods"] = ["board", "guillotine"]
+        rc["rigid"]["guillotine"] = {"per_cut": 1}
+        self.assertEqual(price(rc, self.TUCK), a)
+
+    def test_quotation_groups_follow_the_rigid_ticks_not_the_carton_ones(self):
+        rc = kaveri()
+        rc["carton"]["cut_methods"] = ["digital"]
+        rc["rigid"]["cut_methods"] = ["board", "flat"]
+        v = visible_paths(rc)
+        self.assertIn("rigid.die_cut.die_base", v)
+        self.assertNotIn("rigid.digital_cut.per_sheet", v)
 
 
 class Quotation(unittest.TestCase):
@@ -170,15 +205,13 @@ class Quotation(unittest.TestCase):
 
     def test_each_group_shows_only_while_its_machine_is_ticked(self):
         rc = kaveri()
-        rc["rigid"]["cut_methods"] = ["board"]
-        rc["carton"]["cut_methods"] = ["flat"]
+        rc["rigid"]["cut_methods"] = ["board", "flat"]
         v = visible_paths(rc)
         self.assertIn("rigid.die_cut.die_base", v)
         self.assertIn("rigid.hand.board_cut_per_piece", v)
         for p in ("rigid.digital_cut.per_sheet", "rigid.guillotine.per_cut", "rigid.vgroove.per_groove"):
             self.assertNotIn(p, v)
-        rc["rigid"]["cut_methods"] = ["board", "vgroove", "guillotine"]
-        rc["carton"]["cut_methods"] = ["digital"]
+        rc["rigid"]["cut_methods"] = ["board", "vgroove", "digital", "guillotine"]
         v = visible_paths(rc)
         for p in ("rigid.digital_cut.per_sheet", "rigid.guillotine.per_cut", "rigid.guillotine.notch_per_1000", "rigid.vgroove.per_groove"):
             self.assertIn(p, v)
@@ -186,7 +219,7 @@ class Quotation(unittest.TestCase):
 
     def test_the_die_row_needs_the_flat_die(self):
         rc = kaveri()
-        rc["carton"]["cut_methods"] = ["digital"]
+        rc["rigid"]["cut_methods"] = ["board", "digital"]
         self.assertNotIn("rigid.cut_die", visible_paths({**rc, "modes": {**(rc.get("modes") or {}), "rigid_cut": "simple"}}))
 
     def test_a_blank_flat_die_rate_shows_what_it_uses(self):
@@ -224,8 +257,8 @@ class SavedCards(unittest.TestCase):
     def test_a_card_that_never_answered_prices_as_today(self):
         raw = dict(catalog.DEMO_MAKERS)["MK-KAVERI"]
         self.assertIsNone((raw.get("rigid") or {}).get("cut_methods"))
-        self.assertEqual(pricing.full_rate_card(raw)["rigid"]["cut_methods"], ["board"])
-        self.assertEqual(pricing.card_for_form(raw)["rigid"]["cut_methods"], ["board"])
+        self.assertEqual(pricing.full_rate_card(raw)["rigid"]["cut_methods"], ["board", "flat"])     # wraps were always on a flat die
+        self.assertEqual(pricing.card_for_form(raw)["rigid"]["cut_methods"], ["board", "flat"])
 
     def test_a_rigid_only_factory_must_give_its_own_cutting_rates(self):
         rc = rigid_only()

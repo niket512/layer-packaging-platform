@@ -1993,26 +1993,21 @@ function setMachine(m, on) {
   } else setp(S.draft, tk.path, on);
   saveDraft(); livePreview(); render();
 }
-// 15 Dec (rigid cutting, decision 4): the flat die and digital cutter are the carton line's machines, asked once: on Rigid they are ticked
-// only when the factory makes no cartons; otherwise one pointer line
-const SHARED_CUTTERS = new Set(['carton.cut_methods']);
 function machineCards(type, secId) {
   const need = impliedOps(), ops = S.draft.operations || {}, carton = madeTypes().includes('carton');
   const list = S.cat.machines[type].filter(m => (type !== 'corrugated'
-    || ((need.has(m.key) || ops[m.key]?.offered || ALWAYS_CORR.has(m.key)) && !(m.key === 'window_patch' && carton)))
-    && !(type === 'rigid' && carton && SHARED_CUTTERS.has(m.tick.path)));
+    || ((need.has(m.key) || ops[m.key]?.offered || ALWAYS_CORR.has(m.key)) && !(m.key === 'window_patch' && carton))));
   const fieldOf = p => (S.cat.rate_sections.flatMap(s => s.fields).find(x => x[0] === p)) || [p, p, 'mm×mm', ''];
   const box = el('div', { class: 'ops optoggles wide' }, list.map(m => {
     const on = machineOn(m);
     const limits = on && m.limits.length ? el('div', { class: 'oplimit', onclick: e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); } },     // inside the label: never toggles it
-      m.limits.map(p => { const f = fieldOf(p); return fieldInput(p, f[1].replace(/^(Machine line|Folder-gluer|Flat die): /, ''), f[2], f[3]); })) : null;
+      m.limits.map(p => { const f = fieldOf(p); return fieldInput(p, f[1].replace(/^(Machine line|Folder-gluer|Flat die|Board cutter|V-groover|Guillotine|Digital cutter): /, ''), f[2], f[3]); })) : null;
     return el('label', { class: 'opcard optoggle' + (on ? ' on' : ''), 'data-machine': m.key },
       el('input', { type: 'checkbox', checked: on, 'aria-label': `We run ${m.label}`, onchange: e => setMachine(m, e.target.checked) }),
       el('span', {}, el('span', { class: 'lrow' }, el('b', {}, m.label), infoBtn(m.tick.path, m.label)),
         el('span', { class: 'muted small' }, ' ', m.what, ' Used for: ', m.used_for, '.'), limits));
   }));
   if (type === 'corrugated' && carton) box.append(el('p', { class: 'tnote' }, 'Window patcher: under Mono carton → Machines you run.'));
-  if (type === 'rigid' && carton) box.append(el('p', { class: 'tnote' }, 'Flat die and digital cutter: ticked under Mono carton → Machines you run.'));
   return box;
 }
 
