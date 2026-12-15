@@ -116,7 +116,7 @@ def made_of(b0, H, rc, eff, base):
     v = {k: x for k, x in spec.values(b0).items() if k not in ("material", "backing")}
     if d:
         v["style"], v["family"] = d["base"], d["family"]
-    sug = spec.suggest(v, b0.get("maker_prints"), P.routes_offered(rc))
+    sug = spec.suggest(v, b0.get("maker_prints_by_type") or b0.get("maker_prints"), P.routes_offered(rc))
     rec_mat = (sug.get("material") or (None,))[0] or ("carton" if cur["route"] == "litholam" and not
                                                        (b0.get("fields") or {}).get("material") else None)
     if rec_mat is None:
@@ -150,9 +150,7 @@ def made_of(b0, H, rc, eff, base):
                 for o in opts:
                     o["recommended"] = False
                     o.pop("reason", None)
-    elif opts:
-        opts.append({"value": "rigid", "label": "Rigid", "desc": "Coming soon", "soon": True, "price": None,
-                     "line": "Rigid boxes coming soon."})
+    # 16 Dec (BRAND_MATRIX A1): only the box types this factory makes; no "Rigid · Soon"
     real = [o for o in opts if not o.get("soon")]
     out = {"options": opts, "single": real[0]["label"] if len(real) == 1 else None, "current": cur["material"]}
     if cur["material"] == "carton":
@@ -160,7 +158,7 @@ def made_of(b0, H, rc, eff, base):
         vb = {k: x for k, x in spec.values(b0).items() if k != "backing"}
         if d:
             vb["style"], vb["family"] = d["base"], d["family"]
-        rec_bk = (spec.suggest({**vb, "material": "carton"}, b0.get("maker_prints"), P.routes_offered(rc))
+        rec_bk = (spec.suggest({**vb, "material": "carton"}, b0.get("maker_prints_by_type") or b0.get("maker_prints"), P.routes_offered(rc))
                   .get("backing") or (cur.get("backing"),))[0]
         bo = []
         for bk in bks:

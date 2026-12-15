@@ -43,7 +43,7 @@ class MadeOfSwitch(unittest.TestCase):
         fv = server.families_view(self.brief("MK-LAKEVIEW"))          # no rigid here: Rigid · soon
         self.assertEqual([o["value"] for o in fv["made_of"]["options"]], ["corrugated", "carton"])
         self.assertEqual([o["label"] for o in fv["made_of"]["options"]], ["Corrugated", "Mono carton"])
-        self.assertEqual(fv["made_of"]["rigid"]["line"], "Rigid boxes coming soon.")
+        self.assertNotIn("rigid", fv["made_of"])                       # 16 Dec (BRAND_MATRIX A1): no "Coming soon"
         self.assertIsNone(fv["made_of"]["current"])                  # nothing forced
         fv = server.families_view(self.brief("MK-KAVERI"))            # Kaveri makes rigid too (DEMO_VERSION 7)
         self.assertEqual([o["label"] for o in fv["made_of"]["options"]], ["Corrugated", "Mono carton", "Rigid"])

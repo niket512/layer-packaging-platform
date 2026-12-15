@@ -62,7 +62,7 @@ class MadeOf(unittest.TestCase):
         self.assertEqual(opts["rigid"]["swaps"]["0509"], "R-DRAW")
         self.assertIn("rigid_lid", [f["key"] for f in fv["families"]])
         kav = server.families_view(data(new("MK-LAKEVIEW")))
-        self.assertEqual(kav["made_of"]["rigid"]["line"], "Rigid boxes coming soon.")
+        self.assertNotIn("rigid", kav["made_of"])                      # 16 Dec (BRAND_MATRIX A1): no "Coming soon"
         self.assertNotIn("rigid", [o["value"] for o in kav["made_of"]["options"]])
         self.assertNotIn("Rigid box", kav["not_made"])                 # not listed as noise where it isn't made
         self.assertFalse(set(designs.RIGID_FAMILIES) & {f["key"] for f in kav["families"]})
@@ -99,7 +99,7 @@ class MadeOf(unittest.TestCase):
         self.assertAlmostEqual(rg["price"], server.cheapest(spec.effective(b2)[0], "MK-IVORY"), places=2)
         self.assertGreater(rg["price"], v["price"])                    # a rigid box costs more than a folded one
         kav = level_board.board_view(data(new("MK-LAKEVIEW", design="TUCK", inner_dims=[60, 60, 150])), H)
-        self.assertTrue(next(o for o in kav["made_of"]["options"] if o["value"] == "rigid")["soon"])
+        self.assertNotIn("rigid", [o["value"] for o in kav["made_of"]["options"]])      # 16 Dec (BRAND_MATRIX A1): no "Soon"
 
 
 class Twins(unittest.TestCase):

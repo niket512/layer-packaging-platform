@@ -189,8 +189,9 @@ def _look_option(P, look):
     p, eff = P.trial({"print_look": look})
     if p is not None:
         return p, eff, {"print_look": look}
+    pms = P.H.pricing.print_methods_for(P.rc, _route_of(P, P.eff))     # 16 Dec (BRAND_MATRIX D3): this box type's presses
     for m in LOOK_METHODS[look]:                      # the suggested route isn't offered: try the ones it is
-        if m in P.cap["print_methods"] and (not eff or eff.get("print_method") != m):
+        if m in pms and (not eff or eff.get("print_method") != m):
             sets = {"print_look": look, "print_method": m}
             p2, eff2 = P.trial(sets)
             if p2 is not None:
@@ -222,18 +223,18 @@ def print_methods_group(b, H, P, look):
     d = H.designs.get(v.get("design"))
     if d:
         v["style"], v["family"] = d["base"], d["family"]
-    star = (H.spec.suggest(v, b.get("maker_prints"), b.get("maker_routes")).get("print_method") or (cur,))[0]
+    star = (H.spec.suggest(v, b.get("maker_prints_by_type") or b.get("maker_prints"), b.get("maker_routes")).get("print_method") or (cur,))[0]
     opts = []
+    pms = H.pricing.print_methods_for(P.rc, route)     # 16 Dec (BRAND_MATRIX D3): this box type's presses only
     for m in ROUTE_METHODS.get((route, look), []):
-        if m not in cap["print_methods"]:
+        if m not in pms:
             continue
         p = P.base if m == cur else P.trial({"print_method": m})[0]
         if p is None:
             continue
-        label = "Litho-lam" if m == "offset" and route == "corrugated" else METHOD_LABEL[m]
+        label = METHOD_LABEL[m]                     # 16 Dec (BRAND_MATRIX D4): offset on corrugated prints on the board itself
         hint = "No plate cost" if m == "digital" and route == "rigid" else METHOD_HINT[m]
-        o = _opt(P, "print_method", m, label, p, m == cur, hint, note="Printed sheet on E-flute"
-                 if label == "Litho-lam" else None)
+        o = _opt(P, "print_method", m, label, p, m == cur, hint)
         if m == star:
             o.update(recommended=True, reason=hint)
         opts.append(o)
@@ -263,6 +264,9 @@ def look_groups(b, H, P=None):
     spec, eff, cap = H.spec, P.eff, P.cap
     name = P.meta["name"]
     groups, not_offered = [], []
+    rt_ = _route_of(P, eff)                              # 16 Dec (BRAND_MATRIX D1-D3): this box type's own lists
+    pms_, fins_, exts_ = H.pricing.print_methods_for(P.rc, rt_), H.pricing.finishes_for(P.rc, rt_), H.pricing.extras_for(P.rc, rt_)
+    pantone_ok = H.pricing.pantone_for(P.rc, rt_) is not False
     look = eff.get("print_look") or "none"
 
     # print look
@@ -274,7 +278,7 @@ def look_groups(b, H, P=None):
             opts.append(_opt(P, "print_look", v, spec.ENUMS["print_look"][v], None, v == look, LOOK_HINT[v] or None, sets))
             continue
         if p is None:
-            has_press = v != "none" and any(m in cap["print_methods"] for m in LOOK_METHODS[v])
+            has_press = v != "none" and any(m in pms_ for m in LOOK_METHODS[v])
             if has_press:                       # the factory prints this, just not this box: say why and keep it visible
                 why = " ".join(P.cannot({"print_look": v}))
                 if "larger than" in why.lower():
@@ -323,7 +327,7 @@ def look_groups(b, H, P=None):
     if pm_group:
         groups.append(pm_group)
     # exact brand colour (Pantone): one more ink on flexo or offset; digital gets close, not exact
-    if look != "none" and eff.get("print_method") in ("flexo", "offset", "digital"):
+    if look != "none" and eff.get("print_method") in ("flexo", "offset", "digital") and (pantone_ok or eff.get("pantone")):      # D2: only where this box type offers Pantone
         on = bool(eff.get("pantone"))
         p = P.base if on else P.trial({"pantone": True})[0]
         p_off = P.base if not on else P.trial({"pantone": False})[0]
@@ -350,7 +354,7 @@ def look_groups(b, H, P=None):
         cur = eff.get("finish") or "none"
         opts = []
         for v, lab in spec.ENUMS["finish"].items():
-            if v != "none" and v not in cap.get("finishes", []):
+            if v != "none" and v not in fins_:
                 not_offered.append({"id": f"finish:{v}", "label": lab, "why": f"{name} doesn't offer this finish",
                                     "aliases": ALIASES.get(f"finish:{v}", [])})
                 continue
@@ -370,7 +374,7 @@ def look_groups(b, H, P=None):
         for v, lab in EXTRA_LABEL.items():
             if plain_ok and v not in spec.PLAIN_EXTRAS:
                 continue
-            if v not in (cap.get("extras") or []):
+            if v not in (exts_ or []):
                 not_offered.append({"id": f"extras:{v}", "label": lab, "why": f"{name} doesn't offer {lab.lower()}",
                                     "aliases": ALIASES.get(f"extras:{v}", [])})
                 continue

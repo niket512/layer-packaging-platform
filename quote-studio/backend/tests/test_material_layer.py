@@ -303,7 +303,7 @@ class BrandFlow(unittest.TestCase):
         self.assertFalse(next(o for o in v["made_of"]["options"] if o["value"] == "rigid").get("soon"))  # Kaveri makes rigid
         lv = self.brief("MK-LAKEVIEW", design="TUCK", inner_dims=[60, 60, 150], quantity=2000, print_look="logo")
         lvo = level_board.board_view(self.data(lv), self.server.H)["made_of"]["options"]
-        self.assertTrue(next(o for o in lvo if o["value"] == "rigid")["soon"])
+        self.assertNotIn("rigid", [o["value"] for o in lvo])       # 16 Dec (BRAND_MATRIX A1): only the box types it makes; no "Soon"
         self.assertEqual(sum(o.get("recommended", False) for o in v["made_of"]["options"]), 1)
         self.server.h_brief_config_set((bid,), {"set": {"material": "carton", "backing": "card"}, "lite": True})
         v = level_board.board_view(self.data(bid), self.server.H)

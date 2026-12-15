@@ -790,7 +790,7 @@ function secSummary(k) {
     if (m) return m.label + (singleMaterial() ? ` · all ${shortName(S.brief)} makes` : '');
     // not picked, but the box type settled it and the price is for it: say so (QA 9 Dec: "Not chosen yet" beside a ✓)
     const mo = S.brief.made_of?.text?.split(' · ')[0];
-    return mo ? `Our pick · ${mo}` : '';
+    return mo ? `★ Recommended · ${mo}` : '';      // 16 Dec (BRAND_MATRIX G2)
   }
   if (k === 'P') return [(fieldText('design') || '').replace(/ \(FEFCO .*\)/, ''),
     eff.items_per_box > 1 ? `${eff.items_per_box} per box` : null].filter(Boolean).join(' · ');
@@ -811,7 +811,7 @@ function secHead(k, i, state) {
     el('span', { class: 'sect' }, secTitle(k)),
     k === 'review' && state === 'open' && S.rvHint ? el('span', { class: 'sechint' }, S.rvHint) : null,   // "★ Recommended · tap any value to change"
     state === 'open' ? null : el('span', { class: 'secs' + (guess ? ' guess' : '') },
-      state === 'locked' ? lock : guess ? (secSummary(k) ? `Our pick · ${secSummary(k)}` : 'Not chosen yet')
+      state === 'locked' ? lock : guess ? (secSummary(k) ? `★ Recommended · ${secSummary(k)}` : 'Not chosen yet')
         : secSummary(k) || 'Not chosen yet'),     // our own pick says so: never a ✓ beside "not chosen" (QA 10)
     state === 'done' ? el('span', { class: 'secgo' }, 'Change') : null);
 }
@@ -1610,7 +1610,7 @@ function renderQuotes(b) {
     host.append(el('div', { class: 'empty' }, b.missing.length ? 'Pick a design to see the price.' : `${b.maker?.name || 'This factory'} can't make this exact box. Change the design or board.`));
     return;
   }
-  if (!b.quotes.length) host.append(el('p', { class: 'muted small' }, 'From the factory\'s own rates. Send to confirm.'));
+  if (!b.quotes.length) host.append(el('p', { class: 'muted small' }, 'The factory\'s own price. Send it and they confirm within 6 hours.'));
   for (const q of list) {
     host.append(el('div', { class: 'quote' },
       el('div', { class: 'qh' },
@@ -1694,7 +1694,7 @@ function renderEstimate(b = S.brief) {
   const pend = rg ? null                           // no "Narrows as you confirm …" line (7 Dec 2026)
     : b.live ? el('div', { class: 'pending done' }, 'Preview')
       // what the price rests on, each one tap from its control (backend/reasons.py pick_text, largest price swing first)
-      : estimated ? (picks.length ? el('div', { class: 'pending done est' }, 'Our picks: ', ...picks.flatMap((p, i) => [i ? ' · ' : '',
+      : estimated ? (picks.length ? el('div', { class: 'pending done est' }, '★ Recommended: ', ...picks.flatMap((p, i) => [i ? ' · ' : '',
           el('button', { type: 'button', class: 'linkbtn', onclick: () => goTo(...(p.go || GO[p.part] || [S.level])) }, p.text)])) : null)
         : el('div', { class: 'pending done' }, '✓ Final price for this spec');
   const onReview = S.level === 'review';           // Review has the one Send: the sidebar keeps only the price
@@ -1707,7 +1707,7 @@ function renderEstimate(b = S.brief) {
     shipperOf(e) ? el('div', { class: 'sub shipline' }, `+ shipper ${inr(shipperOf(e).per_box, 2)} a box`,
       hd ? null : ' · ', hd ? null : el('b', { class: 'num' }, `${inr(orderTotal(e), 0)} total`)) : null,
     onReview ? (qtyPicked(b) ? null : el('div', { class: 'sub' }, 'Pick your quantity on the left to see your total')) : pend,
-    onReview ? null : el('div', { class: 'sub' }, rg ? `Now ${inr(e.landed_min, 2)} with our picks · ${gstText(e)}`
+    onReview ? null : el('div', { class: 'sub' }, rg ? `Now ${inr(e.landed_min, 2)} with the recommended picks · ${gstText(e)}`
       : `All-in · ${e.lead_min} days · ${gstText(e)}`)),     // the words Review uses
     ...(onReview ? [] : [has ? el('button', { class: 'btn line lg', onclick: () => { S.tab = 'quotes'; renderStudio(); } }, 'View quote')
       : el('button', { class: 'btn lg', disabled: !unlocked('review'), onclick: () => { closeSheet(); go('review', null, { via: 'review_button' }); } }, 'Review and send')]));

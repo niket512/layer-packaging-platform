@@ -139,12 +139,14 @@ def set_scope(b, mid):
     """Put one factory in scope for this brief: the chat, prices and recommendations serve only it."""
     row = db.maker_get(mid) if mid else None
     if not row:
-        for k in ("maker_id", "maker_name", "maker_styles", "maker_prints", "maker_routes"):
+        for k in ("maker_id", "maker_name", "maker_styles", "maker_prints", "maker_prints_by_type", "maker_routes"):
             b.pop(k, None)
         return False
     rc = pricing.full_rate_card(row["data"])
     b.update(maker_id=mid, maker_name=maker_meta(row)["name"], maker_styles=pricing.styles_ready(rc),
              maker_prints=[m for m in rc["capability"]["print_methods"] if m != "none"],
+             maker_prints_by_type={t: [m for m in pricing.print_methods_for(rc, r) if m != "none"]       # 16 Dec (BRAND_MATRIX D3)
+                                   for t, r in (("corrugated", "corrugated"), ("carton", "card"), ("rigid", "rigid"))},
              maker_routes=pricing.routes_offered(rc))
     return True
 
@@ -953,7 +955,7 @@ def made_of_switch(rc):
     for o in opts:                                 # a box picked in another material moves to its twin (no clear)
         o["swaps"] = {c: t for c in makes if designs.get(c) and (t := material_swap(c, o["value"], rc))
                       and t in o["codes"]}
-    return {"options": opts, **({} if any(o["value"] == "rigid" for o in opts) else {"rigid": RIGID_SOON})}
+    return {"options": opts}          # 16 Dec (BRAND_MATRIX A1): only the box types this factory makes; no "Rigid · Coming soon"
 
 
 def single_material(rc):
@@ -2194,10 +2196,15 @@ def enquiry(row, sample=False):
     qd = qs[-1]["data"] if qs else {}
     sel = qd.get("selected") or {}
     qty, per = int(sel.get("qty") or 0) or None, sel.get("landed_per_box")
+    # 16 Dec (BRAND_MATRIX F1): the factory reads the price in its own terms: the box price, each one-time item, the order total
+    box = sel.get("per_box")
+    ots = [(o.get("label") or "One-time", round(float(o.get("inr") or 0))) for o in sel.get("one_time") or []
+           if not o.get("included") and float(o.get("inr") or 0) > 0]
+    order = round(box * qty + sum(v for _l, v in ots)) if box is not None and qty else None
     who = db.contacts_for_brief(row["id"])
     sure = (f.get("inner_dims") or {}).get("source") in reasons.OWN + (reasons.PHOTO,)
-    return {"maker": mk, "name": maker_meta(mk)["name"], "rows": rows, "qty": qty, "per_box": per,
-            "order": round(per * qty) if per is not None and qty else None, "one_time": sel.get("one_time_total"),
+    return {"maker": mk, "name": maker_meta(mk)["name"], "rows": rows, "qty": qty, "per_box": per, "box_per": box, "one_time_items": ots,
+            "order": order if order is not None else (round(per * qty) if per is not None and qty else None), "one_time": sel.get("one_time_total"),
             "lead": (qd.get("terms") or {}).get("lead_days"), "terms": qd.get("terms") or {},
             "from": who[-1]["name"] if who and who[-1].get("name") else None, "size_sure": sure,
             "quoted_at": qs[-1].get("created") if qs else None}
@@ -2229,12 +2236,15 @@ def whatsapp_for(brief_id, sample=False):
     lines.append("")
     if e["qty"]:
         lines.append(f"Quantity: {e['qty']:,} boxes")
-    if e["per_box"] is not None:
-        lines.append(f"Studio price: Rs {e['per_box']:,.2f} a box + GST")
+    if e.get("box_per") is not None:                 # 16 Dec (BRAND_MATRIX F1, F2): the factory's own terms
+        lines.append(f"Box price: Rs {e['box_per']:,.2f} a box")
+        lines += [f"{lbl}: Rs {v:,} (one-time)" for lbl, v in e["one_time_items"]]
         if e["order"]:
-            lines.append(f"Order: Rs {e['order']:,.0f} + GST")
+            lines.append(f"Order total: Rs {e['order']:,.0f} + GST" + (" (boxes + one-time)" if e["one_time_items"] else ""))
+    elif e["per_box"] is not None:
+        lines.append(f"Studio price: Rs {e['per_box']:,.2f} a box + GST")
     if e["lead"]:
-        lines.append(f"Ready in: {e['lead']} days")
+        lines.append(f"Ready in: {e['lead']} working days after artwork approval")
     if e["from"]:                                   # the brand sends from its own WhatsApp: the number shows already
         lines += ["", f"From: {e['from']}"]
     link = spec_share.link(row)

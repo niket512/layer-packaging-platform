@@ -76,13 +76,15 @@ export function quoteBreakdown(q, opts = {}) {
 }
 
 function allInBreakdown(q) {
-  const ot = (q.one_time || []).filter(o => !o.included).reduce((a, o) => a + Number(o.inr || 0), 0);
-  const lines = (q.lines || []).map((l, i) => ({ label: l.label, per_box: Number(l.per_box || 0) + (i === 0 && q.qty ? ot / q.qty : 0) }));
+  // 16 Dec (BRAND_MATRIX E4): each one-time item on its own line (its full amount once, and its share a box), never folded into the box line
+  const ots = (q.one_time || []).filter(o => !o.included && Number(o.inr || 0) > 0);
+  const lines = [...(q.lines || []).map(l => ({ label: l.label, per_box: Number(l.per_box || 0) })),
+    ...(q.qty ? ots.map(o => ({ label: `${o.label} · ${inr(Number(o.inr), 0)} once`, per_box: Number(o.inr) / q.qty, once: true })) : [])];
   const total = Math.round(lines.reduce((a, l) => a + l.per_box, 0) * 100) / 100;
   const wrap = el('div', { class: 'qb' });
   wrap.append(el('table', { class: 'lines' },
     el('caption', {}, `Per box at ${num(q.qty)} boxes`),
-    el('tbody', {}, lines.map(l => el('tr', {}, el('td', {}, l.label), el('td', {}, el('span', { class: 'num' }, inr(l.per_box, 2)))))),
+    el('tbody', {}, lines.map(l => el('tr', { class: l.once ? 'once' : '' }, el('td', {}, l.label), el('td', {}, el('span', { class: 'num' }, inr(l.per_box, 2)))))),
     el('tfoot', {}, el('tr', {}, el('td', {}, 'Price per box, all-in'), el('td', {}, el('b', { class: 'num' }, inr(total, 2)))))));
   wrap.append(el('p', { class: 'landed' }, el('span', { class: 'muted num' }, `${inr(total * q.qty, 0)} for ${num(q.qty)} boxes, all-in`)));
   if (q.breaks && q.breaks.length > 1) {

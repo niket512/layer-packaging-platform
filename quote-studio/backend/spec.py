@@ -391,6 +391,8 @@ def suggest(v, prints=None, routes=None):
                 put("backing", pick, "card only is the lightest and cheapest" if pick == "card" else "made on flute at this factory")
     eff.update({k: x[0] for k, x in s.items()})
     mat_now = eff.get("material")
+    if isinstance(prints, dict):                    # 16 Dec (BRAND_MATRIX D3): this box type's own presses, never another type's
+        prints = prints.get("rigid" if is_rigid(eff) else "carton" if mat_now == "carton" else "corrugated") or []
     # look → print route
     look, q = v.get("print_look"), v.get("quantity") or 1000
     handled = look in ("logo", "full") and (mat_now == "carton" or v.get("material") == "corrugated")
@@ -467,7 +469,7 @@ def effective(brief):
     d = designs.get(v.get("design"))
     if d:                                   # a chosen design decides the style and the family
         v["style"], v["family"] = d["base"], d["family"]
-    sug = suggest(v, brief.get("maker_prints"), brief.get("maker_routes"))
+    sug = suggest(v, brief.get("maker_prints_by_type") or brief.get("maker_prints"), brief.get("maker_routes"))
     eff = dict(v)
     eff.update({k: x[0] for k, x in sug.items()})
     if brief.get("size_unit"):

@@ -238,9 +238,10 @@ class FactoryLinks(HttpCase):
         url = out["whatsapp"]["url"]
         self.assertTrue(url.startswith("https://wa.me/919000000001?text="), url)
         text = unquote(url.split("text=", 1)[1])
-        for bit in (f"Ref: {bid}", "Quantity: 1,000", "Studio price: Rs", "Order: Rs", "Inside size:",
-                    "Box: Mailer box", "Print:", "From: Asha R"):
+        for bit in (f"Ref: {bid}", "Quantity: 1,000", "Box price: Rs", "(one-time)", "Order total: Rs", "Inside size:",
+                    "Box: Mailer box", "Print:", "From: Asha R", "working days after artwork approval"):      # 16 Dec (BRAND_MATRIX F1, F2)
             self.assertIn(bit, text)
+        self.assertNotIn("Studio price", text)
         self.assertNotIn("9876543210", text)                    # sent from the brand's own WhatsApp: no need to repeat it
         _, rv = self.jreq("GET", f"/api/briefs/{bid}/review")      # Review keeps the link to open WhatsApp again
         self.assertEqual(rv["whatsapp"]["url"], url)
@@ -258,7 +259,7 @@ class FactoryLinks(HttpCase):
         page = page.decode()
         self.assertEqual(code, 200)
         for bit in (bid, "Mailer box", "Inside size", "250 × 180 × 80 mm", "Outside size", "1,000 boxes",
-                    "Studio price", "Kaveri Litho Cartons", 'class="dl"'):
+                    "Box price", "one-time", "Order total", "Kaveri Litho Cartons", 'class="dl"'):      # 16 Dec (BRAND_MATRIX F1)
             self.assertIn(bit, page)
         self.assertNotIn("9876543210", page)                  # never the brand's number
         _, again = self.jreq("GET", f"/api/briefs/{bid}/review")  # the same page on every send

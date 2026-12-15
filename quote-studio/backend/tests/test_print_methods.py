@@ -169,7 +169,7 @@ class PrintingRow(unittest.TestCase):
         self.assertEqual([o["value"] for o in r["options"]], ["flexo", "digital", "screen"])
         self.assertEqual([o["value"] for o in r["options"] if o.get("recommended")], ["flexo"])
         r = self.row(self.brief("MK-ALLPRINT", print_look="full"))
-        self.assertEqual([(o["value"], o["label"]) for o in r["options"]], [("offset", "Litho-lam"), ("digital", "Digital")])
+        self.assertEqual([(o["value"], o["label"]) for o in r["options"]], [("offset", "Offset"), ("digital", "Digital")])      # 16 Dec (BRAND_MATRIX D4)
         for o in r["options"]:
             self.assertTrue(2 <= len(o["hint"].split()) <= 3, o["hint"])
         self.assertIsNone(self.row(self.brief("MK-ALLPRINT", print_look="none")))

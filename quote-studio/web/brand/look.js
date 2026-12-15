@@ -612,7 +612,7 @@ export function renderReview(host, ctx) {
       el('dd', {}, el('button', { type: 'button', class: 'rv-tv', onclick, 'aria-label': `Change ${label.toLowerCase()}: ${value}` },
         el('span', { class: 'rv-t' }, keep(value)), extra || null, el('span', { class: 'rv-pen', 'aria-hidden': 'true' }, '✎')), after || null)));
     if (rDesign) tr('Box', rDesign.text, goRow(rDesign));
-    if (rSize) tr('Inside size', rSize.tag === 'typical' ? (guessSize ? `${sizeText(guessSize)} (our guess: add yours)` : 'Add your size') : rSize.text, goRow(rSize));
+    if (rSize) tr('Inside size', rSize.tag === 'typical' ? (guessSize ? `${sizeText(guessSize)} (priced for a typical size: add yours)` : 'Add your size') : rSize.text, goRow(rSize));
     if (boardText) tr(rg ? 'Board / wrap' : 'Board / material', boardText, goRow(boardRows[0] || row('greyboard_mm', 'wrap') || { level: 'L3', focus: null }));
     if (printText) tr('Print', printText, goRow(rPrint));
     if (rFinish) tr('Finish', rFinish.text, goRow(rFinish));
@@ -674,7 +674,7 @@ export function renderReview(host, ctx) {
     // every choice in words, for screen readers (the pictures and the table above say it visually)
     root.append(el('div', { class: 'rv-sr' }, el('h3', {}, 'Your box, in words'),
       el('ul', {}, rows.map(r => el('li', {}, `${r.label}: ${['suggested', 'preset'].includes(r.source)        // our guess is not the brand's
-        ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || `${r.text} (our pick)` : r.text}`)),
+        ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || `${r.text} (★ Recommended)` : r.text}`)),
         ok ? el('li', {}, picked ? `Price: ${ctx.inr(e.landed_min, 2)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
           : `Price: from ${ctx.inr(head ? head.landed_per_box : (Q.from ?? e.landed_min), 2)}${headTxt}; pick a quantity`) : null)));
 

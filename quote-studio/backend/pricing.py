@@ -3238,6 +3238,8 @@ def board_options(rc, style):
     plies = [p for p in PLIES if board_flutes(rc, style, p)]
     grades = grades_offered(rc)
     colours = [c for c in rc["capability"].get("board_colours") or ["kraft", "white"] if c in ("kraft", "white")]
+    if isinstance(rc["capability"].get("outside_faces"), list) and not any(f == "white_top" or str(f).startswith("duplex") for f in outside_faces(rc)):
+        colours = [c for c in colours if c != "white"]       # 16 Dec (BRAND_MATRIX B1): white only where a white paper is offered outside
     return {"plies": plies, "flutes": {p: board_flutes(rc, style, p) for p in plies}, "grades": grades,
             "colours": colours or ["kraft"]}
 

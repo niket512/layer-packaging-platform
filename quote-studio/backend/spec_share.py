@@ -85,11 +85,13 @@ def page(token):
     gallery = "".join(f'<a href="{e(u)}" target="_blank" rel="noopener"><img src="{e(u)}" alt="" '
                       f'style="max-height:120px;max-width:180px;border-radius:8px;margin:0 8px 8px 0;'
                       f'border:1px solid #e5e2da;background:#fff"></a>' for u in pics[:13])
+    box_p = en.get("box_per")                        # 16 Dec (BRAND_MATRIX F1, F2): box price, each one-time item, the order total
     price = [("Quantity", f"{en['qty']:,} boxes" if en["qty"] else ""),
-             ("Studio price", f"{_rs(en['per_box'], 2)} a box" if en["per_box"] is not None else ""),
-             ("Order value", _rs(en["order"]) if en["order"] else ""),
+             ("Box price", f"{_rs(box_p, 2)} a box") if box_p is not None else ("Studio price", f"{_rs(en['per_box'], 2)} a box" if en["per_box"] is not None else ""),
+             *[(lbl, f"{_rs(v)} one-time") for lbl, v in (en.get("one_time_items") or [])],
+             ("Order total", _rs(en["order"]) if en["order"] else ""),
              ("GST", f"{en['terms']['gst_pct']:g}% extra" if en["terms"].get("gst_pct") is not None else ""),
-             ("Ready in", f"{int(en['lead'])} days" if en["lead"] else "")]
+             ("Ready in", f"{int(en['lead'])} working days after artwork approval" if en["lead"] else "")]
     pl = "".join(f"<dt>{e(k)}</dt><dd>{e(x)}</dd>" for k, x in price if x)
     box = next((x for k, x in en["rows"] if k == "Box"), "Custom box")
     when = _date(en["quoted_at"]) if en["quoted_at"] else ""
