@@ -263,9 +263,11 @@ RATE_SECTIONS = [
           REELS + "&capability.outside_faces~duplex_grey|capability.inside_faces~duplex_grey"),
          ("materials.duplex_white_by_bf", "Duplex, white back, price by BF", "table:duplex_white_bf", "Blank BF = your flat white-back duplex price",
           REELS + "&capability.outside_faces~duplex_white|capability.inside_faces~duplex_white"),
-         ("materials.duplex_per_kg", "Duplex liner", "₹/kg", "Needed before you publish when a grade or paper uses duplex", REELS),
+         ("materials.white_top_per_kg", "White-top kraft", "₹/kg", "Needed while you offer it. A blank BF below uses this", "capability.outside_faces~white_top|capability.inside_faces~white_top&" + REELS),     # 16 Dec (DUPLEX_KINDS M10)
+         ("materials.duplex_per_kg", "Duplex liner (one price, before 16 Dec)", "₹/kg", "Each back now has its own price", REELS),     # 16 Dec (DUPLEX_KINDS): read only on cards not yet written out
+         ("materials.duplex_grey_per_kg", "Duplex, grey back", "₹/kg", "Needed while you offer it. A blank BF below uses this", "capability.outside_faces~duplex_grey|capability.inside_faces~duplex_grey&" + REELS),
          ("materials.duplex_back", "Duplex you stock", "duplex_back", "", REELS),
-         ("materials.duplex_white_back_per_kg", "White-back duplex", "₹/kg", "Blank = the duplex price", "materials.duplex_back=white|capability.outside_faces~duplex_white|capability.inside_faces~duplex_white&" + REELS),
+         ("materials.duplex_white_back_per_kg", "Duplex, white back", "₹/kg", "Needed while you offer it. A blank BF below uses this", "capability.outside_faces~duplex_white|capability.inside_faces~duplex_white&" + REELS),
          ("materials.starch_per_kg", "Starch price", "₹/kg", "", REELS),
          ("board_rates.unit", "Bought sheets priced per", "board_unit", "", SHEETS),
          ("board_rates.ply_3", "3-ply sheet, base grade", "₹/board_unit", "Base grade = your Standard grade; other grades are scaled by their paper cost",
@@ -282,7 +284,7 @@ RATE_SECTIONS = [
          ("materials.inside_paper", "White inside paper", "inside_paper", "", "capability.white_inside&" + REELS),
          ("materials.grades", "Board grades", "table:grades",
           "One table per ply you make. Type each paper's GSM and BF (GSM 60–500, BF 10–45); the check beside each row shows the board it makes. "
-          "Duplex top paper is priced at your litho-lam top sheet rate. Untick Offered to hide a grade from brands."),
+          "Each duplex back has its own price under Paper prices. Untick Offered to hide a grade from brands."),
          ("geometry.caliper_mm", "Board thickness", "table:caliper",          # 13 Dec: asked with the flutes, our recommendation in grey
           "Whole board, liners included (not the flute alone); sets the outside size and the blank"),
      ]},
@@ -636,7 +638,7 @@ ESSENTIALS = [
 MONTHLY = [        # Q7: every mill price (what is bought by the kg, m² or sheet and moves with the market); a mirror, never a move
     # corrugated
     "materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade_extra",          # 16 Dec (FACTORY_FIRST): stock ticks are not prices
-    "materials.white_top_by_bf", "materials.duplex_grey_by_bf", "materials.duplex_white_by_bf", "materials.duplex_per_kg", "materials.duplex_white_back_per_kg",
+    "materials.white_top_per_kg", "materials.white_top_by_bf", "materials.duplex_grey_per_kg", "materials.duplex_grey_by_bf", "materials.duplex_white_back_per_kg", "materials.duplex_white_by_bf",     # 16 Dec (DUPLEX_KINDS): each paper's own price
     "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "board_rates.inward_freight_pct",
     # mono carton
@@ -1334,7 +1336,7 @@ START_NEEDED = {
     "rigid.make_per_box_by_design",      # 15 Dec (rigid v1): making ₹ a box for each design made, while the Making Quick prices
     "rigid.print.digital_card_per_m2", "rigid.print.screen_card_setup", "rigid.print.screen_card_per_1000", "rigid.print.offset_per_1000",
     # mill prices (founder, 13 Dec: needed)
-    "materials.paper_bf", "materials.starch_per_kg",
+    "materials.paper_bf", "materials.starch_per_kg", "materials.white_top_per_kg",      # 16 Dec (DUPLEX_KINDS M10): white-top's own price
     "board_rates.ply_3", "board_rates.ply_5", "board_rates.ply_7", "board_rates.ply_9",
     "making.corrugation_by_qty", "making.conversion_per_kg", "carton.boards", "rigid.boards", "rigid.wraps",
     # the Printing and Punching summaries (13 Dec, P2): a first column from 1 box
@@ -1487,9 +1489,35 @@ def duplex_needed(raw, made):
     if "corrugated" not in made:
         return []
     m = (raw or {}).get("materials") or {}
-    priced = any(_num(m.get(k)) for k in ("duplex_per_kg", "duplex_grey_per_kg", "duplex_white_back_per_kg")) \
-        or any(_num(v) for t in ("duplex_grey_by_bf", "duplex_white_by_bf") for v in ((m.get(t) or {}).values() if isinstance(m.get(t), dict) else []))
-    return ["materials.duplex_per_kg"] if duplex_used(raw) and not priced else []
+    out = []                                               # 16 Dec (DUPLEX_KINDS_MATRIX K5): each back offered, its own price (or every BF priced)
+    bfs = list(m.get("paper_bf") or {}) if isinstance(m.get("paper_bf"), dict) else []
+    for kind, flat, tab in (("duplex_grey", "duplex_grey_per_kg", "duplex_grey_by_bf"), ("duplex_white", "duplex_white_back_per_kg", "duplex_white_by_bf")):
+        if kind not in duplex_kinds_used(raw):
+            continue
+        t = m.get(tab) if isinstance(m.get(tab), dict) else {}
+        if not (_num(m.get(flat)) or _num(m.get("duplex_per_kg")) or (bfs and all(_num(t.get(b)) for b in bfs))):
+            out.append(f"materials.{flat}")
+    return out
+
+
+def duplex_kinds_used(raw):
+    """The duplex backs a factory offers: a duplex face ticked, or an offered grade with that paper."""
+    full = pricing.full_rate_card(raw)
+    cap, m = full["capability"], full["materials"]
+    out = {f for f in (cap.get("outside_faces") or []) + (cap.get("inside_faces") or []) if str(f).startswith("duplex")}
+    for g in (m.get("grades") or {}).values():
+        if isinstance(g, dict) and g.get("offered", True) is not False and g.get("top_gsm") is not None:
+            out |= {f for f in pricing.grade_faces(g, m) if str(f).startswith("duplex")}
+    return out
+
+
+def paper_prices_needed(raw):
+    """16 Dec (DUPLEX_KINDS_MATRIX K5): checked on every publish: a duplex back offered with no price of its own
+    would have every quote on it refused. [(path, label)]."""
+    if "corrugated" not in pricing.materials_offered(raw):
+        return []
+    labels = {"materials.duplex_grey_per_kg": "Duplex, grey back", "materials.duplex_white_back_per_kg": "Duplex, white back"}
+    return [(p, labels[p]) for p in duplex_needed(raw, pricing.materials_offered(raw))]
 
 
 def duplex_used(raw):
@@ -1621,6 +1649,9 @@ def blank_paths(raw):
                 continue
             if not isinstance(_raw_get(raw, f"capability.{key_}_by_type.{ty}"), list):
                 out.append([["capability", f"{key_}_by_type", ty], None])
+    for k_ in ("outside_faces", "inside_faces"):              # 16 Dec (DUPLEX_KINDS, NEW_FACTORY_START): papers start as brown kraft only
+        if not isinstance(_raw_get(raw, f"capability.{k_}"), list):
+            out.append([["capability", k_], ["kraft"]])
     for k_ in ("wraps", "closures", "inserts"):
         if not isinstance(_raw_get(raw, f"capability.rigid.{k_}"), list):
             out.append([["capability", "rigid", k_], None])

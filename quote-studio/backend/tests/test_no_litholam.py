@@ -156,17 +156,17 @@ class Others(unittest.TestCase):
         raw = {"capability": {"materials": ["corrugated"]}, "materials": {"papers_stocked": {"kraft": {}, "white_top": [], "duplex": [200]}}}
         self.assertNotIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))      # 16 Dec (user): stocked but no duplex face or grade: not needed
         raw["capability"]["outside_faces"] = ["kraft", "duplex_grey"]
-        self.assertIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))
+        self.assertIn("materials.duplex_grey_per_kg", catalog.own_rates_needed(raw))      # 16 Dec (DUPLEX_KINDS): each back its own price
         raw["capability"]["outside_faces"] = ["kraft"]
         raw["materials"]["grades"] = {"g": {"top_gsm": 250, "top_paper": "duplex_white"}}
-        self.assertIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))
+        self.assertIn("materials.duplex_white_back_per_kg", catalog.own_rates_needed(raw))
 
     def test_no_page_asks_for_the_old_top_sheet_price(self):              # 16 Dec (user): "always taking 46 ... changing it is not affecting"
         fields = {f[0] for s in catalog.RATE_SECTIONS for f in s["fields"]}
         for lst in (fields, catalog.MONTHLY, catalog.ESSENTIALS, catalog.START_NEEDED):
             self.assertNotIn("materials.top_sheet_per_kg", lst)
         self.assertNotIn("function duplexRate", JS)
-        self.assertIn("row('Duplex', 'duplex', null, get(S.draft, 'materials.duplex_per_kg'))", JS)
+        self.assertIn("...dupKinds.map(([k, t, flatP]) => row(t, k, null, get(S.draft, flatP)))", JS)      # 16 Dec (DUPLEX_KINDS M1): a row for each back
 
     def test_quote_a_job_prices_the_outside_paper_picked(self):
         import server

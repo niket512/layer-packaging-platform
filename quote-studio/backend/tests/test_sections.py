@@ -87,7 +87,7 @@ class TestEssentials(unittest.TestCase):
         self.assertNotIn("materials.grades", catalog.ESSENTIALS)
 
     def test_monthly_holds_only_mill_prices(self):
-        allowed = ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade", "materials.white_top_by_bf", "materials.duplex_",
+        allowed = ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade", "materials.white_top_by_bf", "materials.white_top_per_kg", "materials.duplex_",
                    "materials.starch_per_kg", "board_rates.", "carton.boards", "materials.top_sheet_per_kg", "rigid.boards",
                    "rigid.wraps", "rigid.inside.")
         for p in catalog.MONTHLY:

@@ -92,7 +92,7 @@ FLOW_V2_MOVED = {"making.min_job_value", "capability.min_qty", "carton.min_qty",
 PROFILE_FIELDS = {"profile.certifications", "profile.testing_lab", "profile.samples",
                   "capability.diecut_max_mm", "carton.folder_gluer.min_mm", "carton.folder_gluer.max_mm",
                   "rigid.machine.min_mm", "rigid.machine.max_mm"}   # profile and machine limits (13 Dec, BUILD_PLAN phase 5)
-Q2_REMOVED = {"materials.white_top_per_kg", "geometry.blank_allowance_mm", "printing.offset_per_1000", "finishing.foil_block",
+Q2_REMOVED = {"geometry.blank_allowance_mm", "printing.offset_per_1000", "finishing.foil_block",
               "finishing.foil_per_1000", "rigid.extras.magnet_each", "rigid.extras.magnet_fit", "rigid.extras.ribbon_per_m",
               "rigid.extras.ribbon_fit", "calibration.factor", "materials.rates_updated", "carton.die.base",
               "carton.die.rule_per_inch"}      # Quotation phase Q2 (13 Dec): off the page; the engine still reads saved values

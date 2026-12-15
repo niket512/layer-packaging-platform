@@ -1199,7 +1199,7 @@ def _paper_problems(full):
             bad.append(f"materials.{f}")
         elif isinstance(t, dict):
             bad += [f"materials.{f}.{k}" for k, v in t.items() if not str(k).isdigit() or (v is not None and (isinstance(v, bool) or not _isnum(v) or v < 0))]
-    for f in ("duplex_per_kg", "duplex_white_back_per_kg"):
+    for f in ("duplex_per_kg", "duplex_white_back_per_kg", "duplex_grey_per_kg"):
         x = m.get(f)
         if x is not None and (not _isnum(x) or x < 0):
             bad.append(f"materials.{f}")
@@ -1700,7 +1700,7 @@ def _isnum(x):
 
 def _papers_ok(ps):
     """papers_stocked: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]}, GSMs in the grade range."""
-    if not isinstance(ps, dict) or any(k not in ("kraft", "white_top", "duplex", "prices") for k in ps):
+    if not isinstance(ps, dict) or any(k not in ("kraft", "white_top", "duplex", "duplex_grey", "duplex_white", "prices") for k in ps):
         return False
     pr = ps.get("prices", {})
     rate_ok = lambda d: isinstance(d, dict) and all(str(k).isdigit() and (v is None or _isnum(v) and v >= 0)
@@ -1715,7 +1715,7 @@ def _papers_ok(ps):
     kr = ps.get("kraft", {})
     if not isinstance(kr, dict) or any(not str(b).isdigit() or not gsm_ok(v) for b, v in kr.items()):
         return False
-    return all(gsm_ok(ps.get(k, [])) for k in ("white_top", "duplex"))
+    return all(gsm_ok(ps.get(k, [])) for k in ("white_top", "duplex", "duplex_grey", "duplex_white"))
 GRADE_LAYERS = ("top_gsm", "top_bf", "medium_gsm", "medium_bf", "inner_gsm", "inner_bf")
 GRADE_MIDDLE = ("middle_gsm", "middle_bf", "middle2_gsm", "middle2_bf")     # optional, 5/7/9-ply middle liners
 GRADE_FLUTE2 = ("medium2_gsm", "medium2_bf")     # optional, 5-ply and up (in ply5): the 2nd and later flutes' paper
@@ -2190,6 +2190,8 @@ def stock_warnings(rc):
             continue
         for paper, bf, gsm, layer in papers:
             have = (ps.get("kraft") or {}).get(str(int(bf)), []) if paper == "kraft" else ps.get(paper) or []
+            if paper == "duplex" and not have:                # 16 Dec (DUPLEX_KINDS M1): a list for each back
+                have = (ps.get("duplex_grey") or []) + (ps.get("duplex_white") or [])
             if gsm not in have:
                 what = f"{gsm:g} GSM {bf:g} BF kraft" if paper == "kraft" else f"{gsm:g} GSM {TOP_PAPERS[paper].lower()}"
                 out.append({"grade": key, "layer": layer, "paper": paper, "bf": bf, "gsm": gsm,
@@ -2590,13 +2592,11 @@ def duplex_rate(m, back=None, bf=None):
         v = None
     if _isnum(v):
         return v
-    if back == "white" and _isnum(m.get("duplex_white_back_per_kg")):
-        return m["duplex_white_back_per_kg"]
-    if back == "grey" and _isnum(m.get("duplex_grey_per_kg")):
-        return m["duplex_grey_per_kg"]
-    if back is None and m.get("duplex_back") == "white" and _isnum(m.get("duplex_white_back_per_kg")):
-        return m["duplex_white_back_per_kg"]
-    return m["duplex_per_kg"] if _isnum(m.get("duplex_per_kg")) else None     # 16 Dec (C4): never the hidden top-sheet price
+    kind = back or ("white" if m.get("duplex_back") == "white" else "grey")       # 16 Dec (DUPLEX_KINDS_MATRIX K4): each back its own price
+    flat = m.get("duplex_white_back_per_kg" if kind == "white" else "duplex_grey_per_kg")
+    if _isnum(flat):
+        return flat
+    return m["duplex_per_kg"] if _isnum(m.get("duplex_per_kg")) else None     # an old card not yet written out (K6); never the other back's own price
 
 
 OUTSIDE_FACES = {"kraft": "Brown kraft", "golden": "Golden kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back",
@@ -2964,6 +2964,11 @@ def card_for_form(rc):
         full["capability"]["flute_combos"] = derived_combos(full)
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
+    m_ = full["materials"]                                  # 16 Dec (DUPLEX_KINDS_MATRIX K6): each back its own price, written out from the old one
+    if _isnum(m_.get("duplex_per_kg")):
+        for k_ in ("duplex_grey_per_kg", "duplex_white_back_per_kg"):
+            if not _isnum(m_.get(k_)):
+                m_[k_] = m_["duplex_per_kg"]
     rg_r = full.get("rigid")                               # RIGID_BOARDS_MATRIX B4: the boards written out as rows, so a save keeps every price
     if isinstance(rg_r, dict) and not isinstance(rg_r.get("boards"), list):
         rg_r["boards"] = board_rows_for_form(full)

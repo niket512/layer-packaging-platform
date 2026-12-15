@@ -91,7 +91,7 @@ class MonthlyMirror(unittest.TestCase):
         m = catalog.MONTHLY
         self.assertEqual(len(m), len(set(m)))
         for p in ("materials.paper_bf", "materials.paper_gsm_extra", "materials.kraft_shade_extra",
-                  "materials.white_top_by_bf", "materials.duplex_per_kg", "materials.duplex_white_back_per_kg",
+                  "materials.white_top_by_bf", "materials.white_top_per_kg", "materials.duplex_grey_per_kg", "materials.duplex_white_back_per_kg",
                   "materials.starch_per_kg", "board_rates.unit", "board_rates.ply_3", "board_rates.ply_9", "board_rates.inward_freight_pct",
                   "carton.boards", "rigid.boards", "rigid.wraps",
                   "rigid.inside.paper_per_m2", "rigid.inside.gold_per_m2"):

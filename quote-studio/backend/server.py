@@ -1492,6 +1492,11 @@ def h_maker_put(m, body):
         if need:
             raise ApiError(400, "Fill these in before you publish: " + ", ".join(lbl for _p, lbl in need[:8]) + (f" and {len(need) - 8} more" if len(need) > 8 else ""),
                            {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})
+    if cur.get("rates_set_at"):                      # 16 Dec (DUPLEX_KINDS_MATRIX K5): checked on every publish, not just the first
+        need = catalog.paper_prices_needed(data)
+        if need:
+            raise ApiError(400, "Price these papers before you publish: " + ", ".join(lbl for _p, lbl in need),
+                           {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})
     bad = pricing.validate_rate_card(data)
     if bad:
         raise ApiError(400, "These rates need a number: " + ", ".join(bad), {"fields": bad})
