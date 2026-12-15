@@ -74,6 +74,24 @@ class EveryNumberAddsUp(unittest.TestCase):
                 self.assertAlmostEqual(money(row(w["8 · Order"], "Before GST")[2]), out["terms"]["total_before_gst"], delta=1, msg=(typ, q))
 
 
+class BoardInTheBox(unittest.TestCase):
+    def test_the_area_in_one_box_is_shown_and_adds_up(self):              # 16 Dec (user): "where does 0.1747 m² come from?"
+        for typ in ("corrugated", "carton"):
+            for dims in ([200, 150, 60], [250, 180, 80]):
+                rc = kaveri()
+                out = pricing.quote({**SPECS[typ], "inner_dims": dims, "quantity": 1000}, rc)
+                drc = pricing.with_carton_die(pricing.effective_card(rc), out["spec"])
+                w = {x["title"]: x for x in pricing.debug_trace(out, out["spec"], drc)}
+                r = row(w["1 · Box size"], "Board in the box (die outline)")
+                blank, cut = [float(x) for x in re.findall(r"[\d.]+", r[1])[:2]]
+                net = money(r[2])
+                self.assertAlmostEqual(blank - cut, net, delta=0.0002, msg=(typ, dims))
+                self.assertAlmostEqual(blank, money(row(w["1 · Box size"], "Blank area")[2]), delta=0.0001)
+                self.assertAlmostEqual(net, out["geometry"]["net_m2"], delta=0.0001)
+                if typ == "corrugated":
+                    self.assertIn(f"{net:.4f} m² board in the box (section 1)", row(w["3 · Board per m²"], "Board in one box")[1])
+
+
 class CartonBoard(unittest.TestCase):
     def test_board_per_m2_from_gsm_and_rupees_a_kg(self):
         rc = kaveri()

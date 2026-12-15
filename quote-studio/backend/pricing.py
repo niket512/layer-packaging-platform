@@ -6111,7 +6111,9 @@ def _debug_trace(out, s, rc):
         ["Blank allowance", f"4 × {f(t, 1)}", f"{f(4 * t, 1)} mm"] if al and al.get("allowance_len") is None and al.get("allowance_deckle") is None else
         (["Blank allowance", "your by-ply row", f"{al['allowance_len']} × {al['allowance_deckle']} mm"] if al else None),
         *_panel_rows(geo, f),
-        ["Blank area", f"{mm(geo['blank_mm'][0])} × {mm(geo['blank_mm'][1])} ÷ 1,000,000", f"{f(geo['blank_m2'], 4)} m²"]])
+        ["Blank area", f"{mm(geo['blank_mm'][0])} × {mm(geo['blank_mm'][1])} ÷ 1,000,000", f"{f(geo['blank_m2'], 4)} m²"],
+        ["Board in the box (die outline)", f"blank {f(geo['blank_m2'], 4)} − cut-aways {f(geo['blank_m2'] - geo['net_m2'], 4)} (corners, slots, flap gaps: scrap)",
+         f"{f(geo['net_m2'], 4)} m²"] if geo.get("net_m2") else None])
     if lay:
         bw, bh = (geo["blank_mm"][1], geo["blank_mm"][0]) if lay.get("rotated") else geo["blank_mm"]
         press = (s["print_method"] == "offset" and not geo.get("litho_seam")) or card
@@ -6139,7 +6141,7 @@ def _debug_trace(out, s, rc):
             rows.append([l_["role"], f"{gx} g/m² × {rs(pk, 0) if float(pk).is_integer() else rs(pk)}/kg ÷ 1000", f"₹{f(g_ * pk / 1000, 3)}/m²"])
         gf = board.get("grade_factor", 1)
         rows.append(["Board weight", " + ".join(f"{l_.get('gsm', 0):g}" for l_ in board["layers"]) + " g/m² ÷ 1000", f"{f(board['kg_m2'], 3)} kg/m²"])
-        rows.append(["Board in one box", f"{f(board['kg_m2'], 3)} kg/m² × {f(geo['net_m2'], 4)} m² of box", f"{f(board['kg_m2'] * geo['net_m2'] * 1000, 0)} g"])
+        rows.append(["Board in one box", f"{f(board['kg_m2'], 3)} kg/m² × {f(geo['net_m2'], 4)} m² board in the box (section 1)", f"{f(board['kg_m2'] * geo['net_m2'] * 1000, 0)} g"])
         rows.append(["Board price", " + ".join(f(l_.get("gsm", 0) * l_.get("per_kg", 0) / 1000, 3) for l_ in board["layers"]) + (f" × {gf}" if gf != 1 else ""),
                      f"₹{f(board['inr_m2'], 3)}/m²"])
         sec("3 · Board per m²", rows)
