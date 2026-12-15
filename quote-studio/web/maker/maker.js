@@ -5386,7 +5386,9 @@ function fillResult() {
     $('qjdl')?.replaceChildren(ph('—'));
     $('qjprice')?.replaceChildren(el('div', { class: 'panel-card' }, el('div', { class: 'qjk' }, 'Price'),
       el('h2', { class: 'qjno' }, 'You can\'t make this box with your current setup'),
-      el('div', { class: 'flags' }, q.cannot.map(c => el('div', { class: 'flag no' }, c)))));
+      el('div', { class: 'flags' }, q.cannot.map(c => el('div', { class: 'flag no' }, c))),
+      S.tests[S.testType]?.sheet_override ? el('button', { type: 'button', class: 'btn line sm', onclick: () => {      // 16 Dec: their own layout was refused: one tap back to ours
+        delete S.tests[S.testType].sheet_override; saveTests(); priceSoon(); } }, 'Use our layout') : null));
     $('qjsplit')?.replaceChildren(); $('qjtext')?.replaceChildren(); $('qjmore')?.replaceChildren();
     fillBar();
     return;

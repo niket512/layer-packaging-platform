@@ -3557,7 +3557,7 @@ def layout_options(s, rc, geo, route=None):
         grip = offset_gripper(rc)
         mg_ = {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"), "end_trim": _geo(rc, "sheet_end_trim_mm"), "gripper": grip}
         if own_ups(s.get("sheet_override")):
-            return [custom_layout(bw, bh, s["sheet_override"], mg_)]       # UPS_EDIT_MATRIX: the factory's own layout for this quote
+            return [custom_layout(bw, bh, s["sheet_override"], mg_, [min(mx[0], pmx[0]), min(mx[1], pmx[1])])]   # UPS_EDIT_MATRIX: its own layout
         return [{**lay, "margins": {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"), "end_trim": _geo(rc, "sheet_end_trim_mm"),
                                     "gripper": grip, "offset_board": True}}
                 for lay in dieline.layouts(bw, bh, min(mx[0], pmx[0]), min(mx[1], pmx[1]), max(mn[0], pmn[0]), max(mn[1], pmn[1]),
@@ -3571,7 +3571,7 @@ def layout_options(s, rc, geo, route=None):
             wg = ((rc.get("rigid") or {}).get("wrap_gap_mm"))
             press["gap"] = wg if _isnum(wg) else _geo(rc, "press_gap_mm")
         if own_ups(ov):
-            return [custom_layout(bw, bh, ov, press)]                # UPS_EDIT_MATRIX: the factory's own layout (card, on flute, a rigid wrap)
+            return [custom_layout(bw, bh, ov, press, cap["press_max_mm"])]      # UPS_EDIT_MATRIX: its own layout (card, on flute, a rigid wrap)
         if card and isinstance(ov, dict) and isinstance(ov.get("sheet_mm"), (list, tuple)) and len(ov["sheet_mm"]) == 2:
             return [_override_layout(s, rc, bw, bh, ov, card=True)]        # 15 Dec: the sheet and ups typed for this carton quote
         std = cap.get("press_sheets_in") or []
@@ -3591,7 +3591,8 @@ def layout_options(s, rc, geo, route=None):
     ov = s.get("sheet_override")
     if own_ups(ov):                                           # UPS_EDIT_MATRIX: the factory's own layout for this quote
         return [custom_layout(bw, bh, ov, {"gap": _geo(rc, "sheet_gap_mm"), "trim": _geo(rc, "sheet_trim_mm"),
-                                           "end_trim": _geo(rc, "sheet_end_trim_mm"), "gripper": _num(_geo(rc, "sheet_gripper_mm"))})]
+                                           "end_trim": _geo(rc, "sheet_end_trim_mm"), "gripper": _num(_geo(rc, "sheet_gripper_mm"))},
+                              route_max_sheet(rc, route) if route else cap["max_sheet_mm"])]
     if isinstance(ov, dict) and isinstance(ov.get("sheet_mm"), (list, tuple)) and len(ov["sheet_mm"]) == 2:
         return [_override_layout(s, rc, bw, bh, ov)]          # 13 Dec (P3): the factory typed its own sheet and ups for this quote
     mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
@@ -3608,7 +3609,7 @@ def own_ups(ov):
     return isinstance(ov, dict) and isinstance(ov.get("cols"), int) and isinstance(ov.get("rows"), int) and ov["cols"] >= 1 and ov["rows"] >= 1
 
 
-def custom_layout(bw, bh, ov, margins):
+def custom_layout(bw, bh, ov, margins, max_mm=None):
     """The factory's own across × along (blank turned or not) for one quote. The sheet is worked out from the blank, gaps, trims
     and gripper, or is the sheet it typed (E1, U1). A typed sheet the blanks don't fit still prices; `short_mm` says by how much
     and `fits` is False, so the quote is flagged for review (E3)."""
@@ -3628,7 +3629,16 @@ def custom_layout(bw, bh, ov, margins):
             "sheet_m2": round(area, 4), "m2_per_box": round(area / n, 5), "utilisation": round(min(1.0, n * bw * bh / (sheet[0] * sheet[1])), 3),
             "override": True, "own_ups": True, "sheet_typed": typed, "need_mm": [round(x, 1) for x in need],
             "short_mm": [round(x, 1) for x in short], "fits": max(short) <= 0.5,
-            "margins": {"gap": gap, "trim": trim, "end_trim": et, "gripper": grip}}
+            "margins": {"gap": gap, "trim": trim, "end_trim": et, "gripper": grip},
+            # 16 Dec (user): a layout bigger than the largest sheet the machine runs (or the sheet bought) is refused, never priced
+            **({"too_big": True, "max_mm": [round(x, 1) for x in max_mm]} if _too_big(sheet, max_mm) else {})}
+
+
+def _too_big(sheet, max_mm):
+    if not (isinstance(max_mm, (list, tuple)) and len(max_mm) == 2 and all(_isnum(x) and x > 0 for x in max_mm)):
+        return False
+    a, b = sorted(sheet), sorted(max_mm)
+    return a[0] > b[0] + 1 or a[1] > b[1] + 1
 
 
 def _override_layout(s, rc, bw, bh, ov, card=False):
@@ -4237,7 +4247,7 @@ def _rigid_layouts(s, rc, rg):
         row = {"name": p["name"], "count": p["count"], "board": None, "wrap": None, "wrap_mm": p.get("wrap_mm")}
         mine = (((s.get("sheet_override") or {}).get("parts") or {}).get(p["name"]) or {})      # UPS_EDIT_MATRIX U5: a part's own layout
         if p.get("board_mm"):
-            row["board"] = (custom_layout(p["board_mm"][0], p["board_mm"][1], mine["board"], {"gap": RIGID_BOARD_GAP_MM, "trim": RIGID_BOARD_TRIM_MM})
+            row["board"] = (custom_layout(p["board_mm"][0], p["board_mm"][1], mine["board"], {"gap": RIGID_BOARD_GAP_MM, "trim": RIGID_BOARD_TRIM_MM}, [sw, sh])
                             if own_ups(mine.get("board")) else
                             dieline.best_layout(p["board_mm"][0], p["board_mm"][1], sw, sh, gap=RIGID_BOARD_GAP_MM, trim=RIGID_BOARD_TRIM_MM) or False)
         if p.get("wrap_mm"):
@@ -4676,6 +4686,13 @@ def _quote_rigid(s, rc, maker, breaks):
     q_main = s["quantity"]
     br = breaks or s.get("quantity_breaks") or default_breaks(q_main)
     br = sorted(set([q_main] + [int(b) for b in br if b]))
+    big = [(l["name"], k, l[k]) for l in lays for k in ("board", "wrap") if isinstance(l.get(k), dict) and l[k].get("too_big")]
+    if big:                                            # 16 Dec (user): a part's own layout bigger than the sheet it is cut from: refused
+        n_, k_, L_ = big[0]
+        out.update(can_make=False, status_hint="cannot",
+                   cannot=[f"Your {n_} {k_} layout needs a {L_['sheet_mm'][0]:g} × {L_['sheet_mm'][1]:g} mm sheet; the largest is "
+                           f"{L_['max_mm'][0]:g} × {L_['max_mm'][1]:g} mm. Fewer across or along, or turn the piece"])
+        return out
     short = [l["name"] for l in lays for k in ("board", "wrap") if isinstance(l.get(k), dict) and l[k].get("own_ups") and not l[k].get("fits")]
     if short:                                          # UPS_EDIT_MATRIX E3: a part's own layout that doesn't fit still prices; flagged
         out["review"] = list(out.get("review") or []) + [f"Your layout for {', '.join(short)} doesn't fit the sheet: the price follows your layout. Check it."]
@@ -4876,6 +4893,13 @@ def quote(spec, rate_card, maker=None, breaks=None):
         out["review"] = review = review + [n for n in geo2["big_notes"]]
         out["status_hint"] = "needs_review"
     _, route, src, layout = plan
+    if layout.get("too_big"):                          # 16 Dec (user): their layout can't run on the machine at all
+        out.update(can_make=False, status_hint="cannot", layout=layout,
+                   cannot=[(f"Your sheet is {layout['sheet_mm'][0]:g} × {layout['sheet_mm'][1]:g} mm" if layout.get("sheet_typed") else
+                            f"Your layout needs a {layout['sheet_mm'][0]:g} × {layout['sheet_mm'][1]:g} mm sheet")
+                           + f"; the largest you can run is {layout['max_mm'][0]:g} × {layout['max_mm'][1]:g} mm. "
+                           + ("Use a smaller sheet" if layout.get("sheet_typed") else "Fewer across or along, or turn the blank")])
+        return out
     if layout.get("own_ups") and not layout.get("fits"):     # UPS_EDIT_MATRIX E3
         out["review"] = list(out["review"]) + [f"Your layout needs {layout['need_mm'][0]:g} × {layout['need_mm'][1]:g} mm; your sheet is "
                                                f"{layout['sheet_mm'][0]:g} × {layout['sheet_mm'][1]:g}: the price follows your layout. Check it."]

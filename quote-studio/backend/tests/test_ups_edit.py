@@ -77,6 +77,27 @@ class E3Fit(unittest.TestCase):
             self.assertIsNone(server._clean_sheet_override(ov), ov)
 
 
+class TooBigForTheMachine(unittest.TestCase):           # 16 Dec (user): "yes add that check"
+    def test_refused_on_every_type(self):
+        for name, ov in (("corrugated", {"cols": 5, "rows": 2, "rotated": False}), ("corr_offset", {"cols": 3, "rows": 2, "rotated": False}),
+                         ("card", {"cols": 6, "rows": 2, "rotated": False}), ("card", {"cols": 2, "rows": 1, "rotated": False, "sheet_mm": [2000, 500]})):
+            sp, _ = server.test_brief({**SPECS[name], "sheet_override": ov}, RAW)
+            q = pricing.quote(sp, RAW)
+            self.assertFalse(q["can_make"], (name, ov))
+            self.assertRegex(q["cannot"][0], r"the largest you can run is [\d.]+ × [\d.]+ mm", (name, ov))
+        sp, _ = server.test_brief({**RIGID, "sheet_override": {"parts": {"Base": {"board": {"cols": 5, "rows": 4, "rotated": False}}}}}, RAW)
+        q = pricing.quote(sp, RAW)
+        self.assertFalse(q["can_make"])
+        self.assertIn("Your Base board layout needs", q["cannot"][0])
+
+    def test_a_refused_layout_has_a_way_back(self):
+        self.assertIn("}, 'Use our layout') : null));", JS)
+
+    def test_inside_the_machine_still_prices(self):
+        q = priced({**SPECS["corrugated"], "sheet_override": {"cols": 3, "rows": 2, "rotated": False}})
+        self.assertNotIn("too_big", q["layout"])
+
+
 class U5EveryType(unittest.TestCase):
     def test_rigid_parts(self):
         q = priced(RIGID)
