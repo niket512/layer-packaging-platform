@@ -1020,6 +1020,18 @@ def validate_rate_card(rc):
                 continue
             if isinstance(x, bool) or not isinstance(x, (int, float)) or not lo <= x <= hi:
                 bad.append(f"{p}.{f}")
+        for side in ("top_by_paper", "inner_by_paper"):         # 17 Dec (TOP_PAPERS G1): the liner in another paper, each cell optional
+            cells = g.get(side)
+            if cells is None:
+                continue
+            if not isinstance(cells, dict) or any(f not in LINER_FACES or not isinstance(c, dict) for f, c in cells.items()):
+                bad.append(f"{p}.{side}")
+                continue
+            for f, c in cells.items():
+                for k, (lo, hi) in (("gsm", GSM_RANGE), ("bf", BF_RANGE)):
+                    x = c.get(k)
+                    if x is not None and (isinstance(x, bool) or not _isnum(x) or not lo <= x <= hi or (k == "bf" and f != "white_top")):
+                        bad.append(f"{p}.{side}.{f}.{k}")
         p5 = g.get("ply5")
         if p5 is not None and not isinstance(p5, dict):
             bad.append(f"{p}.ply5")
@@ -2697,6 +2709,60 @@ def white_top_bf_for(m, bf):
     return min(bfs, key=lambda b: (abs(b - bf), -b))
 
 
+LINER_FACES = ("white_top", "duplex_grey", "duplex_white")      # 17 Dec (TOP_PAPERS G1): a grade's liner in another paper
+
+
+def stock_gsm_pick(m, face, bf, gsm):
+    """G3: the GSM of `face` a grade's liner runs on when the grade doesn't say: the lightest stocked at or above the grade's
+    GSM, else the heaviest stocked; nothing stocked = the grade's GSM (as before). White-top reads its BF's row (Part 1, W1)."""
+    ps = m.get("papers_stocked") if isinstance(m.get("papers_stocked"), dict) else {}
+    if face == "white_top":
+        lst = ((ps.get("white_top_bf") or {}) if isinstance(ps.get("white_top_bf"), dict) else {}).get(str(int(bf))) if _isnum(bf) else None
+    else:
+        lst = ps.get(face)
+    lst = sorted(x for x in (lst or []) if _isnum(x))
+    if not lst or not _isnum(gsm):
+        return gsm
+    up = [x for x in lst if x >= gsm]
+    return up[0] if up else lst[-1]
+
+
+def liner_in(m, grade, side, face, gsm, bf):
+    """G1 / G3: (gsm, bf) of a grade's top ('o') or inner ('i') liner run in `face`, when that isn't the grade's own paper:
+    the grade's cell for that paper (top_by_paper / inner_by_paper), a blank cell picked from stock. Duplex has no BF (D4)."""
+    cells = grade.get("top_by_paper" if side == "o" else "inner_by_paper")
+    cell = cells.get(face) if isinstance(cells, dict) and isinstance(cells.get(face), dict) else {}
+    if face == "white_top":
+        bf_ = cell["bf"] if _isnum(cell.get("bf")) else white_top_bf_for(m, bf)
+        return (cell["gsm"] if _isnum(cell.get("gsm")) else stock_gsm_pick(m, face, bf_, gsm)), bf_
+    return (cell["gsm"] if _isnum(cell.get("gsm")) else stock_gsm_pick(m, face, None, gsm)), DUPLEX_STRENGTH_BF
+
+
+def with_job_liners(raw, fields):
+    """G7: Quote a job's own top / inner liner for this job (fields.top_liner / inner_liner: {gsm, bf}), on the paper picked;
+    written onto every grade of a copy of the card, so the job prices through the same path. The card passed in is never changed."""
+    if not isinstance(fields, dict):
+        return raw
+    sets = []
+    for key, side, face in (("top_liner", "top_by_paper", fields.get("outside_face")), ("inner_liner", "inner_by_paper", fields.get("inside_face"))):
+        v = fields.get(key)
+        if face in LINER_FACES and isinstance(v, dict):
+            cell = {k: v[k] for k, (lo, hi) in (("gsm", GSM_RANGE), ("bf", BF_RANGE)) if _isnum(v.get(k)) and lo <= v[k] <= hi
+                    and (k == "gsm" or face == "white_top")}
+            if cell:
+                sets.append((side, face, cell))
+    if not sets:
+        return raw
+    out = copy.deepcopy(raw)
+    for g in ((out.get("materials") or {}).get("grades") or {}).values():
+        if isinstance(g, dict):
+            for side, face, cell in sets:
+                g.setdefault(side, {})
+                if isinstance(g[side], dict):
+                    g[side][face] = {**(g[side].get(face) or {}), **cell}
+    return out
+
+
 def duplex_rate(m, back=None, bf=None, gsm=None):
     """C3: duplex ₹/kg: white back (when stocked and priced) → duplex_per_kg → the top sheet price (old cards).
     back ("grey" | "white", 14 Dec): the back a brief names, priced on its own; None = the card's one back, as before.
@@ -2922,17 +2988,24 @@ def board_build(s, rc):
             layers.append({"role": "Printed top sheet", "gsm": cb_["gsm"], "per_kg": cb_["layers"][0]["per_kg"], "corrugated": False,
                            "board_label": cb_["grade_label"]})
         elif i == 0 and top_kind == "duplex":
+            dface = "duplex_" + (obk or ("white" if m.get("duplex_back") == "white" else "grey"))
+            if gface != dface and not (paper == "duplex" and not ofc):                       # 17 Dec (G1 / G3): the grade's duplex cell, or from stock
+                gsm, _b = liner_in(m, grade, "o", dface, gsm, bf)
             layers.append({"role": "Duplex top liner", "gsm": gsm, "bf": DUPLEX_STRENGTH_BF, "per_kg": own("duplex", bf, gsm, duplex_rate(m, obk, gsm=gsm)),
                            "corrugated": True, "paper": "duplex"})
         elif i == 0 and top_kind == "white_top":
-            wbf = bf if gface == "white_top" else white_top_bf_for(m, bf)          # W3 / W4: its own BF
+            gsm, wbf = (gsm, bf) if gface == "white_top" else liner_in(m, grade, "o", "white_top", gsm, bf)      # W3 / W4, G1 / G3
             layers.append({"role": "White-top liner", "gsm": gsm, "bf": wbf, "per_kg": own("white_top", wbf, gsm, white_top_rate(m, wbf) + (light(gsm) if white_top_bfs(m) else 0)),
                            "corrugated": True, "paper": "white_top"})
         elif i == n_liners - 1 and i and inside == "duplex":           # C2: white inside, priced at that paper's rate
+            dface = "duplex_" + (ibk or ("white" if m.get("duplex_back") == "white" else "grey"))
+            ip_ = grade.get("inner_paper", "kraft")
+            if ip_ != dface and ip_ != "duplex":
+                gsm, _b = liner_in(m, grade, "i", dface, gsm, bf)
             layers.append({"role": "Duplex inner liner", "gsm": gsm, "bf": DUPLEX_STRENGTH_BF, "per_kg": own("duplex", bf, gsm, duplex_rate(m, ibk, gsm=gsm)),
                            "corrugated": True, "paper": "duplex", "inside": True})
         elif i == n_liners - 1 and i and inside == "white_top":
-            wbf = bf if grade.get("inner_paper") == "white_top" else white_top_bf_for(m, bf)
+            gsm, wbf = (gsm, bf) if grade.get("inner_paper") == "white_top" else liner_in(m, grade, "i", "white_top", gsm, bf)
             layers.append({"role": "White-top inner liner", "gsm": gsm, "bf": wbf,
                            "per_kg": own("white_top", wbf, gsm, white_top_rate(m, wbf) + (light(gsm) if white_top_bfs(m) else 0)), "corrugated": True,
                            "paper": "white_top", "inside": True})
