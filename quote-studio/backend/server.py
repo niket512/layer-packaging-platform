@@ -1984,6 +1984,14 @@ def h_maker_test(m, body):
         q["test"]["factory_assumed"] = catalog.assumptions(rc, q["test"]["box_type"], (q.get("spec") or {}).get("design")) if q["test"]["box_type"] else []
     except Exception:
         q["test"]["factory_assumed"] = []
+    try:                                              # 17 Dec (user): the value assumed for this job, not only the rule
+        sp_ = q.get("spec") or {}
+        cal = (q.get("geometry") or {}).get("caliper_mm") or (pricing.board_caliper(sp_["ply"], sp_["flute"]) if sp_.get("ply") and sp_.get("flute") else None)
+        for a_ in q["test"]["factory_assumed"]:
+            if a_["path"] == "geometry.blank_allowance_by_ply" and cal:
+                a_["value"] = f"4 × board thickness = 4 × {cal:g} mm = {4 * cal:g} mm on length and on width ({sp_.get('ply')}-ply {sp_.get('flute')}-flute)"
+    except Exception:
+        pass
     if q.get("can_make") and (q.get("board") or {}).get("layers") and q.get("geometry") and (q.get("spec") or {}).get("route") in ("corrugated", "litholam"):
         q["test"]["holds_kg"] = pricing.board_metrics(q["board"], q["geometry"], 1.0)["holds_kg"]      # Q10: the brand Board step's "Up to N kg"
     flds = body.get("fields") if isinstance(body.get("fields"), dict) else {}
