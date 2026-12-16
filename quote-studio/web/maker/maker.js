@@ -360,7 +360,7 @@ async function newMaker() {
   toast('Factory created. Fill in your factory and rates, then publish.');
 }
 
-function isDirty() { return JSON.stringify(S.draft) !== JSON.stringify(S.server.data); }
+function isDirty() { const { _confirmed, ...d } = S.draft || {}; return JSON.stringify(d) !== JSON.stringify(S.server.data); }      // R2: the marks are not a change
 
 // Which view has unpublished changes: Factory & capability owns profile, capability, every minimum order (corrugated,
 // carton, rigid and the minimum job value), where the corrugated board comes from and which operations are switched on;
@@ -372,7 +372,7 @@ function viewParts(d) {
       strip: d.carton?.strip_offered, hand: d.carton?.hand_paste, crash: d.carton?.folder_gluer?.crash_lock, colours: d.carton?.max_colours,
       stock: Object.fromEntries(Object.entries(d.carton?.boards || {}).map(([k, b]) => [k, [b?.offered, b?.gsm]])) },     // 15 Dec: Factory → Mono carton
     ops: Object.fromEntries(Object.entries(d.operations || {}).map(([k, o]) => [k, !!o?.offered])) };
-  delete d.profile; delete d.capability; delete d.dies;
+  delete d.profile; delete d.capability; delete d.dies; delete d._confirmed;
   if (d.carton) { delete d.carton.min_qty; delete d.carton.layout; delete d.carton.glue_flap_mm; delete d.carton.cut_methods; delete d.carton.strip_offered; delete d.carton.hand_paste; delete d.carton.max_colours;
     if (d.carton.folder_gluer) { delete d.carton.folder_gluer.min_mm; delete d.carton.folder_gluer.max_mm; delete d.carton.folder_gluer.crash_lock; }
     for (const b of Object.values(d.carton.boards || {})) if (b) { delete b.offered; delete b.gsm; } }
@@ -492,10 +492,13 @@ function paintOnboarding() {
 
 // N3: what a first publish sends. A needed field the factory has not answered (a tick, a choice or a size still at our typical value and
 // not confirmed) goes out blank, so the server can list what is missing; a published factory sends its draft as it is.
+const STOCK_TABLES = new Set(['carton.boards', 'rigid.boards', 'rigid.wraps']);
 function publishPayload() {
-  if (everPublished()) return S.draft;
   const out = clone(S.draft);
+  delete out._confirmed;                     // R2d: the marks are never published
+  if (everPublished()) return out;
   for (const [p, st] of Object.entries(S.cat.start || {})) if (st === 'needed') {
+    if (STOCK_TABLES.has(p)) continue;      // 17 Dec (BLOCKERS R1a): the stock goes as it is; the server asks each unpriced row itself (R1b)
     const v = get(out, p);
     if (v != null && unconfirmed(p, v)) setp(out, p, null);
   }
@@ -520,7 +523,8 @@ async function publish() {
     S.errPaths = [];
     saveFlow();
     S.draft = clone(S.server.data);                              // what was saved, plus the other page's edits on top
-    for (const ks of keep) setArr(S.draft, ks, clone(getArr(oldDraft, ks)));
+    for (const ks of keep) if (ks[0] !== '_confirmed') setArr(S.draft, ks, clone(getArr(oldDraft, ks)));
+    if (!everPublished() && oldDraft._confirmed) S.draft._confirmed = clone(oldDraft._confirmed);     // R2c: kept until the prices are published
     syncServerOwned();
     store(draftKey(), keep.length ? { data: S.draft, saved_at: Date.now() } : null);
     S.makers = await api.makers();
@@ -790,8 +794,15 @@ const startOf = p => {
   if (p === 'capability.carton_backings' && !madeTypes().includes('carton')) return null;      // the litho-lam tick under Corrugated board is optional; the mono carton list is needed
   return (S.cat.start || {})[p] || null;
 };
-const isConfirmed = p => !!flow().confirmed[p];
-const confirmPath = p => { if (!flow().confirmed[p]) { flow().confirmed[p] = true; saveFlow(); refreshOnboarding(); } };
+// 17 Dec (BLOCKERS R2): a "Looks right" mark is kept in this browser and in the draft itself (draft._confirmed), so Save draft carries it
+// to any device; it is never published (publishPayload strips it) and never counts as an unpublished change (viewParts, isDirty)
+const isConfirmed = p => !!flow().confirmed[p] || !!(S.draft?._confirmed || {})[p];
+const confirmPath = p => {
+  if (isConfirmed(p) && (S.draft?._confirmed || {})[p]) return;
+  flow().confirmed[p] = true; saveFlow();
+  if (S.draft && !everPublished()) { (S.draft._confirmed ||= {})[p] = true; store(draftKey(), { data: S.draft, saved_at: Date.now() }); }
+  refreshOnboarding();
+};
 const blankVal = v => v == null || v === '' || (Array.isArray(v) && !v.length) || (v && typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
 // still the factory's unanswered field: blank, or still exactly our typical value and not confirmed
 const hasBlankLeaf = v => (v && typeof v === 'object' ? Object.values(v).some(hasBlankLeaf) : v == null);     // an unanswered number, or a table row without its price

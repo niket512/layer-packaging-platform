@@ -131,3 +131,27 @@ class R25Bs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Blockers(unittest.TestCase):        # BLOCKERS_N1_R1_R2_MATRIX
+    def test_n1_no_machines_still_offers_designs(self):
+        k = copy.deepcopy(MAKERS["MK-KAVERI"])
+        base = len(pricing.maker_designs(pricing.full_rate_card(k)))
+        k["operations"] = {op: {**(v or {}), "offered": False} for op, v in pricing.full_rate_card(k)["operations"].items()}
+        self.assertIn("corrugated", pricing.machines_assumed(pricing.full_rate_card(k)))
+        self.assertGreater(len(pricing.maker_designs(pricing.full_rate_card(k))), 8)
+        o = server.test_options(k)
+        self.assertTrue(o["corrugated"]["designs"])
+        self.assertGreater(base, 0)
+
+    def test_r1_factory_merge_keeps_stock_and_rows(self):
+        cur = {"carton": {"boards": {"sbs": {"offered": False, "gsm": [], "per_kg": 82}}}, "rigid": {"boards": None}}
+        new = {"carton": {"boards": {"sbs": {"offered": True, "gsm": [300], "per_kg": None}}},
+               "rigid": {"boards": [{"kind": "greyboard", "mm": 2, "gsm": 1200, "per_kg": None}]}}
+        out = catalog.merge_part(cur, new, "factory")
+        self.assertEqual((out["carton"]["boards"]["sbs"]["offered"], out["carton"]["boards"]["sbs"]["gsm"]), (True, [300]))
+        self.assertEqual([(r["mm"], r["gsm"]) for r in out["rigid"]["boards"]], [(2, 1200)])
+        self.assertEqual(pricing.rigid_boards(pricing.full_rate_card({"capability": {"materials": ["rigid"]}, "rigid": {"boards": out["rigid"]["boards"]}})), [])     # R1c: never ₹44
+
+    def test_r2_marks_never_published(self):
+        self.assertIn('data.pop("_confirmed", None)', open(os.path.join(os.path.dirname(__file__), "..", "server.py")).read())

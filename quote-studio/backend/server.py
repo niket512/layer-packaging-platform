@@ -1522,6 +1522,7 @@ def h_maker_put(m, body):
     data = body.get("data")
     if not isinstance(data, dict):
         raise ApiError(400, "data must be an object")
+    data.pop("_confirmed", None)                     # 17 Dec (BLOCKERS R2d): "Looks right" marks live in the draft only, never the card
     part = body.get("part") if body.get("part") in ("factory", "quote") else None      # 17 Dec (F11): a page's own publish
     parts = dict((cur["data"] or {}).get("published_parts") or {})
     if part:

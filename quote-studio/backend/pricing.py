@@ -2395,6 +2395,7 @@ def design_ops(d):
 def styles_ready(rc):
     """Styles this factory both chooses to make and has the operations for."""
     rc = full_rate_card(rc) if "operations" not in rc else rc
+    rc = _assume_machines(rc)     # 17 Dec (BLOCKERS N1a): machines left unticked are assumed here as in pricing, so the design lists and the price agree
     ops = rc["operations"]
     out = []
     for st in rc["capability"]["styles"]:
@@ -3711,7 +3712,7 @@ def design_needs(rc, d):
 
 def maker_designs(rc):
     """Catalogue codes the factory makes: its own list, or (old cards) every design its styles and operations allow."""
-    rc = full_rate_card(rc)
+    rc = _assume_machines(full_rate_card(rc))     # 17 Dec (BLOCKERS N1a): machines left unticked are assumed, as in pricing
     return _folded_designs(rc) + rigid_designs(rc)
 
 
