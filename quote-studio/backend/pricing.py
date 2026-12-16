@@ -1011,7 +1011,7 @@ def validate_rate_card(rc):
         bad.append("capability.materials")                    # 15 Dec (R-D7): a rigid-only shop is allowed
     bad += _rigid_problems(full)
     dbm = full["capability"].get("designs_by_material")
-    if dbm is not None and (not isinstance(dbm, dict) or any(k not in MATERIALS or not isinstance(v, list)
+    if dbm is not None and (not isinstance(dbm, dict) or any(k not in MATERIALS or not (v is None or isinstance(v, list))     # null = not set
                                                              for k, v in dbm.items())):
         bad.append("capability.designs_by_material")
     bks = full["capability"].get("carton_backings")
@@ -1196,8 +1196,8 @@ def _rigid_problems(full):
         if v_ is not None and (isinstance(v_, bool) or not _isnum(v_) or not 0 <= v_ <= hi_):
             bad.append(f"rigid.{k_}")
     wg_ = ((full.get("capability") or {}).get("rigid") or {}).get("wrap_gsms")      # W1: {wrap: [gsm]}
-    if wg_ is not None and (not isinstance(wg_, dict) or any(k not in WRAP_LABEL or not isinstance(v, list) or any(not _isnum(x) or not 40 <= x <= 600 for x in v)
-                                                              for k, v in wg_.items())):
+    if wg_ is not None and (not isinstance(wg_, dict) or any(k not in WRAP_LABEL or v is not None and (not isinstance(v, list) or any(not _isnum(x) or not 40 <= x <= 600 for x in v))
+                                                              for k, v in wg_.items())):     # null = its one GSM
         bad.append("capability.rigid.wrap_gsms")
     for k_, w_ in ((r.get("wraps") or {}).items() if isinstance(r.get("wraps"), dict) else []):      # W2: One rate | By GSM
         if isinstance(w_, dict) and (w_.get("price_by") not in (None, "one", "gsm") or w_.get("gsm_rates") is not None and (
@@ -1248,7 +1248,7 @@ def _paper_problems(full):
         bad += [f"materials.white_top_by_bf.{k}" for k, v in wt.items()
                 if not str(k).isdigit() or (v is not None and (not _isnum(v) or v < 0))]
     pb_ = m.get("price_by")                                           # 17 Dec (PRICE_BASIS S1)
-    if pb_ is not None and (not isinstance(pb_, dict) or any(k not in PRICE_BY or v not in PRICE_BY[k] for k, v in pb_.items())):
+    if pb_ is not None and (not isinstance(pb_, dict) or any(k not in PRICE_BY or v is not None and v not in PRICE_BY[k] for k, v in pb_.items())):     # null = as before
         bad.append("materials.price_by")
     for f in ("duplex_grey_by_gsm", "duplex_white_by_gsm"):          # 17 Dec (TOP_PAPERS D2)
         t = m.get(f)
@@ -1272,9 +1272,9 @@ def _paper_problems(full):
         v_ = ((full or {}).get("capability") or {}).get(key_)
         if v_ is None:
             continue
-        ok_ = isinstance(v_, dict) and all(t in ("corrugated", "carton", "rigid") and isinstance(m, dict) and all(
+        ok_ = isinstance(v_, dict) and all(t in ("corrugated", "carton", "rigid") and (m is None or isinstance(m, dict) and all(
             k in PRINT_RULE_METHODS and (x is None or (isinstance(x, bool) if key_ == "pantone_by_method" else (_isnum(x) and 0 < x <= 12)))
-            for k, x in m.items()) for t, m in v_.items())
+            for k, x in m.items())) for t, m in v_.items())     # null = not set
         if not ok_:
             bad.append(f"capability.{key_}")
     for key, allowed in (("outside_faces", OUTSIDE_FACES), ("inside_faces", INSIDE_FACES)):          # 14 Dec
@@ -1840,7 +1840,8 @@ def _papers_ok(ps):
     """papers_stocked: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]}, GSMs in the grade range."""
     if not isinstance(ps, dict) or any(k not in ("kraft", "white_top", "white_top_bf", "duplex", "duplex_grey", "duplex_white", "prices") for k in ps):
         return False
-    ps = {k: v for k, v in ps.items() if v is not None}     # 17 Dec: a part left blank (null) is an empty part, never the wrong shape
+    ps = {k: ({b: g for b, g in v.items() if g is not None} if isinstance(v, dict) and k != "prices" else v)
+          for k, v in ps.items() if v is not None}     # 17 Dec: a part left blank (null) is an empty part, never the wrong shape
     pr = ps.get("prices", {})
     rate_ok = lambda d: isinstance(d, dict) and all(str(k).isdigit() and (v is None or _isnum(v) and v >= 0)
                                                      for k, v in d.items())
@@ -3340,7 +3341,8 @@ def card_for_form(rc):
     if flute_combos(full) is None:
         full["capability"]["flute_combos"] = derived_combos(full)
     if isinstance(full["materials"].get("papers_stocked"), dict):          # 17 Dec: a blank (null) part reads as absent everywhere
-        full["materials"]["papers_stocked"] = {k: v for k, v in full["materials"]["papers_stocked"].items() if v is not None}
+        full["materials"]["papers_stocked"] = {k: ({b_: g for b_, g in v.items() if g is not None} if isinstance(v, dict) and k != "prices" else v)
+                                               for k, v in full["materials"]["papers_stocked"].items() if v is not None}
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
     m_ = full["materials"]                                  # 16 Dec (DUPLEX_KINDS_MATRIX K6): each back its own price, written out from the old one
