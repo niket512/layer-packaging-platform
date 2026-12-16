@@ -456,8 +456,9 @@ function onbBar() {
 // the section holding a path: on the page asked for first (Factory stock and Quotation prices share carton.boards, rigid.boards)
 function secOfPath(path, view) {
   const has = sc => secPaths(sc).some(p => hit(p, path) || path === p || path.startsWith(p + '.'));
-  const want = view === 'factory' ? ['factory'] : ['quote', 'monthly'];
-  return S.cat.rate_sections.find(sc => want.includes(sc.view) && has(sc)) || S.cat.rate_sections.find(has);
+  const order = view === 'factory' ? ['factory'] : view === 'monthly' ? ['monthly', 'quote'] : ['quote', 'monthly'];      // this page's own section first
+  for (const v of order) { const sc = S.cat.rate_sections.find(x => x.view === v && has(x)); if (sc) return sc; }
+  return S.cat.rate_sections.find(has);
 }
 function goNextNeeded() {
   // 17 Dec (F10): the next needed answer on this page; the other page only when this one has none left, and it says so
@@ -530,7 +531,8 @@ async function publish() {
     S.errPaths = e.data?.fields || [];
     const bad = S.errPaths[0];
     const sec = bad && secOfPath(bad, S.view);          // a refused field on this page first (a path on both pages)
-    if (bad && monthlyOn() && monthlyPaths().some(p => hit(p, bad))) openMonthly();
+    // 17 Dec (user): a refusal on Quotation stays on Quotation (every monthly price is on it too); Monthly prices only from Monthly prices
+    if (bad && S.view === 'monthly' && monthlyOn() && monthlyPaths().some(p => hit(p, bad))) openMonthly();
     else if (sec) { S.view = sec.view; S.focusErr = true; }
   }
   renderHeader(); render();
