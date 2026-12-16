@@ -715,6 +715,9 @@ def validate_rate_card(rc):
             a > b + 0.05 for lim in ((pmx_ if "rigid" in materials_offered(full) or "offset" in print_methods_for(full, "card") else None), smx_)
             if lim for a, b in zip(sorted(smn_), sorted(lim))):     # the press bounds only sheets that go on it (offset cartons, rigid wraps)
         bad.append("carton.sheet_min_mm")
+    pmn_ = _pair(full["capability"].get("press_min_mm"))
+    if pmn_ and pmx_ and "capability.press_min_mm" not in bad and any(a > b + 0.05 for a, b in zip(sorted(pmn_), sorted(pmx_))):
+        bad.append("capability.press_min_mm")          # the press's smallest sheet bigger than its largest
     bi = full.get("bought_inserts")
     # 13 Dec: bought inserts never block a publish; a blank, cleared or unknown entry simply isn't priced (bought_insert_rate)
     if isinstance(bi, dict) and any(k in INSERT_BOUGHT and _isnum(v) and v < 0 for k, v in bi.items()):

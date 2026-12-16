@@ -928,12 +928,13 @@ function fieldInput(path, label, unit, help) {
     const ch = () => {
       const prev = keep(), out = [a, b].map((x, i) => (x.value === '' || !(Number(x.value) > 0) ? prev[i] : Number(x.value)));
       const blank = [a, b].filter(x => x.value === '' || !(Number(x.value) > 0));
-      msg.textContent = blank.length ? `Enter both sizes. Until then we keep ${out.map(x => num(x)).join(' × ')} mm.` : '';
+      msg.textContent = blank.length ? `Enter both sizes. Until then we keep ${out.map(x => num(x)).join(' × ')} mm.` : sizeClash(path, out);
       [a, b].forEach(x => x.classList.toggle('bad', blank.includes(x)));
       change(out);
     };
     a.oninput = b.oninput = ch;
-    a.onblur = b.onblur = () => { const v = keep(); if (a.value === '' || !(Number(a.value) > 0)) a.value = v[0] ?? ''; if (b.value === '' || !(Number(b.value) > 0)) b.value = v[1] ?? ''; a.classList.remove('bad'); b.classList.remove('bad'); msg.textContent = ''; };
+    a.onblur = b.onblur = () => { const v = keep(); if (a.value === '' || !(Number(a.value) > 0)) a.value = v[0] ?? ''; if (b.value === '' || !(Number(b.value) > 0)) b.value = v[1] ?? ''; a.classList.remove('bad'); b.classList.remove('bad'); msg.textContent = sizeClash(path, keep()); };
+    msg.textContent = sizeClash(path, val);
     rowOK = true;
     input = el('div', { class: 'pairwrap' }, el('div', { class: 'pair' }, el('span', { class: 'pairin' }, a, el('span', { class: 'muted' }, '×'), b), el('em', { class: 'pairunit' }, 'mm')), msg);
   } else if (unit === 'yes_no') {                    // 15 Dec (mono v3): do you charge plates and a die on a new design? No writes 0 to both
@@ -1252,6 +1253,21 @@ function paintRowEdits(root = document) { root.querySelectorAll?.('[data-rk]').f
 for (const ev of ['input', 'change']) document.addEventListener(ev, e => { const r = e.target.closest?.('[data-rk]'); if (r) r.classList.toggle('edited', rowChanged(r)); });
 
 // a refused table cell: only that input turns red (FIXES 10b); typing in it clears the mark
+// 17 Dec (AUDIT_FIX R13): a smallest sheet bigger than the largest it must fit says why it is refused (either way round)
+function sizeClash(path, v) {
+  const two = x => (Array.isArray(x) && x.length === 2 && x.every(n => Number(n) > 0) ? x.map(Number).sort((p, q) => p - q) : null);
+  const me = two(v), fmt = x => x.map(n => num(n)).join(' × ');
+  if (!me) return '';
+  const press = get(S.draft, 'capability.press_max_mm'), mine = get(S.draft, 'carton.sheet_max_mm');
+  const made = get(S.draft, 'capability.materials') || [], cprint = get(S.draft, 'capability.print_methods_by_type.carton') || [];
+  const lims = path === 'capability.press_min_mm' ? [[press, "your press's largest sheet"]]
+    : path === 'carton.sheet_min_mm' ? [...((made.includes('rigid') || cprint.includes('offset')) ? [[press, "your press's largest sheet"]] : []), [mine, 'your largest sheet you can get']] : [];
+  for (const [lim, name] of lims) {
+    const l = two(lim);
+    if (l && (me[0] > l[0] + 0.05 || me[1] > l[1] + 0.05)) return `Bigger than ${name} (${fmt(lim)} mm), even turned round. Make it smaller, or change that size.`;
+  }
+  return '';
+}
 const cellBad = p => (S.errPaths.includes(p) ? 'bad' : null);
 document.addEventListener('input', e => { if (e.target.matches?.('input.bad, select.bad')) e.target.classList.remove('bad'); }, true);
 
