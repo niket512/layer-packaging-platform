@@ -37,10 +37,19 @@ class Liners(unittest.TestCase):
         l = top(pricing.quote({**SPEC, "outside_face": "white_top"}, k))
         self.assertEqual((l["gsm"], l["bf"]), (180, 18))
 
-    def test_the_grade_cell_wins(self):                                              # G1
+    def test_a_grade_cell_is_no_longer_read(self):                                   # 17 Dec (JOB_LINER L6): the stock rule, the same for every grade
         k = card({"white_top_bf": {"18": [180, 200]}}, {"white_top": {"gsm": 200, "bf": 22}})
         l = top(pricing.quote({**SPEC, "outside_face": "white_top"}, k))
-        self.assertEqual((l["gsm"], l["bf"]), (200, 22))
+        self.assertEqual((l["gsm"], l["bf"]), (180, 18))
+
+    def test_the_job_liner_wins_for_this_job_only(self):                            # JOB_LINER L3: kraft and white-top, grade unchanged
+        k = card({"white_top_bf": {"18": [180, 200]}})
+        for face, cell in (("white_top", {"gsm": 200, "bf": 22}), ("kraft", {"gsm": 230, "bf": 24})):
+            j = pricing.with_job_liners(k, {"outside_face": face, "top_liner": cell})
+            q = pricing.quote({**SPEC, "outside_face": face}, j)
+            l = top(q) if face != "kraft" else q["board"]["layers"][0]
+            self.assertEqual((l["gsm"], l["bf"]), (cell["gsm"], cell["bf"]), face)
+            self.assertNotIn("job_liners", k.get("materials") or {})
 
     def test_duplex_from_stock_moves_weight_and_band(self):                          # G3 / G4
         k = card({"duplex_grey": [300]})

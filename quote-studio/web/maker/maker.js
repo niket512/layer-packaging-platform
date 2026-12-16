@@ -2065,7 +2065,8 @@ const DUPLEX_STRENGTH_BF = 12;
 const LINER_FACES = ['white_top', 'duplex_grey', 'duplex_white'];
 function linerPick(g, side, face) {
   const ps = get(S.draft, 'materials.papers_stocked') || {}, gsm = Number(side === 'o' ? g.top_gsm : g.inner_gsm), bf0 = Number(side === 'o' ? g.top_bf : g.inner_bf);
-  const cell = (g[side === 'o' ? 'top_by_paper' : 'inner_by_paper'] || {})[face] || {};
+  const cell = {};      // JOB_LINER L6: a grade's old per-paper cells are not read
+  if (face === 'kraft' || face === 'golden' || !face) return { gsm, bf: bf0 };      // L3: kraft starts at the grade's own liner
   let bf = null;
   if (face === 'white_top') {
     const wtb = Object.keys(ps.white_top_bf || {}).map(Number).sort((a, b) => a - b);
@@ -2075,28 +2076,7 @@ function linerPick(g, side, face) {
   const up = lst.filter(x => x >= gsm);
   return { gsm: typeof cell.gsm === 'number' ? cell.gsm : lst.length ? (up.length ? up[0] : lst[lst.length - 1]) : gsm, bf };
 }
-function linerCells(path, key, g, side, gname) {
-  const own = gradeFace(g, side), faces = (get(S.draft, side === 'o' ? 'capability.outside_faces' : 'capability.inside_faces') || []).filter(f => LINER_FACES.includes(f) && f !== own);
-  if (!faces.length) return null;
-  const prop = side === 'o' ? 'top_by_paper' : 'inner_by_paper';
-  const setCell = (face, k, v) => {
-    const gg = get(S.draft, `${path}.${key}`) || {}, all = { ...(gg[prop] || {}) }, c = { ...(all[face] || {}) };
-    if (v == null) delete c[k]; else c[k] = v;
-    if (Object.keys(c).length) all[face] = c; else delete all[face];
-    if (Object.keys(all).length) gg[prop] = all; else delete gg[prop];
-    setp(S.draft, `${path}.${key}`, gg); saveDraft(); livePreview();
-  };
-  return el('div', { class: 'gliners small' }, el('span', { class: 'muted' }, side === 'o' ? 'Top liner in other papers' : 'Inner liner in other papers'),
-    faces.map(face => {
-      const cell = (g[prop] || {})[face] || {}, pick = linerPick(g, side, face);
-      const box = (k, ph) => el('input', { type: 'number', step: 'any', min: k === 'gsm' ? 60 : 10, max: k === 'gsm' ? 500 : 45, value: cell[k] ?? '', placeholder: ph ?? '',
-        'aria-label': `${gname(key, g)}, ${side === 'o' ? 'top' : 'inner'} liner in ${faceName(face)}, ${k.toUpperCase()}`,
-        oninput: e => setCell(face, k, numOrNull(e.target.value)) });
-      return el('span', { class: 'glface' }, el('b', {}, faceName(face)), box('gsm', pick.gsm), el('em', {}, 'GSM'),
-        face === 'white_top' ? [box('bf', pick.bf), el('em', {}, 'BF')] : null);
-    }),
-    el('span', { class: 'muted' }, 'Blank: from your stock (grey)'));
-}      // pricing.DUPLEX_STRENGTH_BF (17 Dec, TOP_PAPERS D4)
+      // pricing.DUPLEX_STRENGTH_BF (17 Dec, TOP_PAPERS D4)
 function gradeLiners(g, val, ply) {
   const bfOf = (side, layer) => (gradeFace(g, side).startsWith('duplex') ? DUPLEX_STRENGTH_BF : Number(val(g, layer, 'liner', 'bf')));
   const top = [Number(val(g, 'top', 'liner', 'gsm')), bfOf('o', 'top')];
@@ -2353,7 +2333,7 @@ function gradesEditor(path) {
           el('button', { type: 'button', class: 'iconbtn', title: 'Copy this grade as a new row', 'aria-label': `Copy grade ${gname(key, g)}`, onclick: () => copyGrade(key) }, '⧉'),
           fixed ? null : el('button', { type: 'button', class: 'iconbtn', title: 'Remove this grade', 'aria-label': `Remove grade ${g.label || gradeTitle(g)}`, onclick: () => remove(key) }, '✕'))),
       bs.sub ? el('tr', { class: 'gsubrow', hidden: true }, el('td', { colspan: nCols }, bs.sub)) : null,
-      ...['o', 'i'].map(side => { const c = linerCells(path, key, g, side, gname); return c ? el('tr', { class: 'glinerrow' }, el('td', { colspan: nCols }, c)) : null; }));
+      );      // 17 Dec (JOB_LINER L1): no "liner in other papers" line under a grade; the liner is set per job in Quote a job
   };
   const midFor = plies.includes(5) && plies.some(p => p >= 7) ? '5- and 7-ply' : plies.includes(5) ? '5-ply' : '7-ply';
   const hasPaper = c => c.layer === 'top' || c.layer === 'inner';
@@ -5715,17 +5695,21 @@ function testForm(t) {
   const labels = (keys, dict) => keys.map(k => [k, dict?.[k] || String(k).replace(/_/g, ' ')]);
   // 17 Dec (TOP_PAPERS G7): this job's top / inner liner when the paper picked isn't the grade's own: the grade's cell (or our pick from
   // stock) in grey; a value typed here prices this job only, the grade isn't changed
+  // 17 Dec (JOB_LINER L3 / L4): this job's top and inner liner, independent of the grade: the paper picked, its GSM and BF (duplex has none).
+  // Grey = the grade's own liner (kraft) or our pick from stock; a value typed here prices this job only, the grade and brand prices don't change
   const jobLiner = side => {
-    const face = side === 'o' ? t.outside_face : t.inside_face;
-    if (!LINER_FACES.includes(face)) return null;
+    const face = (side === 'o' ? t.outside_face : t.inside_face) || 'kraft';
+    if (side === 'i' && face === 'kraft' && !(o.corrugated?.inside_faces || []).some(f => f !== 'kraft')) return null;      // L4: no other inside paper offered
     const g = t.strength === S.testOpts.job_grade ? (t.custom_grade || {}) : (get(S.draft, `materials.grades.${t.strength}`) || {});
-    if (gradeFace(g, side) === face) return null;
     const k = side === 'o' ? 'top_liner' : 'inner_liner', cur = t[k] && t[k].face === face ? t[k] : {}, pick = linerPick(g, side, face);
     const box = kk => el('input', { type: 'number', step: 'any', min: kk === 'gsm' ? 60 : 10, max: kk === 'gsm' ? 500 : 45, value: cur[kk] ?? '', placeholder: pick[kk] ?? '',
       'aria-label': `${side === 'o' ? 'Top' : 'Inner'} liner for this job, ${kk.toUpperCase()}`,
-      oninput: e => { const v = e.target.value === '' ? null : Number(e.target.value); const n = { ...cur, face }; if (v == null) delete n[kk]; else n[kk] = v; t[k] = n; changed(k); } });
-    return fld(`${side === 'o' ? 'Top' : 'Inner'} liner in ${faceName(face).toLowerCase()}, this job`, `test.${k}`,
-      el('div', { class: 'qjliner' }, box('gsm'), el('em', {}, 'GSM'), face === 'white_top' ? [box('bf'), el('em', {}, 'BF')] : null), k);
+      oninput: e => { const v = e.target.value === '' ? null : Number(e.target.value); const n = { ...(t[k] && t[k].face === face ? t[k] : {}), face }; if (v == null) delete n[kk]; else n[kk] = v; t[k] = n;
+        reset.hidden = !(typeof n.gsm === 'number' || typeof n.bf === 'number'); changed(k); } });
+    const reset = el('button', { type: 'button', class: 'linkish small', hidden: !(typeof cur.gsm === 'number' || typeof cur.bf === 'number'),
+      onclick: () => { delete t[k]; changed(k, true); } }, "Back to the grade's");
+    return fld(`${side === 'o' ? 'Top' : 'Inner'} liner, ${faceName(face).toLowerCase()}`, `test.${k}`,
+      el('div', { class: 'qjliner' }, box('gsm'), el('em', {}, 'GSM'), face.startsWith('duplex') ? null : [box('bf'), el('em', {}, 'BF')], reset), k);
   };
   const chips = (k, list, dict) => el('div', { class: 'chips' }, list.map(x => el('button', { type: 'button', class: 'chip' + (t[k].includes(x) ? ' on' : ''),
     'aria-pressed': t[k].includes(x) ? 'true' : 'false',

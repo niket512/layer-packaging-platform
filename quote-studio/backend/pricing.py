@@ -2819,14 +2819,21 @@ def stock_gsm_pick(m, face, bf, gsm):
 
 
 def liner_in(m, grade, side, face, gsm, bf):
-    """G1 / G3: (gsm, bf) of a grade's top ('o') or inner ('i') liner run in `face`, when that isn't the grade's own paper:
-    the grade's cell for that paper (top_by_paper / inner_by_paper), a blank cell picked from stock. Duplex has no BF (D4)."""
-    cells = grade.get("top_by_paper" if side == "o" else "inner_by_paper")
-    cell = cells.get(face) if isinstance(cells, dict) and isinstance(cells.get(face), dict) else {}
+    """(gsm, bf) of a grade's top ('o') or inner ('i') liner run in `face`, when that isn't the grade's own paper. 17 Dec (JOB_LINER L2, L6):
+    this job's own liner (Quote a job: materials.job_liners), else the stock rule, the same for every grade: the lightest stocked GSM of that
+    paper at or above the grade's, white-top at the nearest stocked BF. A grade's old per-paper cells are no longer read. Duplex has no BF (D4)."""
+    jl = job_liner(m, side, face)
     if face == "white_top":
-        bf_ = cell["bf"] if _isnum(cell.get("bf")) else white_top_bf_for(m, bf)
-        return (cell["gsm"] if _isnum(cell.get("gsm")) else stock_gsm_pick(m, face, bf_, gsm)), bf_
-    return (cell["gsm"] if _isnum(cell.get("gsm")) else stock_gsm_pick(m, face, None, gsm)), DUPLEX_STRENGTH_BF
+        bf_ = jl["bf"] if _isnum(jl.get("bf")) else white_top_bf_for(m, bf)
+        return (jl["gsm"] if _isnum(jl.get("gsm")) else stock_gsm_pick(m, face, bf_, gsm)), bf_
+    return (jl["gsm"] if _isnum(jl.get("gsm")) else stock_gsm_pick(m, face, None, gsm)), DUPLEX_STRENGTH_BF
+
+
+def job_liner(m, side, face):
+    """JOB_LINER L3 / L4: the {gsm, bf} Quote a job set for this job's top ('o') or inner ('i') liner in `face` ({} = none). Golden is kraft."""
+    jl = ((m or {}).get("job_liners") or {}).get(side) if isinstance((m or {}).get("job_liners"), dict) else None
+    kind = lambda f: "kraft" if f in ("kraft", "golden", None) else f      # noqa: E731
+    return jl if isinstance(jl, dict) and kind(jl.get("face")) == kind(face) else {}
 
 
 def with_job_overhang(raw, fields):
@@ -2845,27 +2852,22 @@ def with_job_overhang(raw, fields):
 
 
 def with_job_liners(raw, fields):
-    """G7: Quote a job's own top / inner liner for this job (fields.top_liner / inner_liner: {gsm, bf}), on the paper picked;
-    written onto every grade of a copy of the card, so the job prices through the same path. The card passed in is never changed."""
+    """JOB_LINER L3 / L4 (was G7): Quote a job's own top / inner liner for this job (fields.top_liner / inner_liner: {gsm, bf}) on the paper
+    picked, kraft included, kept on a copy of the card (materials.job_liners); the grades are never changed. The card passed in is never changed."""
     if not isinstance(fields, dict):
         return raw
-    sets = []
-    for key, side, face in (("top_liner", "top_by_paper", fields.get("outside_face")), ("inner_liner", "inner_by_paper", fields.get("inside_face"))):
+    jl = {}
+    for key, side, face in (("top_liner", "o", fields.get("outside_face") or "kraft"), ("inner_liner", "i", fields.get("inside_face") or "kraft")):
         v = fields.get(key)
-        if face in LINER_FACES and isinstance(v, dict):
+        if face in LINER_FACES + ("kraft", "golden") and isinstance(v, dict):
             cell = {k: v[k] for k, (lo, hi) in (("gsm", GSM_RANGE), ("bf", BF_RANGE)) if _isnum(v.get(k)) and lo <= v[k] <= hi
-                    and (k == "gsm" or face == "white_top")}
+                    and (k == "gsm" or not face.startswith("duplex"))}
             if cell:
-                sets.append((side, face, cell))
-    if not sets:
+                jl[side] = {"face": face, **cell}
+    if not jl:
         return raw
     out = copy.deepcopy(raw)
-    for g in ((out.get("materials") or {}).get("grades") or {}).values():
-        if isinstance(g, dict):
-            for side, face, cell in sets:
-                g.setdefault(side, {})
-                if isinstance(g[side], dict):
-                    g[side][face] = {**(g[side].get(face) or {}), **cell}
+    out.setdefault("materials", {})["job_liners"] = jl
     return out
 
 
@@ -3087,8 +3089,14 @@ def board_build(s, rc):
         fg, fb = flute_paper(grade, i_)
         flute_rate[i_] = own("kraft", fb, fg, _bf_rate(m["paper_bf"], fb) + light(fg))
     layers = []
-    liners = grade_layers(grade, ply)
+    liners = liners_own = grade_layers(grade, ply)
     n_liners = len(liners)
+    if not litholam:                                         # 17 Dec (JOB_LINER L3 / L4): this job's own kraft top / inner liner (Quote a job)
+        liners = list(liners)
+        for i_, sd_ in ((0, "o"), (n_liners - 1, "i")):
+            jl_ = job_liner(m, sd_, "kraft")
+            if jl_ and (i_ or n_liners > 1):
+                liners[i_] = (jl_["gsm"] if _isnum(jl_.get("gsm")) else liners[i_][0], jl_["bf"] if _isnum(jl_.get("bf")) else liners[i_][1])
     own_faces = (rc.get("capability") or {}).get("outside_faces")
     gface = paper if paper in FACE_KIND else None                    # the grade's own top paper: white-top, a duplex, golden
     top_kind = FACE_KIND[ofc] if ofc else (FACE_KIND[gface] if gface and gface != "kraft" else "duplex" if paper == "duplex"
@@ -3175,7 +3183,7 @@ def board_build(s, rc):
             l_["per_kg"], l_["no_price"] = 0, True
     bs = grade_bs(grade, ply)
     if bs is not None and not litholam:                      # 17 Dec (AUDIT_FIX_MATRIX_1 C9): a liner swapped to another paper (or GSM / BF)
-        bs = _bs_after_swap(bs, grade, liners, flutes, layers, m)
+        bs = _bs_after_swap(bs, grade, liners_own, flutes, layers, m)
     if bs is not None:                                       # C5: the factory's own BS for this grade at this ply
         extra_out["bs"] = bs
     return {"ply": ply, "flute": flute, "strength": key, "grade_label": grade_label(rc, key, ply) if bs is not None
@@ -3201,8 +3209,10 @@ def sheet_board_rate(s, rc, board):
     if unit != "kg":
         # 17 Dec (AUDIT_FIX_MATRIX_1 C1): the ratio covers the grade and the kraft shade only; the base keeps the box's own top and
         # inside papers, so a white or duplex top (or a white inside) is added once, at the factory's white-top % below
+        rc_b = rc if not (rc.get("materials") or {}).get("job_liners") else \
+            {**rc, "materials": {k: v for k, v in rc["materials"].items() if k != "job_liners"}}      # JOB_LINER L5: a job's own liner moves the sheet price
         base = board_build({**s, "strength": "standard", "print_method": "none", "kraft_shade": None,
-                            **({"outside_face": "kraft"} if s.get("outside_face") == "golden" else {})}, rc)
+                            **({"outside_face": "kraft"} if s.get("outside_face") == "golden" else {})}, rc_b)
         rate = rate * (board["corr_inr_m2"] / base["corr_inr_m2"] if base.get("corr_inr_m2") else board["grade_factor"])
     white = s.get("board_colour") == "white" or board.get("top_paper") in ("white_top", "duplex")
     if white and s.get("print_method") != "offset":                                 # litho-lam covers the board
