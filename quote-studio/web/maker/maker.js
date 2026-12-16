@@ -6132,9 +6132,9 @@ function priceCard(q) {
             : inr(o.inr, 0))])),
         el('dt', {}, `Before GST (${terms.gst_pct}%)`), el('dd', { class: 'num' }, el('b', {}, inr(before, 0))))),
     q.breaks?.length > 1 ? el('table', { class: 'tbreaks' },
-      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, hasIns ? 'Box' : 'Per box'), hasIns ? el('th', {}, 'Insert') : null, el('th', {}, hasIns ? 'Boxes + inserts' : 'Boxes'), el('th', {}, 'Order with one-time'))),
-      el('tbody', {}, q.breaks.map(b => { const bx = adj(b.per_box) * b.qty, bi = hasIns ? insOf(b) : 0; return el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
-        el('td', { class: 'num' }, inr(adj(b.per_box) - bi, 2)), hasIns ? el('td', { class: 'num' }, inr(bi, 2)) : null, el('td', { class: 'num' }, inr(bx, 0)), el('td', { class: 'num' }, inr(bx + (spread ? 0 : b.one_time_total), 0))); }))) : null,
+      el('thead', {}, el('tr', {}, el('th', {}, 'Quantity'), el('th', {}, hasIns ? 'Box' : 'Per box'), hasIns ? el('th', {}, 'Insert') : null)),      // 17 Dec (user): no Boxes / Order with one-time columns
+      el('tbody', {}, q.breaks.map(b => { const bi = hasIns ? insOf(b) : 0; return el('tr', { class: b.qty === sel.qty ? 'sel' : '' }, el('td', {}, num(b.qty)),
+        el('td', { class: 'num' }, inr(adj(b.per_box) - bi, 2)), hasIns ? el('td', { class: 'num' }, inr(bi, 2)) : null); }))) : null,
     q.below_min_job ? el('div', { class: 'flag' }, `Order value ${inr(q.below_min_job.value, 0)} is below your minimum job value ${inr(q.below_min_job.min, 0)}. Not added to the price.`) : null,
     q.one_layout && q.breaks?.length > 1 ? el('p', { class: 'muted small' }, `Every quantity on one sheet layout (${q.one_layout.cols * q.one_layout.rows} up), so one die and one set of plates.`) : null,
     T.factor && T.factor !== 1 ? el('p', { class: 'small tp-cal' }, `Includes calibration ×${T.factor.toFixed(3)} (without: ${inr(T.uncalibrated_per_box, 2)}).`) : null,
