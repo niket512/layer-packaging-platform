@@ -85,17 +85,21 @@ class Geometry(unittest.TestCase):
         self.assertEqual([p["name"] for p in h["parts"]], ["Base", "Lid", "Hinge strip"])
         self.assertEqual(h["totals"]["greyboard_m2"], f["totals"]["greyboard_m2"])
         self.assertEqual(h["totals"]["board_pieces"], f["totals"]["board_pieces"])
-        self.assertGreater(h["totals"]["wrap_m2"], f["totals"]["wrap_m2"])
+        # 17 Dec (AUDIT_FIX R9): the strip is plain paper (the liner line), not a wrap: never printed, laminated or die-cut
+        self.assertEqual(h["totals"]["wrap_m2"], f["totals"]["wrap_m2"])
+        self.assertGreater(h["totals"]["liner_m2"], f["totals"]["liner_m2"])
         self.assertEqual(h["totals"]["magnet_pairs"], 0)
 
     def test_door_has_two_door_boards_and_a_magnet_pair_on_each(self):
         d = rigid.rigid_geometry("R-DOOR", [200, 150, 75], 2.0, closure="magnet")
         b = rigid.rigid_geometry("R-BOOK", [200, 150, 75], 2.0, closure="magnet")
         door = [p for p in d["parts"] if p["name"] == "Cover door"][0]
-        self.assertEqual(door["count"], 2)
-        self.assertEqual(door["board_mm"][1] * 2 + d["parts"][-1]["hinge_gap_mm"], b["parts"][1]["board_mm"][1])
+        spine = [p for p in d["parts"] if p["name"] == "Cover spine"][0]
+        back = [p for p in d["parts"] if p["name"] == "Cover back"][0]
+        self.assertEqual((door["count"], spine["count"]), (2, 2))       # 17 Dec (AUDIT_FIX R11): a spine each end, the doors meet in the middle
+        self.assertEqual(door["board_mm"][0] * 2 + rigid.DOOR_MEET, back["board_mm"][0])
         self.assertEqual((d["totals"]["magnet_pairs"], b["totals"]["magnet_pairs"]), (2, 1))
-        self.assertEqual(d["totals"]["board_pieces"], b["totals"]["board_pieces"] + 1)
+        self.assertEqual(d["totals"]["board_pieces"], b["totals"]["board_pieces"] + 2)
         ribbon = rigid.rigid_geometry("R-DOOR", [200, 150, 75], 2.0, closure="ribbon")
         self.assertEqual(ribbon["totals"]["magnet_pairs"], 0)
 

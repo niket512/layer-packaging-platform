@@ -77,11 +77,12 @@ class Metrics(unittest.TestCase):
         s = pricing.norm_spec({"style": "mailer", "board_colour": "kraft"})
         bd = pricing.board_build(s, rc)
         kraft = pricing.sheet_board_rate(s, rc, bd)
-        white = pricing.sheet_board_rate({**s, "board_colour": "white"}, rc, bd)
+        sw = {**s, "board_colour": "white"}
+        white = pricing.sheet_board_rate(sw, rc, pricing.board_build(sw, rc))       # 17 Dec (AUDIT_FIX_MATRIX_1 C1): the white board, priced at kraft × the % once
         self.assertAlmostEqual(white / kraft, 1.08, places=3)
         old = pricing.full_rate_card({**MAKERS["MK-FOLDWELL"]})
         old["board_rates"].pop("white_top_pct")                         # a card without the key: no uplift
-        self.assertAlmostEqual(pricing.sheet_board_rate({**s, "board_colour": "white"}, old, bd), kraft)
+        self.assertAlmostEqual(pricing.sheet_board_rate(sw, old, pricing.board_build(sw, old)), kraft)
 
 
 class Ladder(unittest.TestCase):

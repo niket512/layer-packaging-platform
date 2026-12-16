@@ -479,7 +479,10 @@ DEFAULT_RATE_CARD = {
                    # material + fitting (R5); blank = the flat rates above. Rope handles need a rate to be quoted
                    "ribbon_per_m": None, "ribbon_fit": None, "magnet_each": None, "magnet_fit": None,
                    "rope_handle_pair": None, "handle_fit": None},
-        "inserts": {"eva_per_m2": 800, "foam_per_m2": 600, "satin_per_box": 8, "velvet_per_box": None, "paperboard_make": None},   # EVA / foam per m² of floor
+        "inserts": {"eva_per_m2": 800, "foam_per_m2": 600, "satin_per_box": 8, "velvet_per_box": None, "paperboard_make": None,   # EVA / foam per m² of floor
+                    # 17 Dec (AUDIT_FIX R10): the thickness an EVA / foam rate is for (the insert is as deep as the box: priced in
+                    # proportion), and satin / velvet per m² of fabric (floor + walls). Blank = the floor rate / ₹ a box, as before
+                    "eva_ref_mm": None, "foam_ref_mm": None, "satin_per_m2": None, "velvet_per_m2": None},
         # T8: a printed wrap bought in. "bought" with a price per printed sheet = no offset or screen print of our own for the
         # wrap (its plates, make-ready, run and set-up sheets drop out) and the wrap paper is priced at that sheet price.
         # None or "here" = printed in-house, as before. Lamination and foil still apply.
@@ -668,6 +671,7 @@ def validate_rate_card(rc):
                  ("printing.pantone_setup", full["printing"].get("pantone_setup")),
                  *[(f"finishing.{k}_per_m2", full["finishing"].get(k + "_per_m2")) for k in NEW_FINISHES],
                  ("rigid.inserts.velvet_per_box", (full.get("rigid") or {}).get("inserts", {}).get("velvet_per_box")),
+                 *[(f"rigid.inserts.{k}", ((full.get("rigid") or {}).get("inserts") or {}).get(k)) for k in ("eva_ref_mm", "foam_ref_mm", "satin_per_m2", "velvet_per_m2")],
                  ("printing.flexo_pantone_setup", full["printing"].get("flexo_pantone_setup")),
                  ("printing.offset_extra_pass", full["printing"].get("offset_extra_pass")),
                  ("capability.press_units", full["capability"].get("press_units")),
@@ -706,6 +710,11 @@ def validate_rate_card(rc):
         if v is not None and (not isinstance(v, list) or len(v) != 2 or any(
                 isinstance(x, bool) or not isinstance(x, (int, float)) or x <= 0 for x in v)):
             bad.append(p)
+    smn_, pmx_, smx_ = _pair(full["carton"].get("sheet_min_mm")), _pair(full["capability"].get("press_max_mm")), _pair(full["carton"].get("sheet_max_mm"))
+    if smn_ and "carton.sheet_min_mm" not in bad and any(   # 17 Dec (AUDIT_FIX R13): a smallest sheet larger than the press or your largest
+            a > b + 0.05 for lim in ((pmx_ if "rigid" in materials_offered(full) or "offset" in print_methods_for(full, "card") else None), smx_)
+            if lim for a, b in zip(sorted(smn_), sorted(lim))):     # the press bounds only sheets that go on it (offset cartons, rigid wraps)
+        bad.append("carton.sheet_min_mm")
     bi = full.get("bought_inserts")
     # 13 Dec: bought inserts never block a publish; a blank, cleared or unknown entry simply isn't priced (bought_insert_rate)
     if isinstance(bi, dict) and any(k in INSERT_BOUGHT and _isnum(v) and v < 0 for k, v in bi.items()):
@@ -1369,9 +1378,10 @@ def full_rate_card(rc):
     glob = [m for m in PRINT_ALL if m in (cap.get("print_methods") or [])]
     by = {k: list(glob) for k in ("corrugated", "carton", "rigid")}
     if isinstance(pbt, dict):
-        for k in by:
-            if isinstance(pbt.get(k), list):
-                by[k] = [m for m in glob if m in pbt[k]]
+        for k in by:                                     # 17 Dec (AUDIT_FIX_MATRIX_1 B2, F7): a card with per-type lists: one left blank = No print
+            by[k] = [m for m in glob if m in pbt[k]] if isinstance(pbt.get(k), list) else []
+    for k in ("carton", "rigid"):                        # B3: a carton or rigid box is never printed flexo
+        by[k] = [m for m in by[k] if m != "flexo"]
     cap["print_methods_by_type"] = {k: ["none"] + v for k, v in by.items()}
     full["modes"] = node_modes(rc, full)                 # 13 Dec: which side of each tick node prices (all "detail" for a saved card)
     if isinstance(full.get("rigid"), dict) and full["rigid"].get("cut_methods") is None:
@@ -2995,6 +3005,28 @@ def shade_extra(rc, shade):
     return _num((((rc or {}).get("materials") or {}).get("kraft_shade_extra") or {}).get(shade))
 
 
+def _paper_kind(p):
+    p = str(p or "kraft")
+    return "duplex" if p.startswith("duplex") else "white_top" if p == "white_top" else "kraft"
+
+
+def _bs_after_swap(bs, grade, liners, flutes, layers, m):
+    """17 Dec (AUDIT_FIX_MATRIX_1 C9): the factory's stated BS holds for the grade's own papers. With the top or inner liner swapped
+    (another paper, GSM or BF), it is scaled by our burst estimate for the board built ÷ our estimate for the grade's own board."""
+    built = [l for l in layers if l.get("corrugated") and "takeup" not in l and l["role"] != "Starch"]
+    if len(built) != len(liners):
+        return bs
+    own_kind = {0: _paper_kind(grade.get("top_paper")), len(liners) - 1: _paper_kind(grade.get("inner_paper"))}
+    own = [(g, DUPLEX_STRENGTH_BF if own_kind.get(i) == "duplex" else b) for i, (g, b) in enumerate(liners)]
+    now = [(l["gsm"], l.get("bf") or 0) for l in built]
+    swapped = any(_paper_kind(built[i].get("paper")) != k for i, k in own_kind.items()) or now != own
+    if not swapped:
+        return bs
+    med = sum(flute_paper(grade, i)[0] * m["takeup"].get(f, 1.3) * flute_paper(grade, i)[1] / 1000 * 0.5 for i, f in enumerate(flutes))
+    est = lambda ls: sum(g * b / 1000 for g, b in ls) + med        # noqa: E731
+    return round(bs * est(now) / est(own), 1) if est(own) > 0 else bs
+
+
 def board_build(s, rc):
     """Layers of the board with GSM and BF per layer, kg/m² and ₹/m² (material only, from paper reels).
     The grade gives the liners (grade_layers: top, middle liners on 5, 7 and 9-ply, inner) and the flute paper."""
@@ -3106,6 +3138,8 @@ def board_build(s, rc):
         if l_.get("per_kg") is None:
             l_["per_kg"], l_["no_price"] = 0, True
     bs = grade_bs(grade, ply)
+    if bs is not None and not litholam:                      # 17 Dec (AUDIT_FIX_MATRIX_1 C9): a liner swapped to another paper (or GSM / BF)
+        bs = _bs_after_swap(bs, grade, liners, flutes, layers, m)
     if bs is not None:                                       # C5: the factory's own BS for this grade at this ply
         extra_out["bs"] = bs
     return {"ply": ply, "flute": flute, "strength": key, "grade_label": grade_label(rc, key, ply) if bs is not None
@@ -3129,9 +3163,10 @@ def sheet_board_rate(s, rc, board):
     elif unit == "kg":
         rate = rate * board["corr_kg_m2"]
     if unit != "kg":
-        base = board_build({**s, "strength": "standard", "print_method": "none", "board_colour": "kraft",
-                            "kraft_shade": None, "inside_colour": None}, rc)   # base = natural brown: a shade extra
-                                                                                # (or white inside) scales bought sheets
+        # 17 Dec (AUDIT_FIX_MATRIX_1 C1): the ratio covers the grade and the kraft shade only; the base keeps the box's own top and
+        # inside papers, so a white or duplex top (or a white inside) is added once, at the factory's white-top % below
+        base = board_build({**s, "strength": "standard", "print_method": "none", "kraft_shade": None,
+                            **({"outside_face": "kraft"} if s.get("outside_face") == "golden" else {})}, rc)
         rate = rate * (board["corr_inr_m2"] / base["corr_inr_m2"] if base.get("corr_inr_m2") else board["grade_factor"])
     white = s.get("board_colour") == "white" or board.get("top_paper") in ("white_top", "duplex")
     if white and s.get("print_method") != "offset":                                 # litho-lam covers the board
@@ -4061,9 +4096,14 @@ def layout_options(s, rc, geo, route=None):
             top = list(mmx) if mmx else [1e5, 1e5]
             lo = list(mmn) if mmn else [0, 0]
         lo_src = f"{msrc}'s smallest sheet" if mmn and (not smn or mmn[0] >= smn[0]) else "your smallest sheet you can get"
+        # 17 Dec (AUDIT_FIX R13): a smallest sheet is never above the largest (the machine's or yours), side by side; the working
+        # names the limit that bounded the largest sheet
+        lo = [min(a, b) for a, b in zip(lo, top)]
+        mine_top = bool(smx) and (not mmx or any(a < b - 0.05 for a, b in zip(sorted(smx), sorted(mmx))))
+        top_src = "your largest sheet you can get" if mine_top else f"{msrc}'s largest sheet"
         return [{**lay, "press_min_mm": list(mmn) if mmn else None, "press_max_mm": list(mmx) if mmx else None}
                 for lay in _limited(dieline.layouts(bw, bh, top[0], top[1], lo[0], lo[1], **press), press, lo if any(lo) else None, lo_src,
-                                    mmx, f"{msrc}'s largest sheet")]
+                                    (top if smx else mmx) if (smx or mmx) else None, top_src)]
     ov = s.get("sheet_override")
     corr_g = {**corr_m, "gripper": _num(_geo(rc, "sheet_gripper_mm"))}
     mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
@@ -4819,7 +4859,7 @@ def check_rigid(s, rc, rg_err=None):
             cannot.append("Insert not made for rigid boxes")
         elif ins not in rigid_inserts(rc):
             cannot.append(f"Does not make {'EVA' if ins == 'eva' else ins} inserts for rigid boxes")
-        elif ins == "velvet" and not _isnum((_rigid_rc(rc).get("inserts") or {}).get("velvet_per_box")):
+        elif ins == "velvet" and not any(_isnum((_rigid_rc(rc).get("inserts") or {}).get(k_)) for k_ in ("velvet_per_box", "velvet_per_m2")):
             cannot.append("No rate for a velvet lining")
         elif rules.get("insert"):
             review.append("Insert requested")
@@ -5056,7 +5096,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         box += lining
         add("lining", lining)
         op("Lining", "rigid_hand", q, 0, lining, ", ".join(x for x in (
-            f"cover liner {tot['liner_m2']:.3f} m² a box" if liner else "",
+            f"{'hinge strip (plain paper)' if s.get('design') == 'R-HINGE' else 'cover liner'} {tot['liner_m2']:.3f} m² a box" if liner else "",      # 17 Dec (AUDIT_FIX R9)
             f"{'gold ' if s.get('inside_wrap') == 'gold' else ''}inside paper {inside_m2:.3f} m² a box" if inside else "",
             "fitting" if fit_in else "") if x))
     papers = greyboard + paper + liner + inside        # the material bought (credit interest; wastage on "board")
@@ -5188,14 +5228,22 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     L, W = sorted(s["inner_dims"][:2], reverse=True)
     floor_m2 = L * W / 1e6
     kind = s["insert"]
-    if kind == "eva":
-        insert += q * floor_m2 * _num(ins_r.get("eva_per_m2"))
-    elif kind == "foam":
-        insert += q * floor_m2 * _num(ins_r.get("foam_per_m2"))
-    elif kind == "satin":
-        insert += q * _num(ins_r.get("satin_per_box"))
-    elif kind == "velvet":
-        insert += q * _num(ins_r.get("velvet_per_box"))
+    depth_mm = float(s["inner_dims"][2]) if len(s["inner_dims"]) > 2 and _isnum(s["inner_dims"][2]) else 0.0
+    ins_note = ""
+    if kind in ("eva", "foam"):                   # 17 Dec (AUDIT_FIX R10): the rate is for the thickness stated; the insert fills the box's depth
+        ref = ins_r.get(f"{kind}_ref_mm")
+        scale = depth_mm / ref if _isnum(ref) and ref > 0 and depth_mm > 0 else 1.0
+        insert += q * floor_m2 * _num(ins_r.get(f"{kind}_per_m2")) * scale
+        if scale != 1.0:
+            ins_note = f", {depth_mm:g} mm deep at your {ref:g} mm rate"
+    elif kind in ("satin", "velvet"):             # R10: per m² of fabric (floor + four walls) when given, else ₹ a box
+        per_m2 = ins_r.get(f"{kind}_per_m2")
+        if _isnum(per_m2) and per_m2 > 0:
+            fabric = floor_m2 + 2 * depth_mm * (L + W) / 1e6
+            insert += q * fabric * per_m2
+            ins_note = f", {fabric:.3f} m² of fabric"
+        else:
+            insert += q * _num(ins_r.get(f"{kind}_per_box"))
     elif kind == "paperboard":
         ib = greyboard_rate(rc, RIGID_INSERT_BOARD)
         insert += q * floor_m2 * RIGID_HOLDER_AREA * _num(ib.get("gsm")) / 1000 * _num(ib.get("per_kg")) * bwaste \
@@ -5205,7 +5253,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     if clos:
         op("Fit " + {"magnet": "magnets", "handles": "rope handles"}.get(s["closure"], "ribbon"), "fitting", q, 0, clos)
     if kind != "none" and kind in RIGID_INSERTS:
-        op("Make inserts", "fitting", q, 0, insert - clos, {"eva": "EVA", "paperboard": "1.5 mm greyboard"}.get(kind, kind))
+        op("Make inserts", "fitting", q, 0, insert - clos, {"eva": "EVA", "paperboard": "1.5 mm greyboard"}.get(kind, kind) + ins_note)
     rej_pct = 0 if cmode or smode else _num(r.get("reject_pct"))
     if rej_pct:                                    # boxes rejected at QC: their whole cost, spread over the good ones
         rej = (box + printing + finish + insert) * rej_pct / 100
@@ -7431,7 +7479,7 @@ def _debug_trace_rigid(out, s, rc):
         ["Greyboard", gb_expr, rs(c["greyboard"], 0)],
         ["Wrap paper", f"{c['psheets']:,} sheets × ₹{c['printed_wrap_per_sheet']:g}" if c["bought_wrap"] else f"{f(c['parea'], 1)} m² × ₹{f(wr['m2_rate'], 3)}/m²",
          rs(c["paper"], 0)],
-        ["Cover liner", f"{q:,} × {f(c['liner_m2'], 4)} m² × your liner rate", rs(c["liner"], 0)] if c["liner"] else None,
+        ["Hinge strip (plain paper)" if c.get("design") == "R-HINGE" else "Cover liner", f"{q:,} × {f(c['liner_m2'], 4)} m² × your liner rate", rs(c["liner"], 0)] if c["liner"] else None,
         ["Inside lining", f"{q:,} × {f(c['inside_m2'], 4)} m² + running waste", rs(c["inside"], 0)] if c["inside"] else None])
     mk = c["make"]
 

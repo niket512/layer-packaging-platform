@@ -98,7 +98,7 @@ class RemovedKeysStillPrice(unittest.TestCase):
         self.moves(RSC, "MK-NANDI", "calibration.factor", 1.2)
 
     def test_white_top_flat_rate(self):
-        self.moves({**RSC, "board_colour": "white"}, "MK-NANDI", "materials.white_top_per_kg", 120)
+        self.moves({**RSC, "board_colour": "white"}, "MK-VRISHABHA", "materials.white_top_per_kg", 120)      # a reels factory: Nandi (both) buys white as sheets (AUDIT_FIX_MATRIX_1 C1)
 
 
 class OnePlaceEach(unittest.TestCase):

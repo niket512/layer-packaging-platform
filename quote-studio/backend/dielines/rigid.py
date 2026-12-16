@@ -69,6 +69,7 @@ HINGE_EXTRA = 1.0           # book hinge gap = 2t + 1
 LINER_INSET = 3.0
 SLEEVE_OVERLAP = 15.0       # glue overlap of a sleeve / collar wrap
 MAGNET_DIA = 12.0
+DOOR_MEET = 1.0             # R-DOOR: the gap where the two doors meet (17 Dec, AUDIT_FIX R11)
 RIBBON_TIE = 250.0          # each of the two ribbon ties
 RIBBON_PULL = 80.0          # drawer pull loop
 DENSITY = 625.0             # kg/m³: greyboard gsm ≈ 625 × mm (950 @1.5, 1250 @2, 1550 @2.5, 1850 @3)
@@ -474,9 +475,20 @@ def _fold(L, W, H, t, T, c, tab, closure, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG
     K = _k(k)                                                   # 17 Dec (RIGID_SIX): the factory's own construction values
     parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, ovl=ovl, ovd=ovd, hp=hp, k=k)
     base = parts[0]
-    base.update(name="Folding base", kind="fold_base", board_pieces=5, grooves=0)      # five boards hinged by the wrap: no V-grooves
+    # 17 Dec (AUDIT_FIX R12): five boards hinged by the wrap, cut as five (floor + two long + two short walls), no V-grooves.
+    # The folding base keeps the one wrap and its net board area (inside lining); the boards are their own parts.
+    bl, bwid, bh = base["outside_mm"]
+    base.update(name="Folding base", kind="fold_base", board_mm=None, board_pieces=0, grooves=0)
     base["how"] = [[r_[0].replace("Base", "Folding base"), r_[1].replace(" · one V-grooved piece, corners notched", " · floor and four wall boards, hinged by the wrap"), r_[2]]
-                   for r_ in base.get("how") or []]
+                   for r_ in base.get("how") or [] if not r_[0].endswith("board")]
+    fl, flb = _board("Folding base floor", "base", bl, bwid, extra={"board_net_m2": 0.0, "kind": "fold_board"})
+    wl, wlb = _board("Folding base wall, long", "base", bl, bh, count=2, extra={"board_net_m2": 0.0, "kind": "fold_board"})
+    ws_, wsb = _board("Folding base wall, short", "base", bwid, bh, count=2, extra={"board_net_m2": 0.0, "kind": "fold_board"})
+    fl["how"] = [["Folding base floor board", f"the base outside: length {_g(bl)} · width {_g(bwid)}", f"{_g(bl)} × {_g(bwid)} mm"]]
+    wl["how"] = [["Folding base long wall boards (2)", f"length {_g(bl)} (as the floor) · height: base outside {_g(bh)}", f"{_g(bl)} × {_g(bh)} mm"]]
+    ws_["how"] = [["Folding base short wall boards (2)", f"width {_g(bwid)} (as the floor) · height {_g(bh)}", f"{_g(bwid)} × {_g(bh)} mm"]]
+    parts[1:1] = [fl, wl, ws_]
+    boards = [flb, wlb, wlb, wsb, wsb] + boards[1:]
     if closure == "magnet":
         f = fittings[0]
         f["pairs"] = 2
@@ -491,25 +503,89 @@ def _hinge(L, W, H, t, T, c, tab, k=None):
     K = _k(k)                                                   # 17 Dec (RIGID_SIX): the factory's own construction values
     parts, boards, wraps, fittings, outer, notes = _lid_base(L, W, H, t, T, c, tab, True, k=k)
     sw = L + 2 * t
-    strip = Geometry("rigid")
-    _rect_outline(strip, 0, 0, sw, K["hinge_strip"])
-    strip.panels.append([0, 0, _r(sw), _r(K["hinge_strip"]), "Hinge strip"])
+    # 17 Dec (AUDIT_FIX R9): the strip is plain paper cut by hand, priced like the cover liner (₹/m²): never printed,
+    # laminated or die-cut, so it is not on the wrap drawing (the die) and carries no wrap size
     parts.append({"name": "Hinge strip", "role": "hinge", "kind": "hinge", "count": 1, "wrapped": False,
-                  "board_mm": None, "board_pieces": 0, "board_net_m2": 0.0, "wrap_mm": [_r(sw), _r(K["hinge_strip"])],
-                  "wrap_net_m2": round(sw * K["hinge_strip"] / 1e6, 5), "wrap_band": None, "liner_mm": None,
-                  "how": [["Hinge strip", f"base outside length {_g(L)} + 2 × {_g(t)} = {_g(sw)} · {_g(K['hinge_strip'])} mm deep", f"{_g(sw)} × {_g(K['hinge_strip'])} mm"]]})
-    return parts, boards, wraps + [strip], fittings, outer, notes + [f"Lid hinged at the back by a {K['hinge_strip']:g} mm paper strip"]
+                  "board_mm": None, "board_pieces": 0, "board_net_m2": 0.0, "wrap_mm": None,
+                  "wrap_net_m2": 0.0, "wrap_band": None, "liner_mm": [_r(sw), _r(K["hinge_strip"])], "plain_paper": True,
+                  "how": [["Hinge strip (plain paper, cut by hand)", f"base outside length {_g(L)} + 2 × {_g(t)} = {_g(sw)} · {_g(K['hinge_strip'])} mm deep", f"{_g(sw)} × {_g(K['hinge_strip'])} mm"]]})
+    return parts, boards, wraps, fittings, outer, notes + [f"Lid hinged at the back by a {K['hinge_strip']:g} mm plain paper strip"]
 
 
 def _door(L, W, H, t, T, c, tab, closure, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG, hp=HINGE_EXTRA, k=None):
-    """R-DOOR: the book box with two door boards (each as long as half the hinge) and a magnet pair on each door."""
-    K = _k(k)                                                   # 17 Dec (RIGID_SIX): the factory's own construction values
-    parts, boards, wraps, fittings, outer, notes = _book(L, W, H, t, T, c, tab, closure, doors=True, ovl=ovl, ovd=ovd, hp=hp, k=k)
-    if closure == "magnet":
-        f = fittings[0]
-        f["pairs"] = 2
-        f["at"][0]["where"] = "recessed in each door board near the meeting edge, under the liner (cut-out drawn on one)"
-    return parts, boards, wraps, fittings, outer, notes + ["Double door: two door boards open from the centre"]
+    """R-DOOR: two doors that meet in the middle of the top. 17 Dec (AUDIT_FIX R11): each door hinges on its own spine at
+    opposite ends of the tray. Laid open, inside up: door | gap | spine | gap | back | gap | spine | gap | door
+    (x across the hinges, y along them). The hinges run along the tray's width; the length overhang (each end along a hinge)
+    applies; the depth overhang does not (no free front edge: the doors meet edge to edge, 1 mm apart)."""
+    K = _k(k)
+    tray, tb, tw = _shell("Base", "base", L, W, H, t, T, tab)
+    Lt, Wt, Ht = L + 2 * t, W + 2 * t, H + t
+    g = 2 * t + hp
+    Lb, S = Wt + 2 * ovl, Ht + 2 * t                            # board length along the hinge; spine width
+    Bk = Lt                                                     # the back: as wide as the tray, end to end
+    dw = (Lt - DOOR_MEET) / 2                                   # each door: half the top, less half the meeting gap
+    back, bk = _board("Cover back", "cover", Bk, Lb, extra={"how": [["Cover back board",
+        f"across: tray outside length {_g(Lt)} · along the hinges: tray outside width {_g(Wt)} + 2 × {_g(ovl)} overhang = {_g(Lb)}", f"{_g(Bk)} × {_g(Lb)} mm"]]})
+    spine, sp = _board("Cover spine", "cover", S, Lb, count=2, extra={"how": [["Cover spine board (one each end)",
+        f"width: tray height {_g(Ht)} + 2 × {_g(t)} board = {_g(S)} · length {_g(Lb)} (as the back)", f"{_g(S)} × {_g(Lb)} mm"]]})
+    door, dr = _board("Cover door", "cover", dw, Lb, count=2, extra={"how": [["Cover door board",
+        f"across: (tray outside length {_g(Lt)} − {_g(DOOR_MEET)} meeting gap) ÷ 2 = {_g(dw)} · length {_g(Lb)} (as the back)", f"{_g(dw)} × {_g(Lb)} mm"]]})
+    fittings = []
+    if closure == "magnet":                                     # one pair at each door's meeting edge, centred along it
+        _circle(dr, dw - 1 - MAGNET_DIA / 2, Lb / 2, MAGNET_DIA / 2)
+        fittings.append({"type": "magnet_pair", "pairs": 2, "dia_mm": MAGNET_DIA, "at": [
+            {"part": "Cover door", "x_mm": _r(dw - 1 - MAGNET_DIA / 2), "y_mm": _r(Lb / 2),
+             "where": "recessed in each door board at its meeting edge, centred, under the liner (cut-out drawn); x from the hinge"},
+            {"part": "Base", "x_mm": _r(Lt / 2), "y_mm": _r(Wt / 2),
+             "where": "the matching magnet of each pair: in the other door, so the doors pull shut on each other"}]})
+    elif closure == "ribbon":
+        fittings.append({"type": "ribbon_tie", "count": 2, "length_mm": K["ribbon_tie"], "total_mm": 2 * K["ribbon_tie"],
+                         "at": [{"part": "Cover door", "x_mm": _r(dw - 25), "y_mm": _r(Lb / 2),
+                                 "where": "one on each door, glued 25 mm under the liner at the meeting edge, centred; tied across"}]})
+    widths = [dw, S, Bk, S, dw]
+    cover_b, x = Geometry("rigid"), 0.0
+    for piece, w in zip((dr, sp, bk, sp, dr), widths):
+        cover_b.merge(piece, x, 0)
+        cover_b.cutouts += piece.cutouts
+        x += w + g
+    span = sum(widths) + 4 * g
+    cw = Geometry("rigid")
+    WW, WH = span + 2 * T, Lb + 2 * T
+    kc = max(0.0, 2 * T - 1.5 * t * math.sqrt(2))
+    kc = min(kc, T + min(dw, Lb) / 4)
+    pts = _dedupe([(kc, 0), (WW - kc, 0), (WW, kc), (WW, WH - kc), (WW - kc, WH), (kc, WH), (0, WH - kc), (0, kc), (kc, 0)])
+    cw.poly(pts, ["cut"] * (len(pts) - 1))
+    x = T
+    cw.line(x, T, x, T + Lb, "crease")
+    for i, (w, lab) in enumerate(zip(widths, ("Door", "Spine", "Back", "Spine", "Door"))):
+        cw.panels.append([_r(x), _r(T), _r(w), _r(Lb), lab])
+        x += w
+        cw.line(x, T, x, T + Lb, "crease")
+        if i < 4:
+            x += g
+            cw.line(x, T, x, T + Lb, "crease")
+    cw.line(T, T, T + span, T, "crease")
+    cw.line(T, T + Lb, T + span, T + Lb, "crease")
+    liner_w, liner_h = span - 2 * K["liner_inset"], Lb - 2 * K["liner_inset"]
+    ln = Geometry("rigid")
+    _rect_outline(ln, 0, 0, liner_w, liner_h)
+    ln.panels.append([0, 0, _r(liner_w), _r(liner_h), "Liner"])
+    wrap = {"name": "Cover wrap", "role": "cover", "kind": "cover_wrap", "count": 1, "wrapped": True,
+            "board_mm": None, "board_pieces": 0, "board_net_m2": 0.0,
+            "wrap_mm": [_r(WW), _r(WH)], "wrap_net_m2": round(cw.area_mm2 / 1e6, 5), "wrap_band": _band(WW * WH / 1e6),
+            "liner_mm": [_r(liner_w), _r(liner_h)], "hinge_gap_mm": _r(g), "spine_mm": _r(S),
+            "overhang_mm": 0.0, "overhang_len_mm": ovl, "corner_cut_mm": _r(kc),
+            "how": [["Hinge gap", f"2 × {_g(t)} board + {_g(hp)} play", f"{_g(g)} mm"],
+                    ["Cover wrap blank", f"cover laid open: door {_g(dw)} + gap {_g(g)} + spine {_g(S)} + gap {_g(g)} + back {_g(Bk)} + gap {_g(g)} + spine {_g(S)}"
+                                         f" + gap {_g(g)} + door {_g(dw)} = {_g(span)} · width {_g(span)} + 2 × {_g(T)} turn-in = {_g(WW)}"
+                                         f" · length {_g(Lb)} + 2 × {_g(T)} = {_g(WH)}", f"{_g(WW)} × {_g(WH)} mm"],
+                    ["Cover liner", f"{_g(span)} − 2 × {_g(K['liner_inset'])} inset = {_g(liner_w)} · {_g(Lb)} − 2 × {_g(K['liner_inset'])} = {_g(liner_h)}",
+                     f"{_g(liner_w)} × {_g(liner_h)} mm"]]}
+    o = sorted([Lt + 2 * t, Lb], reverse=True)                  # a spine board at each end
+    outer = [_r(o[0]), _r(o[1]), _r(S)]
+    notes = [f"Double door: two doors hinged at opposite ends, meeting in the middle ({DOOR_MEET:g} mm apart); hinge gaps {g:g} mm;"
+             f" spines {S:g} mm; cover overhangs the tray {ovl:g} mm at each end along the hinges"]
+    return [tray, back, spine, door, wrap], [tb, cover_b], [tw, cw, ln], fittings, outer, notes
 
 
 def _drawer(L, W, H, t, T, c, tab, pull, ov=SLEEVE_OVERLAP, k=None):

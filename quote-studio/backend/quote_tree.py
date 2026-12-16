@@ -449,7 +449,8 @@ TREE = [
               NEW("rigid.extras.ribbon_fit", "Fitting a ribbon", "₹ a box", when="capability.rigid.closures~ribbon"),
               NEW("rigid.extras.handle_fit", "Fitting rope handles", "₹ a pair", when="capability.rigid.closures~handles")]),
     G("rigid_inserts", "Inserts", "rigid", [
-        L("rigid.inserts.eva_per_m2"), L("rigid.inserts.foam_per_m2"), L("rigid.inserts.satin_per_box"), L("rigid.inserts.velvet_per_box"),
+        L("rigid.inserts.eva_per_m2"), L("rigid.inserts.eva_ref_mm"), L("rigid.inserts.foam_per_m2"), L("rigid.inserts.foam_ref_mm"),
+        L("rigid.inserts.satin_per_box"), L("rigid.inserts.satin_per_m2"), L("rigid.inserts.velvet_per_box"), L("rigid.inserts.velvet_per_m2"),      # 17 Dec (AUDIT_FIX R10)
         NEW("rigid.inserts.paperboard_make", "Paperboard insert, making", "₹ an insert", when="capability.rigid.inserts~paperboard"),
     ]),
     T("rigid_packing", "Packing", "rigid",

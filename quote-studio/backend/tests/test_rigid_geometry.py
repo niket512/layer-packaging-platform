@@ -229,7 +229,8 @@ class Dielines(unittest.TestCase):
             board = sum(p["board_net_m2"] * p["count"] for p in r["parts"])
             self.assertAlmostEqual(r["dielines"]["board"]["net_m2"], board, places=3)
             self.assertEqual(r["dielines"]["board"]["pieces"],
-                             sum(1 for p in r["parts"] if p["board_mm"] and p["kind"] != "board") + (1 if code in ("R-BOOK", "R-FOLD", "R-DOOR") else 0))
+                             sum(p["count"] if p["kind"] == "fold_board" else 1 for p in r["parts"] if p["board_mm"] and p["kind"] != "board")
+                             + (1 if code in ("R-BOOK", "R-FOLD", "R-DOOR") else 0))     # R-FOLD: its 5 base boards drawn apart (AUDIT_FIX R12)
 
     def test_not_in_the_catalogue_registry(self):
         for code in CODES:

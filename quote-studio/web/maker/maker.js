@@ -5710,7 +5710,7 @@ function testForm(t) {
   // box: design (grouped by family) or, before any designs are ticked, a bare style
   const ds = testDesigns(type, t);
   const fams = [...new Set(ds.map(d => d.family))];
-  const designSel = el('select', { 'aria-label': 'Design', onchange: e => { t.design = e.target.value; changed('design', true); } },
+  const designSel = el('select', { 'aria-label': 'Design', onchange: e => { t.design = e.target.value; delete t.closure; delete t.magnet_pairs; changed('design', true); } },      // 17 Dec (AUDIT_FIX_MATRIX_1 C2): the new design's closure
     fams.map(fm => el('optgroup', { label: (S.cat.families || []).find(x => x.key === fm)?.label || fm }, ds.filter(d => d.family === fm).map(d =>
       el('option', { value: d.code, selected: d.code === t.design }, /^\d/.test(d.code) ? `${d.code} · ${d.name}` : d.name)))));
   const inch = t.unit === 'in';

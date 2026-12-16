@@ -431,19 +431,19 @@ RATE_SECTIONS = [
     {"id": "offset", "view": "quote", "tab": "carton", "also": "rigid", "title": "Offset printing",
      "intro": "Prints your mono cartons and litho-lam sheets. Set-up is paid once per order; run cost is per 1,000 sheets.",
      "fields": [
-         ("printing.offset_plate", "Offset plate", "₹/colour", "", "capability.print_methods_by_type.carton~offset"),
+         ("printing.offset_plate", "Offset plate", "₹/colour", "", "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
          ("printing.offset_plate_unit", "Offset plate priced", "plate_unit", "Per plate, or per m² of your press sheet (a plate a colour)",
-          "capability.print_methods~offset"),
-         ("printing.offset_makeready", "Offset make-ready, first colour", "₹", "Includes setting the press for the job", "capability.print_methods~offset"),
-         ("printing.offset_makeready_extra", "Offset make-ready, each extra colour", "₹/colour", "Blank = the same as the first colour", "capability.print_methods~offset"),
-         ("printing.offset_per_1000", "Offset run, per colour", "₹/1,000 sheets", "₹1 a sheet a colour is 1,000", "capability.print_methods~offset"),
+          "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
+         ("printing.offset_makeready", "Offset make-ready, first colour", "₹", "Includes setting the press for the job", "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
+         ("printing.offset_makeready_extra", "Offset make-ready, each extra colour", "₹/colour", "Blank = the same as the first colour", "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
+         ("printing.offset_per_1000", "Offset run, per colour", "₹/1,000 sheets", "₹1 a sheet a colour is 1,000", "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
          ("printing.pantone_setup", "Pantone ink, each", "₹/job", "Mixing and wash-up for each Pantone. Blank: priced like a normal colour",
-          "capability.pantone&capability.print_methods~offset"),
+          "capability.pantone&capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
          ("printing.offset_extra_pass", "Second pass on the press", "₹/job", "When colours exceed your press units. Blank: no extra",
-          "capability.print_methods~offset"),
-         ("step_minimums.offset", "Offset minimum", "₹/job", "Lowest charge for an offset print job: make-ready and run together. Blank: no minimum", "capability.print_methods~offset"),
+          "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
+         ("step_minimums.offset", "Offset minimum", "₹/job", "Lowest charge for an offset print job: make-ready and run together. Blank: no minimum", "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
          ("printing.offset_slabs", "Offset run by sheets", "table:offset_slabs",
-          "Your offset run. Add breaks if you charge less per 1,000 sheets on bigger jobs", "capability.print_methods~offset"),
+          "Your offset run. Add breaks if you charge less per 1,000 sheets on bigger jobs", "capability.print_methods_by_type.carton~offset|capability.print_methods_by_type.rigid~offset"),
      ]},
     {"id": "digital_card", "view": "quote", "tab": "carton", "also": "rigid", "title": "Digital printing on card",
      "intro": "Cartons and rigid wraps, if your card digital press costs differ. Blank uses your corrugated digital rate.",
@@ -478,7 +478,7 @@ RATE_SECTIONS = [
      "fields": [
          ("rigid.wraps", "Wrap papers", "table:rigid_wraps", "₹ per kg (give the GSM), per m² or per sheet, for each paper you offer", RIGID),
          ("rigid.inside.paper_per_m2", "Inside lining paper", "₹/m²", "Optional. Blank uses the outside wrap's rate", RIGID + "&capability.rigid.linings~paper"),
-         ("rigid.extras.liner_per_m2", "Book-box cover liner", "₹/m²", "Paper lining a book box's cover", RIGID),
+         ("rigid.extras.liner_per_m2", "Book-box cover liner", "₹/m²", "Paper lining a book box's cover; also the hinged-lid box's plain paper hinge strip", RIGID),
          ("rigid.inside.gold_per_m2", "Gold inside paper", "₹/m²", "Your price for gold paper inside the box", RIGID + "&capability.rigid.linings~gold"),
          ("rigid.glue_per_m2", "Glue", "₹/m²", "Optional. Per m² of paper wrapped or lined", RIGID),
          ("rigid.printed_wrap_per_sheet", "Printed wrap, per sheet", "₹/sheet", "What your supplier charges for one printed sheet, cut to size. Lamination and foil are still added", RIGID + "&rigid.wrap_printed=bought"),
@@ -499,9 +499,14 @@ RATE_SECTIONS = [
          ("rigid.extras.ribbon", "Ribbon", "₹/box", "Tie or drawer pull, fitted", RIGID + "&capability.rigid.closures~ribbon"),
          ("rigid.extras.rope_handle_pair", "Rope handles, fitted", "₹/pair", "A pair of paper or cotton rope handles, fitted", RIGID + "&capability.rigid.closures~handles"),
          ("rigid.inserts.eva_per_m2", "EVA insert", "₹/m²", "Per m² of box floor, cut to shape", RIGID + "&capability.rigid.inserts~eva"),
+         # 17 Dec (AUDIT_FIX R10): the thickness the rate is for; the insert fills the box's depth, priced in proportion
+         ("rigid.inserts.eva_ref_mm", "EVA rate is for", "mm thick", "The insert is as deep as the box and priced in proportion. Blank: the floor rate at any depth", RIGID + "&capability.rigid.inserts~eva"),
          ("rigid.inserts.foam_per_m2", "Foam insert", "₹/m²", "Per m² of box floor", RIGID + "&capability.rigid.inserts~foam"),
+         ("rigid.inserts.foam_ref_mm", "Foam rate is for", "mm thick", "The insert is as deep as the box and priced in proportion. Blank: the floor rate at any depth", RIGID + "&capability.rigid.inserts~foam"),
          ("rigid.inserts.satin_per_box", "Satin lining", "₹/box", "", RIGID + "&capability.rigid.inserts~satin"),
-         ("rigid.inserts.velvet_per_box", "Velvet lining", "₹/box", "Blank: you don't offer it", RIGID + "&capability.rigid.inserts~velvet"),
+         ("rigid.inserts.satin_per_m2", "Satin lining, by size", "₹/m²", "Per m² of fabric: floor and four walls. Blank: the ₹ a box above", RIGID + "&capability.rigid.inserts~satin"),
+         ("rigid.inserts.velvet_per_box", "Velvet lining", "₹/box", "Blank (and no ₹/m² below): you don't offer it", RIGID + "&capability.rigid.inserts~velvet"),
+         ("rigid.inserts.velvet_per_m2", "Velvet lining, by size", "₹/m²", "Per m² of fabric: floor and four walls. Blank: the ₹ a box above", RIGID + "&capability.rigid.inserts~velvet"),
      ]},
     {"id": "rigid_hand", "view": "quote", "tab": "rigid", "title": "Hand work",
      "intro": "Per piece and per box, by hand. A lid-and-base box is two wrapped pieces; a book box adds its cover.",
@@ -1638,7 +1643,10 @@ def print_rates_needed(raw, made):
         return []
     by = (((raw or {}).get("capability") or {}).get("print_methods_by_type") or {})
     ticked = by.get("corrugated") if isinstance(by, dict) and isinstance(by.get("corrugated"), list) else []
-    return [p for m in ticked for p in CORR_PRINT_RATES.get(m, ()) if not _num(_raw_get(raw, p))]
+    need = [p for m in ticked for p in CORR_PRINT_RATES.get(m, ())]
+    if "offset" in ticked and not any("offset" in (by.get(t) or []) for t in ("carton", "rigid") if isinstance(by.get(t), list)):
+        need.append("printing.board_offset_setup")     # 17 Dec (AUDIT_FIX_MATRIX_1 A2): no offset make-ready is asked to fall back on
+    return [p for p in need if not _num(_raw_get(raw, p))]
 
 
 def basis_rows_needed(raw):

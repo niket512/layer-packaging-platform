@@ -320,7 +320,7 @@ class PrintByTypeAndCutting(unittest.TestCase):
     def test_one_list_means_every_type_prints_it(self):
         rc = pricing.full_rate_card({"capability": {"print_methods": ["none", "flexo", "screen"]}})
         by = rc["capability"]["print_methods_by_type"]
-        self.assertEqual({k: v for k, v in by.items()}, {k: ["none", "flexo", "screen"] for k in ("corrugated", "carton", "rigid")})
+        self.assertEqual({k: v for k, v in by.items()}, {"corrugated": ["none", "flexo", "screen"], "carton": ["none", "screen"], "rigid": ["none", "screen"]})      # B3: never flexo on card or rigid
 
     def test_a_type_list_only_narrows(self):
         rc = pricing.full_rate_card({"capability": {"print_methods": ["none", "flexo", "offset", "screen"],

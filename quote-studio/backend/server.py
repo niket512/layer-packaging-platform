@@ -873,6 +873,26 @@ def _price_design(b, rc, row, code, fam, look=None):
     if not (qd and qd["can_make"]) and look is None and ((b2["fields"].get("print_look") or {}).get("source") == "preset"
                                                          and eff.get("print_look") == "full"):
         return _price_design(b, rc, row, code, fam, "logo")      # full colour doesn't fit this box here: a logo
+    if not (qd and qd["can_make"]) and (b2["fields"].get("print_look") or {}).get("source") == "preset" \
+            and not (b2["fields"].get("print_method") or {}).get("value"):
+        # 17 Dec (AUDIT_FIX_MATRIX_1 B1): the typical look can't be printed here (no offset on this box type): the type's own
+        # method, then plain; the tile shows the first that can be made
+        ps = spec.pricing_spec(eff)
+        routes = [eff["material"]] if eff.get("material") in ("corrugated", "carton", "rigid") else pricing.design_materials(ps)
+        own = list(dict.fromkeys(m for r_ in routes for m in pricing.print_methods_for(rc, "card" if r_ == "carton" else r_)
+                                 if m not in ("none", ps.get("print_method"))))
+        for m_ in own + ["none"]:
+            b3 = json.loads(json.dumps(b2))
+            b3["fields"]["print_method"] = {"value": m_, "source": "preset"}
+            if m_ == "none":
+                b3["fields"]["print_look"] = {"value": "none", "source": "preset"}
+            e3, _ = spec.effective(b3)
+            try:
+                q3 = pricing.quote(spec.pricing_spec(e3), rc, maker_meta(row), breaks=[e3.get("quantity") or 1000])
+            except Exception:
+                q3 = None
+            if q3 and q3["can_make"]:
+                return q3["selected"]["landed_per_box"], e3
     return (qd["selected"]["landed_per_box"] if qd and qd["can_make"] else None), eff
 
 
@@ -1620,7 +1640,7 @@ def test_options(rc):
                      wrap_gsms={w: pricing.wrap_gsms(rc, w) for w in pricing.wraps_offered(rc) if len(pricing.wrap_gsms(rc, w)) > 1},      # 17 Dec (RIGID_WRAPS W4)
                      magnet_pairs=pricing.magnet_designs([c for c in codes]),      # M1: each magnet design's own count
                      closures=["none"] + pricing.rigid_closures(rc), inserts=["none"] + pricing.rigid_inserts(rc),
-                     prints=["none"] + [m for m in prints if m in ("offset", "digital", "screen")],
+                     prints=["none"] + [m for m in pricing.print_methods_for(rc, "rigid") if m in ("offset", "digital", "screen")],      # B4: Rigid's own
                      board_kinds=["greyboard"] + (["kappa"] if pricing.kappa_offered(rc) else []),
                      insides=["none"] + pricing.rigid_inside_offered(rc),
                      boards=[{k: b[k] for k in ("i", "kind", "mm", "gsm", "per_kg", "name", "default")} for b in pricing.rigid_boards(rc)])   # RIGID_BOARDS_MATRIX R5
@@ -1648,7 +1668,7 @@ def test_options(rc):
                                        "gsm": sorted(g for g in allb[k].get("gsm") or [] if pricing._isnum(g))}
                                       for k in pricing.carton_boards(rc)]
                 cprints = pricing.print_methods_for(rc, "card")          # 16 Dec (M6): on flute prints what the Mono carton tab prints
-                t["prints_by_backing"] = {"card": [m for m in prints if m in ("offset", "digital")] or ["offset"],
+                t["prints_by_backing"] = {"card": ["none"] + [m for m in cprints if m in ("offset", "digital", "screen")],      # B4: Mono carton's own + plain
                                           "flute": ["none"] + [m for m in cprints if m in ("offset", "digital", "screen")]}
         out["types"].append(mat)
         out[mat] = t

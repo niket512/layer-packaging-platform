@@ -2077,7 +2077,27 @@
  {
   "key": "rigid.inserts.velvet_per_box",
   "label": "Velvet lining",
-  "text": "What you charge per box to line the inside with velvet, fitted. Blank means you don't offer it, and briefs asking for it won't reach you."
+  "text": "What you charge per box to line the inside with velvet, fitted. Blank, with no per m² rate either, means you don't offer it, and briefs asking for it won't reach you."
+ },
+ {
+  "key": "rigid.inserts.eva_ref_mm",
+  "label": "EVA rate is for",
+  "text": "The thickness your EVA rate per m² is for. The insert is as deep as the box, so a deeper box is priced in proportion. Blank means the floor rate at any depth."
+ },
+ {
+  "key": "rigid.inserts.foam_ref_mm",
+  "label": "Foam rate is for",
+  "text": "The thickness your foam rate per m² is for. The insert is as deep as the box, so a deeper box is priced in proportion. Blank means the floor rate at any depth."
+ },
+ {
+  "key": "rigid.inserts.satin_per_m2",
+  "label": "Satin lining, by size",
+  "text": "What you charge per m² of satin, fitted: the floor and four walls of the box. Use it if a bigger box costs you more. Blank means your ₹ a box rate."
+ },
+ {
+  "key": "rigid.inserts.velvet_per_m2",
+  "label": "Velvet lining, by size",
+  "text": "What you charge per m² of velvet, fitted: the floor and four walls of the box. Use it if a bigger box costs you more. Blank means your ₹ a box rate."
  },
  {
   "key": "capability.extras_metallic",
