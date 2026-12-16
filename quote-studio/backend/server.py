@@ -1549,6 +1549,10 @@ def h_maker_put(m, body):
             raise ApiError(400, "Price these papers before you publish: " + ", ".join(lbl for _p, lbl in need),
                            {"fields": [p for p, _l in need], "needed": [{"path": p, "label": lbl} for p, lbl in need]})
     bad = pricing.validate_rate_card(data)
+    if bad and "materials.papers_stocked" in bad:      # 17 Dec: say which paper and value, never the internal name
+        why = pricing.papers_problem((data.get("materials") or {}).get("papers_stocked"))
+        print("papers_stocked refused:", why, json.dumps((data.get("materials") or {}).get("papers_stocked"))[:2000], flush=True)
+        raise ApiError(400, f"Papers you stock (Factory → Corrugated → What you stock): {why}.", {"fields": bad})
     if bad:
         raise ApiError(400, "These rates need a number: " + ", ".join(bad), {"fields": bad})
     full = pricing.full_rate_card(data)

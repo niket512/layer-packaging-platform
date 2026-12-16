@@ -1840,6 +1840,7 @@ def _papers_ok(ps):
     """papers_stocked: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]}, GSMs in the grade range."""
     if not isinstance(ps, dict) or any(k not in ("kraft", "white_top", "white_top_bf", "duplex", "duplex_grey", "duplex_white", "prices") for k in ps):
         return False
+    ps = {k: v for k, v in ps.items() if v is not None}     # 17 Dec: a part left blank (null) is an empty part, never the wrong shape
     pr = ps.get("prices", {})
     rate_ok = lambda d: isinstance(d, dict) and all(str(k).isdigit() and (v is None or _isnum(v) and v >= 0)
                                                      for k, v in d.items())
@@ -1854,6 +1855,36 @@ def _papers_ok(ps):
         if not isinstance(kr, dict) or any(not str(b).isdigit() or not gsm_ok(v) for b, v in kr.items()):
             return False
     return all(gsm_ok(ps.get(k, [])) for k in ("white_top", "duplex", "duplex_grey", "duplex_white"))
+def papers_problem(ps):
+    """17 Dec: what is wrong in Papers you stock, in words (None = fine), so a refused publish says which paper and value."""
+    if not isinstance(ps, dict):
+        return "the list is unreadable"
+    names = {"kraft": "Kraft", "white_top": "White-top", "white_top_bf": "White-top", "duplex": "Duplex", "duplex_grey": "Duplex, grey back",
+             "duplex_white": "Duplex, white back"}
+    lo, hi = GSM_RANGE
+    for k in ps:
+        if k not in names and k != "prices":
+            return f"an unknown paper '{k}'"
+    for k in ("kraft", "white_top_bf"):
+        for b, v in (ps.get(k) or {}).items() if isinstance(ps.get(k), dict) else []:
+            if not str(b).isdigit():
+                return f"{names[k]} BF '{b}' is not a whole number"
+            for g in v if isinstance(v, list) else ["?"]:
+                if not (_isnum(g) and lo <= g <= hi):
+                    return f"{names[k]} {b} BF: GSM {g} is outside {lo}–{hi}"
+    for k in ("white_top", "duplex", "duplex_grey", "duplex_white"):
+        for g in ps.get(k) or [] if isinstance(ps.get(k, []), list) else ["?"]:
+            if not (_isnum(g) and lo <= g <= hi):
+                return f"{names[k]}: GSM {g} is outside {lo}–{hi}"
+    pr = ps.get("prices") or {}
+    for k, d in pr.items() if isinstance(pr, dict) else []:
+        rows = d.items() if k != "kraft" else [(f"{b} BF {g}", v) for b, dd in (d or {}).items() for g, v in (dd or {}).items()]
+        for g, v in rows:
+            if not (v is None or _isnum(v) and v >= 0):
+                return f"{names.get(k, k)} GSM {g}: price '{v}' is not a number"
+    return None if _papers_ok(ps) else "a value has the wrong shape"
+
+
 GRADE_LAYERS = ("top_gsm", "top_bf", "medium_gsm", "medium_bf", "inner_gsm", "inner_bf")
 GRADE_MIDDLE = ("middle_gsm", "middle_bf", "middle2_gsm", "middle2_bf")     # optional, 5/7/9-ply middle liners
 GRADE_FLUTE2 = ("medium2_gsm", "medium2_bf")     # optional, 5-ply and up (in ply5): the 2nd and later flutes' paper
@@ -3308,6 +3339,8 @@ def card_for_form(rc):
             rg_s["board_sheets"] = [list(x) for x in greyboard_sheets(full)]
     if flute_combos(full) is None:
         full["capability"]["flute_combos"] = derived_combos(full)
+    if isinstance(full["materials"].get("papers_stocked"), dict):          # 17 Dec: a blank (null) part reads as absent everywhere
+        full["materials"]["papers_stocked"] = {k: v for k, v in full["materials"]["papers_stocked"].items() if v is not None}
     if full["materials"].get("papers_stocked") is None:
         full["materials"]["papers_stocked"] = derived_papers(full)
     m_ = full["materials"]                                  # 16 Dec (DUPLEX_KINDS_MATRIX K6): each back its own price, written out from the old one
