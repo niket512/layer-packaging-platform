@@ -7540,17 +7540,21 @@ def _ups_tried(out, s, rc, sel):
     order) at this quantity: the cheapest is the one used. A row [label, expression, result] or None."""
     try:
         route, src, q = out["route"], out.get("board_source") or "reels", sel["qty"]
-        lays = sorted(layout_options(s, rc, out["geometry"], route), key=lambda l: l["ups"])
-        if len(lays) < 2:
-            return None
-        def order(l):                                  # DIE_SEPARATE_MATRIX P4: boxes + one-time, never tooling spread a box
-            a_ = _at_quantity(q, s, rc, out["geometry"], l, out["board"], route, src)
+        ours_s = {k: v for k, v in s.items() if k != "sheet_override"}       # 17 Dec: our options are listed beside the factory's own layout too
+        lays = sorted(layout_options(ours_s, rc, out["geometry"], route), key=lambda l: l["ups"])
+        def order(l, s_=ours_s):                       # DIE_SEPARATE_MATRIX P4: boxes + one-time, never tooling spread a box
+            a_ = _at_quantity(q, s_, rc, out["geometry"], l, out["board"], route, src)
             return a_["per_box"] * q + a_.get("one_time_total", 0)
         got = [(l["ups"], l["sheet_mm"], order(l)) for l in lays]
+        if not got:
+            return None
         best = min(got, key=lambda x: (x[2], -x[0]))
         sz = lambda m: f"{m[0]:.0f} × {m[1]:.0f} mm"                       # 16 Dec: each option named by its sheet
-        return ["Ups tried (order total)", " · ".join(f"{u} up on {sz(m)} ₹{v:,.0f}" for u, m, v in got),
-                f"{best[0]} up on {sz(best[1])} (cheapest)"]
+        tried = " · ".join(f"{u} up on {sz(m)} ₹{v:,.0f}" for u, m, v in got) if len(got) > 1 else f"only {got[0][0]} up fits your sheet and press"
+        mine = out.get("layout") or {}
+        if mine.get("own_ups"):
+            tried += f" · yours: {mine['ups']} up on {sz(mine['sheet_mm'])} ₹{order(mine, s):,.0f}"
+        return ["Ups tried (order total)", tried, f"{best[0]} up on {sz(best[1])} (cheapest, our pick)"]
     except Exception:                                 # the working never breaks over this line
         return None
 

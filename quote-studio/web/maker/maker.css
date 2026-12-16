@@ -1634,3 +1634,11 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qjpricecard .qjcharge { width: 90px; height: 28px; text-align: right; border: 1px solid var(--ink-200); border-radius: 6px; padding: 0 6px; font: 500 13.5px var(--mono, ui-monospace, monospace); background: var(--sheet); }
 .qjpricecard .qjins { margin-top: 4px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .qjpricecard .qjdie { display: inline-flex; align-items: center; gap: 2px; }
+
+/* 17 Dec (user): the ups editor and its "why" open inside the dieline cell: the cell grows instead of clipping the Use this button */
+.qjdl:has(.qjsheetform), .qjdl:has(.qjwhy:not([hidden])) { height: auto; grid-template-rows: 200px auto; overflow: visible; }
+.qjsheetform input[type=checkbox] { width: auto; height: auto; padding: 0; border: 0; }
+.qjwhy { margin: 6px 0; display: grid; gap: 4px; }
+.qjwhylist { margin: 0; padding-left: 18px; }
+.qjwhylist li.pick { font-weight: 600; }
+.qjwhylist li.mine { color: var(--ink-700); }

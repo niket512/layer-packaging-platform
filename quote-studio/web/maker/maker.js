@@ -5978,9 +5978,20 @@ const lenMm = (v, unit) => Number(v) * (unit === 'in' ? MM_IN : 1);            /
 function oursWhy(q) {                    // U3: the quote's own sheet sums and the ups it tried
   const sec = (q.debug || []).find(x => x.title === '2 · Sheet and ups');
   const rows = (sec?.rows || []).filter(r => Array.isArray(r) && (q.spec?.route === 'rigid' || /^(Ups|Sheet width|Sheet length|Ups tried)/.test(r[0])));
+  // 17 Dec (user): why we recommend these ups, in plain words: each layout that fits with its order total, ours the cheapest
+  const tried = rows.find(r => /^Ups tried/.test(r[0]));
+  const u = (S.tests[S.testType] || {}).unit === 'mm' ? 'mm' : 'in';      // UNITS_MATRIX: sizes in the page's unit
+  const inUnit = t => (u === 'mm' ? t : t.replace(/([\d.]+) × ([\d.]+) mm/g, (_, a, b) => `${lenIn(Number(a), 'in')} × ${lenIn(Number(b), 'in')} in`));
+  const opts = tried ? String(tried[1]).split(' · ') : [];
   return el('div', { class: 'qjwhy small', hidden: true },
-    rows.map(r => el('div', {}, el('b', {}, r[0]), ` ${r[1]} = ${r[2]}`)),
-    el('div', { class: 'muted' }, 'We pick the layout that uses the least board a box among those that fit your sheet and press. Change it below if you cut it differently.'));
+    el('b', {}, 'Why these ups'),
+    opts.length ? el('ul', { class: 'qjwhylist' }, opts.map(o => el('li', { class: /^yours/.test(o) ? 'mine' : o.startsWith(String(tried[2]).split(' (')[0]) ? 'pick' : null },
+      inUnit(o.replace(/^yours: /, 'Yours: ')) + (/^yours/.test(o) ? '' : o.startsWith(String(tried[2]).split(' (')[0]) ? '  ← our pick' : '')))) : null,
+    el('div', { class: 'muted' }, opts.length > 1 || (opts.length && !/^only/.test(opts[0]))
+      ? 'Order total = boxes + die and plates, at this quantity. We pick the cheapest layout that fits your sheet and press; more ups can need a bigger sheet or a dearer die.'
+      : 'We pick the layout that uses the least board a box among those that fit your sheet and press.'),
+    rows.filter(r => !/^Ups tried/.test(r[0])).map(r => el('div', { class: 'muted' }, el('b', {}, r[0]), ` ${r[1]} = ${r[2]}`)),
+    el('div', { class: 'muted' }, 'Change it below if you cut it differently.'));
 }
 function layoutForm({ lay, ov, unit, sheetToo = true, onSet, onClear }) {
   const num_ = (v, label, min = 1) => el('input', { type: 'number', min, step: 1, inputmode: 'numeric', value: v, 'aria-label': label });
@@ -6026,9 +6037,9 @@ function sheetControl(q) {
   const kids = (...k) => k.filter(Boolean);               // (replaceChildren would print a null)
   const line = () => box.replaceChildren(...kids(el('div', {}, el('span', { class: 'muted small' }, words), info,
     el('button', { type: 'button', class: 'linkish small', onclick: show }, 'Change')), why, fitNote(lay, unit)));
-  const show = () => box.replaceChildren(...kids(el('div', {}, el('span', { class: 'muted small' }, words), info), why,
+  const show = () => { why.hidden = false; box.replaceChildren(...kids(el('div', {}, el('span', { class: 'muted small' }, words), info), why,
     layoutForm({ lay, ov, unit, onSet: set, onClear: clear }), fitNote(lay, unit),
-    ov ? null : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel')));
+    ov ? null : el('button', { type: 'button', class: 'linkish small', onclick: line }, 'Cancel'))); };
   line();
   // 16 Dec (user): charge the leftover of the sheet (the rest of a bought sheet, a reel's strip, a machine's minimum) or only what the blanks need
   const leftover = el('label', { class: 'qjleft small' }, el('input', { type: 'checkbox', checked: t.leftover_charged !== false, 'aria-label': 'Charge the leftover sheet',
