@@ -84,9 +84,10 @@ class Engine(unittest.TestCase):
         self.assertTrue(all(d == 0 for i, d in enumerate(diff) if i not in liners))   # flutes, starch
 
     def test_stacks_on_light_band_and_chip_price(self):
-        rc = with_(self.rc, **{"materials.paper_gsm_extra": {"lt120": 0, "lt140": 0}})
-        rc = with_(rc, **{"materials.grades.standard.top_gsm": 130, "materials.paper_gsm_extra": {"lt120": 0, "lt140": 2}})
-        top = lambda r, sh: self.layers({**RSC, "kraft_shade": sh}, r)[0]["per_kg"]
+        # 19 Dec (BOARD_FROM_STOCK B9): the 130 GSM top liner is typed for one job (a custom grade), not in a Quotation grade
+        job = {**RSC, "strength": pricing.JOB_GRADE, "custom_grade": {"top": [130, 18], "medium": [120, 18], "inner": [150, 18]}}
+        rc = with_(self.rc, **{"materials.paper_gsm_extra": {"lt120": 0, "lt140": 2}})
+        top = lambda r, sh: self.layers({**job, "kraft_shade": sh}, pricing.with_job_grade(r, job))[0]["per_kg"]
         self.assertAlmostEqual(top(rc, "golden") - top(rc, "natural"), 1.5)
         chip = with_(rc, **{"materials.papers_stocked": {"kraft": {"18": [130, 120, 150]}, "prices": {"kraft": {"18": {"130": 50}}}}})
         self.assertEqual(top(chip, "natural"), 50)                            # the chip replaces base + band

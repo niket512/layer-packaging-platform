@@ -45,41 +45,45 @@ def die_line(q):
 
 class Grades(unittest.TestCase):
     def test_legacy_liner_keys_keep_their_price(self):
+        # 19 Dec (BOARD_FROM_STOCK B9): typed grades (old liner_gsm keys or new top/inner keys) are not read; both price as the strength is built
         old = {"materials": {"grades": {"heavy": {"liner_gsm": 230, "liner_bf": 25, "medium_gsm": 150, "medium_bf": 20}}}}
         new = {"materials": {"grades": {"heavy": {"top_gsm": 230, "top_bf": 25, "inner_gsm": 230, "inner_bf": 25,
                                                   "medium_gsm": 150, "medium_bf": 20}}}}
         g = pricing.full_rate_card(old)["materials"]["grades"]["heavy"]
-        self.assertEqual((g["top_gsm"], g["inner_gsm"], g["top_bf"], g["inner_bf"]), (230, 230, 25, 25))
+        self.assertEqual((g["top_gsm"], g["inner_gsm"], g["top_bf"], g["inner_bf"]), (200, 200, 22, 22))
         self.assertNotIn("liner_gsm", g)
         sp = {**MAILER, "strength": "heavy"}
         self.assertEqual(pricing.quote(sp, old)["selected"]["landed_per_box"],
                          pricing.quote(sp, new)["selected"]["landed_per_box"])
+        self.assertEqual(pricing.quote(sp, old)["selected"]["landed_per_box"],
+                         pricing.quote(sp, {})["selected"]["landed_per_box"])
 
     def test_top_and_inner_liner_differ(self):
-        rc = {"materials": {"grades": {"export": {"label": "Export 200/150", "top_gsm": 200, "top_bf": 28,
-                                                  "medium_gsm": 150, "medium_bf": 20, "inner_gsm": 150, "inner_bf": 18}}}}
-        q = pricing.quote({**MAILER, "ply": 5, "flute": "BC", "strength": "export"}, rc)
+        # 19 Dec (BOARD_FROM_STOCK B9): a typed "export" grade is gone; the same board is typed for one job (Quote a job custom grade)
+        f = {**MAILER, "ply": 5, "flute": "BC", "strength": pricing.JOB_GRADE,
+             "custom_grade": {"top": [200, 28], "medium": [150, 20], "middle": [150, 18], "medium2": [150, 20], "inner": [150, 18]}}
+        q = pricing.quote(f, pricing.with_job_grade({}, f))
         liners = [l for l in q["board"]["layers"] if "Kraft liner" in l["role"]]
-        self.assertEqual([l["gsm"] for l in liners], [200, 150, 150])         # middle liner takes the inner spec
+        self.assertEqual([l["gsm"] for l in liners], [200, 150, 150])
         self.assertEqual(liners[0]["bf"], 28)
         self.assertIn("200/150/150 gsm", q["board"]["label"].lower())         # grades are named by their papers
-        std = pricing.quote({**MAILER, "ply": 5, "flute": "BC"}, rc)
+        std = pricing.quote({**MAILER, "ply": 5, "flute": "BC"}, {})
         self.assertGreater(q["selected"]["landed_per_box"], std["selected"]["landed_per_box"])
 
     def test_any_number_of_grades_and_unknown_grade_falls_back(self):
+        # 19 Dec (BOARD_FROM_STOCK B9): typed grade keys (g0..g7) are not read: the four strengths are all a factory offers
         rc = pricing.full_rate_card({"materials": {"grades": {f"g{i}": {"top_gsm": 120 + 10 * i} for i in range(8)}}})
-        self.assertEqual(len(pricing.grades_offered(rc)), 12)
+        self.assertEqual(len(pricing.grades_offered(rc)), 4)
         self.assertEqual(pricing.norm_spec({"strength": "nope"}, rc)["strength"], "standard")
-        self.assertEqual(pricing.norm_spec({"strength": "g3"}, rc)["strength"], "g3")
-        self.assertTrue(pricing.grade_label(rc, "g3").startswith("150/"))
+        self.assertEqual(pricing.norm_spec({"strength": "g3"}, rc)["strength"], "standard")
 
     def test_top_paper(self):
-        for paper, rate_key in (("white_top", "white_top_per_kg"), ("duplex", "duplex_per_kg")):     # 16 Dec (C4): duplex at its own price
-            rc = pricing.full_rate_card({"materials": {"grades": {"wt": {"top_paper": paper}}, "duplex_per_kg": 41}})
-            b = pricing.board_build(pricing.norm_spec({**MAILER, "strength": "wt"}, rc), rc)
+        # 19 Dec (BOARD_FROM_STOCK B9): a white-top / duplex outside comes from outside_face in the spec, not a grade's top_paper
+        for face, rate_key in (("white_top", "white_top_per_kg"), ("duplex_grey", "duplex_grey_per_kg")):     # 16 Dec (C4): duplex at its own price
+            rc = pricing.full_rate_card({"capability": {"outside_faces": ["kraft", face]}, "materials": {"duplex_grey_per_kg": 41}})
+            b = pricing.board_build(pricing.norm_spec({**MAILER, "outside_face": face}, rc), rc)
             self.assertEqual(b["layers"][0]["per_kg"], rc["materials"][rate_key])
             self.assertEqual(pricing.board_layers(b)[0]["colour"], "white")
-            self.assertIn("top", pricing.grade_text(rc["materials"]["grades"]["wt"]).lower())
 
     def test_spec_accepts_factory_grade_keys(self):
         self.assertEqual(spec.clean("strength", "custom_1"), "custom_1")
@@ -88,18 +92,14 @@ class Grades(unittest.TestCase):
             spec.clean("strength", "Not a key!")
 
     def test_validation_checks_custom_grades(self):
-        bad = pricing.validate_rate_card({"materials": {"grades": {"x": {"top_gsm": 20}, "Bad Key": {}}}})
-        self.assertIn("materials.grades.x.top_gsm", bad)
-        self.assertIn("materials.grades.Bad Key", bad)
-        self.assertEqual(pricing.validate_rate_card({"materials": {"grades": {"x": {"top_gsm": 230}}}}), [])
+        # 19 Dec (BOARD_FROM_STOCK B9): typed grades are not validated any more (nothing reads them): they pass
+        self.assertEqual(pricing.validate_rate_card({"materials": {"grades": {"x": {"top_gsm": 20}, "Bad Key": {}}}}), [])
 
 
 class BoardLevel(unittest.TestCase):
     def setUp(self):
         fresh_db()
         rc = copy.deepcopy(NANDI)
-        rc["materials"]["grades"] = {"export": {"label": "Export 200/150", "top_gsm": 200, "top_bf": 28,
-                                                "medium_gsm": 150, "medium_bf": 20, "inner_gsm": 150, "inner_bf": 18}}
         rc["capability"]["plies"] = [3, 5, 7, 9]
         db.maker_put("MK-GRADE", rc)
 
@@ -110,23 +110,23 @@ class BoardLevel(unittest.TestCase):
         return server.get_brief(b["id"])["data"]
 
     def test_l3_lists_factory_grades_with_gsm(self):
+        # 19 Dec (BOARD_FROM_STOCK B2): the four strengths only (a typed "export" grade is gone); labels carry BS and papers
         v = level_board.board_view(self._brief(), H)
         g = {o["value"]: o for o in v["finetune"]["grades"]}
-        self.assertIn("export", g)
-        self.assertEqual(g["export"]["label"], "200/150/150 GSM")
-        self.assertIn("BF 28/20/18", g["export"]["desc"])
-        self.assertIsNotNone(g["export"]["price"])
-        self.assertIn("standard", g)                                           # the old four still work
+        self.assertEqual(list(g), ["standard", "medium", "heavy", "extra_heavy"])
+        self.assertEqual(g["standard"]["label"], "BS 6.5 kg/cm² · 150/120/150 GSM")
+        self.assertIn("BF 18", g["standard"]["desc"])
+        self.assertIsNotNone(g["standard"]["price"])
 
     def test_l3_offers_9_ply(self):
         v = level_board.board_view(self._brief(), H)
         plies = {o["value"]: o for o in v["finetune"]["plies"]}
         self.assertIn(9, plies)
         self.assertEqual(plies[9]["wall"], "Quad wall")
-        v9 = level_board.board_view(self._brief(ply=9, flute="BC", strength="export"), H)
+        v9 = level_board.board_view(self._brief(ply=9, flute="BC", strength="standard"), H)
         self.assertEqual(v9["board"]["caliper_mm"], pricing.CALIPER_9PLY)
-        # named at its ply (research/structure item 1): the whole layup; no middle liner set = the inner liner
-        self.assertEqual(v9["board"]["grade"], "9-ply · 200/150/150/150/150/150/150/150/150 GSM")
+        # named at its ply (research/structure item 1): the whole layup; 19 Dec (BOARD_FROM_STOCK): now with its BS
+        self.assertEqual(v9["board"]["grade"], "9-ply · BS 17.8 kg/cm² · 150/120/150/120/150/120/150/120/150 GSM")
 
 
 class NinePly(unittest.TestCase):

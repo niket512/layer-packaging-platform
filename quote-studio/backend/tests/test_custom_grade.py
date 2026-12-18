@@ -171,17 +171,8 @@ class Q11Q12Q13Jobs(unittest.TestCase):
         self.assertIn("180/120/150 GSM", maker_jobs.board_text(snap))
         self.assertNotIn("Custom", maker_jobs.board_text(snap))
 
-    def test_save_as_a_grade_adds_one_grade_with_these_values(self):
-        self.assertIn("'Save as a grade'", JS)
-        self.assertIn("setp(S.draft, `${path}.custom_${n}`, g);", JS)
-        rc = raw()                                     # what the button writes prices the same as the custom grade
-        cg = {"from": "standard", "top": [180, 22], "medium": [120, 18], "inner": [150, 22]}
-        a = price({**MAILER, "ply": 3, "strength": JG, "custom_grade": cg}, rc)[0]["selected"]["per_box"]
-        base = pricing.grade_of(pricing.full_rate_card(rc), "standard")
-        rc.setdefault("materials", {}).setdefault("grades", {})["custom_1"] = {"label": "Sample", "top_paper": base.get("top_paper", "kraft"),
-            "inner_paper": base.get("inner_paper", "kraft"), "top_gsm": 180, "top_bf": 22, "medium_gsm": 120, "medium_bf": 18, "inner_gsm": 150, "inner_bf": 22}
-        self.assertEqual(price({**MAILER, "ply": 3, "strength": "custom_1"}, rc)[0]["selected"]["per_box"], a)
-
+    # 19 Dec (BOARD_FROM_STOCK B9): test_save_as_a_grade_adds_one_grade_with_these_values is removed: "Save as a grade" is gone
+    #  (a typed grade in Quotation is not read; a job's custom grade is the only typed board left)
 
 class BrandSide(unittest.TestCase):
     def test_brands_never_see_it(self):

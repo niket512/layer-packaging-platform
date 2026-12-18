@@ -42,3 +42,4 @@
 .bopt.soon { opacity: .55; border-style: dashed; cursor: help; }
 .bsec.one .bt { gap: 10px; }
 .bsec.one .oneval { font-weight: 650; color: var(--ink); }
+.bscustom { align-items: center; }

@@ -1606,7 +1606,7 @@ def _grade_name(rc, k):
 def _bs_est_tag(rc, key, ply):
     """Quote a job's grade list: our BS estimate when the factory hasn't given its own (its own is already in the label)."""
     g = rc["materials"]["grades"].get(key)
-    if not isinstance(g, dict) or pricing.grade_bs(g, ply) is not None:
+    if not isinstance(g, dict) or pricing.grade_bs(g, ply) is not None or isinstance(g.get("bs_est"), dict):     # 19 Dec: the label names it
         return ""
     est = pricing.grade_bs_est(pricing.grade_at(g, ply), ply)
     return f" · ≈BS {est:g}" if est else ""
@@ -1625,7 +1625,7 @@ def test_options(rc):
     extras = [x for x in cap.get("extras") or [] if x in pricing.EXTRAS]
     folded_inserts = [k for k in spec.ENUMS["insert"] if k not in ("satin", "velvet")] if cap.get("inserts") else ["none"]
     grades = [{"key": k, "label": f"{pricing.grade_label(rc, k)}{_bs_est_tag(rc, k, 3)}",
-               "by_ply": {str(p): pricing.grade_label(rc, k, p).split(" · ", 1)[-1] + _bs_est_tag(rc, k, p)
+               "by_ply": {str(p): re.sub(r"^\d-ply · ", "", pricing.grade_label(rc, k, p)) + _bs_est_tag(rc, k, p)      # 19 Dec: the BS stays, the ply goes
                           for p in cap.get("plies") or [3]},          # 5-ply shows its own layup (8 Dec); BS (13 Dec)
                "values": {str(p): pricing.grade_values(pricing.grade_of(rc, k), p) for p in cap.get("plies") or [3]}}     # Q3: a custom grade starts here
               for k in pricing.grades_offered(rc)]

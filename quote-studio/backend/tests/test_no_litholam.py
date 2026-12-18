@@ -157,8 +157,11 @@ class Others(unittest.TestCase):
         self.assertNotIn("materials.duplex_per_kg", catalog.own_rates_needed(raw))      # 16 Dec (user): stocked but no duplex face or grade: not needed
         raw["capability"]["outside_faces"] = ["kraft", "duplex_grey"]
         self.assertIn("materials.duplex_grey_per_kg", catalog.own_rates_needed(raw))      # 16 Dec (DUPLEX_KINDS): each back its own price
+        # 19 Dec (BOARD_FROM_STOCK B9): a typed grade with a duplex top is not read, so it no longer asks for a duplex price
         raw["capability"]["outside_faces"] = ["kraft"]
         raw["materials"]["grades"] = {"g": {"top_gsm": 250, "top_paper": "duplex_white"}}
+        self.assertNotIn("materials.duplex_white_back_per_kg", catalog.own_rates_needed(raw))
+        raw["capability"]["outside_faces"] = ["kraft", "duplex_white"]
         self.assertIn("materials.duplex_white_back_per_kg", catalog.own_rates_needed(raw))
 
     def test_no_page_asks_for_the_old_top_sheet_price(self):              # 16 Dec (user): "always taking 46 ... changing it is not affecting"

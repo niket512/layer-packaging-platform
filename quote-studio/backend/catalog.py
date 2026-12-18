@@ -84,7 +84,7 @@ RATE_SECTIONS = [
          ("board_source", "Your corrugated board", "board_source", "Make it from paper reels, buy ready-made sheets, or both (the cheaper is used)"),
          ("capability.outside_faces", "Outside papers", "multi:outside_faces", "The papers a brand can have on the outside of a box. Brown kraft is always offered", "capability.materials~corrugated"),     # 16 Dec (FACTORY_FIRST_MATRIX F2-F4)
          ("capability.inside_faces", "Inside papers", "multi:inside_faces", "The papers a brand can have on the inside", "capability.materials~corrugated"),
-         ("materials.papers_stocked", "Papers you stock", "table:papers", "The GSMs you keep for each paper. Grades are checked against these", "board_source=reels|board_source=both"),
+         ("materials.papers_stocked", "Papers you stock", "table:papers", "The GSMs and BFs you keep for each paper. We build each board strength from these: the cheapest mix that reaches its strength.", "board_source=reels|board_source=both"),
      ]},
     {"id": "geometry", "view": "factory", "tab": "corrugated", "line": "flute", "corrugated_only": ["geometry.sheet_trim_mm", "geometry.sheet_gap_mm", "capability.max_sheet_mm"], "title": "Sheets and settings",
      "intro": "How the blank is sized and laid on a sheet, the sheets your machines take, and your corrugator's settings. Set once.",
@@ -283,7 +283,7 @@ RATE_SECTIONS = [
          ("materials.duplex_white_back_per_kg", "Duplex, white back", "₹/kg", "Needed while you offer it. A blank BF below uses this", "capability.outside_faces~duplex_white|capability.inside_faces~duplex_white&" + REELS),
          ("materials.starch_per_kg", "Starch price", "₹/kg", "", REELS),
          ("board_rates.unit", "Bought sheets priced per", "board_unit", "", SHEETS),
-         ("board_rates.ply_3", "3-ply sheet, base grade", "₹/board_unit", "Base grade = your Standard grade; other grades are scaled by their paper cost",
+         ("board_rates.ply_3", "3-ply sheet, base grade", "₹/board_unit", "Base = our Standard strength; other strengths are scaled by their paper cost",
           "capability.plies~3&" + SHEETS),
          ("board_rates.ply_5", "5-ply sheet, base grade", "₹/board_unit", "", "capability.plies~5&" + SHEETS),
          ("board_rates.ply_7", "7-ply sheet, base grade", "₹/board_unit", "", "capability.plies~7&" + SHEETS),
@@ -291,13 +291,10 @@ RATE_SECTIONS = [
          ("board_rates.inward_freight_pct", "Inward freight on sheets", "%", "Your one inward freight rate: cartage on the sheets you buy. Paper and board prices are delivered, so nothing is added to them", SHEETS),
      ]},
     {"id": "board_build", "view": "quote", "tab": "corrugated", "line": "flute", "title": "What the box is made of",
-     "intro": "The papers you stock and the board grades you sell, built from them.",
+     "intro": "Inside paper and board thickness. Each board strength is built for you from the papers you stock.",
      "fields": [
          ("capability.white_inside", "White inside (brown outside)", "bool", "Brands can pick a white inner liner", REELS),
          ("materials.inside_paper", "White inside paper", "inside_paper", "", "capability.white_inside&" + REELS),
-         ("materials.grades", "Board grades", "table:grades",
-          "One table per ply you make. Type each paper's GSM and BF (GSM 60–500, BF 10–45); the check beside each row shows the board it makes. "
-          "Each duplex back has its own price under Paper prices. Untick Offered to hide a grade from brands."),
          ("geometry.caliper_mm", "Board thickness", "table:caliper",          # 13 Dec: asked with the flutes, our recommendation in grey
           "Whole board, liners included (not the flute alone); sets the outside size and the blank"),
      ]},

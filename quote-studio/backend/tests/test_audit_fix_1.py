@@ -115,6 +115,8 @@ class R7Sheets(unittest.TestCase):
 
 class R25Bs(unittest.TestCase):
     def test_top_paper_and_bs(self):
+        # 19 Dec (BOARD_FROM_STOCK B9): a stated BS is no longer read (board has no "bs"); the BS is our estimate from the papers,
+        # and a duplex top liner still counts lighter than kraft or white-top
         k = copy.deepcopy(MAKERS["MK-KAVERI"])
         k["capability"]["outside_faces"] = ["kraft", "white_top", "duplex_grey"]
         k["materials"].update(white_top_per_kg=55, duplex_grey_per_kg=48)
@@ -122,11 +124,14 @@ class R25Bs(unittest.TestCase):
         k["materials"]["grades"]["standard"]["bs"] = {"3": 8}
         rc = pricing.full_rate_card(k)
         s = {**SHEET_SPEC, "strength": "standard", "flute": "B", "board_colour": "kraft"}
-        kraft = pricing.board_build({**s, "outside_face": "kraft"}, rc)["bs"]
-        white = pricing.board_build({**s, "outside_face": "white_top"}, rc)["bs"]
-        duplex = pricing.board_build({**s, "outside_face": "duplex_grey"}, rc)["bs"]
-        self.assertEqual((kraft, white), (8.0, 8.0))
-        self.assertLess(duplex, 8)
+
+        def burst(face):
+            b = pricing.board_build({**s, "outside_face": face}, rc)
+            self.assertNotIn("bs", b)
+            return pricing.board_metrics(b, {"outer_mm": [300, 200, 150]}, 1)["burst"]
+        kraft, white, duplex = burst("kraft"), burst("white_top"), burst("duplex_grey")
+        self.assertEqual((kraft, white), (6.5, 6.5))
+        self.assertLess(duplex, 6.5)
 
 
 if __name__ == "__main__":

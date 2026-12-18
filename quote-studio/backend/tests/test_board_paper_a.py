@@ -78,7 +78,9 @@ class BfList(unittest.TestCase):
         d = pricing.new_card_papers({})
         self.assertEqual(d["materials"]["paper_bf"], {"16": None, "18": None, "20": None, "22": None, "24": None})   # N3: the BF rows, prices left for the factory
         eh = pricing.full_rate_card(d)["materials"]["grades"]["extra_heavy"]
-        self.assertEqual((eh["top_bf"], eh["inner_bf"]), (24, 24))
+        # 19 Dec (BOARD_FROM_STOCK B9): the new card's typed Extra heavy 24 BF is not read: the strength keeps its default 25 BF
+        # (the new card's BF rows have no prices yet, so 25 stays listed)
+        self.assertEqual((eh["top_bf"], eh["inner_bf"]), (25, 25))
         self.assertEqual(pricing.full_rate_card({})["materials"]["grades"]["extra_heavy"]["top_bf"], 25)   # old cards
         mine = pricing.new_card_papers({"materials": {"paper_bf": {"18": 39}}})
         self.assertEqual(mine["materials"]["paper_bf"], {"18": 39})
@@ -88,7 +90,9 @@ class BfList(unittest.TestCase):
                                                  "materials.paper_bf_whole": True}))
         full = pricing.full_rate_card(rc)
         b = pricing.board_build(pricing.norm_spec({**RSC, "strength": "extra_heavy"}, full), full)
-        self.assertIn("25 BF priced at your 24 BF rate", b.get("bf_notes", []))
+        # 19 Dec (BOARD_FROM_STOCK B4): the default papers' BFs are snapped to the card's listed BFs up front, so Extra heavy runs 24 BF, no note
+        self.assertEqual(b["layers"][0]["bf"], 24)
+        self.assertNotIn("25 BF priced at your 24 BF rate", b.get("bf_notes", []))
 
 
 class WhiteTopDuplex(unittest.TestCase):
@@ -106,14 +110,16 @@ class WhiteTopDuplex(unittest.TestCase):
         self.assertEqual(self.top(with_(self.rc, **{"materials.white_top_by_bf": {str(bf): 61}}), board_colour="white"), 61)
 
     def test_duplex_own_rate(self):
-        rc = with_(self.rc, **{"materials.grades.standard.top_paper": "duplex"})
-        self.assertEqual(self.top(rc), 0)                                        # 16 Dec (C4): blank = no price, never the hidden top sheet's
+        # 19 Dec (BOARD_FROM_STOCK B9): the duplex outside comes from outside_face in the spec, not a grade's top_paper
+        rc = with_(self.rc, **{"capability.outside_faces": ["kraft", "duplex_grey", "duplex_white"]})
+        grey, white = {"outside_face": "duplex_grey"}, {"outside_face": "duplex_white"}
+        self.assertEqual(self.top(rc, **grey), 0)                                # 16 Dec (C4): blank = no price, never the hidden top sheet's
         full = pricing.full_rate_card(rc)
-        self.assertIn("No price for duplex paper", pricing.quote({**RSC}, full)["cannot"])
-        self.assertEqual(self.top(with_(rc, **{"materials.duplex_per_kg": 41})), 41)
+        self.assertIn("No price for duplex paper", pricing.quote({**RSC, **grey}, full)["cannot"])
+        self.assertEqual(self.top(with_(rc, **{"materials.duplex_per_kg": 41}), **grey), 41)
         wb = with_(rc, **{"materials.duplex_per_kg": 41, "materials.duplex_back": "white", "materials.duplex_white_back_per_kg": 55})
-        self.assertEqual(self.top(wb), 55)
-        self.assertEqual(self.top(with_(rc, **{"materials.duplex_per_kg": 41, "materials.top_sheet_per_kg": 90})), 41)
+        self.assertEqual(self.top(wb, **white), 55)
+        self.assertEqual(self.top(with_(rc, **{"materials.duplex_per_kg": 41, "materials.top_sheet_per_kg": 90}), **grey), 41)
 
 
 class WhiteInside(unittest.TestCase):
@@ -153,8 +159,9 @@ class BurstStrength(unittest.TestCase):
         g = rc["materials"]["grades"]["medium"]
         est = pricing.grade_bs_est(g, 3)
         self.assertGreater(est, 5)
+        # 19 Dec (BOARD_FROM_STOCK B9): a stated BS is not read (the label carries our estimate, 8.5 for Medium)
         rc2 = pricing.full_rate_card(with_(reels(MAKERS["MK-NANDI"]), **{"materials.grades.medium.bs": {"3": 8}}))
-        self.assertTrue(pricing.grade_label(rc2, "medium", 3).startswith("BS 8 kg/cm² · "))
+        self.assertTrue(pricing.grade_label(rc2, "medium", 3).startswith("BS 8.5 kg/cm² · "))
         self.assertEqual(pricing.grade_label(rc, "medium", 3), pricing.grade_label(rc, "medium"))
         pick = pricing.grade_for_bs(rc, est, 3)
         self.assertIsNotNone(pick)
@@ -163,11 +170,12 @@ class BurstStrength(unittest.TestCase):
 
     def test_metrics_use_factory_bs_and_warning(self):
         rc = with_(reels(MAKERS["MK-NANDI"]), **{"materials.grades.standard.bs": {"3": 40}})
-        self.assertTrue(pricing.bs_warnings(rc))
+        # 19 Dec (BOARD_FROM_STOCK B9): a stated BS is not read: no warning, no validation, the burst is our estimate
+        self.assertFalse(pricing.bs_warnings(rc))
         full = pricing.full_rate_card(rc)
         b = pricing.board_build(pricing.norm_spec(RSC, full), full)
-        self.assertEqual(pricing.board_metrics(b, {"outer_mm": [300, 200, 150]}, 1)["burst"], 40)
-        self.assertIn("materials.grades.standard.bs.3", pricing.validate_rate_card(with_(rc, **{"materials.grades.standard.bs": {"3": -1}})))
+        self.assertEqual(pricing.board_metrics(b, {"outer_mm": [300, 200, 150]}, 1)["burst"], 6.5)
+        self.assertEqual([p for p in pricing.validate_rate_card(with_(rc, **{"materials.grades.standard.bs": {"3": -1}})) if "grades" in p], [])
 
     def test_suggest(self):
         sug = pricing.suggest_papers(reels(MAKERS["MK-NANDI"]), 8, 3)

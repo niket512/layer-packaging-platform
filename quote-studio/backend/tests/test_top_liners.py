@@ -64,11 +64,8 @@ class Liners(unittest.TestCase):
         l = top(pricing.quote({**SPEC, "outside_face": "white_top"}, card()))
         self.assertEqual((l["gsm"], l["bf"]), (150, 18))
 
-    def test_bad_cells_are_refused(self):
-        k = card(cells={"duplex_grey": {"gsm": 300, "bf": 18}, "white_top": {"gsm": 9999}})
-        bad = pricing.validate_rate_card(k)
-        self.assertTrue(any(b.endswith("top_by_paper.duplex_grey.bf") for b in bad), bad)
-        self.assertTrue(any(b.endswith("top_by_paper.white_top.gsm") for b in bad), bad)
+    # 19 Dec (BOARD_FROM_STOCK B9): test_bad_cells_are_refused is removed: a grade's typed top_by_paper cells are not read or validated
+    #  (they already were not read since JOB_LINER L6)
 
     def test_quote_a_job_changes_this_job_only(self):                                # G7
         k = card({"white_top_bf": {"18": [180]}})

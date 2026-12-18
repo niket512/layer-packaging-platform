@@ -159,6 +159,14 @@ SIZE_PRESETS = {
 
 # ---------------------------------------------------------------- validation
 
+def strength_name(v):
+    """19 Dec (BOARD_FROM_STOCK B6): "medium", or "BS 12" for a brand's custom strength."""
+    b = pricing.bs_of_key(v)
+    if b is not None:
+        return f"BS {b:g}"
+    return ENUMS["strength"].get(v or "standard", str(v).replace("_", " ")).lower()
+
+
 def clean(key, v):
     """Validate one field value. Returns the cleaned value or raises ValueError."""
     if v is None or v == "":
@@ -924,7 +932,7 @@ def assumptions(brief):
     if eff.get("print_look"):
         add("print_look", ENUMS["print_look"][eff["print_look"]])
     if eff.get("ply"):
-        add("strength", f"{eff['ply']}-ply, {ENUMS['strength'].get(eff.get('strength') or 'standard', str(eff.get('strength')).replace('_', ' ')).lower()} board",
+        add("strength", f"{eff['ply']}-ply, {strength_name(eff.get('strength'))} board",
             sug.get("strength", (None, None))[1] or sug.get("ply", (None, None))[1])
     add("finish", ENUMS["finish"][eff.get("finish") or "none"])
     add("insert", ENUMS["insert"][eff.get("insert") or "none"])

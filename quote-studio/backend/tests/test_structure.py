@@ -226,27 +226,31 @@ class Grades(unittest.TestCase):
 
     def test_labels(self):
         rc = pricing.full_rate_card(with_middle_as({}, "medium"))
-        self.assertEqual(pricing.grade_label(rc, "standard", 3), "150/120/150 GSM")
-        self.assertEqual(pricing.grade_label(rc, "standard", 5), "5-ply · 150/120/120/120/150 GSM")
+        # 19 Dec (BOARD_FROM_STOCK): labels now start with the BS ("BS x kg/cm² · "); a new card's middle liners (= the flute paper) are kept
+        self.assertEqual(pricing.grade_label(rc, "standard", 3), "BS 6.5 kg/cm² · 150/120/150 GSM")
+        self.assertEqual(pricing.grade_label(rc, "standard", 5), "5-ply · BS 9.7 kg/cm² · 150/120/120/120/150 GSM")
         self.assertEqual(pricing.grade_text(rc["materials"]["grades"]["heavy"], 5), "200/150/150/150/200 GSM · BF 22/20")
 
     def test_norm_grade_does_not_inherit_middle(self):
+        # 19 Dec (BOARD_FROM_STOCK B9): typed grades (a custom "mine", an old liner_gsm card) are not read; the strengths carry no middle liner
         rc = pricing.full_rate_card({"materials": {"grades": {"standard": {"middle_gsm": 100, "middle_bf": 16},
                                                               "mine": {"top_gsm": 200}}}})
-        self.assertNotIn("middle_gsm", rc["materials"]["grades"]["mine"])
+        self.assertNotIn("mine", rc["materials"]["grades"])
+        self.assertNotIn("middle_gsm", rc["materials"]["grades"]["standard"])
         self.assertNotIn("middle_gsm", rc["materials"]["grades"]["medium"])
         old = pricing.full_rate_card({"materials": {"liner_gsm": 170, "medium_gsm": 110}})
-        self.assertEqual(old["materials"]["grades"]["standard"]["inner_gsm"], 170)
+        self.assertEqual(old["materials"]["grades"]["standard"]["inner_gsm"], 150)
         self.assertNotIn("middle_gsm", old["materials"]["grades"]["standard"])
 
     def test_validation(self):
         ok = {"materials": {"grades": {"standard": {"middle_gsm": 110, "middle_bf": 18, "middle2_gsm": None}}}}
         self.assertEqual(pricing.validate_rate_card(ok), [])
+        # 19 Dec (BOARD_FROM_STOCK B9): typed middle liners are not validated (nothing reads them): even bad ones pass
         for bad in (0, 40, 900, True, "x"):
             rc = {"materials": {"grades": {"standard": {"middle_gsm": bad}}}}
-            self.assertIn("materials.grades.standard.middle_gsm", pricing.validate_rate_card(rc), bad)
+            self.assertEqual([p for p in pricing.validate_rate_card(rc) if "grades" in p], [], bad)
         rc = {"materials": {"grades": {"heavy": {"middle2_bf": 60}}}, "capability": {"plies": [3]}}
-        self.assertIn("materials.grades.heavy.middle2_bf", pricing.validate_rate_card(rc))     # kept, still checked
+        self.assertEqual([p for p in pricing.validate_rate_card(rc) if "grades" in p], [])
         self.assertEqual(pricing.quote({"style": "rsc", "inner_dims": [300, 200, 150]},
                                        {"capability": {"plies": [3]}, **ok})["selected"]["per_box"],
                          pricing.quote({"style": "rsc", "inner_dims": [300, 200, 150]}, {"capability": {"plies": [3]}})
@@ -411,7 +415,7 @@ class Display(unittest.TestCase):
                                {"style": "rsc", "inner_dims": [300, 200, 150], "ply": 5, "flute": "BC",
                                 "quantity": 1000}.items()}})
         v = level_board.board_view(db.brief_get(bid)["data"], server.H)
-        self.assertTrue(v["board"]["grade"].startswith("5-ply · 150/120/150/120/150 GSM"), v["board"]["grade"])
+        self.assertTrue(v["board"]["grade"].startswith("5-ply · BS 10.3 kg/cm² · 150/120/150/120/150 GSM"), v["board"]["grade"])
         self.assertTrue(v["board"]["gsm_text"].startswith("5-ply · "), v["board"]["gsm_text"])
         self.assertTrue(all(o["label"].startswith("5-ply · ") for o in v["finetune"]["grades"]))
         bv = server.brief_view(db.brief_get(bid))

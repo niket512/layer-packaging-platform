@@ -12,6 +12,7 @@ offers, and it picks the cheapest way the factory can make the box at the ordere
 All money is ₹, before GST unless a field says otherwise.
 """
 import copy
+import json
 import math
 import re
 
@@ -1398,6 +1399,12 @@ def full_rate_card(rc):
         cap["outside_faces"] = outside_faces(full)
     if cap.get("inside_faces") is None:
         cap["inside_faces"] = inside_faces(full)
+    # 19 Dec (BOARD_FROM_STOCK_MATRIX B1-B4, B9): the four strengths are ours, built from the stock (else the default papers);
+    # grades a factory typed are not read. A Quote a job custom grade (JOB_GRADE) is the one kept.
+    gr = {k: strength_grade(full, k, raw_grades.get(k)) for k in BS_LEVELS}
+    if isinstance(grades.get(JOB_GRADE), dict):
+        gr[JOB_GRADE] = grades[JOB_GRADE]
+    full["materials"]["grades"] = gr
     return full
 
 
@@ -2025,6 +2032,8 @@ def grade_of(rc, key):
     """The grade a spec asks for, or the factory's standard grade."""
     gr = rc["materials"]["grades"]
     g = gr.get(key)
+    if g is None and bs_of_key(key) is not None:     # 19 Dec (BOARD_FROM_STOCK B6): a brand's custom BS, built from stock
+        g = strength_grade(rc, key)
     return g if isinstance(g, dict) and g.get("offered", True) is not False else gr["standard"]
 
 
@@ -2038,12 +2047,13 @@ def grade_at(g, ply=3):
     """A grade's papers at this ply. 5-ply and up may have their own papers (`ply5`: any of the layer fields; a
     blank one is the 3-ply paper), so a factory can run a lighter flute or liner on 5-ply. Cards without `ply5`
     price as before. Applying it twice changes nothing."""
-    p5 = g.get("ply5") if isinstance(g, dict) else None
-    if "ply5" not in (g or {}):
+    if not isinstance(g, dict) or not any(k in g for k in ("ply5", "ply7", "ply9")):
         return g
-    out = {k: v for k, v in g.items() if k != "ply5"}
-    if int(ply or 3) >= 5 and isinstance(p5, dict):
-        out.update({k: v for k, v in p5.items() if v is not None and k in GRADE_LAYERS + GRADE_MIDDLE + GRADE_FLUTE2})
+    out = {k: v for k, v in g.items() if k not in ("ply5", "ply7", "ply9")}
+    for p_ in (5, 7, 9):                             # 19 Dec (BOARD_FROM_STOCK B3): a board built from stock has its own papers at 7 and 9-ply too
+        over = g.get(f"ply{p_}")
+        if int(ply or 3) >= p_ and isinstance(over, dict):
+            out.update({k: v for k, v in over.items() if v is not None and k in GRADE_LAYERS + GRADE_MIDDLE + GRADE_FLUTE2})
     return out
 
 
@@ -2087,6 +2097,8 @@ def grade_label(rc, key, ply=3):
     """A grade is named by its papers: '150/120/150 GSM' (with the top paper when it isn't kraft); at 5, 7 and
     9-ply the whole layup with the ply: '5-ply · 150/120/120/120/150 GSM'."""
     g = rc["materials"]["grades"].get(key)
+    if g is None and bs_of_key(key) is not None:     # B6: a custom BS
+        g = strength_grade(rc, key)
     if not isinstance(g, dict) or g.get("top_gsm") is None:
         return key.replace("_", " ").capitalize()
     g = grade_at(g, ply)
@@ -2094,10 +2106,15 @@ def grade_label(rc, key, ply=3):
     if g.get("inner_paper", "kraft") != "kraft":
         paper += INNER_PAPERS.get(g["inner_paper"], g["inner_paper"]) + " inside "
     bs = grade_bs(g, ply)
+    if bs is None:                                   # 19 Dec (BOARD_FROM_STOCK B6 / B7): our BS for the strength, by its papers
+        bs = (g.get("bs_est") or {}).get(str(int(ply or 3))) if isinstance(g.get("bs_est"), dict) else None
     paper = (f"BS {bs:g} kg/cm² · " if bs is not None else "") + paper      # C5: named by the factory's BS when set
+    bfs = ""
+    if g.get("from_stock"):                          # a board built from stock mixes BFs: name them
+        bfs = ", " + "/".join(f"{x:g}" for x in grade_layup(g, ply, "bf")) + " BF"
     if int(ply or 3) > 3:
-        return f"{int(ply)}-ply · {paper}" + "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM"
-    return f"{paper}{g['top_gsm']:g}/{g['medium_gsm']:g}/{g['inner_gsm']:g} GSM"
+        return f"{int(ply)}-ply · {paper}" + "/".join(f"{x:g}" for x in grade_layup(g, ply)) + " GSM" + bfs
+    return f"{paper}{g['top_gsm']:g}/{g['medium_gsm']:g}/{g['inner_gsm']:g} GSM" + bfs
 
 
 # ---------------------------------------------------------------- 16 Dec (CUSTOM_GRADE_MATRIX): a grade typed for one job
@@ -2160,6 +2177,145 @@ def with_job_grade(raw, fields):
     out = copy.deepcopy(raw)
     out.setdefault("materials", {}).setdefault("grades", {})[JOB_GRADE] = g
     return out
+
+
+# ---------------------------------------------------------------- 19 Dec (BOARD_FROM_STOCK_MATRIX): strength is ours, the board is built from stock
+
+BS_LEVELS = ("standard", "medium", "heavy", "extra_heavy")
+BS_KEY = re.compile(r"bs_(\d{1,2})(?:_(\d))?")    # a brand's custom strength: "bs_12" = BS 12, "bs_12_5" = BS 12.5 (B6)
+_STOCK_MEMO = {}
+
+
+def bs_target(level, ply):
+    """B2: a level's BS target at a ply = today's default grade's BS (our trade rule), unrounded, so the default papers
+    always meet their own level (150/120/150 at 18 BF = 6.48, shown as 6.5)."""
+    g = DEFAULT_RATE_CARD["materials"]["grades"][level]
+    ply = int(ply or 3)
+    return (sum(gsm * bf for gsm, bf in grade_layers(g, ply)) + (ply - 1) // 2 * g["medium_gsm"] * g["medium_bf"] * 0.5) / 1000
+
+
+def bs_of_key(key):
+    m_ = BS_KEY.fullmatch(str(key or ""))
+    if not m_:
+        return None
+    v = int(m_.group(1)) + (int(m_.group(2)) / 10 if m_.group(2) else 0)
+    return v if BS_RANGE[0] <= v <= BS_RANGE[1] else None
+
+
+def bs_key(v):
+    v = round(float(v), 1)
+    return f"bs_{int(v)}" + (f"_{int(round(v * 10)) % 10}" if v != int(v) else "")
+
+
+def kraft_rate(m, bf, gsm):
+    """₹/kg of one kraft paper: its own stocked price, else the BF price plus the light-paper band (board_build's rule)."""
+    extra = m.get("paper_gsm_extra") or {}
+    light = _num(extra.get("lt120")) if gsm < 120 else _num(extra.get("lt140")) if gsm < 140 else 0
+    return paper_price_of(m)("kraft", bf, gsm, _bf_rate(m["paper_bf"], bf) + light)
+
+
+def stock_kraft(rc):
+    """B3 / B4: the kraft papers (gsm, bf) a board is built from: the stock, for a factory that makes its own board. [] = defaults."""
+    if "reels" not in board_sources(rc):
+        return []
+    kr = ((rc.get("materials") or {}).get("papers_stocked") or {}).get("kraft")
+    out = set()
+    for b, gs in (kr.items() if isinstance(kr, dict) else []):
+        for g in gs if isinstance(gs, list) else []:
+            try:
+                if _isnum(g) and GSM_RANGE[0] <= g <= GSM_RANGE[1] and BF_RANGE[0] <= int(b) <= BF_RANGE[1]:
+                    out.add((g, int(b)))
+            except (TypeError, ValueError):
+                pass
+    return sorted(out)
+
+
+def stock_build(rc, target, ply):
+    """B3: the cheapest board per m² from the stocked kraft whose BS (our trade rule) meets the target, at this ply.
+    Top liner, flute paper (every flute and the 5/7/9-ply middle liners: founder's rule, DECISION.md), inner liner.
+    Top at least as heavy as the inner; the flute paper no heavier than either liner. Tie: lighter, then fewer papers.
+    None met: the strongest (decision 2), marked short. Returns {top, medium, inner: (gsm, bf), bs, short} or None (no stock)."""
+    papers = stock_kraft(rc)
+    if not papers:
+        return None
+    m = rc["materials"]
+    ply = int(ply or 3)
+    nf = (ply - 1) // 2
+    nmid = nf - 1                                      # middle liners between the flutes
+    tk = sum(m["takeup"].get(f, 1.35) for f in ("E", "B", "C")) / 3      # ranking only: the board's own flute prices it later
+    key = json.dumps([papers, m.get("paper_bf"), (m.get("papers_stocked") or {}).get("prices"), m.get("paper_gsm_extra"),
+                      round(tk, 4), round(target, 2), ply], sort_keys=True, default=str)
+    if key in _STOCK_MEMO:
+        return _STOCK_MEMO[key]
+    rate = {p: kraft_rate(m, p[1], p[0]) for p in papers}
+    best, strongest = None, None
+    for t in papers:
+        for i in papers:
+            if i[0] > t[0]:
+                continue
+            for f in papers:
+                if f[0] > i[0]:
+                    continue
+                bs = (t[0] * t[1] + i[0] * i[1] + nmid * f[0] * f[1] + nf * f[0] * f[1] * 0.5) / 1000
+                cost = (t[0] * rate[t] + i[0] * rate[i] + nmid * f[0] * rate[f] + nf * f[0] * tk * rate[f]) / 1000
+                wt = t[0] + i[0] + (nmid + nf) * f[0]
+                rank = (round(cost, 6), wt, len({t, i, f}))
+                if bs >= target - 1e-9 and (best is None or rank < best[0]):
+                    best = (rank, t, f, i, bs)
+                if strongest is None or (round(bs, 6), [-x for x in rank]) > (round(strongest[4], 6), [-x for x in strongest[0]]):
+                    strongest = (rank, t, f, i, bs)
+    pick, short = (best, False) if best else (strongest, True)
+    out = {"top": pick[1], "medium": pick[2], "inner": pick[3], "bs": round(pick[4], 1), "short": short}
+    if len(_STOCK_MEMO) > 4000:
+        _STOCK_MEMO.clear()
+    _STOCK_MEMO[key] = out
+    return out
+
+
+def _build_fields(b, ply):
+    f = {"top_gsm": b["top"][0], "top_bf": b["top"][1], "medium_gsm": b["medium"][0], "medium_bf": b["medium"][1],
+         "inner_gsm": b["inner"][0], "inner_bf": b["inner"][1]}
+    if int(ply) >= 5:
+        f.update(middle_gsm=b["medium"][0], middle_bf=b["medium"][1], middle2_gsm=b["medium"][0], middle2_bf=b["medium"][1])
+    return f
+
+
+def _fallback_grade(full, raw_g, level):
+    """B4: no kraft stocked (or sheets bought): today's default papers. A new card's 5/7-ply middle liners (= the flute paper)
+    and its listed BFs are kept, so an untouched card prices as before; papers a factory typed are not read (B9)."""
+    base = DEFAULT_RATE_CARD["materials"]["grades"][level]
+    g = {k: v for k, v in base.items()}
+    pb = full["materials"].get("paper_bf") or {}
+    for k in ("top_bf", "inner_bf", "medium_bf"):
+        g[k] = bf_listed(pb, g[k])
+    raw_g = raw_g if isinstance(raw_g, dict) else {}
+    if raw_g.get("middle_gsm") is not None and raw_g.get("middle_gsm") == raw_g.get("medium_gsm", base["medium_gsm"]):
+        g.update(middle_gsm=g["medium_gsm"], middle_bf=g["medium_bf"], middle2_gsm=g["medium_gsm"], middle2_bf=g["medium_bf"])
+    return g
+
+
+def strength_grade(full, key, raw_g=None):
+    """B2 / B3 / B6: the grade a level (or a custom BS key) prices on: built from stock per ply, else the default papers.
+    Carries bs_est {ply: BS} and short {ply: True} for the labels."""
+    level = key if key in BS_LEVELS else None
+    want = bs_of_key(key)
+    if level is None and want is None:
+        return None
+    label = DEFAULT_RATE_CARD["materials"]["grades"][level]["label"] if level else f"Custom BS {want:g}"
+    builds = {p: stock_build(full, bs_target(level, p) if level else want, p) for p in (3, 5, 7, 9)}
+    if builds[3] is None:
+        g = _fallback_grade(full, raw_g, level or "standard") if level else None
+        if g is None:                                  # a custom BS with no stock: the lightest default level that meets it
+            g = _fallback_grade(full, raw_g, next((lv for lv in BS_LEVELS if bs_target(lv, 3) >= want), "extra_heavy"))
+        g = {**g, "label": label, "offered": True}
+        g["bs_est"] = {str(p): grade_bs_est(g, p) for p in (3, 5, 7, 9)}
+        return g
+    g = {"label": label, "offered": True, "top_paper": "kraft", "from_stock": True, **_build_fields(builds[3], 3)}
+    for p in (5, 7, 9):
+        g[f"ply{p}"] = _build_fields(builds[p], p)
+    g["bs_est"] = {str(p): builds[p]["bs"] for p in builds}
+    g["short"] = {str(p): True for p in builds if builds[p]["short"]}
+    return g
 
 
 # ---------------------------------------------------------------- C5: grades by bursting strength (BS kg/cm²)
@@ -2603,7 +2759,7 @@ def norm_spec(spec, rc=None):
     s["extras"] = list(s.get("extras") or [])
     s["features"] = [f for f in (s.get("features") or []) if f in dieline.FEATURES]
     if rc is not None:
-        if s["strength"] not in grades_offered(rc):
+        if s["strength"] not in grades_offered(rc) and bs_of_key(s["strength"]) is None:     # B6: a custom BS stays
             s["strength"] = "standard"
         if _isnum(s.get("bs")) and s["bs"] > 0:   # C5: a lead's BS picks the cheapest grade at or above it
             s["strength"] = grade_for_bs(rc, float(s["bs"]), s["ply"]) or s["strength"]
@@ -3169,7 +3325,9 @@ def board_build(s, rc):
     std_gsm = (sum(x[0] for x in grade_layers(std, ply))
                + sum(flute_paper(std, i_)[0] * m["takeup"].get(f, 1.3) for i_, f in enumerate(flutes)))
     paper_gsm = sum(l["gsm"] for l in layers if l["role"] != "Starch" and l["corrugated"])
-    key = s["strength"] if s["strength"] in rc["materials"]["grades"] else "standard"
+    key = s["strength"] if s["strength"] in rc["materials"]["grades"] or bs_of_key(s["strength"]) is not None else "standard"
+    if key not in rc["materials"]["grades"]:         # B6: a custom BS gets its grade for the labels below
+        rc = {**rc, "materials": {**rc["materials"], "grades": {**rc["materials"]["grades"], key: grade_of(rc, key)}}}
     name = key.replace("_", " ") if key in DEFAULT_RATE_CARD["materials"]["grades"] else grade_label(rc, key)
     unlisted = sorted({l["bf"] for l in layers if "bf" in l and l.get("paper") is None
                        and bf_listed(m["paper_bf"], l["bf"]) != l["bf"]})
@@ -3194,7 +3352,19 @@ def board_build(s, rc):
             "corr_inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers if l["corrugated"]), 3),
             "grade_factor": round(paper_gsm / std_gsm, 3) if std_gsm else 1.0,
             "label": f"{ply}-ply {flute}-flute, {name} grade, " +
-                     "/".join(f"{l.get('flat_gsm', l['gsm']):g}" for l in layers if l['role'] != 'Starch') + " GSM"}
+                     "/".join(f"{l.get('flat_gsm', l['gsm']):g}" for l in layers if l['role'] != 'Starch') + " GSM" + _bs_note(layers, litholam)}
+
+
+def _bs_note(layers, litholam=False):
+    """19 Dec (BOARD_FROM_STOCK B8): the board's BS by our trade rule, said as an estimate."""
+    if litholam:
+        return ""
+    try:
+        bs = sum(l.get("flat_gsm", l["gsm"]) * l["bf"] / 1000 * (0.5 if "takeup" in l else 1)
+                 for l in layers if l["role"] != "Starch" and l.get("bf") is not None)
+    except (KeyError, TypeError):
+        return ""
+    return f", BS about {bs:.1f} kg/cm² (our estimate; the mill certificate confirms)" if bs > 0 else ""
 
 
 def sheet_board_rate(s, rc, board):
@@ -3354,8 +3524,8 @@ def card_for_form(rc):
     if isinstance(full["materials"].get("papers_stocked"), dict):          # 17 Dec: a blank (null) part reads as absent everywhere
         full["materials"]["papers_stocked"] = {k: ({b_: g for b_, g in v.items() if g is not None} if isinstance(v, dict) and k != "prices" else v)
                                                for k, v in full["materials"]["papers_stocked"].items() if v is not None}
-    if full["materials"].get("papers_stocked") is None:
-        full["materials"]["papers_stocked"] = derived_papers(full)
+    # 19 Dec (BOARD_FROM_STOCK B4): the stock is no longer written out from the grades; a stock the factory never gave stays
+    # blank, so its boards stay on the default papers (a saved card prices the same through the form)
     m_ = full["materials"]                                  # 16 Dec (DUPLEX_KINDS_MATRIX K6): each back its own price, written out from the old one
     if _isnum(m_.get("duplex_per_kg")):
         for k_ in ("duplex_grey_per_kg", "duplex_white_back_per_kg"):
@@ -3681,7 +3851,11 @@ def board_ladder(rc, style):
         f = nearest_flute(flute, opts["flutes"].get(ply) or [])
         if not f or strength not in opts["grades"] or (ply, f, strength) in seen:
             continue
-        seen.add((ply, f, strength))
+        g_ = grade_of(rc if "operations" in rc else full_rate_card(rc), strength)
+        same = (ply, f, tuple(grade_layup(g_, ply)), tuple(grade_layup(g_, ply, "bf")))      # 19 Dec (BOARD_FROM_STOCK decision 2): a
+        if same in seen:                                                                     # level the stock can't build stronger than the one below
+            continue
+        seen.update({(ply, f, strength), same})
         out.append({"id": rid, "label": label, "ply": ply, "flute": f, "strength": strength})
     return out
 
@@ -7298,7 +7472,8 @@ def _debug_vars(out, s, rc):
             add("Max ups", "Most blanks on one sheet", f"{_geo(rc, 'max_ups')}", "geometry.max_ups")
     if not card and board.get("layers"):
         gk = s.get("strength") or "standard"
-        add("Grade", "Papers in the board (GSM / BF per layer)", board.get("grade_label") or gk, f"materials.grades.{gk}")
+        add("Grade", "Papers in the board (GSM / BF per layer), built from the papers you stock", board.get("grade_label") or gk,
+            "materials.papers_stocked")                                     # 19 Dec (BOARD_FROM_STOCK B1): no grades table to point at
         seen = set()
         for l_ in board["layers"]:
             if l_.get("role") == "Starch" or l_.get("bf") is None or l_["bf"] in seen:

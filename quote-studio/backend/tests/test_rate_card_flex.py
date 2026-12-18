@@ -73,7 +73,10 @@ def price(sp, rc):
 class TodayAndTarget(unittest.TestCase):
     def test_today_reproduced_with_defaults(self):
         mj = pricing.full_rate_card(TESTER)["making"].get("min_job_value") or 0
-        for c in CASES:
+        # 19 Dec (BOARD_FROM_STOCK B9): the tester's typed Standard grade (200/120/230 GSM) is no longer read, so its Standard rows
+        # (the Today and Target columns) cannot be reproduced: only the rows on the untouched heavy / extra heavy defaults are checked
+        # (Standard now: 14.26 -> 11.52 first row; heavy 15.97 and extra heavy 20.63 unchanged)
+        for c in [c for c in CASES if c[4] != "standard"]:
             got = price(spec_of(c), TESTER)["selected"]["per_box"]
             if got * c[1] < mj:                     # 17 Dec (user): no minimum-job top-up; "Today" topped these up, so they now sit below it
                 self.assertLess(got, c[8], c[:8])
@@ -83,7 +86,7 @@ class TodayAndTarget(unittest.TestCase):
     def test_target_with_fields_at_zero(self):
         rc = zeroed(TESTER)
         self.assertEqual(pricing.validate_rate_card(rc), [])
-        for c in CASES:
+        for c in [c for c in CASES if c[4] != "standard"]:        # 19 Dec (BOARD_FROM_STOCK B9): see test_today_reproduced_with_defaults
             got = price(spec_of(c), rc)["selected"]["per_box"]
             self.assertLessEqual(abs(got / c[9] - 1), 0.002, f"{c[:8]}: {got} vs Target {c[9]}")
 

@@ -220,7 +220,10 @@ class OwnPricesAndStock(unittest.TestCase):
         self.assertIn(150, ps["kraft"]["18"])
         self.assertEqual(pricing.stock_warnings(with_(rc, **{"materials.papers_stocked": ps})), [])
         w = pricing.stock_warnings(with_(rc, **{"materials.papers_stocked": {"kraft": {"18": [120]}}}))
-        self.assertTrue(any("150 GSM 18 BF kraft" in x["text"] for x in w))
+        # 19 Dec (BOARD_FROM_STOCK B3/B9): the strengths are built from the stocked kraft, so no grade can name a kraft paper it lacks
+        self.assertFalse(any("kraft isn't" in x["text"] and "white-top" not in x["text"] for x in w))
+        self.assertEqual(pricing.full_rate_card(with_(rc, **{"materials.papers_stocked": {"kraft": {"18": [120]}}}))
+                         ["materials"]["grades"]["standard"]["top_gsm"], 120)
 
     def test_kraft_chip_price_replaces_bf_and_band(self):
         rc = with_(MAKERS["MK-NANDI"], **{"board_source": "reels", "materials.paper_gsm_extra": {"lt120": 0, "lt140": 3}})

@@ -80,8 +80,8 @@ TREE = [
                 L("materials.starch_per_kg"),
             ]),
         ]),
-        G("grades", "Board grades", "corrugated", [
-            L("materials.grades"), L("geometry.caliper_mm"),
+        G("grades", "Board thickness", "corrugated", [      # 19 Dec (BOARD_FROM_STOCK B1): only the thickness is left here
+            L("geometry.caliper_mm"),                       # 19 Dec (BOARD_FROM_STOCK B1): no grades table
         ]),
     ]),
 

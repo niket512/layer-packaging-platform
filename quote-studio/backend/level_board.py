@@ -4,6 +4,7 @@ each priced by a trial on the factory in scope, with indicative strength meters.
 Only boards this factory makes are offered (a trial price of None hides the option). Meter numbers are
 indicative (pricing.board_metrics); the factory confirms. Never imports server.py; uses the H namespace.
 """
+import re
 import copy
 
 import reasons
@@ -416,10 +417,16 @@ def board_view(b, H):
     flutes = [chip({"ply": cur[0], "flute": f, "strength": cur[2]}, f, FLUTE_LABEL.get(f, f"{f} flute"),
                    {"caliper_mm": P.board_caliper(cur[0], f), "hint": FLUTE_HINT.get(f, "")})
               for f in opts["flutes"].get(cur[0], [])]
-    grades = [chip({"ply": cur[0], "flute": cur[1], "strength": g}, g, P.grade_label(rc, g, cur[0]),
+    no_bf = lambda t: re.sub(r", [\d./]+ BF$", "", t)      # 19 Dec: the BFs show once, on the line under the name   # noqa: E731
+    grades = [chip({"ply": cur[0], "flute": cur[1], "strength": g}, g, no_bf(P.grade_label(rc, g, cur[0])),
                    {**info(cur[0], cur[1], g), "gsm_text": P.grade_text(P.grade_of(rc, g), cur[0])})
               for g in opts["grades"]]
+    if P.bs_of_key(cur[2]) is not None and cur[2] not in opts["grades"]:      # 19 Dec (BOARD_FROM_STOCK B6): the brand's custom BS, as the current chip
+        grades.append(chip({"ply": cur[0], "flute": cur[1], "strength": cur[2]}, cur[2], "Custom · " + no_bf(P.grade_label(rc, cur[2], cur[0])),
+                           {**info(cur[0], cur[1], cur[2]), "gsm_text": P.grade_text(P.grade_of(rc, cur[2]), cur[0]), "custom": True}))
     finetune = {"plies": [x for x in plies if x], "flutes": [x for x in flutes if x], "grades": [x for x in grades if x]}
+    custom_bs = {"value": P.bs_of_key(cur[2]), "min": 3, "max": 40, "step": 0.5,      # B6: the brand types a BS; the page sets
+                 "key": "bs_<whole>[_<tenth>]"}                                       # strength "bs_12" (12) or "bs_12_5" (12.5)
 
     # the recommended chip in each row carries a 2-3 word reason (backend/reasons.py, T4-T7)
     rc_board = rec or (ladder[0] if ladder else None)
@@ -497,7 +504,7 @@ def board_view(b, H):
     return {"made_of": mo, "ladder": ladder, "colour": colours, "board": {**sel, "ply": cur[0], "flute": cur[1], "strength": cur[2],
                                                            "wall": WALL.get(cur[0]), "grade": P.grade_label(rc, cur[2], cur[0]),
                                                            "gsm_text": _gsm_text(sel["layers"], cur[0])},
-            "finetune": finetune, "recommend": {**({"ply": rc_board["ply"], "flute": rc_board["flute"],
+            "finetune": finetune, "custom_bs": custom_bs, "recommend": {**({"ply": rc_board["ply"], "flute": rc_board["flute"],
                                                     "strength": rc_board["strength"]} if rc_board else {}),
                                                  "board_colour": rec_colour[0]},
             "product_kg": kg, "product_kg_set": bool(kg_set),

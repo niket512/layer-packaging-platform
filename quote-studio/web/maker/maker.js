@@ -1616,40 +1616,13 @@ function papersStocked(path) {
       infoBtn(`${path}.prices`, 'own price for a GSM')) : null);
 }
 
-// grade layers whose paper isn't stocked: a warning, never a block (mirrors pricing.stock_warnings)
+// note shown until the factory taps the GSMs of the papers it stocks
 function stockWarnings() {
   const ps = get(S.draft, 'materials.papers_stocked');
   const box = el('div', { id: 'stockwarn' });
   if (!ps || typeof ps !== 'object') return box;
   const stocked = [...Object.values(ps.kraft || {}), ...Object.values(ps.white_top_bf || {}), ps.white_top || [], ps.duplex || [], ps.duplex_grey || [], ps.duplex_white || []].some(l => (l || []).length);
-  if (!stocked) { box.append(el('div', { class: 'gnote plain', role: 'note' }, 'Tap the GSMs of the papers you stock. Until you do, we do not check your grades against your stock.')); return box; }
-  const grades = get(S.draft, 'materials.grades') || {}, plies = plyMade(), white = (get(S.draft, 'capability.board_colours') || ['kraft', 'white']).includes('white');
-  const out = [];
-  for (const [key, g] of Object.entries(grades)) {
-    if (!g || g.offered === false || g.top_gsm == null) continue;
-    const title = layup(g, 3) + ' GSM', kind = f => (String(f).startsWith('duplex') ? f : f === 'white_top' ? 'white_top' : 'kraft');      // 16 Dec (DUPLEX_KINDS M8): each back
-    const top = gradeFace(g, 'o');
-    const wtb = Object.keys(ps.white_top_bf || {}).map(Number).sort((a, b) => a - b);      // 17 Dec (TOP_PAPERS W4): nearest white-top BF, tie up
-    const near = bf => (wtb.length ? wtb.reduce((b, x) => (Math.abs(x - bf) < Math.abs(b - bf) || (Math.abs(x - bf) === Math.abs(b - bf) && x > b) ? x : b)) : bf);
-    const papers = [[kind(top), g.top_bf, g.top_gsm, 'top liner']];
-    if (white && top === 'kraft') papers.push(['white_top', near(Number(g.top_bf)), g.top_gsm, 'top liner (white board)']);
-    papers.push(['kraft', g.medium_bf, g.medium_gsm, 'flute paper'], [kind(gradeFace(g, 'i')), g.inner_bf, g.inner_gsm, 'inner liner']);
-    if (plies.some(p => p >= 5)) papers.push(['kraft', midVal(g, 'middle', 'bf'), midVal(g, 'middle', 'gsm'), 'middle liner']);
-    if (plies.some(p => p >= 7)) papers.push(['kraft', midVal(g, 'middle2', 'bf'), midVal(g, 'middle2', 'gsm'), '2nd middle liner']);
-    for (const [paper, bf, gsm, layer] of papers) {
-      if (gsm === '' || gsm == null) continue;
-      const wtOwn = paper === 'white_top' && wtb.length;
-      const have = paper === 'kraft' ? (ps.kraft || {})[String(Number(bf))] || [] : wtOwn ? (ps.white_top_bf || {})[String(Number(bf))] || [] : ps[paper] || (paper.startsWith('duplex') ? ps.duplex : null) || [];
-      const what = `${gsm} GSM ${paper === 'kraft' ? bf + ' BF kraft' : paper === 'duplex_white' ? 'duplex, white back' : paper.startsWith('duplex') ? 'duplex, grey back' : wtOwn ? bf + ' BF white-top' : 'white-top'}`;
-      if (!have.map(Number).includes(Number(gsm))) {
-        const k = `${title}|${what}`, hit_ = out.find(x => x.k === k);
-        hit_ ? hit_.layers.push(layer) : out.push({ k, title, what, layers: [layer] });
-      }
-    }
-  }
-  const lines = out.map(x => `${x.title} uses ${x.what} (${x.layers.join(', ')})`);
-  if (out.length) box.append(el('div', { class: 'gnote warn', role: 'note' }, el('span', {}, el('b', {}, 'Not in your stocked papers: '),
-    lines.slice(0, 4).join('; ') + (lines.length > 4 ? `; +${lines.length - 4} more` : '') + '. Quotes still price; add the GSM under Papers you stock or change the grade.')));
+  if (!stocked) box.append(el('div', { class: 'gnote plain', role: 'note' }, 'Tap the GSMs of the papers you stock. Until you do, boards are priced on our typical papers.'));
   return box;
 }
 
@@ -2156,9 +2129,7 @@ function paperBfEditor(path, val) {
   const tab = { ...(val || {}) };
   const save = t => { setp(S.draft, path, t); setp(S.draft, 'materials.paper_bf_whole', true); saveDraft(); livePreview(); };
   const used = new Set();
-  Object.values(get(S.draft, 'materials.grades') || {}).forEach(g => {
-    if (g && g.offered !== false) ['top_bf', 'medium_bf', 'inner_bf', 'middle_bf', 'middle2_bf'].forEach(k => { if (g[k] != null) used.add(String(g[k])); });
-  });
+  Object.keys(get(S.draft, 'materials.papers_stocked.kraft') || {}).forEach(bf => used.add(String(bf)));      // 19 Dec (BOARD_FROM_STOCK): boards are built from the stocked BFs
   const bfs = Object.keys(tab).sort((x, y) => x - y);
   const rows = bfs.map(bf => {
     const warn = el('span', { class: 'bfwarn small' });
@@ -2184,7 +2155,7 @@ function paperBfEditor(path, val) {
   const bfHead = gridView() ? sheetHeadRow(['Grade', 'Price', 'Unit', ''], 'bfhead') : null;
   return el('div', {}, el('div', { class: 'bfrows' }, bfHead, rows),
     el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, addBtn, bulkBar, upd && S.view !== 'monthly' ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
-    missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF in your grades is priced at your ${next(b)} BF rate`).join('; ') + '. Add it in Factory → What you stock, or change the grade.') : null);
+    missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF you stock is priced at your ${next(b)} BF rate`).join('; ') + '. Add its row here to give it its own price.') : null);
 }
 
 // 14 Dec: the papers on a grade's top and inner liner. What a brand can pick (Outside / Inside paper) is worked out from these:
@@ -4413,10 +4384,7 @@ function secSummary(st) {
       `min ${num(cap.min_qty)} boxes`].filter(Boolean).join(' · ');
     case 'price': return d.method === 'weight' ? `By box weight · sell ${rs(d.selling_rate_per_kg)}/kg` : 'By material';
     case 'board': {
-      const grades = Object.values(get(d, 'materials.grades') || {}).filter(g => g && g.offered !== false);
-      const bfs = grades.flatMap(g => [g.top_bf, g.medium_bf, g.inner_bf].filter(x => x != null)).map(Number);
-      const out = has('materials.grades') ? [`${grades.length} grade${grades.length === 1 ? '' : 's'}`] : [];
-      if (has('materials.grades') && bfs.length) out.push(`BF ${Math.min(...bfs)}–${Math.max(...bfs)}`);
+      const out = [];
       if (has('materials.paper_bf')) { const r = range(Object.values(get(d, 'materials.paper_bf') || {}), '/kg'); if (r) out.push(`paper ${r}`); }
       if (has('materials.starch_per_kg')) out.push(`starch ${rs(get(d, 'materials.starch_per_kg'))}/kg`);
       if (has('board_rates.inward_freight_pct')) out.push(`freight ${num(get(d, 'board_rates.inward_freight_pct'))}%`);
@@ -5643,7 +5611,7 @@ function jobGradeOk(t) {
 function gradeSel(t, to) {
   const JG = S.testOpts.job_grade;
   const opts = [...to.grades.map(g => [g.key, g.label]), ...(JG ? [[JG, 'Custom for this job']] : [])];
-  return el('select', { 'aria-label': 'Board grade', onchange: e => {
+  return el('select', { 'aria-label': 'Board strength', onchange: e => {
     const prev = t.strength; t.strength = e.target.value;
     if (t.strength === JG) t.custom_grade = jobGradeFill(t, to, prev !== JG ? prev : null);
     changed('strength', true); } },
@@ -5655,25 +5623,11 @@ function jobGradeRows(t, to, flute) {
   const cell = (k, i, label) => el('input', { type: 'number', inputmode: 'decimal', step: 'any', value: (cg[k] || [])[i] ?? '', 'aria-label': `${label}, ${i ? 'BF' : 'GSM'}`,
     oninput: e => { cg[k] = cg[k] || [null, null]; cg[k][i] = e.target.value === '' ? null : Number(e.target.value);
       e.target.closest('.jgrow').classList.toggle('amber', !jobRowOk(cg[k])); changed('strength'); } });
-  const saveAs = () => {
-    const name = (window.prompt('Name this grade (it is added to Quotation → Board and offered to brands once you publish):', '') || '').trim();
-    if (!name) return;
-    const path = 'materials.grades', all = get(S.draft, path) || {};
-    let n = 1; while (all[`custom_${n}`]) n++;
-    const base = (all[cg.from] || {}), g = { label: name, top_paper: base.top_paper || 'kraft', inner_paper: base.inner_paper || 'kraft' };
-    for (const [k] of S.testOpts.job_rows[String(t.ply)] || []) if (Array.isArray(cg[k])) { g[`${k}_gsm`] = cg[k][0]; g[`${k}_bf`] = cg[k][1]; }
-    setp(S.draft, `${path}.custom_${n}`, g);
-    saveDraft();
-    t._savedGrade = name;
-    changed(null, true);
-  };
   return el('div', { class: 'field jgrade' },
     el('div', { class: 'jgrows', role: 'table', 'aria-label': 'Custom grade, layer by layer' },
       el('div', { class: 'jgrow head', role: 'row' }, el('span', {}, 'Layer'), el('span', {}, 'GSM'), el('span', {}, 'BF')),
       rows.map(([k, label]) => el('div', { class: 'jgrow' + (jobRowOk(cg[k]) ? '' : ' amber'), role: 'row' }, el('span', {}, label), cell(k, 0, label), cell(k, 1, label)))),
-    el('p', { class: 'muted small' }, `GSM ${S.testOpts.gsm_range.join('–')}, BF ${S.testOpts.bf_range.join('–')}. Paper type: Outside and Inside paper. For this job only.`),
-    t._savedGrade ? el('p', { class: 'small' }, `Added "${t._savedGrade}" to Quotation → Board. Publish to keep it.`)
-      : el('button', { type: 'button', class: 'btn line sm', onclick: saveAs }, 'Save as a grade'));
+    el('p', { class: 'muted small' }, `GSM ${S.testOpts.gsm_range.join('–')}, BF ${S.testOpts.bf_range.join('–')}. Paper type: Outside and Inside paper. For this job only.`));
 }
 
 // RIGID_BOARDS_MATRIX R5: the stocked boards of the form's kind and thickness, the default first
@@ -5700,7 +5654,11 @@ function testForm(t) {
   const jobLiner = side => {
     const face = (side === 'o' ? t.outside_face : t.inside_face) || 'kraft';
     if (side === 'i' && face === 'kraft' && !(o.corrugated?.inside_faces || []).some(f => f !== 'kraft')) return null;      // L4: no other inside paper offered
-    const g = t.strength === S.testOpts.job_grade ? (t.custom_grade || {}) : (get(S.draft, `materials.grades.${t.strength}`) || {});
+    // the strength's real papers from the server's options (a custom grade: the job's own rows, else the strength it started from)
+    const cgv = t.strength === S.testOpts.job_grade ? (t.custom_grade || {}) : null;
+    const sv = ((o.corrugated?.grades || []).find(x => x.key === (cgv ? cgv.from : t.strength)) || {}).values || {};
+    const gv = cgv && cgv.top ? cgv : (sv[String(t.ply)] || sv['3'] || {});
+    const g = { top_gsm: (gv.top || [])[0], top_bf: (gv.top || [])[1], inner_gsm: (gv.inner || [])[0], inner_bf: (gv.inner || [])[1] };
     const k = side === 'o' ? 'top_liner' : 'inner_liner', cur = t[k] && t[k].face === face ? t[k] : {}, pick = linerPick(g, side, face);
     const box = kk => el('input', { type: 'number', step: 'any', min: kk === 'gsm' ? 60 : 10, max: kk === 'gsm' ? 500 : 45, value: cur[kk] ?? '', placeholder: pick[kk] ?? '',
       'aria-label': `${side === 'o' ? 'Top' : 'Inner'} liner for this job, ${kk.toUpperCase()}`,
@@ -5791,7 +5749,7 @@ function testForm(t) {
         type === 'corrugated' ? fld('Ply', 'test.ply', sel('ply', t._plies.map(p => [p, `${p}-ply`]), { num: true, redraw: true }), 'ply') : null,
         fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 2 ? `${x} (triple wall)` : x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
-      fld('Board grade (GSM)', 'test.strength', gradeSel(t, to), 'strength'),
+      fld('Board strength', 'test.strength', gradeSel(t, to), 'strength'),
       t.strength === S.testOpts.job_grade ? jobGradeRows(t, to, type === 'carton') : null,
       type === 'corrugated' && (to.outside_faces || []).length > 1 ? fld('Outside paper', 'test.outside_face', sel('outside_face', (to.outside_faces || []).map(k => [k, (C.outside_faces || {})[k] || k]), { redraw: true }), 'outside_face') : null,
       type === 'corrugated' && (to.inside_faces || []).length > 1 ? fld('Inside paper', 'test.inside_face', sel('inside_face', (to.inside_faces || []).map(k => [k, (C.inside_faces || {})[k] || k]), { redraw: true }), 'inside_face') : null,

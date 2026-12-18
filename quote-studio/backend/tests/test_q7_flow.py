@@ -76,7 +76,7 @@ class SectionOrder(unittest.TestCase):
 
     def test_the_board_build_and_the_corrugator_have_their_own_steps(self):
         where = {f[0]: s["id"] for s in catalog.RATE_SECTIONS for f in s["fields"]}
-        for p in ("materials.grades", "capability.white_inside", "materials.inside_paper"):      # papers stocked: Factory → What you stock (D2)
+        for p in ("capability.white_inside", "materials.inside_paper"):      # 19 Dec (BOARD_FROM_STOCK B1): the Board grades table is gone; papers stocked: Factory → What you stock (D2)
             self.assertEqual(where[p], "board_build", p)
         self.assertEqual(where["making.corrugation_by_qty"], "sheet_pasting")
         self.assertEqual(next(s for s in catalog.RATE_SECTIONS if s["id"] == "sheet_pasting")["title"], "Corrugating and pasting")

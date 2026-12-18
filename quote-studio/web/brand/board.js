@@ -137,7 +137,25 @@ export async function renderBoard(host, ctx) {
   // 3 · material (ply), 4 · strength / GSM, 5 · colour
   const ft = d.finetune || {};
   const ply = ft.plies?.length ? row('4', 'Material', ft.plies.map(o => chip(o, o.set || { ply: o.value }, o.label))) : null;
+  // custom strength by BS number (B6): applied through the same ctx.set the chips use, strength = "bs_12" / "bs_12_5"
+  const cbs = d.custom_bs;
   const grade = ft.grades?.length ? row('5', 'Strength', ft.grades.map(o => chip(o, o.set || { strength: o.value }, o.label))) : null;
+  if (grade && cbs) {
+    const inp = el('input', { type: 'number', class: 'qother', min: cbs.min, max: cbs.max, step: cbs.step || 0.5, inputmode: 'decimal',
+      placeholder: 'BS', 'aria-label': 'Custom burst strength (kg/cm²)', value: cbs.value == null ? '' : String(cbs.value) });
+    const apply = () => {
+      if (inp.value.trim() === '') return;
+      let v = Math.round(Number(inp.value) * 10) / 10;
+      if (!Number.isFinite(v)) return;
+      v = Math.min(cbs.max, Math.max(cbs.min, v)); inp.value = String(v);
+      const [w, t] = String(v).split('.');
+      ctx.set({ strength: `bs_${w}${t ? `_${t}` : ''}` }, `Custom BS ${v}`);
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
+    grade.append(el('div', { class: 'bopts bscustom' }, el('span', { class: 'muted small' }, 'Custom BS'), inp, el('span', { class: 'muted small' }, 'kg/cm²'),
+        el('button', { type: 'button', class: 'chip', onclick: apply }, 'Apply')),
+      el('div', { class: 'why plain' }, el('span', { class: 'muted' }, "We build the lightest board from this factory's papers that reaches this burst strength.")));
+  }
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
   const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, o.set || { board_colour: o.value }, o.label))) : null;
   // flute: a row like the others, open (8 Dec: was folded behind a "Flute (thickness)" click)
