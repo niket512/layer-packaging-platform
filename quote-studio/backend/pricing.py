@@ -195,6 +195,7 @@ DEFAULT_RATE_CARD = {
                                           # the corrugation ₹/kg
         "paster_sheets_hr": None,         # sheet pasting machine speed, sheets an hour per pass; lead time only
         "packing_per_box": 0.15,
+        "packing_by_qty": None,           # 19 Dec (PACKING_BY_QTY): Packing Quick by quantity [{min_qty, value ₹/box}]; blank = packing_per_box
         "min_job_value": 3000,            # smallest job worth running, ₹
     },
     "operations": {                       # cutting and joining: offered or not, and the factory's rates
@@ -390,6 +391,7 @@ DEFAULT_RATE_CARD = {
         "finish": {},
         "minimums": {},
         "packing_per_box": None,
+        "packing_by_qty": None,           # 19 Dec (PACKING_BY_QTY): the carton's own, by quantity; blank = its single rate, else the shared
         # 15 Dec (mono v5): the Full sides the model agreed. All blank = as before (saved cards don't move)
         "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},
         "board_freight_pct": None, "sheeting_per_kg": None,     # Board Full: inward freight on board, sheeting reels into sheets
@@ -419,7 +421,7 @@ DEFAULT_RATE_CARD = {
         "digital_cut": {"setup": None, "per_sheet": None},                                             # ... and digital cutting
     },
     "rigid": {                            # rigid (set-up) boxes: used only when capability.materials has rigid. Rates to
-        "finish": {}, "minimums": {}, "packing_per_box": None,     # 15 Dec (rigid v1): its own finishing, effects, minimums and packing; blank = shared
+        "finish": {}, "minimums": {}, "packing_per_box": None, "packing_by_qty": None,     # 19 Dec: packing by quantity; 15 Dec (rigid v1): its own finishing, effects, minimums and packing; blank = shared
         "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},   # Packing Full
         "board_freight_pct": None,        # 15 Dec (panel matrix R6): inward freight on greyboard, % of its price
         "max_colours": None,              # 15 Dec (Factory matrix): colours on wraps, at most; blank = the press's
@@ -851,6 +853,9 @@ def validate_rate_card(rc):
             bad.append(f"commercial.margin_by_qty.{i}")
     # 15 Dec (mono v3): slabs by quantity on the carton summaries, and the new numbers, each blank or 0 and up
     for p_, rows_, vk in (("making.litholam_per_box_by_qty", full["making"].get("litholam_per_box_by_qty"), "value"),
+                          ("making.packing_by_qty", full["making"].get("packing_by_qty"), "value"),          # 19 Dec (PACKING_BY_QTY)
+                          ("carton.packing_by_qty", full["carton"].get("packing_by_qty"), "value"),
+                          ("rigid.packing_by_qty", (full.get("rigid") or {}).get("packing_by_qty"), "value"),
                           ("carton.glue_per_box_by_qty", full["carton"].get("glue_per_box_by_qty"), "value"),
                           ("carton.die_cut.simple_per_sheet_by_qty", (full["carton"].get("die_cut") or {}).get("simple_per_sheet_by_qty"), "value")):
         if rows_ is not None and (not isinstance(rows_, list) or not all(
@@ -1608,7 +1613,8 @@ def _with_own(rc, c, prefix):
     elif foil_m == "detail":
         fin.pop("foil_per_1000", None); fin.pop("foil_block", None)
     pack, strip, fit = c.get("packing_per_box"), c.get("strip_per_1000"), c.get("insert_fit_per_box")
-    if not (fin or mins or _isnum(pack) or _isnum(strip) or _isnum(fit)):
+    pack_q = c.get("packing_by_qty") if isinstance(c.get("packing_by_qty"), list) and c.get("packing_by_qty") else None   # 19 Dec
+    if not (fin or mins or _isnum(pack) or pack_q or _isnum(strip) or _isnum(fit)):
         return rc
     out = dict(rc)
     if fin:
@@ -1625,8 +1631,8 @@ def _with_own(rc, c, prefix):
         out["finishing"] = merged
     if mins:
         out["step_minimums"] = {**(rc.get("step_minimums") or {}), **mins}
-    if _isnum(pack):
-        out["making"] = {**rc["making"], "packing_per_box": pack}
+    if _isnum(pack) or pack_q:                        # 19 Dec (PACKING_BY_QTY): its own ladder or its own single rate, never the shared ladder
+        out["making"] = {**rc["making"], "packing_per_box": pack if _isnum(pack) else rc["making"]["packing_per_box"], "packing_by_qty": pack_q}
     ops_ = dict(rc["operations"])
     if _isnum(strip) and isinstance(ops_.get("strip"), dict):
         ops_["strip"] = {**ops_["strip"], "per_1000": strip}
@@ -5488,8 +5494,8 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         box += rej
         add("rejection", rej)
         op("Rejected at QC", "fitting", q, 0, rej, f"{rej_pct:g}%")
-    pk_amt, pk_note = carton_packing_cost(q, r.get("packing"), mk["packing_per_box"]) if modes.get("rigid_packing") != "simple" \
-        else (q * mk["packing_per_box"], None)        # 15 Dec: Packing Q/F, as every type
+    pk_amt, pk_note = carton_packing_cost(q, r.get("packing"), packing_quick(mk, q)) if modes.get("rigid_packing") != "simple" \
+        else (q * packing_quick(mk, q), None)        # 15 Dec: Packing Q/F, as every type
     pk_factory = round(pk_amt / q, 2) if q else 0.0                                            # P1: the grey value in Quote a job
     pk_amt, pk_note = job_packing_cost(q, mk.get("job_packing"), pk_amt, pk_note,                # 19 Dec (PACKING_PER_JOB): this job's
                                        r.get("packing") if modes.get("rigid_packing") != "simple" else None)
@@ -6224,6 +6230,12 @@ def with_qty_rates(rc, q, sheets=None, psheets=None):
 CARTON_CORNERS = {"0730": 6, "0718": 4}           # 15 Dec (mono v5): designs glued at their corners on the folder-gluer (hexagon, glued-corner tray)
 
 
+def packing_quick(mk, q):
+    """19 Dec (PACKING_BY_QTY): the Quick packing ₹ a box at q: the ladder's row at or below q, else the single rate."""
+    lad = mk.get("packing_by_qty")
+    return _slab_value(lad if isinstance(lad, list) else None, q, "value", mk["packing_per_box"])
+
+
 def carton_packing_cost(q, pk, quick):
     """15 Dec (mono v5): Packing in detail: labour a carton + shrink-wrap a bundle + a shipper carton, by the counts given.
     Nothing given = the Quick rate (quick ₹ a carton), so a saved card prices as before."""
@@ -6660,8 +6672,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     if not by_weight:
         inside = not carton and mk.get("conversion_includes_packing") is True and mk.get("conversion_mode") == "constant"
         detail_pk = not inside and md.get("carton_packing" if carton else "corr_packing") != "simple"
-        pk_amt, pk_note = (0.0, None) if inside else carton_packing_cost(q, (cb if carton else mk).get("packing"), mk["packing_per_box"]) \
-            if detail_pk else (q * mk["packing_per_box"], None)   # 15 Dec: Packing Q/F on every type
+        pk_amt, pk_note = (0.0, None) if inside else carton_packing_cost(q, (cb if carton else mk).get("packing"), packing_quick(mk, q)) \
+            if detail_pk else (q * packing_quick(mk, q), None)   # 15 Dec: Packing Q/F on every type
         calc["packing_factory"] = round(pk_amt / q, 2) if q else 0.0                         # P1: the grey value in Quote a job
         pk_amt, pk_note = job_packing_cost(q, mk.get("job_packing"), pk_amt, pk_note,          # 19 Dec (PACKING_PER_JOB): this job's
                                            (cb if carton else mk).get("packing") if detail_pk else None)
@@ -7606,7 +7618,8 @@ def _debug_vars(out, s, rc):
         pv = rc.get("printing") or {}
         keys = [k for k in pv if k.startswith(pm + "_") and _isnum(pv.get(k)) and pv.get(k)]
         add(f"Print ({pm})", "Plates, make-ready and run rates", " · ".join(f"{k[len(pm) + 1:].replace('_', ' ')} {pv[k]:g}" for k in keys[:4]) or "–", f"printing.{pm}")
-    add("Packing", "Packing a box", f"₹{_num(mk.get('packing_per_box')):g}/box", "making.packing_per_box")
+    add("Packing", f"Packing a box, at {q:,} boxes" if mk.get("packing_by_qty") else "Packing a box", f"₹{_num(packing_quick(mk, q)):g}/box",
+        "making.packing_by_qty" if mk.get("packing_by_qty") else "making.packing_per_box")       # 19 Dec (PACKING_BY_QTY)
     own_m = (rc.get("carton") or {}) if card else {}                # 16 Dec (8.4): the box type's own margin and minimum job
     add("Margin", f"Your margin at {q:,} boxes", f"{margin_for_type(rc, s, q):g}%",
         "carton.margin_by_qty" if own_m.get("margin_by_qty") else "carton.margin_pct" if _isnum(own_m.get("margin_pct"))

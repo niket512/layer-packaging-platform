@@ -11,7 +11,7 @@ import pricing  # noqa: E402
 import server  # noqa: E402
 
 CORR = {"style": "rsc", "inner_dims": [250, 180, 120], "quantity": 1000, "print_method": "none", "ply": 3, "flute": "B"}
-CARTON = {"design": "0443", "inner_dims": [60, 40, 120], "quantity": 1000, "print_method": "offset", "print_colours": 4}
+CARTON = {"design": "0443", "material": "carton", "inner_dims": [60, 40, 120], "quantity": 1000, "print_method": "offset", "print_colours": 4}
 RIGID = {"design": "R-LID", "inner_dims": [200, 150, 60], "quantity": 1000}
 
 
@@ -74,6 +74,37 @@ class PackingPerJob(unittest.TestCase):
         k = kaveri()
         for f in ({"packing_per_box": -1}, {"packing_per_box": "2"}, {"shipper": {"inr": 40, "per": 0}}, {"shipper": "x"}):
             self.assertIs(pricing.with_job_packing(k, f), k, f)
+
+
+class PackingByQty(unittest.TestCase):                                                       # 19 Dec (PACKING_BY_QTY): Quotation's Quick, by quantity
+    LADDER = [{"min_qty": 1, "value": 0.5}, {"min_qty": 1000, "value": 0.3}, {"min_qty": 5000, "value": 0.2}]
+
+    def test_the_row_at_or_below_the_quantity_prices(self):
+        k = kaveri()
+        k.setdefault("making", {})["packing_by_qty"] = self.LADDER
+        for q, want in ((500, 0.5), (1000, 0.3), (4999, 0.3), (10000, 0.2)):
+            with self.subTest(q=q):
+                self.assertAlmostEqual(packing(sel({**CORR, "quantity": q}, k)), want, places=2)
+
+    def test_carton_and_rigid_have_their_own_ladder_and_a_single_own_rate_beats_the_shared_ladder(self):
+        k = kaveri()
+        k.setdefault("making", {})["packing_by_qty"] = self.LADDER
+        k.setdefault("carton", {})["packing_by_qty"] = [{"min_qty": 1, "value": 0.09}, {"min_qty": 1000, "value": 0.04}]
+        k.setdefault("rigid", {})["packing_per_box"] = 2
+        self.assertAlmostEqual(packing(sel(CARTON, k)), 0.04, places=2)
+        self.assertAlmostEqual(packing(sel(RIGID, k)), 2.0, places=2)
+
+    def test_a_job_value_still_wins(self):
+        k = kaveri()
+        k.setdefault("making", {})["packing_by_qty"] = self.LADDER
+        s = sel(CORR, k, {"packing_per_box": 1})
+        self.assertAlmostEqual(packing(s), 1.0, places=2)
+        self.assertAlmostEqual(s["calc"]["packing_factory"], 0.3, places=2)
+
+    def test_a_bad_ladder_is_refused(self):
+        k = kaveri()
+        k.setdefault("making", {})["packing_by_qty"] = [{"min_qty": 0, "value": 1}]
+        self.assertIn("making.packing_by_qty", pricing.validate_rate_card(k))
 
 
 if __name__ == "__main__":

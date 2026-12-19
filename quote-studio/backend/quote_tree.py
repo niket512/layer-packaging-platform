@@ -194,7 +194,8 @@ TREE = [
         OPS("hand_assembly", only=["per_box"], always=True),     # 15 Dec (Factory matrix D5): the fitting rate; no machine tick (always shown)
     ], when=INSERTS_CORR),
     T("corr_packing", "Packing", "corrugated",
-      summary=[L("making.packing_per_box")],
+      summary=[NEW("making.packing_by_qty", "Packing, per box", "₹ a box", qty=True, base="making.packing_per_box"),     # 19 Dec (PACKING_BY_QTY)
+               L("making.packing_per_box")],
       detail=[NEW("making.packing.labour_per_box", "Packing labour", "₹ a box"),
               NEW("making.packing.shrink_per_bundle", "Shrink-wrap, a bundle", "₹"), NEW("making.packing.per_bundle", "Boxes in a bundle", "boxes"),
               NEW("making.packing.shipper_inr", "Shipper carton", "₹"), NEW("making.packing.per_shipper", "Boxes in a shipper", "boxes")]),
@@ -333,7 +334,8 @@ TREE = [
     ], when=INSERTS_CARTON),
 
     T("carton_packing", "Packing", "carton",
-      summary=[NEW("carton.packing_per_box", "Packing, per carton", "₹ a carton")],
+      summary=[NEW("carton.packing_by_qty", "Packing, per carton", "₹ a carton", qty=True, base="carton.packing_per_box"),     # 19 Dec
+               NEW("carton.packing_per_box", "Packing, per carton", "₹ a carton")],
       detail=[NEW("carton.packing.labour_per_box", "Packing labour", "₹ a carton"),
               NEW("carton.packing.shrink_per_bundle", "Shrink-wrap, a bundle", "₹"), NEW("carton.packing.per_bundle", "Cartons in a bundle", "cartons"),
               NEW("carton.packing.shipper_inr", "Shipper carton", "₹"), NEW("carton.packing.per_shipper", "Cartons in a shipper", "cartons")]),
@@ -455,7 +457,8 @@ TREE = [
         NEW("rigid.inserts.paperboard_make", "Paperboard insert, making", "₹ an insert", when="capability.rigid.inserts~paperboard"),
     ]),
     T("rigid_packing", "Packing", "rigid",
-      summary=[NEW("rigid.packing_per_box", "Packing, per box", "₹ a box")],
+      summary=[NEW("rigid.packing_by_qty", "Packing, per box", "₹ a box", qty=True, base="rigid.packing_per_box"),     # 19 Dec
+               NEW("rigid.packing_per_box", "Packing, per box", "₹ a box")],
       detail=[NEW("rigid.packing.labour_per_box", "Packing labour", "₹ a box"),
               NEW("rigid.packing.shrink_per_bundle", "Shrink-wrap, a bundle", "₹"), NEW("rigid.packing.per_bundle", "Boxes in a bundle", "boxes"),
               NEW("rigid.packing.shipper_inr", "Shipper carton", "₹"), NEW("rigid.packing.per_shipper", "Boxes in a shipper", "boxes")]),
