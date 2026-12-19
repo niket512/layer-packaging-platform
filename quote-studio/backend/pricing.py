@@ -176,6 +176,9 @@ DEFAULT_RATE_CARD = {
         "corrugation_per_kg": 9,          # old single rate, ₹ per kg: read only to seed the first row of corrugation_by_qty
         "corrugation_by_qty": [],         # the one corrugation input: [{min_qty (boxes), per_kg}], first row from 1 box
         "conversion_mode": "pieces",      # 13 Dec: "pieces" = corrugation + each machine from the dieline (as before) | "constant"
+        "conversion_mailer_by_qty": None,  # 19 Dec (CONVERSION_BY_JOB C1): one-rate rows by job type, each [{min_qty, value ₹/kg}];
+        "conversion_ply5_by_qty": None,    # blank = "Conversion, all in" (conversion_by_qty). Mailer = a job cut on a die
+        "conversion_ply7_by_qty": None,    # 7-ply and over
         "conversion_by_qty": None,        # 13 Dec: constant mode by quantity: [{min_qty (boxes), value ₹/kg}]; blank = conversion_per_kg
         "conversion_includes_joining": True,
         "conversion_includes_packing": None,    # 15 Dec (panel matrix M-decisions): packing inside the one conversion rate (a tick on Conversion's Quick side)
@@ -854,6 +857,9 @@ def validate_rate_card(rc):
     # 15 Dec (mono v3): slabs by quantity on the carton summaries, and the new numbers, each blank or 0 and up
     for p_, rows_, vk in (("making.litholam_per_box_by_qty", full["making"].get("litholam_per_box_by_qty"), "value"),
                           ("making.packing_by_qty", full["making"].get("packing_by_qty"), "value"),          # 19 Dec (PACKING_BY_QTY)
+                          ("making.conversion_mailer_by_qty", full["making"].get("conversion_mailer_by_qty"), "value"),     # 19 Dec (CONVERSION_BY_JOB)
+                          ("making.conversion_ply5_by_qty", full["making"].get("conversion_ply5_by_qty"), "value"),
+                          ("making.conversion_ply7_by_qty", full["making"].get("conversion_ply7_by_qty"), "value"),
                           ("carton.packing_by_qty", full["carton"].get("packing_by_qty"), "value"),
                           ("rigid.packing_by_qty", (full.get("rigid") or {}).get("packing_by_qty"), "value"),
                           ("carton.glue_per_box_by_qty", full["carton"].get("glue_per_box_by_qty"), "value"),
@@ -6768,9 +6774,11 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
 
     # 13 Dec: constant conversion. The factory gives one ₹/kg for corrugation and every machine (slotting, creasing, cutting,
     # joining); it replaces those pieces. Board made from reels only; dies and plates stay one-time.
-    crate = None
+    crate, crow = None, None
     if not carton and not by_weight and src != "sheets" and mk.get("conversion_mode") == "constant":      # board made here from reels
-        crate = _slab_value(mk.get("conversion_by_qty"), q, "value", mk.get("conversion_per_kg"))        # by quantity (13 Dec)
+        crate, crow = conversion_rate(mk, q, s, route)          # by quantity (13 Dec); by job type (19 Dec, CONVERSION_BY_JOB)
+        if _isnum(crate):
+            calc["conv_rate"], calc["conv_row"] = crate, crow
     if _isnum(crate):
         # "Punching is inside conversion" unticked: a die route's cutting is priced on its own (the Punching summary or detail)
         keep = ("cutting",) if route in ("die_cut", "rotary_die", "digital_cut") and mk.get("conversion_includes_cutting") is False else ()
@@ -6781,8 +6789,10 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         pieces = sum(cost.pop(k, 0.0) for k in CONV_PIECES if k not in keep)
         conv = board_kg * crate
         fx_old = cost.pop("flute_extra", 0.0)        # EFLUTE_EXTRA E2: on top of the one rate, per kg of board, as the rate is
-        fx_rate = flute_extra(mk, s)
+        fx_rate = 0.0 if crow == "mailer" else flute_extra(mk, s)     # C3: a mailer rate already holds its E-flute cost
         fx = board_kg * fx_rate
+        if isinstance(calc.get("board"), dict):
+            calc["board"]["fx_rate"] = fx_rate
         box += conv - pieces + fx - fx_old
         add("conversion", conv)
         if fx:
@@ -6801,7 +6811,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                 r_["run_inr"] = round(r_["run_inr"] - corr_amt)
                 r_["run_rate"] = round(r_["run_inr"] / r_["units"], 4) if r_["units"] else None
                 r_["note"] = (r_["note"] + " · " if r_["note"] else "") + "corrugation is inside your conversion rate"
-        op("Conversion (your one rate)", "corrugator", sheets, 0, conv + fx, f"₹{crate:g}/kg × {board_kg:,.0f} kg of board; replaces corrugation"
+        op("Conversion (your one rate)", "corrugator", sheets, 0, conv + fx, f"₹{crate:g}/kg" + (f" ({CONV_ROWS[crow][1]})" if crow else "")
+           + f" × {board_kg:,.0f} kg of board; replaces corrugation"
            + (" and the machine pieces" if not keep else " (punching priced on its own)")
            + (f" · {s['flute']} flute extra ₹{fx_rate:g}/kg" if fx else ""))
 
@@ -7078,6 +7089,24 @@ def _slab_value(slabs, q, key, single):
             if best is None or sl["min_qty"] >= best["min_qty"]:
                 best = sl
     return best[key] if best else single
+
+
+CONV_ROWS = {"ply7": ("conversion_ply7_by_qty", "7-ply and over"), "ply5": ("conversion_ply5_by_qty", "5-ply"),
+             "mailer": ("conversion_mailer_by_qty", "mailers and die-cut boxes")}
+DIE_ROUTES = ("die_cut", "rotary_die", "digital_cut")
+
+
+def conversion_rate(mk, q, s, route):
+    """CONVERSION_BY_JOB C2: the one-rate ₹/kg for this job and its row: the ply row (7-ply and over, or 5-ply), else the mailer row for a
+    job cut on a die, else "Conversion, all in" (row None). A row with no range at or below q falls through."""
+    ply = int(s.get("ply") or 3)
+    order = (["ply7"] if ply >= 7 else ["ply5"] if ply == 5 else []) + (["mailer"] if route in DIE_ROUTES else [])
+    for row in order:
+        lad = mk.get(CONV_ROWS[row][0])
+        v = _slab_value(lad if isinstance(lad, list) else None, q, "value", None)
+        if v is not None:
+            return v, row
+    return _slab_value(mk.get("conversion_by_qty"), q, "value", mk.get("conversion_per_kg")), None
 
 
 MICRO_FLUTES = frozenset("EFG")
@@ -7401,7 +7430,8 @@ def _debug_trace(out, s, rc):
             ["Area run", f"{f(b['area'], 1)} + {f(b['startup'], 1)} start-up" + (f" × (1 + {b['paste_pct']:g}% pasting)" if b.get("paste_pct") else ""), f"{f(b['area_r'], 1)} m²"],
             ["Paper + starch", f"{f(b['area_r'], 1)} m² × ₹{f(b['inr_m2'], 3)} × {f(b['trim'], 3)} " + ("reel (section 2)" if lay and lay.get("reel_mm") else "trim"), rs(b["material"], 0)],
             ["Corrugation" + (" (replaced)" if const else ""), f"{f(b['area_r'], 1)} m² × {f(b['corr_kg_m2'], 3)} kg/m² × ₹{b['corr_rate']:g}/kg × {f(b['trim'], 3)}", rs(b["corr"], 0)],
-            ["Conversion (one rate)", f"{f(c.get('board_kg', 0), 1)} kg × ₹{mk['conversion_per_kg']:g}/kg", rs(c.get("board_kg", 0) * mk["conversion_per_kg"], 0)] if const else None,
+            ["Conversion (one rate)", f"{f(c.get('board_kg', 0), 1)} kg × ₹{c.get('conv_rate', mk['conversion_per_kg']):g}/kg",
+             rs(c.get("board_kg", 0) * c.get("conv_rate", mk["conversion_per_kg"]), 0)] if const else None,
             (["E/F flute extra", f"{f(c.get('board_kg', 0), 1)} kg × ₹{b['fx_rate']:g}/kg", rs(c.get("board_kg", 0) * b["fx_rate"], 0)] if const
              else ["E/F flute extra", f"{f(b['area_r'], 1)} m² × {f(b['corr_kg_m2'], 3)} kg/m² × ₹{b['fx_rate']:g}/kg × {f(b['trim'], 3)}", rs(b["fx"], 0)])
             if b.get("fx_rate") else None])
@@ -7578,12 +7608,16 @@ def _debug_vars(out, s, rc):
         if _num(m.get("startup_m")) and not cmode:
             add("Start-up", "Board lost starting the corrugator, per order", f"{m['startup_m']:g} m", "materials.startup_m")
         crate = _slab_value(mk.get("conversion_by_qty"), q, "value", mk.get("conversion_per_kg"))
+        crow = (sel.get("calc") or {}).get("conv_row")                                      # 19 Dec (CONVERSION_BY_JOB C6)
+        if crow:
+            crate = sel["calc"]["conv_rate"]
         if mk.get("conversion_mode") == "constant" and _isnum(crate):
-            add("Conversion", f"One rate for corrugation and every machine, at {q:,} boxes", f"₹{crate:g}/kg",
-                "making.conversion_by_qty" if mk.get("conversion_by_qty") else "making.conversion_per_kg")
+            add("Conversion", f"One rate for corrugation and every machine" + (f", {CONV_ROWS[crow][1]}" if crow else "") + f", at {q:,} boxes",
+                f"₹{crate:g}/kg", "making." + CONV_ROWS[crow][0] if crow
+                else "making.conversion_by_qty" if mk.get("conversion_by_qty") else "making.conversion_per_kg")
         else:
             add("Corrugation", f"Running the corrugator at {q:,} boxes", f"₹{corrugation_rate(mk, q):g}/kg", "making.corrugation_by_qty")
-        if flute_extra(mk, s):                                                       # 19 Dec (EFLUTE_EXTRA E7)
+        if flute_extra(mk, s) and crow != "mailer":                                  # 19 Dec (EFLUTE_EXTRA E7; CONVERSION_BY_JOB C3)
             add("E/F flute extra", f"On top of conversion, for {s.get('flute')} flute board", f"₹{flute_extra(mk, s):g}/kg",
                 "making.microflute_extra_per_kg")
     w = sel.get("wastage") or {}
