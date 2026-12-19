@@ -86,7 +86,9 @@ class PageFiles(unittest.TestCase):
     def test_markers(self):
         for needle in ("function blankFirst", "everPublished() || f['blank_' + what]", "class: 'gsuggest'", "suggest: fresh",
                        "ownPrice: false", "Tap the GSMs you stock. A board with no GSM is not offered yet.",   # 15 Dec (D2): prices in Quotation
-                       "Tick a GSM for", "Tap the GSMs of the papers you stock."):
+                       "Tick a GSM for", "No GSMs ticked.",
+                       # 20 Dec (GSM_ALL_ON): a new factory and a new BF start with every GSM on; All / None on each row
+                       "map(b => [b, [...KRAFT_QUICK]])", "[b]: [...KRAFT_QUICK] });      // A2", "const allNone = ", "Light kraft (under 140 GSM)"):
             self.assertIn(needle, JS)
 
 

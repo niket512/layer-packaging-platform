@@ -1355,7 +1355,7 @@ function blankFirst(what, apply) {
   apply(); saveDraft();
 }
 const CARTON_QUICK = [200, 230, 250, 280, 300, 350, 400];
-const KRAFT_QUICK = [100, 120, 140, 150, 180, 200];
+const KRAFT_QUICK = [100, 120, 140, 150, 180, 200, 230, 250];      // 20 Dec (GSM_ALL_ON A1): 230 and 250 too (Extra heavy-duty needs them); a new BF starts with all
 const DUPLEX_QUICK = [200, 230, 250, 280, 300, 350, 400];      // 17 Dec (TOP_PAPERS D1): duplex board is sold about 200-400 GSM
 
 // ---------------------------------------------------------------- mono carton boards: GSM chips (own ₹/kg), ₹/kg, offered
@@ -1535,7 +1535,9 @@ function rigidWraps(path) {
 
 // ---------------------------------------------------------------- papers you stock (TAB3 item 1): GSMs per paper, own ₹/kg
 function papersStocked(path) {
-  blankFirst('papers', () => setp(S.draft, path, { kraft: {}, white_top: [], white_top_bf: {}, duplex: [], prices: {} }));   // T6: a new factory ticks what it stocks
+  // 20 Dec (GSM_ALL_ON A1 / A3): a new factory starts with every GSM on for each BF it buys (and duplex 200-400); it unticks what it can't get
+  blankFirst('papers', () => setp(S.draft, path, { kraft: Object.fromEntries(Object.keys(get(S.draft, 'materials.paper_bf') || {}).map(b => [b, [...KRAFT_QUICK]])),
+    white_top: [], white_top_bf: {}, duplex: [...DUPLEX_QUICK], prices: {} }));
   const fresh = !everPublished();
   const ps = () => get(S.draft, path) || {};
   const bfs = [...new Set([...Object.keys(get(S.draft, 'materials.paper_bf') || {}), ...Object.keys(ps().kraft || {})])].sort((a, b) => a - b);
@@ -1554,7 +1556,15 @@ function papersStocked(path) {
   };
   const faces = new Set([...(get(S.draft, 'capability.outside_faces') || []), ...(get(S.draft, 'capability.inside_faces') || [])]);
   const dupKinds = [['duplex_grey', 'Duplex, grey back', 'materials.duplex_grey_per_kg'], ['duplex_white', 'Duplex, white back', 'materials.duplex_white_back_per_kg']].filter(([k]) => faces.has(k));
-  const row = (title, paper, bf, base) => el('div', { class: 'psrow' }, el('b', { class: 'pst' }, title),
+  // 20 Dec (GSM_ALL_ON A4): "All" and "None" on each row
+  const allNone = (paper, bf) => { const q = paper.startsWith('duplex') ? DUPLEX_QUICK : KRAFT_QUICK;
+    const cur = paper === 'kraft' ? (ps().kraft || {})[bf] || [] : paper === 'white_top_bf' ? (ps().white_top_bf || {})[bf] || [] : ps()[paper] || [];
+    const keep = paper === 'kraft' ? ps().prices?.kraft?.[bf] || {} : paper === 'white_top_bf' ? {} : ps().prices?.[paper] || {};
+    return el('span', { class: 'psall small' },
+      el('button', { type: 'button', class: 'linkish small', disabled: q.every(g => cur.map(Number).includes(g)) || null,
+        onclick: () => { write(paper, bf, [...new Set([...cur.map(Number), ...q])].sort((a, b) => a - b), keep); render(); } }, 'All'), ' · ',
+      el('button', { type: 'button', class: 'linkish small', disabled: !cur.length || null, onclick: () => { write(paper, bf, [], {}); render(); } }, 'None')); };
+  const row = (title, paper, bf, base) => el('div', { class: 'psrow' }, el('b', { class: 'pst' }, title, ' ', allNone(paper, bf)),
     gsmChips({ gsms: paper === 'kraft' ? (ps().kraft || {})[bf] || [] : paper === 'white_top_bf' ? (ps().white_top_bf || {})[bf] || [] : ps()[paper] || (paper.startsWith('duplex_') ? ps().duplex : null) || [],      // a back's own list, else the old one duplex list
       prices: paper === 'kraft' ? ps().prices?.kraft?.[bf] || {} : paper === 'white_top_bf' ? {} : ps().prices?.[paper] || {}, base,
       quick: paper.startsWith('duplex') ? DUPLEX_QUICK : KRAFT_QUICK, range: [60, 500], label: title, ownPrice: false, suggest: fresh, onChange: (g, p) => write(paper, bf, g, p) }));
@@ -1573,7 +1583,7 @@ function papersStocked(path) {
     const b = Math.round(Number(addIn.value));
     if (!(b >= 10 && b <= 45)) { toast('BF between 10 and 45'); return; }
     if (bfs.includes(String(b))) { toast(`${b} BF is already listed`); return; }
-    bfSave({ ...(get(S.draft, 'materials.paper_bf') || {}), [b]: null }, { ...(ps().kraft || {}), [b]: [] });
+    bfSave({ ...(get(S.draft, 'materials.paper_bf') || {}), [b]: null }, { ...(ps().kraft || {}), [b]: [...KRAFT_QUICK] });      // A2: every GSM on
     toast(`${b} BF added. Price it under Quotation → Paper prices.`);
   };
   addIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addBf(); } });
@@ -1584,7 +1594,7 @@ function papersStocked(path) {
     const b = Math.round(Number(v ?? wtIn.value));
     if (!(b >= 10 && b <= 45)) { toast('BF between 10 and 45'); return; }
     if (String(b) in (ps().white_top_bf || {})) { toast(`White-top ${b} BF is already listed`); return; }
-    wtSet({ ...(ps().white_top_bf || {}), [b]: [] });
+    wtSet({ ...(ps().white_top_bf || {}), [b]: [...KRAFT_QUICK] });      // A3: every GSM on
   };
   wtIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); addWt(); } });
   const wtRows = () => {
@@ -1602,12 +1612,16 @@ function papersStocked(path) {
     ];
   };
   return el('div', { class: 'papers' },
-    el('div', { class: 'psgroup muted small' }, 'Kraft, by BF'),
+    el('div', { class: 'psgroup muted small' }, 'Kraft, by BF. We use every GSM shown; untick any you can\'t get'),
     bfs.map(bf => { const r = row(`${bf} BF`, 'kraft', bf, pb[bf]);
       r.classList.add('bfx');                                // the ✕ sits at the end of the row (its own column)
       r.append(bfs.length > 1 ? el('button', { type: 'button', class: 'iconbtn psx', title: 'Remove this BF', 'aria-label': `Remove ${bf} BF`, onclick: () => removeBf(bf) }, '✕') : el('span'));
       return r; }),
     el('div', { class: 'chips bfbar psadd' }, addIn, el('button', { type: 'button', class: 'chip', onclick: addBf }, '+ Add BF')),
+    // 20 Dec (GSM_ALL_ON A5): light kraft on and no extra for it: say where it is set (Quotation → Paper prices → Paper extras)
+    Object.values(ps().kraft || {}).some(l => (l || []).some(g => Number(g) < 140))
+      && !Object.values(get(S.draft, 'materials.paper_gsm_extra') || {}).some(v => Number(v) > 0)
+      ? el('p', { class: 'muted small' }, 'Light kraft (under 140 GSM) costs more a kg at your mill? Add that under Quotation → Paper prices → Paper extras, or untick those GSMs.') : null,
     el('div', { class: 'psgroup muted small' }, 'Top papers'),
     ...wtRows(),
     ...dupKinds.map(([k, t, flatP]) => row(t, k, null, get(S.draft, flatP))),      // 16 Dec (DUPLEX_KINDS M1): a row for each duplex back offered
@@ -1622,7 +1636,7 @@ function stockWarnings() {
   const box = el('div', { id: 'stockwarn' });
   if (!ps || typeof ps !== 'object') return box;
   const stocked = [...Object.values(ps.kraft || {}), ...Object.values(ps.white_top_bf || {}), ps.white_top || [], ps.duplex || [], ps.duplex_grey || [], ps.duplex_white || []].some(l => (l || []).length);
-  if (!stocked) box.append(el('div', { class: 'gnote plain', role: 'note' }, 'Tap the GSMs of the papers you stock. Until you do, boards are priced on our typical papers.'));
+  if (!stocked) box.append(el('div', { class: 'gnote plain', role: 'note' }, 'No GSMs ticked. Until you tick some ("All" on a row), boards are priced on our typical papers.'));
   return box;
 }
 

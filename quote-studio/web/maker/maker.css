@@ -1642,3 +1642,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .qjwhylist { margin: 0; padding-left: 18px; }
 .qjwhylist li.pick { font-weight: 600; }
 .qjwhylist li.mine { color: var(--ink-700); }
+
+/* 20 Dec (GSM_ALL_ON A4): "All · None" on its own line under the paper name */
+.papers .psall { display: block; white-space: nowrap; font-weight: 400; margin-top: 2px; }
