@@ -1012,8 +1012,12 @@ OPERATIONS = [
     {"key": "stitch", "line": "flute", "label": "Stitching (pins)", "used_for": "Slotted shipping boxes, heavy boxes", "placeholder": True,
      "what": "Joining the side seam with metal stitches.",
      # 19 Dec (UNITS_FIX U1): the stitching rate is ₹ in the unit chosen (a joint, a pin, an inch of height)
-     "fields": [("per_box", "Stitching rate", "₹"), ("gi_per_kg", "GI wire", "₹/kg"), ("copper_per_kg", "Copper-coated (brass) wire", "₹/kg"),
-                ("nickel_per_kg", "Nickel-coated rust-proof wire", "₹/kg"), ("pin_spacing_mm", "Pin spacing", "mm"), ("g_per_pin", "Weight of a pin", "g")]},
+     "fields": [("per_box", "Stitching rate", "₹"), ("gi_per_kg", "GI wire", "₹/kg"), ("copper_per_kg", "Copper-coated wire", "₹/kg"),
+                ("brass_per_kg", "Brass / copper wire", "₹/kg"), ("nickel_per_kg", "Nickel-coated rust-proof wire", "₹/kg"),
+                # 20 Dec (PINS_AND_PAPERS S1 / S2): pins by count
+                ("gi_per_1000", "GI pins", "₹/1,000 pins"), ("copper_per_1000", "Copper-coated pins", "₹/1,000 pins"),
+                ("brass_per_1000", "Brass / copper pins", "₹/1,000 pins"), ("nickel_per_1000", "Nickel-coated pins", "₹/1,000 pins"),
+                ("pin_spacing_mm", "Pin spacing", "mm"), ("g_per_pin", "Weight of a pin", "g")]},
     {"key": "tape_joint", "line": "flute", "label": "Taped joint", "used_for": "Slotted shipping boxes", "placeholder": True,
      "what": "Joining the side seam with tape.",
      "fields": [("per_box", "Per joint", "₹/box")]},
@@ -1078,6 +1082,7 @@ CHOICES = {
     "plate_unit": pricing.PLATE_UNITS,
     "lam_unit": pricing.LAM_UNITS, "coat_unit": pricing.LAM_UNITS,
     "spot_uv_unit": pricing.LAM_UNITS, "stitch_unit": pricing.STITCH_UNITS,      # 19 Dec (UNITS_FIX U1 / U4)
+    "pin_unit": pricing.PIN_UNITS,                                               # 20 Dec (PINS_AND_PAPERS S1)
     "cost_base": {"cost": "Whole cost", "board": "Board only"},
     "freight_unit": pricing.FREIGHT_UNITS,
     "sample_unit": {"box": "Per box", "set": "Per set"},
@@ -1369,7 +1374,8 @@ START_OPTIONAL = {      # has a typical value, but leaving it alone is a valid a
     "commercial.tooling_margin", "commercial.freight.unit", "commercial.sample_unit", "capability.extras_metallic",
     "finishing.metallic_paper_unit", "making.pasting_unit", "rigid.hand.minutes",
 }
-START_OP_OPTIONAL = {"per_kg", "max_sheet_mm", "pin_spacing_mm", "gi_per_kg", "copper_per_kg", "nickel_per_kg", "wire_gsm"}
+START_OP_OPTIONAL = {"per_kg", "max_sheet_mm", "pin_spacing_mm", "gi_per_kg", "copper_per_kg", "nickel_per_kg", "wire_gsm",
+                     "brass_per_kg", "gi_per_1000", "copper_per_1000", "brass_per_1000", "nickel_per_1000"}      # 20 Dec (S2)
 
 
 def _default_of(path):

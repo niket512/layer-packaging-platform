@@ -227,7 +227,10 @@ DEFAULT_RATE_CARD = {
         # per_box: labour per joint. Wire (C7): ₹/kg per wire type (blank = not used), pin spacing along the joint
         # and grams a pin; blank wire rates = the flat per_box only, as before
         "stitch": {"offered": False, "per_box": 0.60, "unit": "joint", "pins_per_joint": None, "gi_per_kg": None, "copper_per_kg": None, "nickel_per_kg": None,
-                   "pin_spacing_mm": None, "g_per_pin": None},
+                   "pin_spacing_mm": None, "g_per_pin": None,
+                   # 20 Dec (PINS_AND_PAPERS S1-S3): pins by count (₹ per 1,000) or by wire kg; brass / copper its own pin; pins a box
+                   "pin_unit": None, "gi_per_1000": None, "copper_per_1000": None, "brass_per_1000": None, "nickel_per_1000": None,
+                   "brass_per_kg": None, "pins_per_box": None},
         "tape_joint": {"offered": False, "per_box": 0.50},
         "lock_bottom": {"offered": False, "per_box": 1.00},
         "window_patch": {"offered": False, "per_box": 1.20, "film_per_m2": 15, "setup": None},      # setup: ₹ a job (15 Dec); None = 0
@@ -359,13 +362,13 @@ DEFAULT_RATE_CARD = {
     "other_charges": [],                  # [{name, basis: box|sheet|kg|m2|job, inr}]: misc costs, margin applies
     "carton": {                           # mono cartons (folding carton): used only when capability.materials has carton
         "boards": {                       # board grades: GSM made, ₹/kg delivered, thickness (mm per 100 GSM), offered
-            "gd2": {"label": "Grey-back duplex", "gsm": [250, 300, 350, 400], "per_kg": 40,
+            "gd2": {"label": "Grey-back duplex (GD2)", "gsm": [250, 300, 350, 400], "per_kg": 40,
                     "caliper_per_100gsm": 0.143, "offered": True},
-            "wb": {"label": "White-back duplex", "gsm": [300, 350], "per_kg": 48, "caliper_per_100gsm": 0.14,
+            "wb": {"label": "White-back duplex (GT)", "gsm": [300, 350], "per_kg": 48, "caliper_per_100gsm": 0.14,
                    "offered": True},
-            "fbb": {"label": "FBB", "gsm": [250, 300, 350], "per_kg": 80, "caliper_per_100gsm": 0.155,
+            "fbb": {"label": "FBB (GC1 / GC2)", "gsm": [250, 300, 350], "per_kg": 80, "caliper_per_100gsm": 0.155,
                     "offered": True},
-            "sbs": {"label": "SBS", "gsm": [300, 350], "per_kg": 82, "caliper_per_100gsm": 0.125, "offered": False},
+            "sbs": {"label": "SBS (GZ)", "gsm": [300, 350], "per_kg": 82, "caliper_per_100gsm": 0.125, "offered": False},
             "kraft": {"label": "Kraft board", "gsm": [250, 300, 350], "per_kg": 55, "caliper_per_100gsm": 0.135,
                       "offered": False},
             "art": {"label": "Art card (C1S/C2S)", "gsm": [210, 250, 300, 350], "per_kg": 85, "caliper_per_100gsm": 0.1,
@@ -742,7 +745,12 @@ def validate_rate_card(rc):
         if ms is not None and (not isinstance(ms, list) or len(ms) != 2 or any(isinstance(x, bool) or not isinstance(x, (int, float)) or x <= 0 for x in ms)):
             bad.append(f"operations.{k}.max_sheet_mm")
     st_ = full["operations"].get("stitch") or {}
-    for f in ("gi_per_kg", "copper_per_kg", "nickel_per_kg", "g_per_pin", "pin_spacing_mm"):
+    if st_.get("pin_unit") is not None and st_["pin_unit"] not in PIN_UNITS:
+        bad.append("operations.stitch.pin_unit")
+    if st_.get("pins_per_box") is not None and not (_isnum(st_["pins_per_box"]) and 1 <= st_["pins_per_box"] <= 400):
+        bad.append("operations.stitch.pins_per_box")
+    for f in ("gi_per_kg", "copper_per_kg", "nickel_per_kg", "brass_per_kg", "gi_per_1000", "copper_per_1000", "brass_per_1000", "nickel_per_1000",
+              "g_per_pin", "pin_spacing_mm"):
         x = st_.get(f)
         if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0 or (f == "pin_spacing_mm" and x == 0)):
             bad.append(f"operations.stitch.{f}")
@@ -3554,6 +3562,8 @@ def card_for_form(rc):
         if isinstance(full["capability"].get("rigid"), dict) and rc_cr.get("make") is None:
             full["capability"]["rigid"]["make"] = None
     full["materials"]["paper_bf_whole"] = True
+    if isinstance(full["operations"].get("stitch"), dict):          # 20 Dec (S1): the pin unit written out as it prices today
+        full["operations"]["stitch"]["pin_unit"] = pin_unit(full["operations"]["stitch"])
     # 20 Dec (user): a BF listed without a price stays on the form (blank, "Not used until priced"); the marker is worked out, never saved
     unp_ = full["materials"].pop("paper_bf_unpriced", None) or []
     own_ = ((rc or {}).get("materials") or {}).get("paper_bf")
@@ -4150,7 +4160,16 @@ def hole_pass(s, rc, geo):
                 and not geo["perf_m"] and not geo.get("window_m2") and geo.get("form") != "trays" and not _card(s))
 
 
-STITCH_WIRES = {"gi": "GI pin", "copper": "Copper-coated (brass) pin", "nickel": "Nickel-coated rust-proof pin"}
+STITCH_WIRES = {"gi": "GI pin", "copper": "Copper-coated pin", "brass": "Brass / copper pin", "nickel": "Nickel-coated rust-proof pin"}   # 20 Dec (S2)
+PIN_UNITS = {"1000": "₹ per 1,000 pins", "kg": "₹ per kg of wire"}       # 20 Dec (PINS_AND_PAPERS S1)
+
+
+def pin_unit(o):
+    """S1: how the pins are priced: the factory's choice, else per kg when a wire ₹/kg is typed (saved cards price as before), else per 1,000."""
+    o = o if isinstance(o, dict) else {}
+    if o.get("pin_unit") in PIN_UNITS:
+        return o["pin_unit"]
+    return "kg" if any(_isnum(o.get(w + "_per_kg")) for w in STITCH_WIRES) else "1000"
 PIN_SPACING_MM, PIN_G = 50, 0.25                  # C7 defaults, to confirm with factories
 
 
@@ -4159,6 +4178,8 @@ def stitch_pins(rc, geo):
     o = rc["operations"].get("stitch") or {}
     if _isnum(o.get("pins_per_joint")) and o["pins_per_joint"] >= 1:
         return int(o["pins_per_joint"])
+    if _isnum(o.get("pins_per_box")) and o["pins_per_box"] >= 1:                 # S3: pins a box ÷ the box's stitched joints
+        return math.ceil(o["pins_per_box"] / max(1, int(geo.get("joints") or 1)) - 1e-9)
     spacing = o.get("pin_spacing_mm") if _isnum(o.get("pin_spacing_mm")) and o["pin_spacing_mm"] > 0 else PIN_SPACING_MM
     return math.ceil(float(geo["inner_mm"][2]) / spacing - 1e-9) + 1
 
@@ -4179,11 +4200,15 @@ def stitch_wire(s, rc, geo):
     """C7: wire cost of one stitched joint: pins (stitch_pins) × grams a pin × ₹/kg of wire.
     The brief's wire (stitch_wire) if the factory prices it, else its cheapest; no wire rate = ₹0 (today)."""
     o = rc["operations"].get("stitch") or {}
-    rates = {w: float(o[w + "_per_kg"]) for w in STITCH_WIRES if _isnum(o.get(w + "_per_kg"))}
+    unit = pin_unit(o)                                    # S1: per 1,000 pins, or per kg of wire
+    suf = "_per_1000" if unit == "1000" else "_per_kg"
+    rates = {w: float(o[w + suf]) for w in STITCH_WIRES if _isnum(o.get(w + suf))}
     pins = stitch_pins(rc, geo)
     if not rates:
         return {"inr": 0.0, "wire": None, "pins": pins}
     w = s.get("stitch_wire") if s.get("stitch_wire") in rates else min(rates, key=rates.get)
+    if unit == "1000":
+        return {"inr": pins * rates[w] / 1000, "wire": w, "pins": pins, "per_1000": rates[w]}
     g = o.get("g_per_pin") if _isnum(o.get("g_per_pin")) else PIN_G
     return {"inr": pins * g / 1000 * rates[w], "wire": w, "pins": pins, "per_kg": rates[w]}
 

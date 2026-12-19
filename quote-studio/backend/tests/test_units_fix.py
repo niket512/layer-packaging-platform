@@ -80,3 +80,32 @@ class AreaUnits(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PinsByCount(unittest.TestCase):                 # 20 Dec (PINS_AND_PAPERS S1-S3)
+    def test_per_1000_pins(self):
+        rc = card(gi_per_1000=30)
+        self.assertEqual(pricing.pin_unit(rc["operations"]["stitch"]), "1000")
+        self.assertAlmostEqual(pricing.stitch_wire({}, rc, GEO)["inr"], 5 * 30 / 1000)          # 5 pins a joint
+
+    def test_a_saved_per_kg_card_stays_per_kg(self):
+        rc = card(gi_per_kg=80, g_per_pin=0.34)
+        self.assertEqual(pricing.pin_unit(rc["operations"]["stitch"]), "kg")
+        self.assertAlmostEqual(pricing.stitch_wire({}, rc, GEO)["inr"], 5 * 0.34 / 1000 * 80)
+        self.assertEqual(pricing.card_for_form(rc)["operations"]["stitch"]["pin_unit"], "kg")
+
+    def test_brass_is_its_own_pin(self):
+        rc = card(gi_per_1000=30, brass_per_1000=300)
+        self.assertEqual(pricing.stitch_wire({"stitch_wire": "brass"}, rc, GEO)["wire"], "brass")
+        self.assertAlmostEqual(pricing.stitch_wire({"stitch_wire": "brass"}, rc, GEO)["inr"], 5 * 0.3)
+        self.assertEqual(pricing.stitch_wire({}, rc, GEO)["wire"], "gi")                       # no pin picked: the cheapest
+
+    def test_pins_a_box(self):
+        self.assertEqual(pricing.stitch_pins(card(pins_per_box=32), {**GEO, "joints": 1}), 32)
+        self.assertEqual(pricing.stitch_pins(card(pins_per_box=32), {**GEO, "joints": 2}), 16)
+        self.assertEqual(pricing.stitch_pins(card(pins_per_box=32, pins_per_joint=7), GEO), 7)  # a joint's count wins
+
+    def test_bad_values_are_refused(self):
+        bad = pricing.validate_rate_card({"operations": {"stitch": {"pin_unit": "box", "pins_per_box": 0, "brass_per_1000": -1}}})
+        for p in ("operations.stitch.pin_unit", "operations.stitch.pins_per_box", "operations.stitch.brass_per_1000"):
+            self.assertIn(p, bad)

@@ -658,7 +658,7 @@ function shown(when) {
 }
 
 const SELECTS = ['conversion_mode', 'duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
-  'board_make', 'litholam_make', 'pasting_unit', 'insert_unit', 'wrap_printed', 'cost_base', 'spot_uv_unit', 'stitch_unit'];      // 19 Dec (UNITS_FIX)
+  'board_make', 'litholam_make', 'pasting_unit', 'insert_unit', 'wrap_printed', 'cost_base', 'spot_uv_unit', 'stitch_unit', 'pin_unit'];      // 19 Dec (UNITS_FIX)
 // a cleared box is null (the server keeps the default); anything typed, 0 included, is kept as typed
 const numOrNull = v => (v === '' ? null : Number(v));
 // fields whose default depends on the box: an empty box means "the default", shown as a placeholder

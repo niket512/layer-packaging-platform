@@ -111,8 +111,16 @@ TREE = [
                 T("stitching", "Stitching", "corrugated", summary=[
                     NEW("operations.stitch.unit", "Stitching priced", "stitch_unit", always=True),      # 19 Dec (UNITS_FIX U1 / U2)
                     OPS("stitch", only=["per_box"], always=True),
-                    NEW("operations.stitch.pins_per_joint", "Pins a joint (blank: we count them)", "pins", always=True)],
-                  detail=[OPS("stitch", only=["gi_per_kg", "copper_per_kg", "nickel_per_kg", "pin_spacing_mm", "g_per_pin"])]),
+                    NEW("operations.stitch.pins_per_joint", "Pins a joint (blank: we count them)", "pins", always=True),
+                    NEW("operations.stitch.pins_per_box", "Or pins a box", "pins", always=True)],        # 20 Dec (S3)
+                  # 20 Dec (PINS_AND_PAPERS S1 / S2): pins priced per 1,000 or per kg of wire; four pin types; the unit's own rows only
+                  detail=[NEW("operations.stitch.pin_unit", "Pins priced", "pin_unit"),
+                          *[L(f"operations.stitch.{w}_per_1000", label=f"{lab} pins", unit="₹/1,000 pins", when="operations.stitch.pin_unit=1000")
+                            for w, lab in (("gi", "GI"), ("copper", "Copper-coated"), ("brass", "Brass / copper"), ("nickel", "Nickel-coated"))],
+                          *[L(f"operations.stitch.{w}_per_kg", label=f"{lab} wire", unit="₹/kg", when="operations.stitch.pin_unit=kg")
+                            for w, lab in (("gi", "GI"), ("copper", "Copper-coated"), ("brass", "Brass / copper"), ("nickel", "Nickel-coated rust-proof"))],
+                          L("operations.stitch.g_per_pin", label="Weight of a pin", unit="g", when="operations.stitch.pin_unit=kg"),
+                          OPS("stitch", only=["pin_spacing_mm"])]),
             ]),
       ]),
 

@@ -182,7 +182,8 @@ def made_of(b0, H, rc, eff, base):
             p = base if k == cur["carton_board"] else _price(b0, H, {"carton_board": k})
             if p is None:
                 continue
-            o = {"value": k, "label": rc["carton"]["boards"][k].get("label") or k, "desc": CARTON_DESC.get(k, ""),
+            # 20 Dec (PINS_AND_PAPERS C1): the board's trade code (GD2, GT, GC1 / GC2, GZ) stays on the factory side
+            o = {"value": k, "label": re.sub(r" \((GD2|GT|GC1 / GC2|GZ)\)$", "", rc["carton"]["boards"][k].get("label") or k), "desc": CARTON_DESC.get(k, ""),
                  "price": p, "set": {"carton_board": k}, "current": k == cur["carton_board"],
                  "delta": round(p - base, 2) if base is not None else None,
                  "recommended": k == default_board and not own("carton_board")}
