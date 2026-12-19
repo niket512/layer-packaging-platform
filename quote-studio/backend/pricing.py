@@ -3386,8 +3386,17 @@ def board_build(s, rc):
             "inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers), 3),
             "corr_inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers if l["corrugated"]), 3),
             "grade_factor": round(paper_gsm / std_gsm, 3) if std_gsm else 1.0,
-            "label": f"{ply}-ply {flute}-flute, {name} grade, " +
+            "label": f"{ply}-ply {wall_name(ply, flute)}-flute, {name} grade, " +
                      "/".join(f"{l.get('flat_gsm', l['gsm']):g}" for l in layers if l['role'] != 'Starch') + " GSM" + _bs_note(layers, litholam)}
+
+
+def wall_name(ply, flute):
+    """20 Dec: a board's flutes as they are made: 7-ply "BC" is B + C + C, so "BCC" (a double-wall name read as triple wall otherwise)."""
+    try:
+        fl = _flutes(int(ply), str(flute))
+    except (TypeError, ValueError, KeyError):
+        return flute
+    return "".join(fl) if len(fl) != len(str(flute)) else flute
 
 
 def _bs_note(layers, litholam=False):

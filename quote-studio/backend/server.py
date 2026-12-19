@@ -1991,7 +1991,7 @@ def h_maker_test(m, body):
         cal = (q.get("geometry") or {}).get("caliper_mm") or (pricing.board_caliper(sp_["ply"], sp_["flute"]) if sp_.get("ply") and sp_.get("flute") else None)
         for a_ in q["test"]["factory_assumed"]:
             if a_["path"] == "geometry.blank_allowance_by_ply" and cal:
-                a_["value"] = f"4 × board thickness = 4 × {cal:g} mm = {4 * cal:g} mm on length and on width ({sp_.get('ply')}-ply {sp_.get('flute')}-flute)"
+                a_["value"] = f"4 × board thickness = 4 × {cal:g} mm = {4 * cal:g} mm on length and on width ({sp_.get('ply')}-ply {pricing.wall_name(sp_.get('ply') or 3, sp_.get('flute'))}-flute)"
     except Exception:
         pass
     if q.get("can_make") and (q.get("board") or {}).get("layers") and q.get("geometry") and (q.get("spec") or {}).get("route") in ("corrugated", "litholam"):

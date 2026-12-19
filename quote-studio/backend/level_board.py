@@ -414,8 +414,13 @@ def board_view(b, H):
         f = P.nearest_flute(cur[1], opts["flutes"][p])
         plies.append(chip({"ply": p, "flute": f, "strength": cur[2]}, p, f"{p}-ply",
                           {"wall": WALL[p], "flute": f, **info(p, f, cur[2])}))
-    flutes = [chip({"ply": cur[0], "flute": f, "strength": cur[2]}, f, FLUTE_LABEL.get(f, f"{f} flute"),
-                   {"caliper_mm": P.board_caliper(cur[0], f), "hint": FLUTE_HINT.get(f, "")})
+    def wall_chip(f):                                # 20 Dec: 7-ply "BC" is B + C + C: named as a triple wall, never "double wall"
+        w = P.wall_name(cur[0], f)
+        if w == f:
+            return FLUTE_LABEL.get(f, f"{f} flute"), FLUTE_HINT.get(f, "")
+        return w, WALL.get(int(cur[0]), "")             # the page adds "-flute": "BCC-flute", hint "Triple wall"
+    flutes = [chip({"ply": cur[0], "flute": f, "strength": cur[2]}, f, wall_chip(f)[0],
+                   {"caliper_mm": P.board_caliper(cur[0], f), "hint": wall_chip(f)[1]})
               for f in opts["flutes"].get(cur[0], [])]
     no_bf = lambda t: re.sub(r", [\d./]+ BF$", "", t)      # 19 Dec: the BFs show once, on the line under the name   # noqa: E731
     grades = [chip({"ply": cur[0], "flute": cur[1], "strength": g}, g, no_bf(P.grade_label(rc, g, cur[0])),

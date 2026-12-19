@@ -310,7 +310,7 @@ def _board_shown(b, H, eff, name):
             v = level_board.board_view(b, H)
             for c in v.get("ladder") or []:
                 shown.append({"id": f"board:{c['id']}", "field": "board", "group": "ladder",
-                              "label": f"{c['ply']}-ply {c['flute']} board" + (f", {c['grade']}" if c.get("grade") else ""),
+                              "label": f"{c['ply']}-ply {H.pricing.wall_name(c['ply'], c['flute'])} board" + (f", {c['grade']}" if c.get("grade") else ""),
                               "set": {"ply": c["ply"], "flute": c["flute"], "strength": c["strength"]},
                               "aliases": [f"{c['ply']} ply", c.get("grade") or "", c.get("label") or ""], "rank": c["metrics"]["holds_kg"],
                               "current": c.get("current")})

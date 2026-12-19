@@ -5627,9 +5627,14 @@ function jobGradeOk(t) {
   const rows = S.testOpts.job_rows[String(t.ply)] || [];
   return rows.every(([k]) => jobRowOk((t.custom_grade || {})[k]));
 }
+// 20 Dec: a wall named as it is made, by the ply: 7-ply "BC" is B + C + C (triple wall), 9-ply "BC" is BCBC
+function wallLabel(ply, x) {
+  const n = Number(ply), name = n === 7 && x.length === 2 ? x + x[1] : n === 9 && x.length === 2 ? x + x : x;
+  return n >= 9 ? `${name} (four walls)` : n === 7 ? `${name} (triple wall)` : n === 5 ? `${name} (double wall)` : `${name}-flute`;
+}
 function gradeSel(t, to) {
   const JG = S.testOpts.job_grade;
-  const opts = [...to.grades.map(g => [g.key, g.label]), ...(JG ? [[JG, 'Custom for this job']] : [])];
+  const opts = [...to.grades.map(g => [g.key, (g.by_ply || {})[String(t.ply)] || g.label]), ...(JG ? [[JG, 'Custom for this job']] : [])];   // 20 Dec: the ply picked
   return el('select', { 'aria-label': 'Board strength', onchange: e => {
     const prev = t.strength; t.strength = e.target.value;
     if (t.strength === JG) t.custom_grade = jobGradeFill(t, to, prev !== JG ? prev : null);
@@ -5766,7 +5771,7 @@ function testForm(t) {
     boardGroup = [
       el('div', { class: 'row2' },
         type === 'corrugated' ? fld('Ply', 'test.ply', sel('ply', t._plies.map(p => [p, `${p}-ply`]), { num: true, redraw: true }), 'ply') : null,
-        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, x.length > 2 ? `${x} (triple wall)` : x.length > 1 ? `${x} (double wall)` : `${x}-flute`]))
+        fld('Flute', 'test.flute', t._flutes.length ? sel('flute', t._flutes.map(x => [x, wallLabel(t.ply, x)]))
           : el('div', { class: 'muted small' }, 'None ticked for this ply'), 'flute')),
       fld('Board strength', 'test.strength', gradeSel(t, to), 'strength'),
       t.strength === S.testOpts.job_grade ? jobGradeRows(t, to, type === 'carton') : null,
