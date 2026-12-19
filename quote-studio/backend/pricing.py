@@ -182,6 +182,8 @@ DEFAULT_RATE_CARD = {
         "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},   # Packing Full    # False: joining (glue, stitch, tape, lock-bottom) is priced on its own, not inside the one rate
         "conversion_includes_cutting": True,   # False: die punching is priced on its own (the Punching summary), not inside the one rate
         "joint_per_box": None,            # 13 Dec: Joining summary, any joint: [{min_qty, value ₹/box}]; used with the Joining node on summary
+        "microflute_extra_per_kg": None,  # 19 Dec (EFLUTE_EXTRA_MATRIX): ₹/kg on top of conversion (either mode) for a board with an
+                                          # E, F or G flute in it; blank = none. Not on bought sheets
         "conversion_per_kg": None,        # constant mode: one conversion rate, ₹ per kg of board run (corrugation, slotting,
                                           # creasing, cutting, joining); printing, finishing, packing and tooling stay as they are
         "pasting_per_m2": 7,              # litho-lam: printed sheet onto single-face flute (₹/m², or ₹/sheet: pasting_unit)
@@ -830,6 +832,9 @@ def validate_rate_card(rc):
         bad.append("finishing.coat_unit")
     if full["finishing"].get("metallic_paper_unit") not in METALLIC_UNITS:
         bad.append("finishing.metallic_paper_unit")
+    fxv = full["making"].get("microflute_extra_per_kg")
+    if fxv is not None and (not _isnum(fxv) or fxv < 0):
+        bad.append("making.microflute_extra_per_kg")
     cslabs = full["making"].get("corrugation_by_qty")
     if cslabs is not None and not isinstance(cslabs, list):
         bad.append("making.corrugation_by_qty")
@@ -6361,12 +6366,18 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         calc["board"] = {"kind": "reels", "area": area, "startup": startup, "paste_pct": _num(m.get("pasting_waste_pct")) if lines and not cmode else 0,
                          "area_r": area_r, "trim": trim, "inr_m2": board["inr_m2"], "material": material, "starch": starch,
                          "corr_kg_m2": board["corr_kg_m2"], "corr_rate": corrugation_rate(mk, q), "corr": corr}
-        box += material + corr
+        fx_rate = flute_extra(mk, s)                  # 19 Dec (EFLUTE_EXTRA E2): on top of the corrugation ₹/kg
+        fx = area_r * board["corr_kg_m2"] * fx_rate * trim
+        calc["board"].update(fx_rate=fx_rate, fx=fx)
+        box += material + corr + fx
         add("paper", material - starch)
         add("starch", starch)
         add("corrugation", corr)
-        op("Paper and corrugation", "corrugator", sheets, 0, material + corr, board["label"]      # every rupee shows a line
+        if fx:
+            add("flute_extra", fx)
+        op("Paper and corrugation", "corrugator", sheets, 0, material + corr + fx, board["label"]      # every rupee shows a line
            + (f" · start-up {_num(m.get('startup_m')):g} m" if startup else "")
+           + (f" · {s['flute']} flute extra ₹{fx_rate:g}/kg" if fx else "")
            + (f" · ₹{corrugation_rate(mk, q):g}/kg at {q:,} boxes" if len(mk.get("corrugation_by_qty") or []) > 1 else ""))   # a ladder, not the one seeded rate
         if lines:                                     # single facer: each pasted layer is its own pass on the paster
             paste = area_r * lines * _num(mk.get("sheet_pasting_per_m2")) * trim
@@ -6713,8 +6724,14 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
         corr_amt = cost.get("corrugation", 0.0)
         pieces = sum(cost.pop(k, 0.0) for k in CONV_PIECES if k not in keep)
         conv = board_kg * crate
-        box += conv - pieces
+        fx_old = cost.pop("flute_extra", 0.0)        # EFLUTE_EXTRA E2: on top of the one rate, per kg of board, as the rate is
+        fx_rate = flute_extra(mk, s)
+        fx = board_kg * fx_rate
+        box += conv - pieces + fx - fx_old
         add("conversion", conv)
+        if fx:
+            add("flute_extra", fx)
+        corr_amt += fx_old
         # the machine rows this rate replaces keep their hours but carry no cost of their own (the step list must add up)
         inside = {"paster", "slotter", "cutter_creaser", "creaser", "printer_slotter", "glue", "stitch", "tape", "lockbottom", "hand_glue"}
         if keep_join:
@@ -6728,8 +6745,9 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
                 r_["run_inr"] = round(r_["run_inr"] - corr_amt)
                 r_["run_rate"] = round(r_["run_inr"] / r_["units"], 4) if r_["units"] else None
                 r_["note"] = (r_["note"] + " · " if r_["note"] else "") + "corrugation is inside your conversion rate"
-        op("Conversion (your one rate)", "corrugator", sheets, 0, conv, f"₹{crate:g}/kg × {board_kg:,.0f} kg of board; replaces corrugation"
-           + (" and the machine pieces" if not keep else " (punching priced on its own)"))
+        op("Conversion (your one rate)", "corrugator", sheets, 0, conv + fx, f"₹{crate:g}/kg × {board_kg:,.0f} kg of board; replaces corrugation"
+           + (" and the machine pieces" if not keep else " (punching priced on its own)")
+           + (f" · {s['flute']} flute extra ₹{fx_rate:g}/kg" if fx else ""))
 
     # 13 Dec: wastage as one % of the box cost (board, conversion, print, finish, cut-outs, insert), after every cost and before margin.
     # A price by weight already holds its own allowance.
@@ -6984,7 +7002,7 @@ def _finish_jobs(s, fn, psheets, parea, impressions, lsheets, larea):
 CONV_PIECES = ("corrugation", "sheet_pasting", "cutting", "joining")     # what a constant conversion rate replaces
 SPLIT_LABEL = {"conversion": "Conversion", "greyboard": "Greyboard", "wrap_paper": "Wrap paper", "lining": "Lining", "hand_work": "Hand work",
                "closures": "Closures and inserts", "glue": "Glue", "rejection": "Rejection", "carton_board": "Carton board", "paper": "Paper", "bought": "Board (bought sheets)", "weight": "Board, making and margin (by weight)",
-               "starch": "Starch", "corrugation": "Corrugation", "sheet_pasting": "Sheet pasting", "pasting": "Litho-lam pasting", "cutting": "Cutting",
+               "starch": "Starch", "corrugation": "Corrugation", "flute_extra": "E/F flute extra", "sheet_pasting": "Sheet pasting", "pasting": "Litho-lam pasting", "cutting": "Cutting",
                "joining": "Joining", "packing": "Packing", "print": "Print", "finishing": "Finishing",
                "features": "Cut-outs and window", "insert": "Insert", "wastage": "Wastage"}
 
@@ -7004,6 +7022,15 @@ def _slab_value(slabs, q, key, single):
             if best is None or sl["min_qty"] >= best["min_qty"]:
                 best = sl
     return best[key] if best else single
+
+
+MICRO_FLUTES = frozenset("EFG")
+
+
+def flute_extra(mk, s):
+    """EFLUTE_EXTRA E1-E3: the factory's ₹/kg extra when the board has an E, F or G flute (3-ply E/F/G, 5-ply EB/BE/EE), else 0."""
+    v = _num(mk.get("microflute_extra_per_kg"))
+    return v if v > 0 and set(str(s.get("flute") or "")) & MICRO_FLUTES else 0.0
 
 
 def corrugation_rate(mk, q):
@@ -7318,7 +7345,10 @@ def _debug_trace(out, s, rc):
             ["Area run", f"{f(b['area'], 1)} + {f(b['startup'], 1)} start-up" + (f" × (1 + {b['paste_pct']:g}% pasting)" if b.get("paste_pct") else ""), f"{f(b['area_r'], 1)} m²"],
             ["Paper + starch", f"{f(b['area_r'], 1)} m² × ₹{f(b['inr_m2'], 3)} × {f(b['trim'], 3)} " + ("reel (section 2)" if lay and lay.get("reel_mm") else "trim"), rs(b["material"], 0)],
             ["Corrugation" + (" (replaced)" if const else ""), f"{f(b['area_r'], 1)} m² × {f(b['corr_kg_m2'], 3)} kg/m² × ₹{b['corr_rate']:g}/kg × {f(b['trim'], 3)}", rs(b["corr"], 0)],
-            ["Conversion (one rate)", f"{f(c.get('board_kg', 0), 1)} kg × ₹{mk['conversion_per_kg']:g}/kg", rs(c.get("board_kg", 0) * mk["conversion_per_kg"], 0)] if const else None])
+            ["Conversion (one rate)", f"{f(c.get('board_kg', 0), 1)} kg × ₹{mk['conversion_per_kg']:g}/kg", rs(c.get("board_kg", 0) * mk["conversion_per_kg"], 0)] if const else None,
+            (["E/F flute extra", f"{f(c.get('board_kg', 0), 1)} kg × ₹{b['fx_rate']:g}/kg", rs(c.get("board_kg", 0) * b["fx_rate"], 0)] if const
+             else ["E/F flute extra", f"{f(b['area_r'], 1)} m² × {f(b['corr_kg_m2'], 3)} kg/m² × ₹{b['fx_rate']:g}/kg × {f(b['trim'], 3)}", rs(b["fx"], 0)])
+            if b.get("fx_rate") else None])
     elif b.get("kind") == "carton":                  # 16 Dec: at the ₹/m² worked out in section 3
         m2 = b["material"] / b["area"] if b.get("area") else 0
         sec("5 · Material cost", [["Carton board", f"{f(b['area'], 1)} m² × ₹{f(m2, 3)}/m² (section 3)", rs(b["material"], 0)]])
@@ -7497,6 +7527,9 @@ def _debug_vars(out, s, rc):
                 "making.conversion_by_qty" if mk.get("conversion_by_qty") else "making.conversion_per_kg")
         else:
             add("Corrugation", f"Running the corrugator at {q:,} boxes", f"₹{corrugation_rate(mk, q):g}/kg", "making.corrugation_by_qty")
+        if flute_extra(mk, s):                                                       # 19 Dec (EFLUTE_EXTRA E7)
+            add("E/F flute extra", f"On top of conversion, for {s.get('flute')} flute board", f"₹{flute_extra(mk, s):g}/kg",
+                "making.microflute_extra_per_kg")
     w = sel.get("wastage") or {}
     if cmode:
         add("Wastage", f"Spoilage and trim, as a share of the box cost, at {q:,} boxes", f"{w.get('cost_pct', 0):g}%",

@@ -89,6 +89,7 @@ TREE = [
       mode={"path": "making.conversion_mode", "simple": "constant", "detail": "pieces"},
       summary=[NEW("making.conversion_by_qty", "Conversion, all in", "₹/kg", qty=True, base="making.conversion_per_kg"),
                L("making.conversion_per_kg"),
+               L("making.microflute_extra_per_kg", always=True),   # 19 Dec (EFLUTE_EXTRA E1/E2): on top of either mode, never greyed
                NEW("making.conversion_includes_cutting", "Punching is inside my conversion rate", "bool"),
                NEW("making.conversion_includes_joining", "Joining is inside my conversion rate", "bool"),
                NEW("making.conversion_includes_packing", "Packing is inside my conversion rate", "bool")],
