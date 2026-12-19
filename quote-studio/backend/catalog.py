@@ -565,7 +565,7 @@ RATE_SECTIONS = [
          ("step_minimums.emboss", "Emboss minimum", "₹/job", "Lowest charge for an emboss, deboss or texture job. Blank: no minimum", "capability.extras_by_type.corrugated~emboss|capability.extras_by_type.corrugated~deboss|capability.extras_by_type.corrugated~textured"),
          ("step_minimums.metallic_ink", "Metallic ink minimum", "₹/job", "Lowest charge for a metallic ink job. Blank: no minimum", "capability.extras_by_type.corrugated~metallic_ink"),
          ("finishing.spot_uv_block", "Spot UV screen", "₹", "One-time", "capability.extras_by_type.corrugated~spot_uv"),
-         ("finishing.spot_uv_per_m2", "Spot UV run", "₹/m²", "", "capability.extras_by_type.corrugated~spot_uv"),
+         ("finishing.spot_uv_per_m2", "Spot UV run", "₹", "In the unit above", "capability.extras_by_type.corrugated~spot_uv"),
          ("finishing.foil_per_sq_in", "Hot foil by area", "₹/sq in", "Priced by the area the foil covers. Blank: a per-1,000 rate saved earlier still applies", "capability.extras_by_type.corrugated~foil"),
          ("finishing.foil_block_per_sq_in", "Foil block by area", "₹/sq in", "One block per design, priced by its area. Blank: a flat block saved earlier still applies", "capability.extras_by_type.corrugated~foil"),
          ("finishing.foil_min_block", "Foil block minimum", "₹", "With the block by area", "capability.extras_by_type.corrugated~foil"),
@@ -1011,7 +1011,8 @@ OPERATIONS = [
      "fields": [("per_box", "Per joint", "₹/box")]},
     {"key": "stitch", "line": "flute", "label": "Stitching (pins)", "used_for": "Slotted shipping boxes, heavy boxes", "placeholder": True,
      "what": "Joining the side seam with metal stitches.",
-     "fields": [("per_box", "Per joint", "₹/box"), ("gi_per_kg", "GI wire", "₹/kg"), ("copper_per_kg", "Copper-coated (brass) wire", "₹/kg"),
+     # 19 Dec (UNITS_FIX U1): the stitching rate is ₹ in the unit chosen (a joint, a pin, an inch of height)
+     "fields": [("per_box", "Stitching rate", "₹"), ("gi_per_kg", "GI wire", "₹/kg"), ("copper_per_kg", "Copper-coated (brass) wire", "₹/kg"),
                 ("nickel_per_kg", "Nickel-coated rust-proof wire", "₹/kg"), ("pin_spacing_mm", "Pin spacing", "mm"), ("g_per_pin", "Weight of a pin", "g")]},
     {"key": "tape_joint", "line": "flute", "label": "Taped joint", "used_for": "Slotted shipping boxes", "placeholder": True,
      "what": "Joining the side seam with tape.",
@@ -1076,6 +1077,7 @@ CHOICES = {
     "board_unit": {"m2": "₹ per m²", "sqft": "₹ per sq ft", "kg": "₹ per kg"},
     "plate_unit": pricing.PLATE_UNITS,
     "lam_unit": pricing.LAM_UNITS, "coat_unit": pricing.LAM_UNITS,
+    "spot_uv_unit": pricing.LAM_UNITS, "stitch_unit": pricing.STITCH_UNITS,      # 19 Dec (UNITS_FIX U1 / U4)
     "cost_base": {"cost": "Whole cost", "board": "Board only"},
     "freight_unit": pricing.FREIGHT_UNITS,
     "sample_unit": {"box": "Per box", "set": "Per set"},

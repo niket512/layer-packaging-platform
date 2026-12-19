@@ -658,7 +658,7 @@ function shown(when) {
 }
 
 const SELECTS = ['conversion_mode', 'duplex_back', 'inside_paper', 'method', 'tooling', 'tooling_spread', 'board_source', 'board_unit', 'plate_unit', 'freight_unit', 'sample_unit', 'metallic_unit', 'rigid_make',
-  'board_make', 'litholam_make', 'pasting_unit', 'insert_unit', 'wrap_printed', 'cost_base'];
+  'board_make', 'litholam_make', 'pasting_unit', 'insert_unit', 'wrap_printed', 'cost_base', 'spot_uv_unit', 'stitch_unit'];      // 19 Dec (UNITS_FIX)
 // a cleared box is null (the server keeps the default); anything typed, 0 included, is kept as typed
 const numOrNull = v => (v === '' ? null : Number(v));
 // fields whose default depends on the box: an empty box means "the default", shown as a placeholder
@@ -3455,7 +3455,7 @@ const CORR_PRINT_CELLS = new Set(['printing.flexo_plate_per_cm2', 'printing.flex
   'printing.screen_setup', 'printing.screen_per_1000', 'step_minimums.screen', 'printing.flexo_min_sheets', 'printing.board_offset_min_sheets', 'printing.screen_min_sheets']);
 // 15 Dec (mono v3): lamination and coating rates are quoted per 100 sq in, per sq in or per m² of sheet: one choice, written to both units
 const SQIN_PER_M2 = 1e6 / 645.16;
-const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 100], ['sqin', 'sq in', 'Run ₹/sq in', SQIN_PER_M2], ['m2', 'm²', 'Run ₹/m²', 1]];
+const FIN_UNITS = [['sqin100', '100 sq in', 'Run ₹/100 sq in', SQIN_PER_M2 / 100], ['sqin', 'sq in', 'Run ₹/sq in', SQIN_PER_M2], ['sqft', 'sq ft', 'Run ₹/sq ft', SQIN_PER_M2 / 144], ['m2', 'm²', 'Run ₹/m²', 1]];   // 19 Dec (UNITS_FIX U3): sq ft
 const FIN_LAM = ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam'], FIN_COAT = ['varnish', 'uv_varnish', 'drip_off', 'food_grade', 'uv_matte'];
 const finUnits = (pre = 'finishing') => { const own = k => get(S.draft, `${pre}.${k}`) ?? get(S.draft, `finishing.${k}`);
   const l = own('lam_unit') || 'm2', c = own('coat_unit') || 'm2'; return { l, c, mixed: l !== c }; };
@@ -3510,7 +3510,8 @@ function opSheet(run) {
     for (const [field, col] of Object.entries(FIELD_COL)) if (F[field]) { row.cells[col] = numCell(`${base}.${field}`, `${o.label}, ${F[field].label}`, rowEl); used.add(col); row.paths.push(`${base}.${field}`); }
     // the run: per 1,000 sheets or sheet, or per kg (a choice), or per box
     let runPath = null, sheetKey = F.per_sheet ? 'per_sheet' : F.per_1000 ? 'per_1000' : null;
-    if (F.per_box) { runPath = `${base}.per_box`; row.cells.per = el('div', { class: 'stc stfix' }, 'box'); }
+    if (F.per_box) { runPath = `${base}.per_box`; row.cells.per = el('div', { class: 'stc stfix' }, g.op === 'stitch'
+      ? ({ pin: 'pin', inch: 'inch of height' }[get(S.draft, 'operations.stitch.unit')] || 'joint') : 'box'); }      // 19 Dec (UNITS_FIX U1)
     else if (sheetKey && CUT_OPS.includes(g.op) && F.per_kg) {
       const basis = get(S.draft, `${base}.basis`), vS = get(S.draft, `${base}.${sheetKey}`), vK = get(S.draft, `${base}.per_kg`);
       const both = basis == null && Number(vK) > 0 && Number(vS) > 0;
@@ -3809,7 +3810,7 @@ const SAME_AS = {
   carton_finish: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [...['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam', 'varnish', 'uv_varnish', 'drip_off', 'uv_matte', 'food_grade']
       .map(f => [`finishing.${f}_per_m2`, `carton.finish.${f}_per_m2`]), ['finishing.lam_unit', 'carton.finish.lam_unit'], ['finishing.coat_unit', 'carton.finish.coat_unit'],
     ['step_minimums.laminate', 'carton.minimums.laminate'], ['step_minimums.varnish', 'carton.minimums.varnish']] }],
-  carton_effects: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [...['spot_uv_block', 'spot_uv_per_m2', 'cold_foil_block', 'cold_foil_per_1000', 'emboss_block', 'emboss_per_1000',
+  carton_effects: [{ from: 'corrugated', label: 'Same as Corrugated', pairs: [...['spot_uv_block', 'spot_uv_unit', 'spot_uv_per_m2', 'cold_foil_block', 'cold_foil_per_1000', 'emboss_block', 'emboss_per_1000',
       'deboss_block', 'deboss_per_1000', 'metallic_ink_setup', 'metallic_ink_per_1000', 'raised_uv_block', 'raised_uv_per_1000', 'textured_block', 'textured_per_1000',
       'foil_per_1000', 'foil_block', 'foil_per_sq_in', 'foil_block_per_sq_in', 'foil_min_block'].map(f => [`finishing.${f}`, `carton.finish.${f}`]),
     ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(f => [`step_minimums.${f}`, `carton.minimums.${f}`])] }],
@@ -3831,7 +3832,7 @@ const SAME_AS = {
       ['printing.digital_card_per_m2', 'rigid.print.digital_card_per_m2'], ['printing.digital_card_setup', 'rigid.print.digital_card_setup']] }],
 };
 // 15 Dec (rigid v1): rigid's own Surface finish, Effects and Packing copy from Corrugated (the shared rates) or from Mono carton (its own)
-const RIGID_FIN = ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam', 'varnish', 'uv_varnish', 'drip_off', 'uv_matte', 'food_grade'], RIGID_EFF = ['spot_uv_block', 'spot_uv_per_m2', 'cold_foil_block', 'cold_foil_per_1000', 'emboss_block', 'emboss_per_1000', 'deboss_block', 'deboss_per_1000', 'metallic_ink_setup', 'metallic_ink_per_1000', 'raised_uv_block', 'raised_uv_per_1000', 'textured_block', 'textured_per_1000', 'foil_per_1000', 'foil_block', 'foil_per_sq_in', 'foil_block_per_sq_in', 'foil_min_block'];
+const RIGID_FIN = ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam', 'varnish', 'uv_varnish', 'drip_off', 'uv_matte', 'food_grade'], RIGID_EFF = ['spot_uv_block', 'spot_uv_unit', 'spot_uv_per_m2', 'cold_foil_block', 'cold_foil_per_1000', 'emboss_block', 'emboss_per_1000', 'deboss_block', 'deboss_per_1000', 'metallic_ink_setup', 'metallic_ink_per_1000', 'raised_uv_block', 'raised_uv_per_1000', 'textured_block', 'textured_per_1000', 'foil_per_1000', 'foil_block', 'foil_per_sq_in', 'foil_block_per_sq_in', 'foil_min_block'];
 const finPairs = (from, to) => [...RIGID_FIN.map(f => [`${from}.${f}_per_m2`, `${to}.finish.${f}_per_m2`]), [`${from}.lam_unit`, `${to}.finish.lam_unit`], [`${from}.coat_unit`, `${to}.finish.coat_unit`]];
 const minKey = (pre, k) => pre === 'shared' ? `step_minimums.${k}` : `${pre}.minimums.${k}`;
 Object.assign(SAME_AS, {

@@ -1,0 +1,82 @@
+"""UNITS_FIX_MATRIX (19 Dec): stitching in ₹ a joint / a pin / an inch of height (U1) with an optional pin count (U2); ₹ per sq ft for
+lamination and coatings (U3); spot UV run's own unit (U4); defaults price as before (U5)."""
+import copy
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import catalog  # noqa: E402
+import pricing  # noqa: E402
+
+GEO = {"inner_mm": [300, 200, 200]}
+
+
+def card(**stitch):
+    k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+    k.setdefault("operations", {})["stitch"] = {"offered": True, "per_box": 0.6, **stitch}
+    return pricing.full_rate_card(k)
+
+
+class Stitching(unittest.TestCase):
+    def test_a_joint_prices_as_before(self):                                                    # U1 / U5
+        self.assertEqual(pricing.stitch_labour(card(), GEO), 0.6)
+        self.assertEqual(pricing.stitch_labour(card(unit="joint"), GEO), 0.6)
+
+    def test_a_pin_times_the_pins_on_the_joint(self):                                           # U1
+        rc = card(unit="pin", per_box=0.1)
+        self.assertEqual(pricing.stitch_pins(rc, GEO), 5)                                       # 200 mm ÷ 50 + 1
+        self.assertAlmostEqual(pricing.stitch_labour(rc, GEO), 0.5)
+
+    def test_an_inch_of_height(self):                                                           # U1
+        self.assertAlmostEqual(pricing.stitch_labour(card(unit="inch", per_box=0.5), GEO), 0.5 * 200 / 25.4, places=6)
+
+    def test_a_typed_pin_count_drives_labour_and_wire(self):                                    # U2
+        rc = card(unit="pin", per_box=0.1, pins_per_joint=8, gi_per_kg=80, g_per_pin=0.34)
+        self.assertAlmostEqual(pricing.stitch_labour(rc, GEO), 0.8)
+        w = pricing.stitch_wire({}, rc, GEO)
+        self.assertEqual(w["pins"], 8)
+        self.assertAlmostEqual(w["inr"], 8 * 0.34 / 1000 * 80)
+
+    def test_the_box_price_follows(self):
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        for op in ("side_glue", "tape_joint", "lock_bottom"):
+            k.setdefault("operations", {}).setdefault(op, {})["offered"] = False
+        spec = {"style": "rsc", "inner_dims": [300, 200, 200], "quantity": 1000, "print_method": "none", "ply": 3, "flute": "B"}
+        def joining(st):
+            kk = copy.deepcopy(k); kk["operations"]["stitch"] = {"offered": True, **st}
+            q = pricing.quote(spec, kk, breaks=[1000]); assert q["can_make"], q.get("cannot")
+            return next(r["per_box"] for r in q["selected"]["cost_split"] if r["key"] == "joining")
+        self.assertAlmostEqual(joining({"per_box": 0.1, "unit": "pin"}), 0.5, places=2)
+        self.assertAlmostEqual(joining({"per_box": 0.5}), 0.5, places=2)
+
+    def test_bad_values_are_refused(self):
+        bad = pricing.validate_rate_card({"operations": {"stitch": {"unit": "kg", "pins_per_joint": 0}}})
+        self.assertIn("operations.stitch.unit", bad)
+        self.assertIn("operations.stitch.pins_per_joint", bad)
+
+
+class AreaUnits(unittest.TestCase):
+    def test_sq_ft(self):                                                                       # U3
+        self.assertAlmostEqual(pricing._unit_to_m2(1, "sqft"), 10.7639, places=4)
+        self.assertIn("sqft", pricing.LAM_UNITS)
+
+    def test_spot_uv_in_its_own_unit(self):                                                     # U4
+        base = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        spec = {"design": "0443", "material": "carton", "inner_dims": [60, 40, 120], "quantity": 1000, "print_method": "offset",
+                "print_colours": 4, "extras": ["spot_uv"]}
+        def run(unit, rate, where="finishing"):
+            k = copy.deepcopy(base)
+            k.setdefault("capability", {}).setdefault("extras_by_type", {})["carton"] = ["spot_uv"]
+            blk = k.setdefault(where, {}) if where == "finishing" else k.setdefault("carton", {}).setdefault("finish", {})
+            blk.update(spot_uv_per_m2=rate, spot_uv_unit=unit)
+            q = pricing.quote(spec, k, breaks=[1000]); assert q["can_make"], q.get("cannot")
+            return next(r for r in q["selected"]["routing"] if r["op"] == "Spot UV")["run_inr"]
+        m2 = run("m2", 3 * 10.7639104)
+        self.assertAlmostEqual(run("sqft", 3), m2, delta=1)
+        self.assertAlmostEqual(run("sqft", 3, "carton"), m2, delta=1)                         # the carton's own unit on its own rate
+        self.assertIn("finishing.spot_uv_unit", pricing.validate_rate_card({"finishing": {"spot_uv_unit": "inch"}}))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -226,7 +226,7 @@ DEFAULT_RATE_CARD = {
         "side_glue": {"offered": True, "per_box": 0.40},
         # per_box: labour per joint. Wire (C7): ₹/kg per wire type (blank = not used), pin spacing along the joint
         # and grams a pin; blank wire rates = the flat per_box only, as before
-        "stitch": {"offered": False, "per_box": 0.60, "gi_per_kg": None, "copper_per_kg": None, "nickel_per_kg": None,
+        "stitch": {"offered": False, "per_box": 0.60, "unit": "joint", "pins_per_joint": None, "gi_per_kg": None, "copper_per_kg": None, "nickel_per_kg": None,
                    "pin_spacing_mm": None, "g_per_pin": None},
         "tape_joint": {"offered": False, "per_box": 0.50},
         "lock_bottom": {"offered": False, "per_box": 1.00},
@@ -286,6 +286,7 @@ DEFAULT_RATE_CARD = {
         "varnish_per_m2": 4,
         "spot_uv_block": 2500,
         "spot_uv_per_m2": 30,
+        "spot_uv_unit": "m2",             # 19 Dec (UNITS_FIX U4): the spot UV run's unit (LAM_UNITS)
         "foil_block": 2500,               # hot foil (extras key "foil")
         # Q6: more films and coatings; blank = the factory does not offer it (not quotable)
         "soft_touch_per_m2": None, "thermal_per_m2": None, "uv_varnish_per_m2": None, "drip_off_per_m2": None,
@@ -835,6 +836,13 @@ def validate_rate_card(rc):
         bad.append("finishing.lam_unit")
     if full["finishing"].get("coat_unit") not in LAM_UNITS:
         bad.append("finishing.coat_unit")
+    if full["finishing"].get("spot_uv_unit", "m2") not in LAM_UNITS:
+        bad.append("finishing.spot_uv_unit")
+    st_ = full["operations"].get("stitch") or {}
+    if st_.get("unit", "joint") not in STITCH_UNITS:
+        bad.append("operations.stitch.unit")
+    if st_.get("pins_per_joint") is not None and not (_isnum(st_["pins_per_joint"]) and 1 <= st_["pins_per_joint"] <= 200):
+        bad.append("operations.stitch.pins_per_joint")
     if full["finishing"].get("metallic_paper_unit") not in METALLIC_UNITS:
         bad.append("finishing.metallic_paper_unit")
     fxv = full["making"].get("microflute_extra_per_kg")
@@ -879,11 +887,11 @@ def validate_rate_card(rc):
             bad.append(p_)
     for key_ in ("finish", "minimums"):
         blk = full["carton"].get(key_)
-        if not isinstance(blk, dict) or any(v is not None and k not in ("lam_unit", "coat_unit", "metallic_paper_unit") and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)
+        if not isinstance(blk, dict) or any(v is not None and k not in ("lam_unit", "coat_unit", "metallic_paper_unit", "spot_uv_unit") and (isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0)
                                             for k, v in blk.items()):
             bad.append(f"carton.{key_}")
     cfin = full["carton"].get("finish") or {}
-    for k_ in ("lam_unit", "coat_unit"):
+    for k_ in ("lam_unit", "coat_unit", "spot_uv_unit"):
         if cfin.get(k_) is not None and cfin.get(k_) not in LAM_UNITS:
             bad.append(f"carton.finish.{k_}")
     for p_, x_ in (("carton.packing_per_box", full["carton"].get("packing_per_box")), ("carton.strip_per_1000", full["carton"].get("strip_per_1000")),
@@ -1156,9 +1164,9 @@ def _rigid_problems(full):
         return x is not None and (isinstance(x, bool) or not isinstance(x, (int, float)) or x < 0)
     for key_ in ("finish", "minimums"):
         blk = r.get(key_)
-        if blk is not None and (not isinstance(blk, dict) or any(neg(v) for k, v in blk.items() if k not in ("lam_unit", "coat_unit", "metallic_paper_unit"))):
+        if blk is not None and (not isinstance(blk, dict) or any(neg(v) for k, v in blk.items() if k not in ("lam_unit", "coat_unit", "metallic_paper_unit", "spot_uv_unit"))):
             bad.append(f"rigid.{key_}")
-    for k_ in ("lam_unit", "coat_unit"):
+    for k_ in ("lam_unit", "coat_unit", "spot_uv_unit"):
         u_ = (r.get("finish") or {}).get(k_) if isinstance(r.get("finish"), dict) else None
         if u_ is not None and u_ not in LAM_UNITS:
             bad.append(f"rigid.finish.{k_}")
@@ -1627,7 +1635,7 @@ def _with_own(rc, c, prefix):
         shared = rc["finishing"]
         merged = {**shared, **fin}
         # an own unit applies to the own rates only: a rate left blank keeps the shared one, restated in the own unit
-        for unit_key, keys in (("lam_unit", LAMINATIONS), ("coat_unit", COATINGS)):
+        for unit_key, keys in (("lam_unit", LAMINATIONS), ("coat_unit", COATINGS), ("spot_uv_unit", ("spot_uv",))):
             cu, su = merged.get(unit_key, "m2"), shared.get(unit_key, "m2")
             if cu != su:
                 for f_ in keys:
@@ -1850,8 +1858,11 @@ def split_designs(codes):
 
 OTHER_BASIS = {"box": "per box", "sheet": "per sheet", "kg": "per kg of board", "m2": "per m² of sheet", "job": "per job",
                "pct": "% of cost"}     # pct: a % of the job's cost before margin (TAB3 item 9, misc extra)
-LAM_UNITS = {"sqin100": "₹ per 100 sq in of sheet", "sqin": "₹ per sq inch of sheet", "m2": "₹ per m² of sheet"}      # 15 Dec: per 100 sq in, as shops quote
+LAM_UNITS = {"sqin100": "₹ per 100 sq in of sheet", "sqin": "₹ per sq inch of sheet", "m2": "₹ per m² of sheet",
+             "sqft": "₹ per sq ft of sheet"}      # 19 Dec (UNITS_FIX U3): per sq ft, as job-work laminators quote      # 15 Dec: per 100 sq in, as shops quote
 SQIN_PER_M2 = 1e6 / 645.16
+SQFT_PER_M2 = 1e6 / 92903.04                      # 19 Dec (UNITS_FIX U3)
+STITCH_UNITS = {"joint": "₹ a joint", "pin": "₹ a pin", "inch": "₹ per inch of box height"}      # 19 Dec (UNITS_FIX U1)
 LAM_M2_DEFAULTS = {"gloss_lam_per_m2": 9, "matte_lam_per_m2": 11}   # the per-m² defaults before sq inch
 METALLIC_UNITS = {"m2": "₹ per m² of sheet", "kg": "₹ per kg of top paper"}
 
@@ -4121,17 +4132,37 @@ STITCH_WIRES = {"gi": "GI pin", "copper": "Copper-coated (brass) pin", "nickel":
 PIN_SPACING_MM, PIN_G = 50, 0.25                  # C7 defaults, to confirm with factories
 
 
+def stitch_pins(rc, geo):
+    """C7 / UNITS_FIX U2: pins on one stitched joint: the factory's typed count, else joint height ÷ pin spacing + 1."""
+    o = rc["operations"].get("stitch") or {}
+    if _isnum(o.get("pins_per_joint")) and o["pins_per_joint"] >= 1:
+        return int(o["pins_per_joint"])
+    spacing = o.get("pin_spacing_mm") if _isnum(o.get("pin_spacing_mm")) and o["pin_spacing_mm"] > 0 else PIN_SPACING_MM
+    return math.ceil(float(geo["inner_mm"][2]) / spacing - 1e-9) + 1
+
+
+def stitch_labour(rc, geo):
+    """UNITS_FIX U1: the stitching rate for one joint, in the factory's unit: a joint (as before), a pin (× pins), or an inch of
+    box height (× the joint's height in inches)."""
+    o = rc["operations"].get("stitch") or {}
+    r, u = _num(o.get("per_box")), o.get("unit", "joint")
+    if u == "pin":
+        return r * stitch_pins(rc, geo)
+    if u == "inch":
+        return r * float(geo["inner_mm"][2]) / MM_PER_IN          # a rate per inch on the exact height (no size rounded)
+    return r
+
+
 def stitch_wire(s, rc, geo):
-    """C7: wire cost of one stitched joint: pins (joint height ÷ pin spacing + 1) × grams a pin × ₹/kg of wire.
+    """C7: wire cost of one stitched joint: pins (stitch_pins) × grams a pin × ₹/kg of wire.
     The brief's wire (stitch_wire) if the factory prices it, else its cheapest; no wire rate = ₹0 (today)."""
     o = rc["operations"].get("stitch") or {}
     rates = {w: float(o[w + "_per_kg"]) for w in STITCH_WIRES if _isnum(o.get(w + "_per_kg"))}
+    pins = stitch_pins(rc, geo)
     if not rates:
-        return {"inr": 0.0, "wire": None, "pins": 0}
+        return {"inr": 0.0, "wire": None, "pins": pins}
     w = s.get("stitch_wire") if s.get("stitch_wire") in rates else min(rates, key=rates.get)
-    spacing = o.get("pin_spacing_mm") if _isnum(o.get("pin_spacing_mm")) and o["pin_spacing_mm"] > 0 else PIN_SPACING_MM
     g = o.get("g_per_pin") if _isnum(o.get("g_per_pin")) else PIN_G
-    pins = math.ceil(float(geo["inner_mm"][2]) / spacing - 1e-9) + 1
     return {"inr": pins * g / 1000 * rates[w], "wire": w, "pins": pins, "per_kg": rates[w]}
 
 
@@ -6666,7 +6697,7 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     elif carton:
         joint_ops = []
     if joint_ops:
-        jpb = {k: ops[k]["per_box"] + (stitch_wire(s, rc, geo)["inr"] if k == "stitch" else 0) for k in joint_ops}
+        jpb = {k: (stitch_labour(rc, geo) + stitch_wire(s, rc, geo)["inr"]) if k == "stitch" else ops[k]["per_box"] for k in joint_ops}   # U1
         j = min(joint_ops, key=lambda k: jpb[k])
         jc = q * jpb[j] * (1 if j == "lock_bottom" else geo["joints"])
         if not by_weight:
@@ -6674,7 +6705,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             add("joining", jc)
         sw = stitch_wire(s, rc, geo) if j == "stitch" else None
         op(OP_LABEL[j], {"side_glue": "glue", "stitch": "stitch", "tape_joint": "tape", "lock_bottom": "lockbottom"}[j],
-           q, 0, jc, f"{sw['pins']} {STITCH_WIRES[sw['wire']].lower()}s a joint" if sw and sw["wire"] else "")
+           q, 0, jc, f"{sw['pins']} {STITCH_WIRES[sw['wire']].lower()}s a joint" if sw and sw["wire"]
+           else f"{sw['pins']} pins a joint" if sw and (ops["stitch"].get("unit") or "joint") == "pin" else "")
     if not by_weight:
         inside = not carton and mk.get("conversion_includes_packing") is True and mk.get("conversion_mode") == "constant"
         detail_pk = not inside and md.get("carton_packing" if carton else "corr_packing") != "simple"
@@ -7029,7 +7061,8 @@ def lam_rate_m2(fn, finish):
 
 def _unit_to_m2(rate, unit):
     """A finishing rate in its unit (per m², per sq in or per 100 sq in of sheet) as ₹ per m²."""
-    return rate * SQIN_PER_M2 if unit == "sqin" else rate * SQIN_PER_M2 / 100 if unit == "sqin100" else rate
+    return (rate * SQIN_PER_M2 if unit == "sqin" else rate * SQIN_PER_M2 / 100 if unit == "sqin100"
+            else rate * SQFT_PER_M2 if unit == "sqft" else rate)
 
 
 def coat_rate_m2(fn, finish):
@@ -7051,7 +7084,7 @@ def _finish_jobs(s, fn, psheets, parea, impressions, lsheets, larea):
     elif f in COATINGS:
         job(FINISH_LABEL[f], "varnish", psheets, parea * coat_rate_m2(fn, f))
     if "spot_uv" in s["extras"]:
-        job("Spot UV", "spot_uv", psheets, parea * SPOT_UV_SHARE * fn["spot_uv_per_m2"],
+        job("Spot UV", "spot_uv", psheets, parea * SPOT_UV_SHARE * _unit_to_m2(fn["spot_uv_per_m2"], fn.get("spot_uv_unit", "m2")),   # U4
             tool=("spot_uv_block", "Spot UV screen", fn["spot_uv_block"]))
     if "foil" in s["extras"]:
         job("Foil stamping", "foil", psheets, impressions * fn["foil_per_1000"] / 1000,

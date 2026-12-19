@@ -108,7 +108,10 @@ TREE = [
             summary=[NEW("making.joint_per_box", "Any joint, per box", "₹/box", qty=True)],
             detail=[
                 OPS("side_glue"), OPS("tape_joint"), OPS("lock_bottom"),
-                T("stitching", "Stitching", "corrugated", summary=[OPS("stitch", only=["per_box"], always=True)],
+                T("stitching", "Stitching", "corrugated", summary=[
+                    NEW("operations.stitch.unit", "Stitching priced", "stitch_unit", always=True),      # 19 Dec (UNITS_FIX U1 / U2)
+                    OPS("stitch", only=["per_box"], always=True),
+                    NEW("operations.stitch.pins_per_joint", "Pins a joint (blank: we count them)", "pins", always=True)],
                   detail=[OPS("stitch", only=["gi_per_kg", "copper_per_kg", "nickel_per_kg", "pin_spacing_mm", "g_per_pin"])]),
             ]),
       ]),
@@ -155,6 +158,7 @@ TREE = [
     ]),
     G("corr_effects", "Effects", "corrugated", [
         L("finishing.spot_uv_block"),
+        NEW("finishing.spot_uv_unit", "Spot UV run priced", "spot_uv_unit", when="capability.extras_by_type.corrugated~spot_uv"),   # 19 Dec (UNITS_FIX U4)
         L("finishing.spot_uv_per_m2"),
         L("finishing.cold_foil_block"),
         L("finishing.cold_foil_per_1000"),
@@ -257,7 +261,8 @@ TREE = [
 
     G("carton_effects", "Effects", "carton", [
         NEW("carton.finish.spot_uv_block", "Spot UV screen", "₹", when="capability.extras_by_type.carton~spot_uv"),
-        NEW("carton.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", when="capability.extras_by_type.carton~spot_uv"),
+        NEW("carton.finish.spot_uv_unit", "Spot UV run priced", "spot_uv_unit", when="capability.extras_by_type.carton~spot_uv"),   # 19 Dec (U4)
+        NEW("carton.finish.spot_uv_per_m2", "Spot UV run", "₹", when="capability.extras_by_type.carton~spot_uv"),
         NEW("carton.finish.cold_foil_block", "Cold foil plate", "₹", when="capability.extras_by_type.carton~cold_foil"),
         NEW("carton.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", when="capability.extras_by_type.carton~cold_foil"),
         NEW("carton.finish.emboss_block", "Emboss block", "₹", when="capability.extras_by_type.carton~emboss"),
@@ -388,7 +393,8 @@ TREE = [
     ]),
     G("rigid_effects", "Effects", "rigid", [
         NEW("rigid.finish.spot_uv_block", "Spot UV screen", "₹", when="capability.extras_by_type.rigid~spot_uv"),
-        NEW("rigid.finish.spot_uv_per_m2", "Spot UV run", "₹/m²", when="capability.extras_by_type.rigid~spot_uv"),
+        NEW("rigid.finish.spot_uv_unit", "Spot UV run priced", "spot_uv_unit", when="capability.extras_by_type.rigid~spot_uv"),   # 19 Dec (U4)
+        NEW("rigid.finish.spot_uv_per_m2", "Spot UV run", "₹", when="capability.extras_by_type.rigid~spot_uv"),
         NEW("rigid.finish.cold_foil_block", "Cold foil plate", "₹", when="capability.extras_by_type.rigid~cold_foil"),
         NEW("rigid.finish.cold_foil_per_1000", "Cold foil run", "₹/1,000", when="capability.extras_by_type.rigid~cold_foil"),
         NEW("rigid.finish.emboss_block", "Emboss block", "₹", when="capability.extras_by_type.rigid~emboss"),
