@@ -40,11 +40,12 @@ class SavedShapes(unittest.TestCase):
         self.assertEqual(pricing.validate_rate_card(rc), [])
 
     def test_a_bf_row_with_no_price_is_refused_on_publish(self):
-        """The page marks a new BF red until it has a price; the server refuses to save it either way."""
+        """20 Dec (user): a BF row with no price is not used and not refused; the page says "Not used until priced"."""
         rc = copy.deepcopy(MAKERS["MK-NANDI"])
         rc["materials"]["paper_bf"] = {**pricing.full_rate_card(rc)["materials"]["paper_bf"], "24": None}
         rc["materials"]["paper_bf_whole"] = True
-        self.assertIn("materials.paper_bf.24", pricing.validate_rate_card(rc))
+        self.assertNotIn("materials.paper_bf.24", pricing.validate_rate_card(rc))
+        self.assertNotIn("24", pricing.full_rate_card(rc)["materials"]["paper_bf"])          # dropped from the prices: not used
         rc["materials"]["paper_bf"]["24"] = 46
         self.assertEqual(pricing.validate_rate_card(rc), [])
 
@@ -68,7 +69,7 @@ class PageFiles(unittest.TestCase):
 
     def test_a_new_bf_must_get_a_price(self):
         js = (UI / "maker.js").read_text()
-        self.assertIn("Add a price, or remove this BF in Factory", js)      # 16 Dec (FACTORY_FIRST F1)
+        self.assertIn("Not used until priced", js)      # 20 Dec (user); was 16 Dec (FACTORY_FIRST F1) "Add a price, or remove this BF in Factory"
         self.assertIn("stampMillDate", js)
         css = (UI / "maker.css").read_text()
         self.assertIn(".bfrow.bad", css)

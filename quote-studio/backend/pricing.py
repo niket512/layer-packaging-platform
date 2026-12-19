@@ -613,12 +613,13 @@ INSERT_UNITS = {"piece": "Per piece", "m2": "Per m² of box floor"}
 INSERT_BOUGHT = {"foam": "Foam", "epe": "EPE foam", "eva": "EVA foam", "pulp": "Moulded pulp", "honeycomb": "Honeycomb"}
 
 
-NEW_CARD_PAPER_BF = {"16": 36, "18": 38, "20": 41, "22": 44, "24": 47}   # C4: a new factory's BF list (no 25 BF)
+NEW_CARD_PAPER_BF = {"14": 34, "16": 36, "18": 38, "20": 41, "22": 44, "24": 47, "26": 50, "28": 53, "30": 56, "35": 63}   # C4: a new
+# factory's BF list (no 25 BF). 20 Dec (user): 14 to 35; a BF left without a price is not used (only the priced BFs build boards)
 NEW_CARD_TOP_BF = {"extra_heavy": 24}             # C4: Extra heavy-duty liners on new cards (old cards keep 25 BF)
 
 
 def new_card_papers(data):
-    """A new factory's paper list (C4): BFs 16/18/20/22/24 saved whole, and Extra heavy-duty at 24 BF. Fields the
+    """A new factory's paper list (C4): BFs 14 to 35 (20 Dec) saved whole, and Extra heavy-duty at 24 BF. Fields the
     factory sent win. Saved and demo cards never pass through here, so they keep 25 BF and their prices."""
     mat = data.setdefault("materials", {})
     if not isinstance(mat.get("paper_bf"), dict) or not mat["paper_bf"]:
@@ -664,8 +665,7 @@ def validate_rate_card(rc):
     walk(DEFAULT_RATE_CARD, full, "")
     bad = [p for p in bad if not p.startswith("materials.paper_bf.")]      # the factory's own list of BFs, below
     raw_bf = ((rc or {}).get("materials") or {}).get("paper_bf")
-    if isinstance(raw_bf, dict) and any(_isnum(v) for v in raw_bf.values()):    # a BF row with no price among priced ones would be dropped on save
-        bad += [f"materials.paper_bf.{k}" for k, v in raw_bf.items() if v is None]     # (a new card's rows are all blank until its first publish: see catalog.onboarding_needed)
+    # 20 Dec (user): a BF row left without a price is not used (full_rate_card keeps only the priced rows of a whole list); not a problem
     cdie = (full.get("carton") or {}).get("die")
     cdie = cdie if isinstance(cdie, dict) else {}
     for p, x in (("geometry.blank_allowance_mm", full["geometry"].get("blank_allowance_mm")),
@@ -1374,6 +1374,9 @@ def full_rate_card(rc):
         full["materials"]["paper_bf"] = {b: (k + d if num else k)            # non-numbers left for validation
                                          for b, d in (("16", -2), ("18", 0), ("20", 3), ("22", 6), ("25", 10))}
     own_bf = old_mat.get("paper_bf")                 # C4 merge trap: the factory's whole BF list replaces the defaults
+    # 20 Dec (user): a BF listed without a price is not used: its stocked GSMs build nothing (a BF not listed at all still prices at the next one up)
+    full["materials"]["paper_bf_unpriced"] = sorted(str(k) for k, v in own_bf.items() if v is None) \
+        if old_mat.get("paper_bf_whole") is True and isinstance(own_bf, dict) else []
     if old_mat.get("paper_bf_whole") is True and isinstance(own_bf, dict):
         table = {str(k): v for k, v in own_bf.items() if v is not None}
         if table:                                    # (an empty list can't price paper: keep the defaults)
@@ -2246,9 +2249,13 @@ def stock_kraft(rc):
     """B3 / B4: the kraft papers (gsm, bf) a board is built from: the stock, for a factory that makes its own board. [] = defaults."""
     if "reels" not in board_sources(rc):
         return []
-    kr = ((rc.get("materials") or {}).get("papers_stocked") or {}).get("kraft")
+    m_ = rc.get("materials") or {}
+    kr = (m_.get("papers_stocked") or {}).get("kraft")
+    unpriced = set(m_.get("paper_bf_unpriced") or [])
     out = set()
     for b, gs in (kr.items() if isinstance(kr, dict) else []):
+        if str(b) in unpriced:                              # 20 Dec (user): a BF in the factory's own list but left unpriced is not used
+            continue
         for g in gs if isinstance(gs, list) else []:
             try:
                 if _isnum(g) and GSM_RANGE[0] <= g <= GSM_RANGE[1] and BF_RANGE[0] <= int(b) <= BF_RANGE[1]:
@@ -3538,6 +3545,12 @@ def card_for_form(rc):
         if isinstance(full["capability"].get("rigid"), dict) and rc_cr.get("make") is None:
             full["capability"]["rigid"]["make"] = None
     full["materials"]["paper_bf_whole"] = True
+    # 20 Dec (user): a BF listed without a price stays on the form (blank, "Not used until priced"); the marker is worked out, never saved
+    unp_ = full["materials"].pop("paper_bf_unpriced", None) or []
+    own_ = ((rc or {}).get("materials") or {}).get("paper_bf")
+    if isinstance(own_, dict) and any(_isnum(v) for v in own_.values()):     # its own list priced in part (none priced: our typical list, as before)
+        for k_ in unp_:
+            full["materials"]["paper_bf"].setdefault(k_, None)
     _write_price_basis(full)                              # 17 Dec (PRICE_BASIS S5): the switch, as it prices today
     # SHEETS_MATRIX S6: the "Sheet sizes" choice written out as it prices today, so the page shows the right fields and a save keeps prices
     full["capability"]["press_sheets_mode"] = sheets_mode(full, "carton")

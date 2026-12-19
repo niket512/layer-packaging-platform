@@ -211,3 +211,17 @@ class LadderSkipsIdenticalRungs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UnpricedBf(unittest.TestCase):                 # 20 Dec (user): a BF in the factory's own list left without a price is not used
+    def test_gsms_under_an_unpriced_bf_build_nothing(self):
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        k["materials"].update(paper_bf={"18": 38, "30": None}, paper_bf_whole=True,
+                              papers_stocked={"kraft": {"18": [120, 150, 180], "30": [100, 120, 150, 180, 200]}})
+        full = pricing.full_rate_card(k)
+        self.assertEqual({bf for _, bf in pricing.stock_kraft(full)}, {18})
+        for lv in pricing.BS_LEVELS:
+            g = full["materials"]["grades"][lv]
+            self.assertTrue(all(g[f] == 18 for f in ("top_bf", "medium_bf", "inner_bf")), lv)
+        k["materials"]["paper_bf"]["30"] = 56                                 # priced: used
+        self.assertIn(30, {bf for _, bf in pricing.stock_kraft(pricing.full_rate_card(k))})

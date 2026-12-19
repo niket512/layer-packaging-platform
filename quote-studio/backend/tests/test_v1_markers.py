@@ -64,8 +64,8 @@ class Edited(unittest.TestCase):
 
     def test_a_new_factorys_empty_bf_price_is_not_an_error(self):
         bf = fn("paperBfEditor")
-        self.assertIn("const flag = everPublished();", bf)
-        self.assertIn("v == null && flag", bf)
+        self.assertIn("Not used until priced", bf)        # 20 Dec (user): never an error, before or after the first publish
+        self.assertNotIn("v == null && flag", bf)
 
 
 if __name__ == "__main__":

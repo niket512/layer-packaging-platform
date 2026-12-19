@@ -1434,8 +1434,8 @@ def _ticked(raw, path, default):
 def _met(path, raw):
     """Is this needed field answered in the card the page sent?"""
     v = _raw_get(raw, path)
-    if path == "materials.paper_bf":
-        return isinstance(v, dict) and bool(v) and all(_num(x) for x in v.values())
+    if path == "materials.paper_bf":                   # 20 Dec (user): one BF priced is enough; a blank BF is not used
+        return isinstance(v, dict) and any(_num(x) for x in v.values())
     if path == "making.corrugation_by_qty":
         return isinstance(v, list) and bool(v) and isinstance(v[0], dict) and _num(v[0].get("per_kg"))
     if path == "carton.die_cut.simple_per_sheet_by_qty" and _raw_get(raw, "carton.glue_includes_cutting") is True:

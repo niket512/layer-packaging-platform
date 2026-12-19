@@ -46,7 +46,7 @@ def answered(raw):
 class Rules(unittest.TestCase):
     def test_a_new_card_stores_the_bf_rows_without_prices_and_still_prices(self):
         raw = new_raw()
-        self.assertEqual(raw["materials"]["paper_bf"], {"16": None, "18": None, "20": None, "22": None, "24": None})
+        self.assertEqual(raw["materials"]["paper_bf"], {b: None for b in ("14", "16", "18", "20", "22", "24", "26", "28", "30", "35")})
         q = pricing.quote(RSC, raw)
         self.assertTrue(q["can_make"])                                   # a blank prices on our typical values
         self.assertGreater(q["breaks"][0]["per_box"], 0)
@@ -71,7 +71,7 @@ class Rules(unittest.TestCase):
         self.assertEqual(catalog.onboarding_needed(answered(new_raw())), [])
 
     def test_each_answer_is_checked(self):
-        for path, bad in (("commercial.margin_pct", None), ("profile.city", " "), ("materials.paper_bf", {"16": 36, "18": None})):
+        for path, bad in (("commercial.margin_pct", None), ("profile.city", " "), ("materials.paper_bf", {"16": None, "18": None})):     # 20 Dec: one BF priced is enough; none priced is still needed
             raw = answered(new_raw())
             d = raw
             ks = path.split(".")
@@ -93,7 +93,7 @@ class Rules(unittest.TestCase):
 
     def test_the_blank_list_names_what_the_page_blanks(self):
         bl = {".".join(ks): repl for ks, repl in catalog.blank_paths(new_raw())}
-        self.assertEqual(bl["materials.paper_bf"], {"16": None, "18": None, "20": None, "22": None, "24": None})
+        self.assertEqual(bl["materials.paper_bf"], {b: None for b in ("14", "16", "18", "20", "22", "24", "26", "28", "30", "35")})
         self.assertEqual(bl["making.corrugation_by_qty"], [{"min_qty": 1, "per_kg": None}])
         for p in ("commercial.margin_pct", "materials.starch_per_kg", "printing.flexo_makeready", "operations.die_cut.setup"):
             self.assertIn(p, bl, p)
@@ -128,7 +128,7 @@ class Server(HttpCase):
             data["profile"]["name"] = "Domi Packaging"
             blank = copy.deepcopy(data)
             blank["commercial"]["margin_pct"] = None
-            blank["materials"]["paper_bf"]["18"] = None
+            blank["materials"]["paper_bf"] = {k: None for k in blank["materials"]["paper_bf"]}      # 20 Dec: none priced (one is enough)
             code, out = self.jreq("PUT", f"/api/makers/{f['id']}", {"data": blank, "first_publish": True}, me)
             self.assertEqual(code, 400)
             self.assertEqual(sorted(out["fields"]), ["commercial.margin_pct", "materials.paper_bf"])

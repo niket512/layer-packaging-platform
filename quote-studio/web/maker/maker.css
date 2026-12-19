@@ -1034,7 +1034,7 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 .bfrows { display: grid; gap: 6px; }
 .bfrow { display: grid; grid-template-columns: 64px minmax(0, 190px) 36px; gap: 8px; align-items: center; }
 .bfrow .bfname { font-weight: 600; font-size: 13px; }
-.bfrow .bfwarn { grid-column: 2 / -1; color: #b42318; }
+.bfrow .bfwarn { grid-column: 2 / -1; color: #6b7280; }      /* 20 Dec: "Not used until priced", a grey note, not an error */
 .bfrow .bfwarn:empty { display: none; }
 .bfrow.bad .unit input { border-color: #b42318; background: #fff5f4; }
 .bfupd { margin-left: 8px; }

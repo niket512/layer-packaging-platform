@@ -809,6 +809,8 @@ const hasBlankLeaf = v => (v && typeof v === 'object' ? Object.values(v).some(ha
 // 16 Dec (PUBLISH_BLOCKERS B1, B2): Carton boards and Wrap papers are answered by the rows the factory stocks; rows it doesn't never count
 const stockedRows = (p, v) => {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+  if (p === 'materials.paper_bf' && Object.values(v).some(x => x != null))      // 20 Dec (user): one BF priced answers it; a blank BF is not used
+    return Object.fromEntries(Object.entries(v).filter(([, x]) => x != null));
   if (p === 'carton.boards') return Object.fromEntries(Object.entries(v).filter(([, b]) => b && b.offered !== false && (Array.isArray(b.gsm) ? b.gsm.length : b.gsm))
     .map(([k, b]) => [k, b.price_by === 'gsm' ? { gsm_prices: Object.fromEntries((b.gsm || []).map(g => [g, (b.gsm_prices || {})[g] ?? null])) } : { per_kg: b.per_kg ?? null }]));      // 17 Dec (PRICE_BASIS): the switch's side only
   if (p === 'rigid.wraps') { const t = (get(S.draft, 'capability.rigid.wraps') || []).map(String), wg = get(S.draft, 'capability.rigid.wrap_gsms') || {};
@@ -2149,14 +2151,14 @@ function paperBfEditor(path, val) {
     const warn = el('span', { class: 'bfwarn small' });
     const inp = el('input', { type: 'number', step: 'any', min: 0, value: tab[bf] ?? '', placeholder: '–', 'aria-label': `${bf} BF kraft, rupees per kg of paper`, class: cellBad(`${path}.${bf}`),
       oninput: e => { const t = { ...(get(S.draft, path) || {}) }; t[bf] = numOrNull(e.target.value); save(t); mark(e.target.closest('.bfrow'), t[bf]); } });
-    const flag = everPublished();                       // before the first publish an empty BF price is a needed answer (the * and the bar say so), not an error
-    const mark = (row, v) => { row.classList.toggle('bad', v == null && flag); warn.textContent = v == null && flag ? 'Add a price, or remove this BF in Factory' : ''; };
-    const row = el('div', { class: 'bfrow' + (tab[bf] == null && flag ? ' bad' : ''), 'data-rk': [...path.split('.'), bf].join('|') },
+    // 20 Dec (user): a BF left without a price is not used (only the priced BFs build boards); said in grey, never an error
+    const mark = (row, v) => { warn.textContent = v == null ? 'Not used until priced' : ''; };
+    const row = el('div', { class: 'bfrow', 'data-rk': [...path.split('.'), bf].join('|') },
       el('span', { class: 'bfname' }, `${bf} BF`),
       el('div', { class: 'unit' }, inp, el('em', {}, '₹/kg paper')),
       el('span'),                                           // 16 Dec (FACTORY_FIRST F1): BFs are added and removed in Factory
       warn);
-    warn.textContent = tab[bf] == null && flag ? 'Add a price, or remove this BF in Factory' : '';
+    warn.textContent = tab[bf] == null ? 'Not used until priced' : '';
     return row;
   });
   const addBtn = el('button', { type: 'button', class: 'linkbtn small', onclick: () => go('factory', 'corr_stock') }, 'Add or remove a BF in Factory → What you stock');      // F1

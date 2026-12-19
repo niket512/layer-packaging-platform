@@ -76,7 +76,7 @@ class BfList(unittest.TestCase):
 
     def test_new_card_defaults(self):
         d = pricing.new_card_papers({})
-        self.assertEqual(d["materials"]["paper_bf"], {"16": None, "18": None, "20": None, "22": None, "24": None})   # N3: the BF rows, prices left for the factory
+        self.assertEqual(d["materials"]["paper_bf"], {b: None for b in ("14", "16", "18", "20", "22", "24", "26", "28", "30", "35")})   # 20 Dec: 14 to 35; N3: the BF rows, prices left for the factory
         eh = pricing.full_rate_card(d)["materials"]["grades"]["extra_heavy"]
         # 19 Dec (BOARD_FROM_STOCK B9): the new card's typed Extra heavy 24 BF is not read: the strength keeps its default 25 BF
         # (the new card's BF rows have no prices yet, so 25 stays listed)
