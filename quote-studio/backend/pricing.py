@@ -5490,6 +5490,9 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         op("Rejected at QC", "fitting", q, 0, rej, f"{rej_pct:g}%")
     pk_amt, pk_note = carton_packing_cost(q, r.get("packing"), mk["packing_per_box"]) if modes.get("rigid_packing") != "simple" \
         else (q * mk["packing_per_box"], None)        # 15 Dec: Packing Q/F, as every type
+    pk_factory = round(pk_amt / q, 2) if q else 0.0                                            # P1: the grey value in Quote a job
+    pk_amt, pk_note = job_packing_cost(q, mk.get("job_packing"), pk_amt, pk_note,                # 19 Dec (PACKING_PER_JOB): this job's
+                                       r.get("packing") if modes.get("rigid_packing") != "simple" else None)
     box += pk_amt
     add("packing", pk_amt)
     if pk_amt:
@@ -5518,7 +5521,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         ("other", "Other charges", other)], cost, other_rows, one_time, post=wastage_post)
     weight = tot["greyboard_net_kg"] + tot.get("wrap_kg", 0.0)
     free_die_ = repeat or no_tools
-    calc = {    # 16 Dec (PRICE_WORKING_MATRIX): the numbers this quantity priced on, for "How this price is built" (read only, never priced)
+    calc = {"packing_factory": pk_factory,    # 19 Dec (PACKING_PER_JOB P1); 16 Dec (PRICE_WORKING_MATRIX): the numbers this quantity priced on, for "How this price is built" (read only, never priced)
         "parts": [{"name": p["name"], "count": p["count"], "kind": p.get("kind"), "outside_mm": p.get("outside_mm"), "board_mm": p.get("board_mm"),
                    "board_pieces": p.get("board_pieces"), "wrap_mm": p.get("wrap_mm"), "wrap_band": p.get("wrap_band"),
                    "board": ({"ups": lay["board"]["ups"], "sheet_mm": lay["board"]["sheet_mm"], "sheet_m2": lay["board"]["sheet_m2"],
@@ -6238,6 +6241,43 @@ def carton_packing_cost(q, pk, quick):
     return amt, ", ".join(parts)
 
 
+def with_job_packing(raw, fields):
+    """PACKING_PER_JOB P1 / P2: Quote a job's packing for this job (fields.packing_per_box: ₹ a box; fields.shipper: {inr, per}),
+    kept on a copy of the card (making.job_packing); the factory's packing is never changed. Blank = the factory's (P3)."""
+    if not isinstance(fields, dict):
+        return raw
+    jp = {}
+    pb = fields.get("packing_per_box")
+    if _isnum(pb) and 0 <= pb <= 10000:
+        jp["per_box"] = float(pb)
+    sh = fields.get("shipper")
+    if isinstance(sh, dict) and _isnum(sh.get("inr")) and 0 <= sh["inr"] <= 100000 and _isnum(sh.get("per")) and 1 <= sh["per"] <= 1_000_000:
+        jp["shipper_inr"], jp["per_shipper"] = float(sh["inr"]), int(sh["per"])
+    if not jp:
+        return raw
+    out = copy.deepcopy(raw)
+    out.setdefault("making", {})["job_packing"] = jp
+    return out
+
+
+def job_packing_cost(q, jp, amt, note, pk_used):
+    """P1 / P2 / P4: the job's packing over the factory's. amt, note: the factory's packing for this order (0 when inside the conversion
+    rate); pk_used: the factory's In detail packing when it priced on it (its shipper is replaced by the job's). No job packing: as given."""
+    if not isinstance(jp, dict) or not jp:
+        return amt, note
+    parts = []
+    if "per_box" in jp:
+        amt = q * jp["per_box"]
+        parts.append(f"₹{jp['per_box']:g} a box (this job)")
+    elif "shipper_inr" in jp and isinstance(pk_used, dict) and _num(pk_used.get("shipper_inr")) and _num(pk_used.get("per_shipper")) > 0:
+        amt -= math.ceil(q / pk_used["per_shipper"]) * pk_used["shipper_inr"]          # the factory's shipper, replaced by the job's
+    if "shipper_inr" in jp:
+        n = math.ceil(q / jp["per_shipper"])
+        amt += n * jp["shipper_inr"]
+        parts.append(f"{n:,} shippers at ₹{jp['shipper_inr']:g} (this job)")
+    return amt, ", ".join(parts)
+
+
 def _at_quantity(q, s, rc, geo, layout, board, route, src):
     m, mk, pr, fn, cm, ops = (rc["materials"], rc["making"], rc["printing"], rc["finishing"], rc["commercial"],
                               rc["operations"])
@@ -6619,8 +6659,12 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
            q, 0, jc, f"{sw['pins']} {STITCH_WIRES[sw['wire']].lower()}s a joint" if sw and sw["wire"] else "")
     if not by_weight:
         inside = not carton and mk.get("conversion_includes_packing") is True and mk.get("conversion_mode") == "constant"
+        detail_pk = not inside and md.get("carton_packing" if carton else "corr_packing") != "simple"
         pk_amt, pk_note = (0.0, None) if inside else carton_packing_cost(q, (cb if carton else mk).get("packing"), mk["packing_per_box"]) \
-            if md.get("carton_packing" if carton else "corr_packing") != "simple" else (q * mk["packing_per_box"], None)   # 15 Dec: Packing Q/F on every type
+            if detail_pk else (q * mk["packing_per_box"], None)   # 15 Dec: Packing Q/F on every type
+        calc["packing_factory"] = round(pk_amt / q, 2) if q else 0.0                         # P1: the grey value in Quote a job
+        pk_amt, pk_note = job_packing_cost(q, mk.get("job_packing"), pk_amt, pk_note,          # 19 Dec (PACKING_PER_JOB): this job's
+                                           (cb if carton else mk).get("packing") if detail_pk else None)
         box += pk_amt
         add("packing", pk_amt)
         if pk_amt:

@@ -1740,7 +1740,8 @@ def job_card(rc, fields):
         if bad:
             raise ApiError(400, "Custom grade: check " + ", ".join(bad) + f" (GSM {pricing.GSM_RANGE[0]}–{pricing.GSM_RANGE[1]}, "
                                 f"BF {pricing.BF_RANGE[0]}–{pricing.BF_RANGE[1]})")
-    return pricing.with_job_overhang(pricing.with_job_liners(pricing.with_job_grade(rc, fields), fields), fields)      # 17 Dec (TOP_PAPERS G7, RIGID_WRAPS O2)
+    return pricing.with_job_packing(pricing.with_job_overhang(pricing.with_job_liners(pricing.with_job_grade(rc, fields), fields), fields),
+                                    fields)      # 17 Dec (TOP_PAPERS G7, RIGID_WRAPS O2); 19 Dec (PACKING_PER_JOB P1 / P2)
 
 
 def test_brief(fields, rc):
@@ -1749,7 +1750,7 @@ def test_brief(fields, rc):
     faces = {k: fields[k] for k in ("outside_face", "inside_face") if isinstance(fields, dict) and isinstance(fields.get(k), str)}      # 14 Dec
     sp, assumed = _test_brief_core({k: v for k, v in fields.items() if k not in ("sheet_override", "outside_face", "inside_face", "custom_grade", "inner_dims_typed",
                                                                                "leftover_charged", "board_grade", "top_liner", "inner_liner", "cover_overhang",
-                                                                               "die_inr", "insert_per_box", "plates_inr")}
+                                                                               "die_inr", "insert_per_box", "plates_inr", "packing_per_box", "shipper")}
                                    if isinstance(fields, dict) else fields, rc)
     ov = _clean_sheet_override(ov) if ov else None
     full = pricing.full_rate_card(rc)                  # 16 Dec: the same lists Quote a job offers (test_options reads the full card)

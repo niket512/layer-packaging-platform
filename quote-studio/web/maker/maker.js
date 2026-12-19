@@ -5266,6 +5266,8 @@ function testFields() {
   if (typeof t.die_inr === 'number') f.die_inr = t.die_inr;           // 17 Dec (QUOTE_JOB_CHARGES J3 / J4): this job's die and insert
   if (typeof t.plates_inr === 'number') f.plates_inr = t.plates_inr;   // 17 Dec: plates too
   if (typeof t.insert_per_box === 'number' && t.insert && t.insert !== 'none') f.insert_per_box = t.insert_per_box;
+  if (typeof t.packing_per_box === 'number') f.packing_per_box = t.packing_per_box;      // 19 Dec (PACKING_PER_JOB P1 / P2): this job's packing
+  if (typeof t.shipper_inr === 'number' && t.per_shipper >= 1) f.shipper = { inr: t.shipper_inr, per: Math.round(t.per_shipper) };
   if (t.leftover_charged === false && type !== 'rigid') f.leftover_charged = false;      // 16 Dec: the leftover sheet not charged, this quote
   if (type === 'rigid') {
     Object.assign(f, { greyboard_mm: t.greyboard_mm, wrap: t.wrap, closure: t.closure, insert: t.insert });
@@ -6055,6 +6057,15 @@ function jobChargeInput(key, engine, unit, aria) {
   return el('input', { type: 'number', step: 'any', min: 0, class: 'qjcharge', value: t[key] ?? '', placeholder: engine != null ? String(engine) : '', 'aria-label': aria,
     title: 'This job only. Blank: your rates', onchange: e => { const v = e.target.value === '' ? null : Number(e.target.value); if (v == null || !(v >= 0)) delete t[key]; else t[key] = v; saveTests(); priceSoon(); } });
 }
+// 19 Dec (PACKING_PER_JOB P1 / P2): this job's packing, a cost before margin like Quotation's; grey = the factory's at this quantity
+function packingRow(sel) {
+  const t = S.tests[S.testType], fac = sel.calc?.packing_factory;
+  return el('div', { class: 'small qjins qjpack' }, 'Packing (your cost) ₹ ',
+    jobChargeInput('packing_per_box', fac, '₹ a box', 'Packing, rupees a box, this job'), ' a box + shipper ₹ ',
+    jobChargeInput('shipper_inr', null, '₹', 'Shipper carton, rupees each, this job'), ' each, ',
+    jobChargeInput('per_shipper', null, 'boxes', 'Boxes a shipper, this job'), ' boxes a shipper',
+    typeof t.shipper_inr === 'number' && !(t.per_shipper >= 1) ? el('span', { class: 'muted' }, ' · type both to add a shipper') : null);
+}
 function priceCard(q) {
   const sel = q.selected, T = q.test || {}, terms = q.terms;
   const spread = sel.one_time.length && sel.one_time.every(o => o.included);
@@ -6072,6 +6083,7 @@ function priceCard(q) {
       el('div', {}, el('div', { class: 'tp-big num' }, inr(boxPb, 2), el('small', {}, hasIns ? ' a box, without the insert' : ' a box')),
         hasIns ? el('div', { class: 'small qjins' }, '+ Insert ', jobChargeInput('insert_per_box', sel.insert_engine, '₹ a box', 'Insert, rupees a box, this job'), ' a box',
           sel.insert_engine === 0 && !sel.insert_job ? el('span', { class: 'muted' }, ' · not priced by you: type it for this job') : null) : null,
+        packingRow(sel),
         el('div', { class: 'muted small' }, `${num(sel.qty)} boxes · ${terms.lead_days} working days`),
         T.holds_kg != null ? el('div', { class: 'muted small qjholds' }, `Board holds up to ${T.holds_kg >= 3 ? Math.round(T.holds_kg) : T.holds_kg} kg`) : null,   // Q10
         Q.adjust ? el('div', { class: 'small qjadjnote' }, `This quote ${signed(Q.adjust)} · rates give ${inr(sel.per_box, 2)}`) : null),
