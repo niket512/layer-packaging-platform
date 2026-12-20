@@ -532,7 +532,11 @@ def board_view(b, H):
     return {"made_of": mo, "ladder": ladder, "colour": colours, "board": {**sel, "ply": cur[0], "flute": cur[1], "strength": cur[2],
                                                            "wall": WALL.get(cur[0]), "grade": P.grade_label(rc, cur[2], cur[0]),
                                                            "gsm_text": _gsm_text(sel["layers"], cur[0])},
-            "finetune": finetune, "custom_bs": custom_bs, "recommend": {**({"ply": rc_board["ply"], "flute": rc_board["flute"],
+            "finetune": finetune, "custom_bs": custom_bs,
+            # 20 Dec (user): a board built from stock with its flute paper at the 180 GSM cap says so on the brand side
+            "flute_note": (lambda g_: f"Price is based on a {P.FLUTE_MAX_GSM} GSM flute paper."
+                           if g_ and g_.get("from_stock") and P.grade_at(g_, cur[0]).get("medium_gsm") == P.FLUTE_MAX_GSM else None)(P.grade_of(rc, cur[2])),
+            "recommend": {**({"ply": rc_board["ply"], "flute": rc_board["flute"],
                                                     "strength": rc_board["strength"]} if rc_board else {}),
                                                  "board_colour": rec_colour[0]},
             "product_kg": kg, "product_kg_set": bool(kg_set),

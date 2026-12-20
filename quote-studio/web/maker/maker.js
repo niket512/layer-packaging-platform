@@ -1640,6 +1640,8 @@ function papersStocked(path) {
       r.append(bfs.length > 1 ? el('button', { type: 'button', class: 'iconbtn psx', title: 'Remove this BF', 'aria-label': `Remove ${bf} BF`, onclick: () => removeBf(bf) }, '✕') : el('span'));
       return r; }),
     el('div', { class: 'chips bfbar psadd' }, addIn, el('button', { type: 'button', class: 'chip', onclick: addBf }, '+ Add BF')),
+    // 20 Dec (user): the flute paper is capped, said where the GSMs are ticked
+    el('p', { class: 'muted small' }, 'Flute paper: we use up to 180 GSM. Heavier GSMs go on the top and inner liners.'),
     // 20 Dec (GSM_ALL_ON A5): light kraft on and no extra for it: say where it is set (Quotation → Paper prices → Paper extras)
     Object.values(ps().kraft || {}).some(l => (l || []).some(g => Number(g) < 140))
       && !Object.values(get(S.draft, 'materials.paper_gsm_extra') || {}).some(v => Number(v) > 0)

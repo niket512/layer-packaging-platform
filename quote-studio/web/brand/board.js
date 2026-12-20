@@ -140,6 +140,7 @@ export async function renderBoard(host, ctx) {
   // custom strength by BS number (B6): applied through the same ctx.set the chips use, strength = "bs_12" / "bs_12_5"
   const cbs = d.custom_bs;
   const grade = ft.grades?.length ? row('5', 'Strength', ft.grades.map(o => chip(o, o.set || { strength: o.value }, o.label))) : null;
+  if (grade && d.flute_note) grade.append(el('div', { class: 'why plain' }, el('span', { class: 'muted' }, d.flute_note)));   // 20 Dec (user): the 180 GSM flute cap
   if (grade && cbs) {
     const inp = el('input', { type: 'number', class: 'qother', min: cbs.min, max: cbs.max, step: cbs.step || 0.5, inputmode: 'decimal',
       placeholder: 'BS', 'aria-label': 'Custom burst strength (kg/cm²)', value: cbs.value == null ? '' : String(cbs.value) });

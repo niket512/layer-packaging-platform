@@ -1955,7 +1955,8 @@ INNER_PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex_grey":
 GRADE_KEY = re.compile(r"[a-z0-9_]{1,40}")
 GSM_RANGE, BF_RANGE = (60, 500), (10, 45)
 KRAFT_SHADES = {"natural": "Natural brown", "golden": "Golden yellow", "black": "Black", "coloured": "Coloured"}   # natural = the BF price; others add an extra
-SHADE_FACES = ("golden", "black", "coloured")      # 20 Dec (PINS_AND_PAPERS K1): kraft shades offered as an outside paper, each with its own extra
+SHADE_FACES = ("golden", "black", "coloured")
+FLUTE_MAX_GSM = 180                                # 20 Dec (user): a board built from stock never uses a flute paper above 180 GSM      # 20 Dec (PINS_AND_PAPERS K1): kraft shades offered as an outside paper, each with its own extra
 CARTON_GSM_RANGE = (150, 600)
 
 # ---------------------------------------------------------------- materials (what the box is made of)
@@ -2305,11 +2306,13 @@ def stock_build(rc, target, ply):
         return _STOCK_MEMO[key]
     rate = {p: kraft_rate(m, p[1], p[0]) for p in papers}
     best, strongest = None, None
+    # 20 Dec (user): the flute paper is at most 180 GSM (none stocked that light: the lightest stocked)
+    flutes = [p for p in papers if p[0] <= FLUTE_MAX_GSM] or [min(papers)]
     for t in papers:
         for i in papers:
             if i[0] > t[0]:
                 continue
-            for f in papers:
+            for f in flutes:
                 if f[0] > i[0]:
                     continue
                 bs = (t[0] * t[1] + i[0] * i[1] + nmid * f[0] * f[1] + nf * f[0] * f[1] * 0.5) / 1000

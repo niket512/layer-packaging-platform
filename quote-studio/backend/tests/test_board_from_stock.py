@@ -295,3 +295,20 @@ class StandardSix(unittest.TestCase):                 # 20 Dec (decision 2): Sta
     def test_no_stock_prices_on_the_default_papers_as_before(self):
         g = pricing.full_rate_card(copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-NANDI"]))["materials"]["grades"]["standard"]
         self.assertEqual((g["top_gsm"], g["medium_gsm"], g["inner_gsm"]), (150, 120, 150))
+
+
+class FluteCap(unittest.TestCase):                   # 20 Dec (user): a stock-built flute paper is at most 180 GSM
+    def card(self, kraft):
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        k["materials"]["papers_stocked"] = {"kraft": kraft}
+        return pricing.full_rate_card(k)
+
+    def test_no_flute_above_180(self):
+        full = self.card({"18": [120, 140, 150], "20": [150, 180], "22": [180, 200], "24": [250]})
+        for lv in pricing.BS_LEVELS:
+            for ply in (3, 5, 7):
+                self.assertLessEqual(pricing.grade_at(full["materials"]["grades"][lv], ply)["medium_gsm"], pricing.FLUTE_MAX_GSM, (lv, ply))
+
+    def test_only_heavy_paper_stocked_uses_the_lightest(self):
+        full = self.card({"24": [250, 300]})
+        self.assertEqual(full["materials"]["grades"]["standard"]["medium_gsm"], 250)
