@@ -1584,7 +1584,9 @@ function renderSpec(b) {
       const lv = LEVEL_OF[k] || 'L4';
       const noSize = ours && ['inner_dims', 'product_dims'].includes(k);    // our guessed size is never shown as a size
       g.append(el('div', { class: 'specrow' }, el('span', { class: 'k' }, S.cat.fields[k] || k),
-        el('span', { class: 'v' }, noSize ? el('span', { class: 'muted' }, 'Not given yet') : f.text, ours && f.reason && !noSize && f.tag === 'typical' ? el('span', { class: 'why' }, f.reason) : null),
+        el('span', { class: 'v' }, noSize ? el('span', { class: 'muted' }, 'Not given yet')
+          : ['inner_dims', 'product_dims'].includes(k) && Array.isArray(f.value) && f.value.length === 3 ? sizeText(f.value) : f.text,   // 20 Dec (audit): as typed (in, cm or mm)
+        ours && f.reason && !noSize && f.tag === 'typical' ? el('span', { class: 'why' }, f.reason) : null),
         el('span', { class: 'acts' }, ours && !noSize ? (f.tag === 'typical' ? el('span', { class: 'badge suggested' }, 'Typical') : ctx.recTag(f.reason)) : null,
           k === 'style' ? null : el('button', { type: 'button', class: 'btn ghost sm', onclick: () => { closeSheet(); go(unlocked(lv) ? lv : 'L1', k); } }, 'Change'))));
     }
@@ -1640,8 +1642,8 @@ const shipperOf = e => (e?.quotes || [])[0]?.shipper || null;
 const qtyPicked = b => { const q = b?.fields?.quantity; return !!q && !['preset', 'suggested'].includes(q.source); };
 function orderTotal(e) {
   const q = (e?.quotes || [])[0];
-  // the per-box price shown × the quantity, so the sum on screen always checks out (QA 18: ₹11.21 × 1,000 read ₹11,212)
-  const boxes = Math.round(Math.round(e.landed_min * 100) / 100 * e.qty);
+  // 20 Dec (audit): the total the factory's quote and WhatsApp say (boxes + one-time); the per-box × qty sum only when it isn't sent
+  const boxes = e.order_min != null ? e.order_min : Math.round(Math.round(e.landed_min * 100) / 100 * e.qty);
   return boxes + (q?.shipper?.total || 0);
 }
 const needText = b => (b.usecase ? 'Pick a box to see the price' : 'Pick a design to see the price');   // step 2 lists every design (All)

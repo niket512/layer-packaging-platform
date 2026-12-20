@@ -532,7 +532,9 @@ export function renderReview(host, ctx) {
     else if (picked) {
       price.append(el('p', { class: 'rv-big' }, el('b', { class: 'num' }, ctx.inr(e.landed_min, 2)), el('span', {}, ' a box'),
         shq ? el('span', { class: 'rv-shq num' }, ` + shipper ${ctx.inr(shq.per_box, 2)}`) : null),
-      el('p', { class: 'rv-total' }, el('b', { class: 'num' }, ctx.inr(total, 0)), ` for ${fmtN(e.qty)} boxes, all-in`));
+      el('p', { class: 'rv-total' }, el('b', { class: 'num' }, ctx.inr(total, 0)), ` for ${fmtN(e.qty)} boxes, all-in`),
+      // 20 Dec (audit): an order under the factory's smallest job is said, not hidden (the factory will re-price it)
+      ...(e.below_min_job ? [el('p', { class: 'muted small rv-minjob' }, `${name}'s smallest job is ${ctx.inr(e.below_min_job.min, 0)}. Order more, or they'll quote the difference.`)] : []));
     } else {
       const from = head ? head.landed_per_box : (Q.from ?? e.landed_min);
       price.append(el('p', { class: 'rv-big' }, el('span', { class: 'rv-from' }, 'From '), el('b', { class: 'num' }, ctx.inr(from, 2)), el('span', {}, headTxt)));

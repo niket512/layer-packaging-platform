@@ -5035,10 +5035,10 @@ function reviewView() {
 
   // left: spec card + visuals + routing
   const card = f.material?.value === 'carton' && f.backing?.value !== 'flute';     // a mono carton on card: no ply or flute
-  const rows = ['style', 'inner_dims', 'product_dims', 'items_per_box', 'material', 'backing', 'carton_board', 'carton_gsm', 'ply', 'flute',
-    'board_colour', 'print_method', 'print_colours', 'print_sides', 'finish', 'insert', 'quantity', 'quantity_breaks', 'city', 'pincode',
+  const rows = ['style', 'inner_dims', 'product_dims', 'items_per_box', 'weight_band', 'material', 'backing', 'carton_board', 'carton_gsm', 'ply', 'flute',
+    'strength', 'board_colour', 'print_method', 'print_colours', 'print_sides', 'finish', 'insert', 'quantity', 'quantity_breaks', 'city', 'pincode',
     'needed_in_days', 'outer_shipper', 'artwork', 'sample', 'notes']
-    .filter(k => f[k] && !(card && ['ply', 'flute', 'board_colour'].includes(k))).map(k => [el('dt', {}, S.cat.fields[k]), el('dd', {}, f[k].text, f[k].source === 'suggested'
+    .filter(k => f[k] && !(card && ['ply', 'flute', 'strength', 'board_colour'].includes(k))).map(k => [el('dt', {}, S.cat.fields[k]), el('dd', {}, f[k].text, f[k].source === 'suggested'
       ? el('span', { class: 'badge suggested', style: { marginLeft: '6px' } }, 'suggested') : null)]);
   const v3 = el('div'), vd = el('div', { class: 'dl' });
   const left = el('div', {},

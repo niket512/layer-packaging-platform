@@ -888,7 +888,7 @@ def resolve(raw, level, b, H, shown, no, screen, P):
         if k == "product_name":
             applied[k] = cv
             continue
-        label = f"{H.spec.FIELDS.get(k, k).lower()} {H.spec.describe(k, cv)}"
+        label = f"{H.spec.FIELDS.get(k, k).lower()} {H.spec.brand_describe(k, cv, b)}"      # 20 Dec (audit): sizes as typed
         if not take({k: cv}, label[0].upper() + label[1:], FIELD_LEVEL.get(k, "L4")):
             unmet.append({"text": label, "tag": label.lower()[:40], "kind": "not_offered"})
 
@@ -1700,7 +1700,7 @@ def _product_path(row, b, H, level, text, images, raw, now, focus):
     label = name or (e["label"] if not estimated else f"Closest to {e['label'].lower()}")
     gone = [u for u in raw.get("unmet") or [] if _is_rigid(u)]     # "rigid box for my jewellery" where rigid isn't made
     nm_long, nm_short = _not_made(gone, b, level) if gone else (None, None)
-    labels = [label] + [H.spec.describe(k, v) for k, v in stated.items() if k != "inner_dims"]
+    labels = [label] + [H.spec.brand_describe(k, v, b) for k, v in stated.items() if k != "inner_dims"]      # 20 Dec (audit): brand words
     if "inner_dims" in stated:
         labels.append("box " + H.spec.size_text(stated["inner_dims"], b.get("size_unit"), b.get("typed")) + " inside")
     result = {"applied": {"usecase": e["id"], **stated}, "labels": labels, "before": before, "reply": label,

@@ -378,6 +378,16 @@ def instant_quote(qd, row):
             "review": qd.get("review") or [], "route": qd.get("route")}
 
 
+def _below_min_job(row, sp, qd):
+    """20 Dec (audit): {min, value} when this order's value (boxes + one-time) is under the factory's minimum job for the box type."""
+    try:
+        mj = pricing.min_job_for_type(pricing.full_rate_card(row["data"]), qd.get("spec") or sp)
+    except Exception:
+        return None
+    val = qd["selected"]["order_value"] + qd["selected"]["one_time_total"]
+    return {"min": round(mj), "value": round(val)} if mj and val < mj else None
+
+
 def estimate(eff, maker=None):
     """Instant estimate from the factory in scope (maker id), or across every active factory's rate card."""
     missing = spec.missing_for_quote(eff)
@@ -411,6 +421,10 @@ def estimate(eff, maker=None):
     ld = [x["terms"]["lead_days"] for x in res]
     return {"ready": True, "can_make": len(res), "factories": len(rows), "qty": sp["quantity"],
             "landed_min": min(lp), "landed_max": max(lp),
+            # 20 Dec (audit): the order total as the quote and WhatsApp say it (boxes + one-time), never rounded per box × qty
+            "order_min": min(round(x["selected"]["order_value"] + x["selected"]["one_time_total"]) for x in res),
+            # 20 Dec (audit): the factory in scope's smallest job, when this order is under it (the factory re-prices it)
+            **({"below_min_job": mj_} if one and (mj_ := _below_min_job(one, sp, res[0])) else {}),
             "per_box_min": min(pb), "per_box_max": max(pb), "one_time_min": min(ot), "one_time_max": max(ot),
             "lead_min": min(ld), "lead_max": max(ld), "weight_g": round(res[0]["selected"]["weight_kg_box"] * 1000),
             "gst_pct": min(x["terms"]["gst_pct"] for x in res),

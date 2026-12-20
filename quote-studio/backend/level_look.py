@@ -514,7 +514,7 @@ def quantity_chips(P, route=None):
     by = {br["qty"]: br for br in qd["breaks"]}
     row = lambda q: {"qty": q, "landed_per_box": by[q]["landed_per_box"], "per_box": by[q]["per_box"],
                      "one_time_total": by[q]["one_time_total"], "order_value": by[q]["order_value"],
-                     "total": round(by[q]["landed_per_box"] * q), "below_moq": bool(moq and q < moq),
+                     "total": round(by[q]["order_value"] + by[q]["one_time_total"]), "below_moq": bool(moq and q < moq),   # 20 Dec: as the quote says
                      "on": picked and q == cur}
     out["chips"] = [row(q) for q in steps if q in by]
     if custom and custom in by:

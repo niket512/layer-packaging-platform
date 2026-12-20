@@ -896,6 +896,18 @@ def size_text(dims, unit=None, typed=None):
     return " × ".join(_num_text(d / UNIT_MM[u], dp) for d in dims) + f" {u}"
 
 
+def brand_describe(key, value, brief=None):
+    """20 Dec (audit): a value as a brand reads it: sizes in the unit they typed (inches by default), a design by its name
+    (no FEFCO code); everything else as describe()."""
+    b = brief or {}
+    if key in ("product_dims", "inner_dims") and isinstance(value, (list, tuple)) and len(value) == 3:
+        return size_text(value, b.get("size_unit"), b.get("typed"))
+    if key == "design":
+        d = designs.get(value)
+        return d["name"] if d else str(value)
+    return describe(key, value)
+
+
 def unit_in(text):
     """The unit a size was typed in: "20 x 15 x 10 cm" -> cm; Hindi सेमी / मिमी / इंच too. None if no size unit."""
     t = (text or "").lower()
@@ -1491,6 +1503,9 @@ def describe(key, value):
         return "Exact brand colour" if value else "Close brand colour"
     if key == "greyboard_mm":
         return f"{float(value):g} mm greyboard"
+    if key == "strength":                          # 20 Dec (audit): "Medium", or "BS 12" for a brand's custom strength
+        n = strength_name(value)
+        return n[:1].upper() + n[1:]
     if key in ("product_dims", "inner_dims"):
         return " × ".join(f"{x:g}" for x in value) + " mm"
     if key == "design":
