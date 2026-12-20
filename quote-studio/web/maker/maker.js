@@ -1553,6 +1553,15 @@ function papersStocked(path) {
     white_top: [], white_top_bf: {}, duplex: [...DUPLEX_QUICK], prices: {} }));
   const fresh = !everPublished();
   const ps = () => get(S.draft, path) || {};
+  // 20 Dec (user, on screen only): a saved factory whose kraft rows are all empty sees every GSM ticked once and only unticks;
+  // nothing is priced differently until it publishes. papers_answered keeps "None" on every row from filling again.
+  if (!get(S.draft, 'materials.papers_answered') && !Object.values(ps().kraft || {}).some(l => (l || []).length)) {
+    const bfsAll = [...new Set([...Object.keys(get(S.draft, 'materials.paper_bf') || {}), ...Object.keys(ps().kraft || {})])];
+    if (bfsAll.length) {
+      setp(S.draft, path, { ...(clone(ps()) || {}), kraft: Object.fromEntries(bfsAll.map(b => [b, [...KRAFT_QUICK]])) });
+      setp(S.draft, 'materials.papers_answered', true); saveDraft();
+    }
+  }
   const bfs = [...new Set([...Object.keys(get(S.draft, 'materials.paper_bf') || {}), ...Object.keys(ps().kraft || {})])].sort((a, b) => a - b);
   const write = (paper, bf, gsms, prices) => {
     const cur = clone(ps()) || {};

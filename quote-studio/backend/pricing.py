@@ -145,6 +145,7 @@ DEFAULT_RATE_CARD = {
         "finish_wastage_pct": None,       # running % on finishing runs (lamination, varnish, UV, foil...); None = the print sheets
         "lamination_wastage_pct": None,   # running % on lamination runs; None = the finishing sheets
         "pasting_waste_pct": None,        # single facer: extra board lost to misaligned / rejected pasted sheets; None = 0
+        "papers_answered": None,          # 20 Dec (user): True once the page has filled a never-ticked factory's GSMs (or it ticked any); never priced
         "papers_stocked": None,           # GSMs kept per paper: {kraft: {bf: [gsm]}, white_top: [gsm], duplex: [gsm]};
                                           # None = derived from the grades (a warning only, never a price)
         "wastage": {                      # set-up sheets per operation in the route + running % (new cards)
