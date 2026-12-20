@@ -61,8 +61,16 @@ def his_card():
     }
 
 
+def his_stocked():
+    """His card with the papers he runs stocked (18 BF 150 GSM; 16 BF 120 and 150 GSM), as a factory gives them since 19 Dec."""
+    rc = copy.deepcopy(his_card())
+    rc["materials"]["papers_stocked"] = {"kraft": {"18": [150], "16": [120, 150]}}
+    return rc
+
+
 class Engine(unittest.TestCase):
-    @unittest.skip("19 Dec BOARD_FROM_STOCK: his typed grade is no longer read; strength is ours")
+    # 20 Dec (decision 2): un-skipped. His typed grade is not read (19 Dec, BOARD_FROM_STOCK); with his papers stocked his 18/16 BF board
+    # (BS 6.06) meets Standard (6.0) and is built again (the 18 BF on the inner liner, the same cost)
     # (old 19.08/15.57/6.11/5.24 -> now 19.33/15.82/6.32/5.45 on the default papers; 19.66/16.11/6.55/5.65 with his papers stocked, since
     #  the build picks the cheapest mix that meets the BS)
     # (P4, 13 Dec: the summary paths exist since P1 and the sheet override since P3, so the mark is gone)
@@ -72,7 +80,7 @@ class Engine(unittest.TestCase):
             spec = {"design": "0885", "inner_dims": [210.82, 160.02, 55.88], "quantity": q, "print_method": "flexo", "print_colours": 2,
                     "print_sides": "both", "ply": 3, "flute": "E",
                     "sheet_override": {"sheet_mm": [r["D"], r["L"]], "ups": r["ups"]}}
-            got = pricing.quote(spec, copy.deepcopy(his_card()), breaks=[q])["selected"]["per_box"]
+            got = pricing.quote(spec, his_stocked(), breaks=[q])["selected"]["per_box"]
             self.assertAlmostEqual(got, want, delta=0.02, msg=q)
 
 

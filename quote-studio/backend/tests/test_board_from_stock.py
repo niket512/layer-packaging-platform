@@ -127,7 +127,7 @@ class B2OldStrengthKeys(unittest.TestCase):
             self.assertGreater(q["selected"]["per_box"], 0)
 
     def test_targets_are_the_default_grades_bs(self):
-        self.assertAlmostEqual(pricing.bs_target("standard", 3), 6.48)
+        self.assertAlmostEqual(pricing.bs_target("standard", 3), 6.0)          # 20 Dec (decision 2): was 6.48
         for level in pricing.BS_LEVELS:
             self.assertGreaterEqual(pricing.grade_bs_est(pricing.DEFAULT_RATE_CARD["materials"]["grades"][level], 3) + 0.05,
                                     pricing.bs_target(level, 3))
@@ -284,3 +284,14 @@ class WhiteTopKeepsStrength(unittest.TestCase):       # 20 Dec (decision 1): on 
     def test_none_reaches_it_falls_back_to_the_stock_rule(self):
         l = self.top(self.card({"22": [150, 180]}), "heavy")
         self.assertEqual((l["gsm"], l["bf"]), (180, 22))
+
+
+class StandardSix(unittest.TestCase):                 # 20 Dec (decision 2): Standard is about BS 6.0 (other plies in proportion)
+    def test_targets(self):
+        self.assertAlmostEqual(pricing.bs_target("standard", 3), 6.0)
+        self.assertAlmostEqual(pricing.bs_target("standard", 5), 10.26 * 6.0 / 6.48, places=2)
+        self.assertAlmostEqual(pricing.bs_target("medium", 3), 8.46, places=2)            # the others unchanged
+
+    def test_no_stock_prices_on_the_default_papers_as_before(self):
+        g = pricing.full_rate_card(copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-NANDI"]))["materials"]["grades"]["standard"]
+        self.assertEqual((g["top_gsm"], g["medium_gsm"], g["inner_gsm"]), (150, 120, 150))

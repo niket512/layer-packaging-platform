@@ -2233,7 +2233,13 @@ def bs_target(level, ply):
     always meet their own level (150/120/150 at 18 BF = 6.48, shown as 6.5)."""
     g = DEFAULT_RATE_CARD["materials"]["grades"][level]
     ply = int(ply or 3)
-    return (sum(gsm * bf for gsm, bf in grade_layers(g, ply)) + (ply - 1) // 2 * g["medium_gsm"] * g["medium_bf"] * 0.5) / 1000
+    t = (sum(gsm * bf for gsm, bf in grade_layers(g, ply)) + (ply - 1) // 2 * g["medium_gsm"] * g["medium_bf"] * 0.5) / 1000
+    return t * BS_LEVEL_SCALE.get(level, 1.0)
+
+
+# 20 Dec (decision 2): Standard is about BS 6.0 at 3-ply (the common 18/16 BF everyday board counts), other plies in proportion;
+# the default papers (150/120/150 at 18 BF, 6.48) still meet it, so a factory with no stock prices as before
+BS_LEVEL_SCALE = {"standard": 6.0 / 6.48}
 
 
 def bs_of_key(key):
@@ -2573,6 +2579,8 @@ def stock_warnings(rc):
         except (KeyError, TypeError, ValueError):
             continue
         for paper, bf, gsm, layer in papers:
+            if paper == "white_top" and "white board" in layer and (ps.get("white_top") or any((ps.get("white_top_bf") or {}).values())):
+                continue                                      # 20 Dec: a white board's top liner is picked from the white-top stock (liner_in): never missing
             if paper == "white_top" and white_top_bfs(rc["materials"]):       # 17 Dec (TOP_PAPERS W1): white-top by its own BF
                 if g.get("top_paper") != "white_top" or "white board" in layer:
                     bf = white_top_bf_for(rc["materials"], bf)
