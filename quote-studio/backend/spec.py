@@ -324,7 +324,7 @@ def weight_kg(band):
     return {"lt0.5": 0.4, "0.5-2": 1.5, "2-7": 5, "7-15": 12, "gt15": 20}.get(band)
 
 
-def suggest(v, prints=None, routes=None):
+def suggest(v, prints=None, routes=None, flutes=None):
     """Values (with reasons) for fields the brand has not set. prints / routes: what the factory in scope runs."""
     s = {}
 
@@ -385,10 +385,13 @@ def suggest(v, prints=None, routes=None):
     eff.update({k: x[0] for k, x in s.items()})
     if eff.get("style"):
         inner = eff.get("inner_dims") or [0]
+        # 20 Dec (phone bug): the default is a flute the factory in scope makes at this ply (its nearest), never one it can't run
+        made = (flutes or {}).get(str(eff.get("ply") or 3)) or []
+        fit = lambda f: pricing.nearest_flute(f, made) if made and f not in made else f      # noqa: E731
         if eff.get("fragility") == "high" and (eff.get("ply") or 3) == 3 and max(inner) <= 400:
-            put("flute", "B", "B-flute cushions glass and ceramics")   # same as the product path's boards
+            put("flute", fit("B"), "B-flute cushions glass and ceramics")   # same as the product path's boards
         else:
-            put("flute", pricing.default_flute(eff["style"], inner, eff.get("ply") or 3),
+            put("flute", fit(pricing.default_flute(eff["style"], inner, eff.get("ply") or 3)),
                 "E-flute prints well on mailers; B or C for larger boxes")
     # made of: rules over the factory's routes, never the AI (only with a factory in scope)
     if routes is not None:
@@ -487,7 +490,7 @@ def effective(brief):
     d = designs.get(v.get("design"))
     if d:                                   # a chosen design decides the style and the family
         v["style"], v["family"] = d["base"], d["family"]
-    sug = suggest(v, brief.get("maker_prints_by_type") or brief.get("maker_prints"), brief.get("maker_routes"))
+    sug = suggest(v, brief.get("maker_prints_by_type") or brief.get("maker_prints"), brief.get("maker_routes"), brief.get("maker_flutes"))
     eff = dict(v)
     eff.update({k: x[0] for k, x in sug.items()})
     if brief.get("size_unit"):

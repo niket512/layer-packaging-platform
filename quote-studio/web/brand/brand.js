@@ -1295,7 +1295,9 @@ function designsView(des, fam, key) {
     filters,
     el('div', { class: 'dgrid', 'data-key': 'design' }, des.fits.map(card)),
   ];
-  if (!des.fits.length) out.push(el('div', { class: 'empty' }, 'None fits every filter. Closest below.'));
+  // 20 Dec (phone bug): "Closest below" only when something is below; nothing at all says so plainly
+  if (!des.fits.length) out.push(el('div', { class: 'empty' }, des.less.length ? 'None fits every filter. Closest below.'
+    : `${S.brief?.maker?.name || 'This factory'} has no box it can make here yet. Try another box type or material.`));
   if (des.less.length) {
     const open = S.showLess || !des.fits.length;
     out.push(el('button', { type: 'button', class: 'linkbtn', 'aria-expanded': open, onclick: () => { S.showLess = !S.showLess; renderLevel(); } },

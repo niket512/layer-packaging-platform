@@ -139,7 +139,7 @@ def set_scope(b, mid):
     """Put one factory in scope for this brief: the chat, prices and recommendations serve only it."""
     row = db.maker_get(mid) if mid else None
     if not row:
-        for k in ("maker_id", "maker_name", "maker_styles", "maker_prints", "maker_prints_by_type", "maker_routes"):
+        for k in ("maker_id", "maker_name", "maker_styles", "maker_prints", "maker_prints_by_type", "maker_routes", "maker_flutes"):
             b.pop(k, None)
         return False
     rc = pricing.full_rate_card(row["data"])
@@ -147,7 +147,7 @@ def set_scope(b, mid):
              maker_prints=[m for m in rc["capability"]["print_methods"] if m != "none"],
              maker_prints_by_type={t: [m for m in pricing.print_methods_for(rc, r) if m != "none"]       # 16 Dec (BRAND_MATRIX D3)
                                    for t, r in (("corrugated", "corrugated"), ("carton", "card"), ("rigid", "rigid"))},
-             maker_routes=pricing.routes_offered(rc))
+             maker_routes=pricing.routes_offered(rc), maker_flutes=pricing.flutes_by_ply(rc))
     return True
 
 
@@ -1398,6 +1398,11 @@ def get_brief(bid):
     row = db.brief_get(bid)
     if not row:
         raise ApiError(404, "Brief not found")
+    d = row.get("data") if isinstance(row, dict) else None
+    if isinstance(d, dict) and d.get("maker_id"):          # 20 Dec (phone bug): the flutes its factory makes today, for the default flute
+        m = db.maker_get(d["maker_id"])
+        if m:
+            d["maker_flutes"] = pricing.flutes_by_ply(pricing.full_rate_card(m["data"]))
     return row
 
 
@@ -1788,7 +1793,7 @@ def _test_brief_core(fields, rc):
                        ": that value isn't valid", {"fields": bad})
     full = pricing.full_rate_card(rc)
     b = {"fields": {}, "maker_prints": [m for m in full["capability"]["print_methods"] if m != "none"],
-         "maker_routes": pricing.routes_offered(full)}
+         "maker_routes": pricing.routes_offered(full), "maker_flutes": pricing.flutes_by_ply(full)}
     spec.set_fields(b, fields, "user")
     eff, sug = spec.effective(b)
     sp = spec.pricing_spec(eff)

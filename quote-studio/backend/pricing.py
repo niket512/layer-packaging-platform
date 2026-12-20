@@ -3893,6 +3893,11 @@ def extra_name(x):
     return EXTRA_NAMES.get(x) or str(x).replace("_", " ").capitalize()
 
 
+def flutes_by_ply(rc):
+    """20 Dec (phone bug): the flutes this factory makes at each ply it makes, for a brief's default flute ({"3": ["E"], ...})."""
+    return {str(p): flutes_made(rc, p) for p in (rc.get("capability") or {}).get("plies") or [] if flutes_made(rc, p)}
+
+
 def nearest_flute(flute, choices):
     if not choices:
         return None
