@@ -225,3 +225,27 @@ class UnpricedBf(unittest.TestCase):                 # 20 Dec (user): a BF in th
             self.assertTrue(all(g[f] == 18 for f in ("top_bf", "medium_bf", "inner_bf")), lv)
         k["materials"]["paper_bf"]["30"] = 56                                 # priced: used
         self.assertIn(30, {bf for _, bf in pricing.stock_kraft(pricing.full_rate_card(k))})
+
+
+class CustomBsNoStock(unittest.TestCase):            # 20 Dec (audit): each ply its own lightest default level that meets the BS
+    def card(self):
+        return copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-NANDI"])
+
+    def test_each_ply_takes_its_own_level(self):
+        full = pricing.full_rate_card(self.card())
+        g = pricing.grade_of(full, "bs_12")
+        self.assertGreaterEqual(pricing.grade_bs_est(g, 3), 12)
+        self.assertAlmostEqual(pricing.grade_bs_est(g, 5), pricing.grade_bs_est(pricing.grade_of(full, "medium"), 5), places=1)   # 13.3, not 22.7
+        self.assertAlmostEqual(pricing.grade_bs_est(g, 7), pricing.grade_bs_est(pricing.grade_of(full, "standard"), 7), places=1)  # 14.0, not 30.9
+        self.assertNotIn("short", g)
+
+    def test_beyond_every_level_is_marked_short(self):
+        g = pricing.grade_of(pricing.full_rate_card(self.card()), "bs_40")
+        self.assertTrue(g["short"]["3"])
+        self.assertLess(pricing.grade_bs_est(g, 3), 40)
+
+    def test_the_5_ply_price_is_the_medium_board(self):
+        k = self.card()
+        spec_ = {"style": "rsc", "inner_dims": [400, 300, 300], "quantity": 1000, "print_method": "none", "ply": 5, "flute": "BC"}
+        p = lambda st: pricing.quote({**spec_, "strength": st}, k, breaks=[1000])["selected"]["per_box"]   # noqa: E731
+        self.assertEqual(p("bs_12"), p("medium"))

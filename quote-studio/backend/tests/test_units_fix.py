@@ -109,3 +109,17 @@ class PinsByCount(unittest.TestCase):                 # 20 Dec (PINS_AND_PAPERS 
         bad = pricing.validate_rate_card({"operations": {"stitch": {"pin_unit": "box", "pins_per_box": 0, "brass_per_1000": -1}}})
         for p in ("operations.stitch.pin_unit", "operations.stitch.pins_per_box", "operations.stitch.brass_per_1000"):
             self.assertIn(p, bad)
+
+
+class JoiningQuick(unittest.TestCase):                # 20 Dec (audit): Joining Quick is ₹ a joint, all in, whatever the stitching unit
+    def test_quick_any_joint_is_not_multiplied_by_pins(self):
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        for op in ("side_glue", "tape_joint", "lock_bottom"):
+            k.setdefault("operations", {}).setdefault(op, {})["offered"] = False
+        k["operations"]["stitch"] = {"offered": True, "per_box": 0.1, "unit": "pin", "gi_per_1000": 30}
+        k.setdefault("making", {})["joint_per_box"] = [{"min_qty": 1, "value": 0.5}]
+        k.setdefault("modes", {})["joining"] = "simple"
+        spec_ = {"style": "rsc", "inner_dims": [300, 200, 200], "quantity": 1000, "print_method": "none", "ply": 3, "flute": "B"}
+        q = pricing.quote(spec_, k, breaks=[1000])
+        self.assertTrue(q["can_make"], q.get("cannot"))
+        self.assertAlmostEqual(next(r["per_box"] for r in q["selected"]["cost_split"] if r["key"] == "joining"), 0.5, places=2)

@@ -957,6 +957,14 @@ function fieldInput(path, label, unit, help) {
     const setTools = v => { setp(S.draft, path, v); saveDraft(); livePreview(); render(); };     // 15 Dec (D3): the engine prices plates and dies at 0 on "No", every type
     input = el('div', { class: 'seg', role: 'group', 'aria-label': label },
       [[true, 'Yes'], [false, 'No']].map(([k, tx]) => el('button', { type: 'button', class: val === k ? 'on' : '', 'aria-pressed': String(val === k), onclick: () => setTools(k) }, tx)));
+  } else if (unit === 'spot_uv_unit') {            // 20 Dec (audit): shows the unit it prices in (a type's blank = the shared one); a typed rate converts
+    rowOK = true;
+    const now = val ?? get(S.draft, 'finishing.spot_uv_unit') ?? 'm2', ratePath = path.replace(/spot_uv_unit$/, 'spot_uv_per_m2');
+    const k = x => (FIN_UNITS.find(u => u[0] === x) || [0, 0, 0, 1])[3];
+    input = el('select', { onchange: e => { const to = e.target.value, r = get(S.draft, ratePath);
+        if (typeof r === 'number') setp(S.draft, ratePath, Math.round(r * k(now) / k(to) * 10000) / 10000);
+        change(to, true); toast('Spot UV rate converted to the new unit, so the price stays the same.'); } },
+      Object.entries(S.cat.choices[unit]).map(([kk, t]) => el('option', { value: kk, selected: now === kk }, t)));
   } else if (SELECTS.includes(unit)) {
     rowOK = true;
     input = el('select', { onchange: e => change(e.target.value, true) },
@@ -6085,6 +6093,7 @@ function jobChargeInput(key, engine, unit, aria) {
 // 19 Dec (PACKING_PER_JOB P1 / P2): this job's packing, a cost before margin like Quotation's; grey = the factory's at this quantity
 function packingRow(sel) {
   const t = S.tests[S.testType], fac = sel.calc?.packing_factory;
+  if (fac == null) return null;                     // 20 Dec (audit): priced by weight: packing is inside that price, nothing to change here
   return el('div', { class: 'small qjins qjpack' }, 'Packing (your cost) ₹ ',
     jobChargeInput('packing_per_box', fac, '₹ a box', 'Packing, rupees a box, this job'), ' a box + shipper ₹ ',
     jobChargeInput('shipper_inr', null, '₹', 'Shipper carton, rupees each, this job'), ' each, ',

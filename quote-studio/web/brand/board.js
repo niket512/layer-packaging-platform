@@ -147,14 +147,17 @@ export async function renderBoard(host, ctx) {
       if (inp.value.trim() === '') return;
       let v = Math.round(Number(inp.value) * 10) / 10;
       if (!Number.isFinite(v)) return;
+      const raw = v;
       v = Math.min(cbs.max, Math.max(cbs.min, v)); inp.value = String(v);
+      if (v !== raw) ctx.toast?.(`Burst strength is between ${cbs.min} and ${cbs.max} kg/cm², so we used ${v}.`);   // 20 Dec (audit): never a silent clamp
       const [w, t] = String(v).split('.');
-      ctx.set({ strength: `bs_${w}${t ? `_${t}` : ''}` }, `Custom BS ${v}`);
+      const cur = (ft.grades || []).find(o => o.current)?.set || {};        // 20 Dec (audit): the ply and flute too, as the strength chips set them
+      ctx.set({ ...cur, strength: `bs_${w}${t ? `_${t}` : ''}` }, `Custom BS ${v}`);
     };
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
     grade.append(el('div', { class: 'bopts bscustom' }, el('span', { class: 'muted small' }, 'Custom BS'), inp, el('span', { class: 'muted small' }, 'kg/cm²'),
         el('button', { type: 'button', class: 'chip', onclick: apply }, 'Apply')),
-      el('div', { class: 'why plain' }, el('span', { class: 'muted' }, "We build the lightest board from this factory's papers that reaches this burst strength.")));
+      el('div', { class: 'why plain' }, el('span', { class: 'muted' }, "We build the lightest board from this factory's papers that reaches this burst strength. If none does, you get its strongest, with its real BS on the card.")));
   }
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
   const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, o.set || { board_colour: o.value }, o.label))) : null;

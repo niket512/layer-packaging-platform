@@ -194,6 +194,8 @@ def clean(key, v):
         v = str(v).strip().lower()
         if v not in ENUMS["strength"] and not pricing.GRADE_KEY.fullmatch(v):
             raise ValueError("strength")
+        if v.startswith("bs_") and pricing.bs_of_key(v) is None:      # 20 Dec (audit): a custom BS 3-40 in steps of 0.5 (bs_61, bs_0 refused)
+            raise ValueError("strength")
         return v
     if key == "flute":
         v = str(v).upper()

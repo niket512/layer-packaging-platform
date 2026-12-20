@@ -109,10 +109,10 @@ TREE = [
             detail=[
                 OPS("side_glue"), OPS("tape_joint"), OPS("lock_bottom"),
                 T("stitching", "Stitching", "corrugated", summary=[
-                    NEW("operations.stitch.unit", "Stitching priced", "stitch_unit", always=True),      # 19 Dec (UNITS_FIX U1 / U2)
+                    NEW("operations.stitch.unit", "Stitching priced", "stitch_unit", always=True, when="operations.stitch.offered"),      # 19 Dec (UNITS_FIX U1 / U2)
                     OPS("stitch", only=["per_box"], always=True),
-                    NEW("operations.stitch.pins_per_joint", "Pins a joint (blank: we count them)", "pins", always=True),
-                    NEW("operations.stitch.pins_per_box", "Or pins a box", "pins", always=True)],        # 20 Dec (S3)
+                    NEW("operations.stitch.pins_per_joint", "Pins a joint (blank: we count them)", "pins", always=True, when="operations.stitch.offered"),
+                    NEW("operations.stitch.pins_per_box", "Or pins a box", "pins", always=True, when="operations.stitch.offered")],        # 20 Dec (S3)
                   # 20 Dec (PINS_AND_PAPERS S1 / S2): pins priced per 1,000 or per kg of wire; four pin types; the unit's own rows only
                   detail=[NEW("operations.stitch.pin_unit", "Pins priced", "pin_unit"),
                           *[L(f"operations.stitch.{w}_per_1000", label=f"{lab} pins", unit="₹/1,000 pins", when="operations.stitch.pin_unit=1000")

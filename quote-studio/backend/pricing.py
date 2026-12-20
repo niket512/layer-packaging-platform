@@ -1770,6 +1770,8 @@ def with_summary_rates(rc, q, carton=False):
             for j in ("side_glue", "stitch", "tape_joint", "lock_bottom"):
                 if isinstance(ops.get(j), dict):
                     ops[j] = {**ops[j], "per_box": v}
+            if isinstance(ops.get("stitch"), dict):        # 20 Dec (audit): the Quick rate is a joint, all in: no pin count, no pin price on top
+                ops["stitch"] = {**ops["stitch"], "unit": "joint", **{f"{w}{suf}": None for w in STITCH_WIRES for suf in ("_per_kg", "_per_1000")}}
     return out
 
 
@@ -2239,7 +2241,10 @@ def bs_of_key(key):
     if not m_:
         return None
     v = int(m_.group(1)) + (int(m_.group(2)) / 10 if m_.group(2) else 0)
-    return v if BS_RANGE[0] <= v <= BS_RANGE[1] else None
+    return v if CUSTOM_BS_RANGE[0] <= v <= CUSTOM_BS_RANGE[1] and (not m_.group(2) or m_.group(2) in ("0", "5")) else None
+
+
+CUSTOM_BS_RANGE = (3, 40)                          # 20 Dec (audit): a brand's custom BS, as the page asks it (steps of 0.5); bs_61, bs_0 refused
 
 
 def bs_key(v):
@@ -2349,10 +2354,18 @@ def strength_grade(full, key, raw_g=None):
     builds = {p: stock_build(full, bs_target(level, p) if level else want, p) for p in (3, 5, 7, 9)}
     if builds[3] is None:
         g = _fallback_grade(full, raw_g, level or "standard") if level else None
-        if g is None:                                  # a custom BS with no stock: the lightest default level that meets it
-            g = _fallback_grade(full, raw_g, next((lv for lv in BS_LEVELS if bs_target(lv, 3) >= want), "extra_heavy"))
+        short = {}
+        if g is None:                                  # a custom BS with no stock: at each ply, the lightest default level that meets it
+            pick = lambda p: next((lv for lv in BS_LEVELS if bs_target(lv, p) >= want - 1e-9), None)   # noqa: E731  (20 Dec, audit)
+            g = _fallback_grade(full, raw_g, pick(3) or "extra_heavy")
+            for p in (5, 7, 9):
+                fb = grade_at(_fallback_grade(full, raw_g, pick(p) or "extra_heavy"), p)
+                g[f"ply{p}"] = {k: fb.get(k) for k in GRADE_LAYERS + GRADE_MIDDLE + GRADE_FLUTE2 if fb.get(k) is not None}
+            short = {str(p): True for p in (3, 5, 7, 9) if pick(p) is None}    # nothing reaches it: the strongest, said with its real BS
         g = {**g, "label": label, "offered": True}
         g["bs_est"] = {str(p): grade_bs_est(g, p) for p in (3, 5, 7, 9)}
+        if short:
+            g["short"] = short
         return g
     g = {"label": label, "offered": True, "top_paper": "kraft", "from_stock": True, **_build_fields(builds[3], 3)}
     for p in (5, 7, 9):
@@ -2372,6 +2385,7 @@ def grade_bs_est(g, ply=3):
     """Our estimate of a grade's BS (kg/cm²) at a ply, the trade rule board_metrics uses: GSM × BF / 1000 per liner,
     the flute paper at half."""
     ply = int(ply or 3)
+    g = grade_at(g, ply)                               # 20 Dec (audit): this ply's own papers (a stock build's 5/7/9-ply flute paper)
     try:
         liners = sum(gsm * bf / 1000 for gsm, bf in grade_layers(g, ply))
         flutes = (ply - 1) // 2 * g["medium_gsm"] * g["medium_bf"] / 1000 * 0.5
@@ -2452,8 +2466,8 @@ def grade_for_bs(rc, bs, ply=3):
     m = rc["materials"]
     best = None
     for key in grades_offered(rc):
-        g = m["grades"][key]
-        have = grade_bs(g, ply)
+        g = grade_at(m["grades"][key], ply)            # 20 Dec (audit): this ply's own papers
+        have = grade_bs(m["grades"][key], ply)
         have = have if have is not None else grade_bs_est(g, ply)
         if have is None or have < bs:
             continue
@@ -3371,7 +3385,8 @@ def board_build(s, rc):
     key = s["strength"] if s["strength"] in rc["materials"]["grades"] or bs_of_key(s["strength"]) is not None else "standard"
     if key not in rc["materials"]["grades"]:         # B6: a custom BS gets its grade for the labels below
         rc = {**rc, "materials": {**rc["materials"], "grades": {**rc["materials"]["grades"], key: grade_of(rc, key)}}}
-    name = key.replace("_", " ") if key in DEFAULT_RATE_CARD["materials"]["grades"] else grade_label(rc, key)
+    name = key.replace("_", " ") if key in DEFAULT_RATE_CARD["materials"]["grades"] \
+        else f"custom BS {bs_of_key(key):g}" if bs_of_key(key) is not None else grade_label(rc, key)      # 20 Dec (audit): never the 3-ply label
     unlisted = sorted({l["bf"] for l in layers if "bf" in l and l.get("paper") is None
                        and bf_listed(m["paper_bf"], l["bf"]) != l["bf"]})
     extra_out = {}
@@ -6760,7 +6775,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
            q, 0, jc, f"{sw['pins']} {STITCH_WIRES[sw['wire']].lower()}s a joint" if sw and sw["wire"]
            else f"{sw['pins']} pins a joint" if sw and (ops["stitch"].get("unit") or "joint") == "pin" else "")
     if not by_weight:
-        inside = not carton and mk.get("conversion_includes_packing") is True and mk.get("conversion_mode") == "constant"
+        inside = not carton and mk.get("conversion_includes_packing") is True and mk.get("conversion_mode") == "constant" \
+            and src != "sheets"                           # 20 Dec (audit): the one rate never prices bought sheets, so neither does packing inside it
         detail_pk = not inside and md.get("carton_packing" if carton else "corr_packing") != "simple"
         pk_amt, pk_note = (0.0, None) if inside else carton_packing_cost(q, (cb if carton else mk).get("packing"), packing_quick(mk, q)) \
             if detail_pk else (q * packing_quick(mk, q), None)   # 15 Dec: Packing Q/F on every type
@@ -7189,7 +7205,7 @@ def conversion_rate(mk, q, s, route):
     for row in order:
         lad = mk.get(CONV_ROWS[row][0])
         v = _slab_value(lad if isinstance(lad, list) else None, q, "value", None)
-        if v is not None:
+        if v is not None and v > 0:                      # 20 Dec (audit): a row typed 0 is blank (no free conversion)
             return v, row
     return _slab_value(mk.get("conversion_by_qty"), q, "value", mk.get("conversion_per_kg")), None
 

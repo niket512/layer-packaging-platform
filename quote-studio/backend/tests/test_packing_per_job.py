@@ -109,3 +109,13 @@ class PackingByQty(unittest.TestCase):                                          
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InsideConversion(unittest.TestCase):           # 20 Dec (audit): packing inside the one rate only where that rate prices the board
+    def test_bought_sheets_still_pay_packing(self):
+        k = kaveri()
+        k["board_source"] = "sheets"
+        k.setdefault("making", {}).update(conversion_mode="constant", conversion_per_kg=12, conversion_includes_packing=True)
+        self.assertGreater(packing(sel(CORR, k)), 0)
+        k["board_source"] = "reels"
+        self.assertEqual(packing(sel(CORR, k)), 0.0)

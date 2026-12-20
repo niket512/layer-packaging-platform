@@ -81,3 +81,8 @@ class ByJob(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ZeroRow(unittest.TestCase):                     # 20 Dec (audit): a job-type row typed 0 is blank
+    def test_zero_falls_through(self):
+        self.assertEqual(row(priced({**RSC, "ply": 5, "flute": "BC"}, card(conversion_ply5_by_qty=[{"min_qty": 1, "value": 0}]))), (None, 9))
