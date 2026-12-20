@@ -1621,7 +1621,7 @@ function papersStocked(path) {
         ...quick.map(b => el('button', { type: 'button', class: 'chip sug', onclick: () => addWt(b) }, `+ ${b} BF`))),
     ];
   };
-  return el('div', { class: 'papers' },
+  return el('div', { class: 'papers' }, stockWarnings(),      // 20 Dec (critic S4): "No GSMs ticked" shows here (it lived on the removed grades table)
     el('div', { class: 'psgroup muted small' }, 'Kraft, by BF. We use every GSM shown; untick any you can\'t get'),
     bfs.map(bf => { const r = row(`${bf} BF`, 'kraft', bf, pb[bf]);
       r.classList.add('bfx');                                // the ✕ sits at the end of the row (its own column)
@@ -2160,13 +2160,12 @@ function paperBfEditor(path, val) {
     const inp = el('input', { type: 'number', step: 'any', min: 0, value: tab[bf] ?? '', placeholder: '–', 'aria-label': `${bf} BF kraft, rupees per kg of paper`, class: cellBad(`${path}.${bf}`),
       oninput: e => { const t = { ...(get(S.draft, path) || {}) }; t[bf] = numOrNull(e.target.value); save(t); mark(e.target.closest('.bfrow'), t[bf]); } });
     // 20 Dec (user): a BF left without a price is not used (only the priced BFs build boards); said in grey, never an error
-    const mark = (row, v) => { warn.textContent = v == null ? 'Not used until priced' : ''; };
-    const row = el('div', { class: 'bfrow', 'data-rk': [...path.split('.'), bf].join('|') },
+    const mark = (row, v) => { row.classList.toggle('unpriced', v == null); };      // 20 Dec (critic): said once above the list, never per row
+    const row = el('div', { class: 'bfrow' + (tab[bf] == null ? ' unpriced' : ''), 'data-rk': [...path.split('.'), bf].join('|') },
       el('span', { class: 'bfname' }, `${bf} BF`),
       el('div', { class: 'unit' }, inp, el('em', {}, '₹/kg paper')),
       el('span'),                                           // 16 Dec (FACTORY_FIRST F1): BFs are added and removed in Factory
       warn);
-    warn.textContent = tab[bf] == null ? 'Not used until priced' : '';
     return row;
   });
   const addBtn = el('button', { type: 'button', class: 'linkbtn small', onclick: () => go('factory', 'corr_stock') }, 'Add or remove a BF in Factory → What you stock');      // F1
@@ -2177,7 +2176,9 @@ function paperBfEditor(path, val) {
   const bulkBar = gridView() && bfs.length ? el('span', { class: 'bulk', role: 'group', 'aria-label': 'Change every BF price' },
     el('span', { class: 'muted small' }, 'All BF'), [[-1, '−₹1'], [1, '+₹1']].map(([d, t]) => el('button', { type: 'button', class: 'chip', onclick: () => bulk(d) }, t))) : null;
   const bfHead = gridView() ? sheetHeadRow(['Grade', 'Price', 'Unit', ''], 'bfhead') : null;
-  return el('div', {}, el('div', { class: 'bfrows' }, bfHead, rows),
+  const anyBlank = bfs.some(bf => tab[bf] == null);
+  return el('div', {}, anyBlank ? el('p', { class: 'muted small' }, 'A BF left blank is not used until you price it.') : null,   // 20 Dec: said once
+    el('div', { class: 'bfrows' }, bfHead, rows),
     el('div', { class: 'chips bfbar', style: { marginTop: '6px' } }, addBtn, bulkBar, upd && S.view !== 'monthly' ? el('span', { class: 'muted small bfupd' }, `Prices updated ${upd}`) : null),
     missing.length ? el('p', { class: 'muted small warn' }, missing.map(b => `${b} BF you stock is priced at your ${next(b)} BF rate`).join('; ') + '. Add its row here to give it its own price.') : null);
 }
@@ -3432,8 +3433,11 @@ function finishTable(n, pre, mins) {
 function effectsTable(n, pre, mins, foilId, depth, anc) {
   const ty = TYPE_OF_PRE[pre];
   const eff = (label, ext, cells, min, run) => ({ label, when: `capability.extras_by_type.${ty}~${ext}`, run, min: `${mins}.${min}`, cells });
+  // 20 Dec (critic S2): the spot UV run cell and its column say the unit it is priced in (Spot UV run priced), not always m²
+  const uvU = get(S.draft, `${pre}.spot_uv_unit`) ?? get(S.draft, 'finishing.spot_uv_unit') ?? 'm2';
+  const uvT = `₹/${(FIN_UNITS.find(u => u[0] === uvU) || [0, 'm²'])[1]}`;
   const defs = [
-    eff('Spot UV', 'spot_uv', { m2: [`${pre}.spot_uv_per_m2`, '₹/m²'], block: [`${pre}.spot_uv_block`] }, 'spot_uv', 'm2'),
+    eff('Spot UV', 'spot_uv', { m2: [`${pre}.spot_uv_per_m2`, uvT], block: [`${pre}.spot_uv_block`] }, 'spot_uv', 'm2'),
     eff('Cold foil', 'cold_foil', { block: [`${pre}.cold_foil_block`], run1000: [`${pre}.cold_foil_per_1000`] }, 'foil', 'run1000'),
     eff('Emboss', 'emboss', { block: [`${pre}.emboss_block`], run1000: [`${pre}.emboss_per_1000`] }, 'emboss', 'run1000'),
     eff('Deboss', 'deboss', { block: [`${pre}.deboss_block`], run1000: [`${pre}.deboss_per_1000`] }, 'emboss', 'run1000'),
@@ -3441,7 +3445,7 @@ function effectsTable(n, pre, mins, foilId, depth, anc) {
     eff('Raised UV', 'raised_uv', { block: [`${pre}.raised_uv_block`], run1000: [`${pre}.raised_uv_per_1000`] }, 'spot_uv', 'run1000'),
     eff('Textured effect', 'textured', { block: [`${pre}.textured_block`], run1000: [`${pre}.textured_per_1000`] }, 'emboss', 'run1000'),
   ];
-  const sheet = cfgSheet([{ k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'm2', title: 'Run ₹/m²' }, { k: 'min', title: 'Minimum ₹/job' }], defs, { first: 'Effect' });
+  const sheet = cfgSheet([{ k: 'block', title: 'Block / set-up ₹' }, { k: 'run1000', title: 'Run ₹/1,000' }, { k: 'm2', title: `Run ${uvT}` }, { k: 'min', title: 'Minimum ₹/job' }], defs, { first: 'Effect' });
   const hf = findIn(n, c => c.id === foilId);
   const foil = hf ? treeNode(hf, (depth || 0) + 1, anc) : null;
   const rest = restRows({ kind: 'group', children: n.children.filter(c => !c.kind) }, new Set([...cellPaths(defs), ...['spot_uv', 'foil', 'emboss', 'metallic_ink'].map(k => `${mins}.${k}`)]));
@@ -5646,7 +5650,8 @@ function wallLabel(ply, x) {
 function gradeSel(t, to) {
   const JG = S.testOpts.job_grade;
   const seen = new Set();                        // 20 Dec (audit): a level with the same board as the one before is not listed again (kept if picked)
-  const opts = [...to.grades.map(g => [g.key, (g.by_ply || {})[String(t.ply)] || g.label])
+  const LV = { standard: 'Standard', medium: 'Medium', heavy: 'Heavy-duty', extra_heavy: 'Extra heavy-duty' };   // 20 Dec (critic S7): the level's name first
+  const opts = [...to.grades.map(g => [g.key, (LV[g.key] ? `${LV[g.key]} · ` : '') + ((g.by_ply || {})[String(t.ply)] || g.label)])
     .filter(([k, l]) => { const dup = seen.has(l) && String(t.strength) !== String(k); seen.add(l); return !dup; }), ...(JG ? [[JG, 'Custom for this job']] : [])];   // 20 Dec: the ply picked
   return el('select', { 'aria-label': 'Board strength', onchange: e => {
     const prev = t.strength; t.strength = e.target.value;

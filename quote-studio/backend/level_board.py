@@ -438,7 +438,18 @@ def board_view(b, H):
         seen.add(lay)
         kept.append(c_)
     grades = kept
-    if P.bs_of_key(cur[2]) is not None and cur[2] not in opts["grades"]:      # 19 Dec (BOARD_FROM_STOCK B6): the brand's custom BS, as the current chip
+    same = None                                       # 20 Dec (critic S1): a custom BS building a level's board is that level, picked
+    if P.bs_of_key(cur[2]) is not None:
+        gp_c = P.grade_at(P.grade_of(rc, cur[2]), cur[0])
+        lay_c = (tuple(P.grade_layup(gp_c, cur[0])), tuple(P.grade_layup(gp_c, cur[0], "bf")))
+        for c_ in grades:
+            gp_l = P.grade_at(P.grade_of(rc, c_["value"]), cur[0]) if c_ else None
+            if gp_l and (tuple(P.grade_layup(gp_l, cur[0])), tuple(P.grade_layup(gp_l, cur[0], "bf"))) == lay_c:
+                same = c_
+                break
+        if same:
+            same.update(current=True, custom_same=True)
+    if P.bs_of_key(cur[2]) is not None and cur[2] not in opts["grades"] and not same:      # 19 Dec (BOARD_FROM_STOCK B6): the brand's custom BS, as the current chip
         grades.append(chip({"ply": cur[0], "flute": cur[1], "strength": cur[2]}, cur[2], "Custom · " + no_bf(P.grade_label(rc, cur[2], cur[0])),
                            {**info(cur[0], cur[1], cur[2]), "gsm_text": P.grade_text(P.grade_of(rc, cur[2]), cur[0]), "custom": True}))
     finetune = {"plies": [x for x in plies if x], "flutes": [x for x in flutes if x], "grades": [x for x in grades if x]}

@@ -69,7 +69,7 @@ class PageFiles(unittest.TestCase):
 
     def test_a_new_bf_must_get_a_price(self):
         js = (UI / "maker.js").read_text()
-        self.assertIn("Not used until priced", js)      # 20 Dec (user); was 16 Dec (FACTORY_FIRST F1) "Add a price, or remove this BF in Factory"
+        self.assertIn("A BF left blank is not used until you price it.", js)      # 20 Dec (user, then critic: said once); was 16 Dec (FACTORY_FIRST F1) "Add a price, or remove this BF in Factory"
         self.assertIn("stampMillDate", js)
         css = (UI / "maker.css").read_text()
         self.assertIn(".bfrow.bad", css)

@@ -715,7 +715,7 @@ function stepPick(level) {
     : eff.family && sure('family') ? S.cat.enums.family?.[eff.family] || eff.family : null;
   if (level === 'L3' && S.brief?.made_of?.route === 'card') return S.brief.made_of.text;
   if (level === 'L3' && S.brief?.made_of?.route === 'rigid') return S.brief.made_of.text.split(' · ').slice(0, 2).join(' · ');
-  if (level === 'L3' && S.brief?.usecase) return eff.ply && sure('ply') ? `${eff.ply}-ply ${eff.flute || ''}`.trim() : null;   // Board, on the product path
+  if (level === 'L3' && S.brief?.usecase) return eff.ply && sure('ply') ? `${eff.ply}-ply ${wallName(eff.ply, eff.flute)}`.trim() : null;   // Board, on the product path
   if (level === 'L3') {                            // the size, then the board (quantity is on Review now)
     const d = eff.inner_dims && ownSize() ? sizeText(eff.inner_dims).replace(/ × /g, '×') : null;
     return [d, S.brief?.made_of?.route === 'card' ? 'Mono carton' : eff.ply && sure('ply') ? `${eff.ply}-ply` : null].filter(Boolean).join(' · ') || null;
@@ -775,7 +775,7 @@ function secSummary(k) {
   if (k === 'review') return S.brief.quotes?.length ? `Sent · ${S.brief.quotes.length} quote${S.brief.quotes.length > 1 ? 's' : ''}` : '';
   const card = ['card', 'rigid'].includes(S.brief.made_of?.route);      // "Rigid · 2 mm greyboard · printed art wrap …"
   const boardBits = card ? [S.brief.made_of.text]
-    : [eff.material === 'carton' ? 'Mono carton on flute' : null, eff.ply ? `${eff.ply}-ply ${eff.flute || ''}`.trim() : null, f.strength?.text?.replace(/^\d-ply · /, ''),   // the ply is just before
+    : [eff.material === 'carton' ? 'Mono carton on flute' : null, eff.ply ? `${eff.ply}-ply ${wallName(eff.ply, eff.flute)}`.trim() : null, f.strength?.text?.replace(/^\d-ply · /, ''),   // the ply is just before
       eff.board_colour === 'white' && eff.material !== 'carton' ? 'white top' : null];
   if (k === 'L3' && S.brief.usecase) return boardBits.filter(Boolean).join(' · ');   // Board, on the product path
   if (k === 'L3') {
@@ -1528,7 +1528,7 @@ function renderPreview(b) {
       b.made_of?.route === 'card' ? el('span', {}, el('b', {}, b.made_of.text.replace('Mono carton · ', ''))) :
       b.made_of?.route === 'litholam' ? el('span', {}, el('b', {}, `Mono carton on ${eff.flute ? eff.flute + '-flute' : 'flute'}`)) :
       b.made_of?.route === 'rigid' ? el('span', {}, el('b', {}, b.made_of.text.split(' · ').slice(0, 2).join(' · '))) :
-      eff.ply ? el('span', {}, el('b', {}, `${eff.ply}-ply ${eff.flute || ''}`)) : null,
+      eff.ply ? el('span', {}, el('b', {}, `${eff.ply}-ply ${wallName(eff.ply, eff.flute)}`)) : null,
       b.live ? el('span', { class: 'livetag' }, previewTag) : null].filter(Boolean));
     const c = b.courier;                          // box path: the product's weight isn't known here, so "at least"
     const cl = c && !b.usecase && sized ? courierLine(c, g.inner_mm, true, mm => ctx.set({ inner_dims: mm }, 'Trimmed for the courier')) : null;
@@ -1646,6 +1646,8 @@ function orderTotal(e) {
   const boxes = e.order_min != null ? e.order_min : Math.round(Math.round(e.landed_min * 100) / 100 * e.qty);
   return boxes + (q?.shipper?.total || 0);
 }
+// 20 Dec (critic S6): a wall named as it is made: 7-ply "BC" is B + C + C, so BCC; 9-ply "BC" is BCBC
+const wallName = (ply, f) => (!f ? '' : Number(ply) === 7 && f.length === 2 ? f + f[1] : Number(ply) === 9 && f.length === 2 ? f + f : f);
 const needText = b => (b.usecase ? 'Pick a box to see the price' : 'Pick a design to see the price');   // step 2 lists every design (All)
 // the factory's own GST rate (commercial.gst_pct), never a fixed 5%
 const gstText = e => (e.gst_pct == null ? 'GST extra' : e.gst_pct ? `GST ${num(e.gst_pct)}% extra` : 'No GST');

@@ -145,11 +145,11 @@ export async function renderBoard(host, ctx) {
       placeholder: 'BS', 'aria-label': 'Custom burst strength (kg/cm²)', value: cbs.value == null ? '' : String(cbs.value) });
     const apply = () => {
       if (inp.value.trim() === '') return;
-      let v = Math.round(Number(inp.value) * 10) / 10;
-      if (!Number.isFinite(v)) return;
-      const raw = v;
-      v = Math.min(cbs.max, Math.max(cbs.min, v)); inp.value = String(v);
-      if (v !== raw) ctx.toast?.(`Burst strength is between ${cbs.min} and ${cbs.max} kg/cm², so we used ${v}.`);   // 20 Dec (audit): never a silent clamp
+      const raw = Number(inp.value);
+      if (!Number.isFinite(raw)) return;
+      // 20 Dec (critic M1): steps of 0.5 between min and max, as the server takes them (12.3 -> 12.5); a change is said, never silent
+      const v = Math.min(cbs.max, Math.max(cbs.min, Math.round(raw * 2) / 2)); inp.value = String(v);
+      if (v !== raw) ctx.toast?.(`Burst strength goes from ${cbs.min} to ${cbs.max} kg/cm² in steps of 0.5, so we used ${v}.`);
       const [w, t] = String(v).split('.');
       const cur = (ft.grades || []).find(o => o.current)?.set || {};        // 20 Dec (audit): the ply and flute too, as the strength chips set them
       ctx.set({ ...cur, strength: `bs_${w}${t ? `_${t}` : ''}` }, `Custom BS ${v}`);

@@ -1645,3 +1645,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 
 /* 20 Dec (GSM_ALL_ON A4): "All · None" on its own line under the paper name */
 .papers .psall { display: block; white-space: nowrap; font-weight: 400; margin-top: 2px; }
+
+/* 20 Dec (critic): a BF not priced yet reads quieter (the note above the list says why) */
+.bfrow.unpriced .bfname { color: #6b7280; }
