@@ -5645,7 +5645,9 @@ function wallLabel(ply, x) {
 }
 function gradeSel(t, to) {
   const JG = S.testOpts.job_grade;
-  const opts = [...to.grades.map(g => [g.key, (g.by_ply || {})[String(t.ply)] || g.label]), ...(JG ? [[JG, 'Custom for this job']] : [])];   // 20 Dec: the ply picked
+  const seen = new Set();                        // 20 Dec (audit): a level with the same board as the one before is not listed again (kept if picked)
+  const opts = [...to.grades.map(g => [g.key, (g.by_ply || {})[String(t.ply)] || g.label])
+    .filter(([k, l]) => { const dup = seen.has(l) && String(t.strength) !== String(k); seen.add(l); return !dup; }), ...(JG ? [[JG, 'Custom for this job']] : [])];   // 20 Dec: the ply picked
   return el('select', { 'aria-label': 'Board strength', onchange: e => {
     const prev = t.strength; t.strength = e.target.value;
     if (t.strength === JG) t.custom_grade = jobGradeFill(t, to, prev !== JG ? prev : null);

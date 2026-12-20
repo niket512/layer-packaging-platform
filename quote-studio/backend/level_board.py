@@ -427,6 +427,17 @@ def board_view(b, H):
     grades = [chip({"ply": cur[0], "flute": cur[1], "strength": g}, g, no_bf(P.grade_label(rc, g, cur[0])),
                    {**info(cur[0], cur[1], g), "gsm_text": P.grade_text(P.grade_of(rc, g), cur[0])})
               for g in opts["grades"]]
+    # 20 Dec (audit, BOARD_FROM_STOCK decision 2): a level whose board is the same as the level below is not offered again
+    # (thin stock); the current one always stays so a saved brief shows what it prices on
+    seen, kept = set(), []
+    for g_, c_ in zip(opts["grades"], grades):
+        gp_ = P.grade_at(P.grade_of(rc, g_), cur[0])
+        lay = (tuple(P.grade_layup(gp_, cur[0])), tuple(P.grade_layup(gp_, cur[0], "bf")))      # every layer, flute paper included
+        if c_ and lay in seen and g_ != cur[2]:
+            continue
+        seen.add(lay)
+        kept.append(c_)
+    grades = kept
     if P.bs_of_key(cur[2]) is not None and cur[2] not in opts["grades"]:      # 19 Dec (BOARD_FROM_STOCK B6): the brand's custom BS, as the current chip
         grades.append(chip({"ply": cur[0], "flute": cur[1], "strength": cur[2]}, cur[2], "Custom · " + no_bf(P.grade_label(rc, cur[2], cur[0])),
                            {**info(cur[0], cur[1], cur[2]), "gsm_text": P.grade_text(P.grade_of(rc, cur[2]), cur[0]), "custom": True}))

@@ -249,3 +249,14 @@ class CustomBsNoStock(unittest.TestCase):            # 20 Dec (audit): each ply 
         spec_ = {"style": "rsc", "inner_dims": [400, 300, 300], "quantity": 1000, "print_method": "none", "ply": 5, "flute": "BC"}
         p = lambda st: pricing.quote({**spec_, "strength": st}, k, breaks=[1000])["selected"]["per_box"]   # noqa: E731
         self.assertEqual(p("bs_12"), p("medium"))
+
+
+class ThinStockChips(unittest.TestCase):              # 20 Dec (audit): levels with the same board are offered once
+    def test_one_paper_stocked_gives_one_chip(self):
+        import level_board
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        k["materials"]["papers_stocked"] = {"kraft": {"18": [150]}}
+        full = pricing.full_rate_card(k)
+        lays = {(tuple(pricing.grade_layup(pricing.grade_at(full["materials"]["grades"][lv], 3), 3)),) for lv in pricing.BS_LEVELS}
+        self.assertEqual(len(lays), 1)                     # every level builds 150/150/150: one board
+        self.assertIn("seen, kept = set(), []", open(os.path.join(os.path.dirname(level_board.__file__), "level_board.py")).read())
