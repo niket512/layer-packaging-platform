@@ -106,6 +106,8 @@ L3_ALIASES = {
     "board_colour:kraft": ["kraft", "brown", "natural", "eco"], "board_colour:white": ["white", "white top", "bleached"],
     "kraft_shade:natural": ["natural kraft", "natural brown", "brown kraft", "ns kraft", "dark kraft"],   # shown only where
     "kraft_shade:golden": ["golden kraft", "golden", "golden yellow", "gy kraft", "light kraft", "yellow kraft"],   # stocked
+    "kraft_shade:black": ["black kraft", "black box", "black corrugated", "black"],                                   # 20 Dec (K1)
+    "kraft_shade:coloured": ["coloured kraft", "colored kraft", "red kraft", "blue kraft", "colour kraft", "coloured box"],
 }
 # made of: brand words → material + backing (founder, 6 Dec: Corrugated · Mono carton · Rigid; litho-lam is a mono
 # carton on flute). "laminated" alone stays the film finish.
@@ -325,7 +327,7 @@ def _board_shown(b, H, eff, name):
                 sh = c.get("shade")                    # kraft split by shade where the factory stocks more than natural
                 shown.append({"id": f"board_colour:{c['value']}" + (f":{sh}" if sh else ""), "label": c["label"],
                               "field": "board_colour", "set": c.get("set") or {"board_colour": c["value"]}, "group": "colour",
-                              "aliases": L3_ALIASES.get(f"kraft_shade:{sh}", []) if sh == "golden" else
+                              "aliases": L3_ALIASES.get(f"kraft_shade:{sh}", []) if sh in H.pricing.SHADE_FACES else
                               L3_ALIASES.get(f"board_colour:{c['value']}", []) + L3_ALIASES.get(f"kraft_shade:{sh}", [])})
             ft = v.get("finetune") or {}
             for key, field in (("plies", "ply"), ("flutes", "flute"), ("grades", "strength")):

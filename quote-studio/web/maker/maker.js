@@ -1026,7 +1026,7 @@ function fieldInput(path, label, unit, help) {
   } else if (unit === 'table:kraft_shades' && gridView()) {       // V3: folded into the shade table below (a Stocked tick per shade)
     return null;
   } else if (unit === 'table:kraft_shades') {       // kraft shades stocked: natural always on, others tick on/off
-    const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)' };
+    const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)', black: 'Black', coloured: 'Coloured (red, blue…)' };
     const cur = new Set(['natural', ...(Array.isArray(val) ? val : [])]);
     input = el('div', { class: 'chips tick', role: 'group', 'aria-label': label }, Object.entries(ch).map(([k, t]) => k === 'natural'
       ? el('button', { type: 'button', class: 'chip on', 'aria-pressed': 'true', 'aria-disabled': 'true', title: 'Always stocked: your BF price',
@@ -1034,10 +1034,10 @@ function fieldInput(path, label, unit, help) {
       : el('button', { type: 'button', class: 'chip' + (cur.has(k) ? ' on' : ''), 'aria-pressed': cur.has(k) ? 'true' : 'false', 'data-k': k,
         onclick: () => { cur.has(k) ? cur.delete(k) : cur.add(k); change(Object.keys(ch).filter(x => cur.has(x)), true); } }, t)));
   } else if (unit === 'table:shade_extra') {        // let the factory enter the premium before enabling the shade
-    const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)' };
+    const ch = S.cat.choices.kraft_shade || { natural: 'Natural (NS)', golden: 'Golden (GY)', black: 'Black', coloured: 'Coloured (red, blue…)' };
     // 16 Dec (FACTORY_FIRST F3): golden is an outside paper chosen in Factory → What you stock; here only its premium
     const outs = get(S.draft, 'capability.outside_faces');
-    const stocked = Array.isArray(outs) ? (outs.includes('golden') ? ['golden'] : []) : (get(S.draft, 'materials.kraft_shades') || []);
+    const stocked = Array.isArray(outs) ? SHADE_FACES.filter(k => outs.includes(k)) : (get(S.draft, 'materials.kraft_shades') || []);   // 20 Dec (K1)
     input = el('div', { class: 'bfgrid shades' }, Object.entries(ch).filter(([k]) => k !== 'natural' && stocked.includes(k)).map(([k, t]) => el('label', { class: 'bfcell', 'data-rk': [...path.split('.'), k].join('|') },
       el('span', {}, t),
       el('div', { class: 'unit' }, el('input', { type: 'number', step: 'any', min: 0, value: val?.[k] ?? '', placeholder: '0', class: cellBad(`${path}.${k}`),
@@ -2055,7 +2055,7 @@ const LINER_FACES = ['white_top', 'duplex_grey', 'duplex_white'];
 function linerPick(g, side, face) {
   const ps = get(S.draft, 'materials.papers_stocked') || {}, gsm = Number(side === 'o' ? g.top_gsm : g.inner_gsm), bf0 = Number(side === 'o' ? g.top_bf : g.inner_bf);
   const cell = {};      // JOB_LINER L6: a grade's old per-paper cells are not read
-  if (face === 'kraft' || face === 'golden' || !face) return { gsm, bf: bf0 };      // L3: kraft starts at the grade's own liner
+  if (face === 'kraft' || SHADE_FACES.includes(face) || !face) return { gsm, bf: bf0 };      // L3: kraft starts at the grade's own liner
   let bf = null;
   if (face === 'white_top') {
     const wtb = Object.keys(ps.white_top_bf || {}).map(Number).sort((a, b) => a - b);
@@ -2176,7 +2176,7 @@ function paperBfEditor(path, val) {
 
 // 14 Dec: the papers on a grade's top and inner liner. What a brand can pick (Outside / Inside paper) is worked out from these:
 // capability.outside_faces / inside_faces are kept in step by syncGradeFaces(); a paper listed there that no grade uses is an "extra".
-const FACE_ORDER = { o: ['kraft', 'golden', 'white_top', 'duplex_grey', 'duplex_white'], i: ['kraft', 'white_top', 'duplex_grey', 'duplex_white'] };
+const FACE_ORDER = { o: ['kraft', 'golden', 'black', 'coloured', 'white_top', 'duplex_grey', 'duplex_white'], i: ['kraft', 'white_top', 'duplex_grey', 'duplex_white'] };
 const FACE_LIST = { o: 'capability.outside_faces', i: 'capability.inside_faces' };
 const gradeFace = (g, side) => {
   let p = (g || {})[side === 'o' ? 'top_paper' : 'inner_paper'] || 'kraft';
@@ -3670,10 +3670,12 @@ function treeQty(l, idle) {
 }
 // Quote a job: the faces a brief names also set the older colour fields, for the look of the box and for old rate cards
 const WHITE_OUT = ['white_top', 'duplex_grey', 'duplex_white'];
+const SHADE_FACES = ['golden', 'black', 'coloured'];          // 20 Dec (PINS_AND_PAPERS K1): kraft shades offered as outside papers
+const SHADE_TINT = { golden: 'golden', black: '#2B2B2B', coloured: '#A8433A' };
 function syncFaces(t) {
   if (!t.outside_face) return;
   t.board_colour = WHITE_OUT.includes(t.outside_face) ? 'white' : 'kraft';
-  t.kraft_shade = t.outside_face === 'golden' ? 'golden' : 'natural';
+  t.kraft_shade = SHADE_FACES.includes(t.outside_face) ? t.outside_face : 'natural';
   t.inside_colour = t.inside_face && t.inside_face !== 'kraft' ? 'white' : 'brown';
 }
 // 15 Dec (mono v3): a plate or die the factory said it doesn't charge shows "Not charged" in place of its input
@@ -3710,7 +3712,8 @@ const PAPER_LEAVES = new Set(['materials.white_top_by_bf', 'materials.duplex_gre
 function paperRows(idle) {
   const u = usedFaces(), offered = new Set([...(get(S.draft, 'capability.outside_faces') || []), ...(get(S.draft, 'capability.inside_faces') || []), ...u.o, ...u.i]);
   const rows = [], add = (path, label, unit) => { const f = treeField({ path, label, unit }, idle); if (f) rows.push(f); };
-  if (offered.has('golden')) add('materials.kraft_shade_extra.golden', 'Golden kraft, extra over natural', '+₹/kg');
+  for (const [k, n] of [['golden', 'Golden'], ['black', 'Black'], ['coloured', 'Coloured']])      // 20 Dec (K1): each shade offered, its own extra
+    if (offered.has(k)) add(`materials.kraft_shade_extra.${k}`, `${n} kraft, extra over natural`, '+₹/kg');
   // 16 Dec (DUPLEX_KINDS_MATRIX K3, M10): each paper offered: its own ₹/kg (needed), then by BF (optional; a blank BF uses that price)
   // 17 Dec (PRICE_BASIS S1-S4): each paper's switch, One rate | By BF / By GSM; only the chosen way is shown
   const basis = (paper, name, flat, tab, unit, by) => {
@@ -5866,7 +5869,7 @@ function fill3d() {
   if (!t || ![t.l, t.w, t.h].every(v => Number(v) > 0)) { viewer3d = null; host.replaceChildren(ph('3D appears when the size is in')); return; }
   const q = S.testResult, outer = q?.can_make && q.geometry?.outer_mm ? q.geometry.outer_mm : [t.l, t.w, t.h].map(Number);
   const d = t.design ? designByCode(t.design) : null;
-  const colour = S.testType === 'corrugated' && t.board_colour !== 'white' ? (t.kraft_shade === 'golden' ? 'golden' : 'kraft') : 'white';
+  const colour = S.testType === 'corrugated' && t.board_colour !== 'white' ? (SHADE_TINT[t.kraft_shade] || 'kraft') : 'white';
   const key = JSON.stringify([d?.code || t.style, colour]);
   try {
     if (d?.art_recipe) {

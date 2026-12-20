@@ -35,7 +35,7 @@ ENUMS = {
               "CC": "CC double wall", "EE": "EE double wall", "ABC": "ABC triple wall", "BBC": "BBC triple wall",
               "AAA": "AAA triple wall", "ABA": "ABA triple wall", "ACA": "ACA triple wall", "BBB": "BBB triple wall", "BCB": "BCB triple wall", "CCC": "CCC triple wall"},
     "board_colour": {"kraft": "Brown kraft", "white": "White"},
-    "kraft_shade": {"natural": "Natural brown", "golden": "Golden"},   # kraft board only; missing = natural
+    "kraft_shade": {"natural": "Natural brown", "golden": "Golden", "black": "Black", "coloured": "Coloured"},   # 20 Dec (K1)   # kraft board only; missing = natural
     "print_look": {"none": "No print", "logo": "Logo or text, 1–2 colours", "full": "Full-colour design"},
     "print_method": {"none": "No print", "flexo": "Flexo", "offset": "Offset",
                      "digital": "Digital", "screen": "Screen print"},

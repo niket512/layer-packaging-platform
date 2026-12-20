@@ -8,7 +8,7 @@ import { quoteBreakdown, statusPill } from '../shared/quote-view.js';
 import { canHover, WA_SVG, sizeText } from '../shared/util.js';
 import { track, tellParent } from './track.js';
 
-const TINT = { kraft: '#C9A06C', golden: '#DDBB78', white: '#F2F0EA' };
+const TINT = { kraft: '#C9A06C', golden: '#DDBB78', black: '#2B2B2B', coloured: '#A8433A', white: '#F2F0EA' };   // 20 Dec (K1)
 const safe = fn => { try { return fn(); } catch { return null; } };
 
 // ---------------------------------------------------------------- small helpers
@@ -47,7 +47,7 @@ function boardHex(look, brief) {
   const mo = brief.made_of;                         // a card carton shows its board face (duplex, FBB: white)
   if (mo?.route === 'card') return mo.carton_board === 'kraft' ? TINT.kraft : (TINT.white || TINT.kraft);
   if (mo?.route === 'litholam') return TINT.white || TINT.kraft;   // the printed white top sheet
-  if (eff.board_colour !== 'white' && eff.kraft_shade === 'golden') return TINT.golden;   // golden-yellow kraft
+  if (eff.board_colour !== 'white' && TINT[eff.kraft_shade] && eff.kraft_shade !== 'natural') return TINT[eff.kraft_shade];   // golden, black or coloured kraft
   return TINT[eff.board_colour] || TINT.kraft;
 }
 

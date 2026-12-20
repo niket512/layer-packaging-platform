@@ -101,7 +101,7 @@ DEFAULT_RATE_CARD = {
     "materials": {
         "paper_bf": {"16": 36, "18": 38, "20": 41, "22": 44, "25": 48},   # kraft ₹/kg by BF, delivered to the factory (its own input)
         "paper_gsm_extra": {"lt120": 0, "lt140": 0},   # extra ₹/kg on light kraft: below 120 GSM, 120–139 GSM (flute: flat GSM)
-        "kraft_shade_extra": {"golden": 0},   # extra ₹/kg over natural for a kraft shade, on the visible kraft liners
+        "kraft_shade_extra": {"golden": 0, "black": 0, "coloured": 0},   # 20 Dec (PINS_AND_PAPERS K1): black and coloured too   # extra ₹/kg over natural for a kraft shade, on the visible kraft liners
                                               # (top and inner) of a kraft board; middle liners and flute stay natural
         "kraft_shades": None,             # kraft shades stocked besides natural (always stocked); None = natural only
         "white_top_per_kg": 52,
@@ -1947,11 +1947,12 @@ FREIGHT_ZONE_LABEL = {"local": "local", "state": "in state", "national": "out of
 SAMPLE_UNITS = {"box": "per box", "set": "per set"}
 COURIER = {"divisor": 5000, "slab_g": 500}       # platform setting, not a factory field: L×W×H cm ÷ divisor; 0.5 kg slabs
 TOP_PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex": "Duplex",          # "duplex" = the card's one duplex back (old cards)
-              "golden": "Golden kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}   # 14 Dec: per grade
+              "golden": "Golden kraft", "black": "Black kraft", "coloured": "Coloured kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}   # 14 Dec: per grade
 INNER_PAPERS = {"kraft": "Kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}
 GRADE_KEY = re.compile(r"[a-z0-9_]{1,40}")
 GSM_RANGE, BF_RANGE = (60, 500), (10, 45)
-KRAFT_SHADES = {"natural": "Natural brown", "golden": "Golden yellow"}   # natural = the BF price; others add an extra
+KRAFT_SHADES = {"natural": "Natural brown", "golden": "Golden yellow", "black": "Black", "coloured": "Coloured"}   # natural = the BF price; others add an extra
+SHADE_FACES = ("golden", "black", "coloured")      # 20 Dec (PINS_AND_PAPERS K1): kraft shades offered as an outside paper, each with its own extra
 CARTON_GSM_RANGE = (150, 600)
 
 # ---------------------------------------------------------------- materials (what the box is made of)
@@ -2832,7 +2833,7 @@ def norm_spec(spec, rc=None):
             s.pop("inside_face", None)
         if s.get("outside_face"):                  # the legacy colour follows it, for the look of the box
             s["board_colour"] = "kraft" if FACE_KIND[s["outside_face"]] == "kraft" else "white"
-            if s["outside_face"] != "golden":
+            if s["outside_face"] not in SHADE_FACES:
                 s.pop("kraft_shade", None)
     if s.get("kraft_shade") not in KRAFT_SHADES or s["kraft_shade"] == "natural" or s["route"] != "corrugated" \
             or s.get("board_colour") == "white" or (rc is not None and s["kraft_shade"] not in kraft_shades(rc)):
@@ -3031,7 +3032,7 @@ def liner_in(m, grade, side, face, gsm, bf):
 def job_liner(m, side, face):
     """JOB_LINER L3 / L4: the {gsm, bf} Quote a job set for this job's top ('o') or inner ('i') liner in `face` ({} = none). Golden is kraft."""
     jl = ((m or {}).get("job_liners") or {}).get(side) if isinstance((m or {}).get("job_liners"), dict) else None
-    kind = lambda f: "kraft" if f in ("kraft", "golden", None) else f      # noqa: E731
+    kind = lambda f: "kraft" if f in ("kraft", None) + SHADE_FACES else f      # noqa: E731
     return jl if isinstance(jl, dict) and kind(jl.get("face")) == kind(face) else {}
 
 
@@ -3058,7 +3059,7 @@ def with_job_liners(raw, fields):
     jl = {}
     for key, side, face in (("top_liner", "o", fields.get("outside_face") or "kraft"), ("inner_liner", "i", fields.get("inside_face") or "kraft")):
         v = fields.get(key)
-        if face in LINER_FACES + ("kraft", "golden") and isinstance(v, dict):
+        if face in LINER_FACES + ("kraft",) + SHADE_FACES and isinstance(v, dict):
             cell = {k: v[k] for k, (lo, hi) in (("gsm", GSM_RANGE), ("bf", BF_RANGE)) if _isnum(v.get(k)) and lo <= v[k] <= hi
                     and (k == "gsm" or not face.startswith("duplex"))}
             if cell:
@@ -3091,10 +3092,10 @@ def duplex_rate(m, back=None, bf=None, gsm=None):
     return m["duplex_per_kg"] if _isnum(m.get("duplex_per_kg")) else None     # an old card not yet written out (K6); never the other back's own price
 
 
-OUTSIDE_FACES = {"kraft": "Brown kraft", "golden": "Golden kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back",
-                 "duplex_white": "Duplex, white back"}
+OUTSIDE_FACES = {"kraft": "Brown kraft", "golden": "Golden kraft", "black": "Black kraft", "coloured": "Coloured kraft (red, blue…)",
+                 "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}   # 20 Dec (K1): black, coloured
 INSIDE_FACES = {"kraft": "Brown kraft", "white_top": "White-top kraft", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"}
-FACE_KIND = {"kraft": "kraft", "golden": "kraft", "white_top": "white_top", "duplex_grey": "duplex", "duplex_white": "duplex"}
+FACE_KIND = {"kraft": "kraft", "golden": "kraft", "black": "kraft", "coloured": "kraft", "white_top": "white_top", "duplex_grey": "duplex", "duplex_white": "duplex"}
 FACE_BACK = {"duplex_grey": "grey", "duplex_white": "white"}
 
 
@@ -3132,8 +3133,7 @@ def outside_faces(rc):
     if isinstance(own, list):                        # 14 Dec: a paper a grade uses is offered too; a stored one stays until removed
         return [f for f in OUTSIDE_FACES if f in own or f in used] or ["kraft"]
     out = ["kraft"] + [f for f in OUTSIDE_FACES if f in used and f != "kraft"]
-    if "golden" in (m.get("kraft_shades") or []):
-        out.append("golden")
+    out += [f for f in SHADE_FACES if f in (m.get("kraft_shades") or [])]
     if "white" in (cap.get("board_colours") or []):
         out.append("white_top")
     if any((g or {}).get("top_paper") == "duplex" for g in (m.get("grades") or {}).values()):
@@ -3231,7 +3231,7 @@ def kraft_shades(rc):
     """Kraft shades the factory stocks: natural always, then the ones ticked (materials.kraft_shades)."""
     sh = ((rc or {}).get("materials") or {}).get("kraft_shades")
     if isinstance(((rc or {}).get("capability") or {}).get("outside_faces"), list):          # 14 Dec: golden is a face now
-        sh = ["golden"] if "golden" in outside_faces(rc) else []
+        sh = [f for f in SHADE_FACES if f in outside_faces(rc)]
     return ["natural"] + [x for x in KRAFT_SHADES if x != "natural" and isinstance(sh, list) and x in sh]
 
 
@@ -3304,7 +3304,7 @@ def board_build(s, rc):
         top_kind = "duplex"                                          # a factory that offers duplex but no white-top: white means its duplex
         ofc = next(f for f in own_faces if f.startswith("duplex"))
     obk = FACE_BACK.get(ofc) if ofc else FACE_BACK.get(gface)
-    shade = ("golden" if ofc == "golden" else None) if ofc else ("golden" if gface == "golden" else s.get("kraft_shade") if s.get("board_colour") != "white" else None)
+    shade = (ofc if ofc in SHADE_FACES else None) if ofc else (gface if gface in SHADE_FACES else s.get("kraft_shade") if s.get("board_colour") != "white" else None)
     tint = shade_extra(rc, shade)                            # visible kraft liners only (top and inner): stacks on
                                                              # the BF price + light-paper band, or on a chip price
     if s.get("route", "corrugated") != "corrugated":
@@ -3347,7 +3347,7 @@ def board_build(s, rc):
                            "paper": "white_top", "inside": True})
         else:
             per_kg = own("kraft", bf, gsm, _bf_rate(m["paper_bf"], bf) + light(gsm))
-            if shade and shade != "natural" and (i == 0 or (i == n_liners - 1 and not (gface == "golden" and not ofc))):
+            if shade and shade != "natural" and (i == 0 or (i == n_liners - 1 and not (gface in SHADE_FACES and not ofc))):
                 layers.append({"role": f"Kraft liner {bf} BF, {KRAFT_SHADES.get(shade, shade).lower()}", "gsm": gsm,
                                "bf": bf, "per_kg": per_kg + tint, "corrugated": True, "shade": shade})
             else:
@@ -3434,7 +3434,7 @@ def sheet_board_rate(s, rc, board):
         rc_b = rc if not (rc.get("materials") or {}).get("job_liners") else \
             {**rc, "materials": {k: v for k, v in rc["materials"].items() if k != "job_liners"}}      # JOB_LINER L5: a job's own liner moves the sheet price
         base = board_build({**s, "strength": "standard", "print_method": "none", "kraft_shade": None,
-                            **({"outside_face": "kraft"} if s.get("outside_face") == "golden" else {})}, rc_b)
+                            **({"outside_face": "kraft"} if s.get("outside_face") in SHADE_FACES else {})}, rc_b)
         rate = rate * (board["corr_inr_m2"] / base["corr_inr_m2"] if base.get("corr_inr_m2") else board["grade_factor"])
     white = s.get("board_colour") == "white" or board.get("top_paper") in ("white_top", "duplex")
     if white and s.get("print_method") != "offset":                                 # litho-lam covers the board

@@ -52,7 +52,7 @@ class Shades(unittest.TestCase):
 
     def test_the_premium_follows_the_golden_outside_paper(self):      # 16 Dec (FACTORY_FIRST F3): no stock tick in Quotation
         fi = fn("fieldInput")
-        self.assertIn("const stocked = Array.isArray(outs) ? (outs.includes('golden') ? ['golden'] : [])", fi)
+        self.assertIn("const stocked = Array.isArray(outs) ? SHADE_FACES.filter(k => outs.includes(k))", fi)      # 20 Dec (K1): golden, black, coloured
         self.assertNotIn("'aria-label': `Stock ${(ch[k] || k)} kraft`", fi)
 
 

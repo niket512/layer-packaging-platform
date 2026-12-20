@@ -1433,7 +1433,7 @@ function boxColour(b) {
   if (b.made_of?.route === 'litholam') return 'white';
   // rigid: the wrap paper (art paper reads white under a logo, kraft brown, textured paper and velvet dark)
   if (b.made_of?.route === 'rigid') return ({ kraft: 'kraft', texture: '#3B4250', velvet: '#5A2232' })[b.made_of.wrap] || 'white';
-  return eff.board_colour === 'white' ? 'white' : eff.kraft_shade === 'golden' ? 'golden' : 'kraft';
+  return eff.board_colour === 'white' ? 'white' : ({ golden: 'golden', black: '#2B2B2B', coloured: '#A8433A' })[eff.kraft_shade] || 'kraft';   // 20 Dec (K1)
 }
 
 function renderStudio() {

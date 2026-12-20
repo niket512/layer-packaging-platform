@@ -270,9 +270,9 @@ RATE_SECTIONS = [
          ("materials.paper_gsm_extra", "Extra for light paper", "table:gsm_extra",
           "Added to the BF price for light kraft. Leave 0 if your mill charges the same. Flute paper counts at its flat GSM", REELS),
          ("materials.kraft_shades", "Kraft shades you stock", "table:kraft_shades",
-          "Natural (NS) is your BF price. Tick golden (GY) if you also run it; brands then see it as a board colour", REELS),
+          "Natural (NS) is your BF price. Tick golden (GY), black or coloured if you also run them; brands then see each as a board colour", REELS),
          ("materials.kraft_shade_extra", "Kraft shade premium", "table:shade_extra",
-          "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", "capability.outside_faces~golden&" + REELS),     # 16 Dec (FACTORY_FIRST F3): golden is chosen in Factory
+          "Enter your mill's extra ₹/kg over natural, or 0 if there's no extra. Applies to stocked shades on the outer and inner liners when pricing by material.", "capability.outside_faces~golden|capability.outside_faces~black|capability.outside_faces~coloured&" + REELS),     # 16 Dec (FACTORY_FIRST F3): golden is chosen in Factory
          ("materials.white_top_by_bf", "White-top price by BF", "table:white_top_bf", "Blank BF = your white-top liner price", REELS),
          ("materials.duplex_grey_by_gsm", "Duplex, grey back, price by GSM", "table:duplex_grey_gsm", "Duplex has no BF: its price moves with GSM. Blank = your flat grey-back duplex price",      # 17 Dec (TOP_PAPERS D2)
           REELS + "&capability.outside_faces~duplex_grey|capability.inside_faces~duplex_grey"),
@@ -1088,7 +1088,7 @@ CHOICES = {
     "sample_unit": {"box": "Per box", "set": "Per set"},
     "cut_basis": {"sheets": "Per 1,000 sheets", "kg": "Per kg of board"},
     "gsm_extra": {"lt120": "Below 120 GSM", "lt140": "120–139 GSM"},
-    "kraft_shade": {"natural": "Natural (NS)", "golden": "Golden (GY)"},
+    "kraft_shade": {"natural": "Natural (NS)", "golden": "Golden (GY)", "black": "Black", "coloured": "Coloured (red, blue…)"},   # 20 Dec (K1)
     "outside_faces": pricing.OUTSIDE_FACES, "inside_faces": pricing.INSIDE_FACES,      # 14 Dec: the papers on the outside / inside of a box
     "rigid_make": {"hand": "By hand", "machine": "Machine line", "both": "Both (use the cheaper)"},
     "rigid_cut": {"board": "Board cutter", "vgroove": "V-grooving machine", "flat": "Die punching (flat die)", "digital": "Digital cutting (no die)",
@@ -1103,7 +1103,7 @@ CHOICES = {
     "wrap_unit": pricing.WRAP_UNITS,
     "rigid_band": {"s": "Small piece", "m": "Medium piece", "l": "Large piece"},
     "grade": {"standard": "Standard", "medium": "Medium", "heavy": "Heavy-duty", "extra_heavy": "Extra heavy-duty"},
-    "top_paper": {"kraft": "Kraft", "golden": "Golden kraft", "white_top": "White-top", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"},
+    "top_paper": {"kraft": "Kraft", "golden": "Golden kraft", "black": "Black kraft", "coloured": "Coloured kraft", "white_top": "White-top", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"},
     "inner_paper": {"kraft": "Kraft", "white_top": "White-top", "duplex_grey": "Duplex, grey back", "duplex_white": "Duplex, white back"},
     "duplex_back": {"grey": "Grey back", "white": "White back"},
     "inside_paper": {"white_top": "White-top kraft", "duplex": "Duplex"},
