@@ -56,7 +56,7 @@ ENUMS = {
     "material": {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"},
     "wrap": {"art": "Printed art paper", "kraft": "Kraft paper", "texture": "Textured paper", "velvet": "Velvet",
              "speciality": "Coloured speciality paper", "leather": "Faux leather or cloth"},
-    "closure": {"none": "No closure", "magnet": "Magnet", "ribbon": "Ribbon", "handles": "Rope handles"},
+    "closure": {"none": "No closure", "magnet": "Magnet", "ribbon": "Ribbon", "handles": "Rope handles", "magnet_ribbon": "Magnet + ribbon"},
     "board_kind": {"greyboard": "Greyboard", "kappa": "Kappa board"},                 # rigid board (12 Dec)
     "inside_wrap": {"none": "Plain inside", "paper": "Lined inside", "gold": "Gold inside"},   # rigid lining
     "backing": {"card": "Card only", "flute": "On flute"},
@@ -1467,7 +1467,7 @@ def parse_text(text, pending=None):
 RIGID_FINISH_SHORT = {"matte_lam": "matte lam", "gloss_lam": "gloss lam", "varnish": "varnish"}
 RIGID_INSERT_SHORT = {"eva": "EVA insert", "foam": "foam insert", "paperboard": "paperboard insert",
                       "satin": "satin lining", "velvet": "velvet lining"}
-RIGID_CLOSURE_SHORT = {"magnet": "magnet", "ribbon": "ribbon pull", "handles": "rope handles"}
+RIGID_CLOSURE_SHORT = {"magnet": "magnet", "ribbon": "ribbon pull", "handles": "rope handles", "magnet_ribbon": "magnet and ribbon pull"}
 
 
 def rigid_parts(ns):
@@ -1486,7 +1486,7 @@ def rigid_parts(ns):
         wrap += ", gold inside" if ns["inside_wrap"] == "gold" else ", lined inside"
     board = "kappa board" if ns.get("board_kind") == "kappa" else "greyboard"
     return {"greyboard_mm": f"{float(ns.get('greyboard_mm') or 2):g} mm {board}", "wrap": wrap,
-            "closure": (f"{ns['magnet_pairs']} magnet pairs" if ns.get("closure") == "magnet" and (ns.get("magnet_pairs") or 1) > 1 else RIGID_CLOSURE_SHORT.get(ns.get("closure"))),      # M3
+            "closure": (f"{ns['magnet_pairs']} magnet pairs" if ns.get("closure") in ("magnet", "magnet_ribbon") and (ns.get("magnet_pairs") or 1) > 1 else RIGID_CLOSURE_SHORT.get(ns.get("closure"))),      # M3
             "insert": RIGID_INSERT_SHORT.get(ns.get("insert"))}
 
 

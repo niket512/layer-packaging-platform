@@ -4678,7 +4678,8 @@ WRAP_LABEL = {"art": "printed art paper", "kraft": "kraft paper", "texture": "te
               "speciality": "coloured speciality paper", "leather": "faux leather or cloth"}
 WRAP_PRINTABLE = {"art", "kraft"}                 # textured paper and velvet take foil (or emboss), not print
 WRAP_UNITS = {"kg": "₹ per kg", "m2": "₹ per m²", "sheet": "₹ per sheet"}
-RIGID_CLOSURES = ("none", "magnet", "ribbon", "handles")   # handles: a pair of rope handles (R5)
+RIGID_CLOSURES = ("none", "magnet", "ribbon", "handles", "magnet_ribbon")   # 20 Dec (research): a magnet flap with a ribbon pull, both priced
+MAGNET_CLOSURES = ("magnet", "magnet_ribbon")   # handles: a pair of rope handles (R5)
 RIGID_FLAP = rigid_geo.FLAP_DESIGNS              # magnets sit in a hinged flap: the book box and the collapsible box
 RIGID_BOARD_KINDS = ("greyboard", "kappa")       # kappa: premium, flatter, priced in rigid.kappa (R1)
 RIGID_INSIDE = ("none", "paper", "gold")         # inside lining of each shell / sleeve (R4); none = turn-in only
@@ -4870,7 +4871,10 @@ def wraps_offered(rc):
 
 
 def rigid_closures(rc):
-    return [c for c in (_rigid_cap(rc).get("closures") or []) if c in RIGID_CLOSURES]
+    out = [c for c in (_rigid_cap(rc).get("closures") or []) if c in RIGID_CLOSURES]
+    if "magnet" in out and "ribbon" in out and "magnet_ribbon" not in out:      # 20 Dec: both offered, so both together
+        out.append("magnet_ribbon")
+    return out
 
 
 def rigid_inserts(rc):
@@ -4927,7 +4931,7 @@ def _norm_rigid(s, rc):
     if s.get("wrap") not in WRAP_LABEL:
         w = wraps_offered(card)
         s["wrap"] = "art" if "art" in w or not w else w[0]
-    if s.get("closure") not in RIGID_CLOSURES or s["closure"] == "magnet" and s.get("design") not in RIGID_FLAP:
+    if s.get("closure") not in RIGID_CLOSURES or s["closure"] in MAGNET_CLOSURES and s.get("design") not in RIGID_FLAP:
         s["closure"] = rigid_closure_default(s.get("design"))     # magnets sit in a hinged flap only
     s["insert"] = RIGID_INSERT_OF.get(s["insert"], s["insert"])
     for k, ok, dflt in (("board_kind", RIGID_BOARD_KINDS, "greyboard"), ("inside_wrap", RIGID_INSIDE, "none")):
@@ -4939,7 +4943,7 @@ def _norm_rigid(s, rc):
     if not gs_ or s.get("wrap_gsm") not in gs_ or s.get("wrap_gsm") == gs_[0]:
         s.pop("wrap_gsm", None)
     mp_ = s.get("magnet_pairs")                              # M1: 1-6, on a magnet closure only
-    if not (isinstance(mp_, int) and not isinstance(mp_, bool) and 1 <= mp_ <= 6 and s.get("closure") == "magnet" and s.get("design") in RIGID_FLAP):
+    if not (isinstance(mp_, int) and not isinstance(mp_, bool) and 1 <= mp_ <= 6 and s.get("closure") in MAGNET_CLOSURES and s.get("design") in RIGID_FLAP):
         s.pop("magnet_pairs", None)
 
 
@@ -4962,7 +4966,7 @@ def magnet_designs(codes):
 def magnet_pairs_of(s, tot):
     """M1 / M4: magnet pairs a box: the brief's number (1-6) on a magnet closure, else the design's own count."""
     n = s.get("magnet_pairs")
-    return int(n) if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 6 and s.get("closure") == "magnet" and tot.get("magnet_pairs") else tot.get("magnet_pairs") or 0
+    return int(n) if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= 6 and s.get("closure") in MAGNET_CLOSURES and tot.get("magnet_pairs") else tot.get("magnet_pairs") or 0
 
 
 def rigid_geometry_for(s, rc=None):
@@ -4972,8 +4976,9 @@ def rigid_geometry_for(s, rc=None):
     gb = rigid_board_rate(rc, key, s.get("board_kind"), s.get("board_grade"))
     wr = wrap_row(rc or DEFAULT_RATE_CARD, s)                          # 17 Dec (RIGID_WRAPS W3): the GSM picked
     d = s.get("design")
-    closure = (s.get("closure") if s.get("closure") in ("magnet", "ribbon", "none") else "none") if d in RIGID_FLAP else None
-    pull = "ribbon" if s.get("closure") == "ribbon" else "none"
+    cl_ = "magnet" if s.get("closure") == "magnet_ribbon" else s.get("closure")
+    closure = (cl_ if cl_ in ("magnet", "ribbon", "none") else "none") if d in RIGID_FLAP else None
+    pull = "ribbon" if s.get("closure") in ("ribbon", "magnet_ribbon") else "none"
     T = r.get("turn_in_mm") if _isnum(r.get("turn_in_mm")) else rigid_geo.TURN_IN
     c = r.get("lid_clear_mm") if _isnum(r.get("lid_clear_mm")) else rigid_geo.LID_CLEAR
     ov = {k: r[k] for k in ("corner_tab_mm", "sleeve_overlap_mm") if _isnum(r.get(k))}      # C1 / C2: the factory's own, else 10 / 15
@@ -5184,6 +5189,8 @@ def check_rigid(s, rc, rg_err=None):
         cannot.append(f"Does not wrap in {WRAP_LABEL.get(s['wrap'], s['wrap'])}")
     if "board" not in rigid_cut_methods(rc):           # 15 Dec (rigid cutting): Factory → Rigid → Machines you run
         cannot.append("No way to cut greyboard")
+    if "window" in (s.get("features") or []) and not (rc["operations"].get("window_patch") or {}).get("offered"):
+        cannot.append("No window patching")            # 20 Dec: as a carton with a window
     if not rigid_wrap_methods(rc):
         cannot.append("No way to cut rigid wraps")
     plain = s["wrap"] not in WRAP_PRINTABLE
@@ -5580,11 +5587,11 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     ex, ins_r = r.get("extras") or {}, r.get("inserts") or {}
     clos = 0.0
     quick_cl = modes.get("rigid_closures") == "simple"       # B7: the Quick side is the fitted rates only; Full = material + fitting when any is set (R5)
-    if s["closure"] == "magnet" and tot["magnet_pairs"]:
+    if s["closure"] in MAGNET_CLOSURES and tot["magnet_pairs"]:
         pair = (2 * _num(ex.get("magnet_each")) + _num(ex.get("magnet_fit"))) \
             if not quick_cl and (_isnum(ex.get("magnet_each")) or _isnum(ex.get("magnet_fit"))) else _num(ex.get("magnet_pair"))
         clos += q * magnet_pairs_of(s, tot) * pair                   # 17 Dec (RIGID_WRAPS M2): the number asked, else the design's
-    elif s["closure"] == "ribbon":
+    if s["closure"] in ("ribbon", "magnet_ribbon"):     # 20 Dec: a ribbon pull on its own or with the magnet
         rib = (max(tot.get("ribbon_mm") or 0, 0) or RIGID_RIBBON_MM) / 1000 * _num(ex.get("ribbon_per_m")) \
             + _num(ex.get("ribbon_fit")) if not quick_cl and (_isnum(ex.get("ribbon_per_m")) or _isnum(ex.get("ribbon_fit"))) \
             else _num(ex.get("ribbon"))
@@ -5614,10 +5621,19 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         ib = greyboard_rate(rc, RIGID_INSERT_BOARD)
         insert += q * floor_m2 * RIGID_HOLDER_AREA * _num(ib.get("gsm")) / 1000 * _num(ib.get("per_kg")) * bwaste \
             + q * _num(ins_r.get("paperboard_make"))                  # RE12: cutting and making the holder, ₹ an insert
-    insert += clos
+    # 20 Dec (research): a window on a rigid box: the lid's window (half its length × 0.4 of its width, as a carton panel's) patched
+    # with film at the factory's window-patching rates; it was kept on the brief and priced ₹0
+    win = 0.0
+    if "window" in (s.get("features") or []) and isinstance(rc["operations"].get("window_patch"), dict):
+        wp = rc["operations"]["window_patch"]
+        w_m2 = (L * 0.5 + 20) * (W * 0.4 + 20) / 1e6
+        win = q * (_num(wp.get("per_box")) + w_m2 * _num(wp.get("film_per_m2"))) + _num(wp.get("setup"))
+        if win:
+            op("Patch window", "fitting", q, _num(wp.get("setup")), win - _num(wp.get("setup")), f"{w_m2 * 1e4:.0f} cm² of film")
+    insert += clos + win
     add("closures", insert)
     if clos:
-        op("Fit " + {"magnet": "magnets", "handles": "rope handles"}.get(s["closure"], "ribbon"), "fitting", q, 0, clos)
+        op("Fit " + {"magnet": "magnets", "handles": "rope handles", "magnet_ribbon": "magnets and ribbon"}.get(s["closure"], "ribbon"), "fitting", q, 0, clos)
     if kind != "none" and kind in RIGID_INSERTS:
         op("Make inserts", "fitting", q, 0, insert - clos, {"eva": "EVA", "paperboard": "1.5 mm greyboard"}.get(kind, kind) + ins_note)
     rej_pct = 0 if cmode or smode else _num(r.get("reject_pct"))

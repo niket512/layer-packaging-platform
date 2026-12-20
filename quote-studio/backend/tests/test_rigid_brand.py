@@ -155,8 +155,8 @@ class BoardRows(unittest.TestCase):
         rec = next(o for o in rows["greyboard_mm"]["options"] if o["recommended"])
         self.assertEqual((rec["value"], rec["reason"], rec["current"]), (2.0, "for this size", True))   # ≤300 mm: 2 mm
         self.assertEqual(next(o for o in rows["wrap"]["options"] if o["recommended"])["reason"], "prints full colour")
-        self.assertTrue(rows["closure"]["fixed"])                      # the book box's magnet
-        self.assertEqual([o["value"] for o in rows["closure"]["options"]], ["magnet"])
+        # the book box's magnet, or (20 Dec) the magnet with a ribbon pull where the factory offers both
+        self.assertEqual([o["value"] for o in rows["closure"]["options"]], ["magnet", "magnet_ribbon"])
         b = data(bid)
         for r in rows.values():
             for o in r["options"]:

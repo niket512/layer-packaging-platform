@@ -239,8 +239,8 @@ def rigid_rows(b0, H, rc, eff, cur, base, offered):
     design = cur.get("design")
     flap = design in H.pricing.RIGID_FLAP          # the book and collapsible boxes: the magnet is fixed
     values = {"greyboard_mm": offered["greyboard"], "wrap": offered["wraps"],
-              "closure": ([c for c in offered["closures"] if c == "magnet"] if flap and "magnet" in
-                          offered["closures"] else [c for c in offered["closures"] if c != "magnet"]),
+              "closure": ([c for c in offered["closures"] if c in ("magnet", "magnet_ribbon")] if flap and "magnet" in
+                          offered["closures"] else [c for c in offered["closures"] if c not in ("magnet", "magnet_ribbon")]),
               "insert": offered["inserts"]}
     rows = []
     for k, vals in values.items():
@@ -271,7 +271,7 @@ def rigid_rows(b0, H, rc, eff, cur, base, offered):
     extra = []
     if len(gs) > 1:
         extra.append(("wrap_gsm", "Wrap GSM", gs, cur.get("wrap_gsm") or gs[0], lambda v: (f"{v:g} GSM", "Lightest" if v == gs[0] else "")))
-    mp = H.pricing.magnet_designs([design]).get(design) if (cur.get("closure") == "magnet") else None
+    mp = H.pricing.magnet_designs([design]).get(design) if (cur.get("closure") in ("magnet", "magnet_ribbon")) else None
     if mp:
         extra.append(("magnet_pairs", "Magnet pairs", list(range(1, 7)), cur.get("magnet_pairs") or mp,
                       lambda v, mp=mp: (f"{v} pair{'s' if v > 1 else ''}", "Standard" if v == mp else "")))
