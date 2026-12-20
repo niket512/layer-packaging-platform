@@ -2838,6 +2838,8 @@ def norm_spec(spec, rc=None):
     _norm_material(s, rc)
     if s["route"] == "rigid":
         s["form"] = None
+        if s.get("print_sides") == "both":        # 20 Dec (audit): a rigid wrap prints outside only; "inside too" was free and said so
+            s["print_sides"] = "outside"
         return s
     for k in RIGID_KEYS:                          # rigid-only fields: a corrugated or carton spec is as before
         if k == "foil_sq_in" and s["route"] == "card" and "foil" in s["extras"] and _isnum(s.get(k)) \

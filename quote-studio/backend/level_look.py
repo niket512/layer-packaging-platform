@@ -274,6 +274,8 @@ def look_groups(b, H, P=None):
     note = None
     for v in ("none", "logo", "full"):
         p, e2, sets = _look_option(P, v)
+        if v == "full" and p is not None and (e2 or {}).get("print_method") not in LOOK_METHODS["full"]:
+            p = None                                  # 20 Dec (audit): full colour only on a full-colour press (offset, digital), never flexo
         if p is None and v == "none":                 # every factory makes a plain box: not priced yet is not "not made"
             opts.append(_opt(P, "print_look", v, spec.ENUMS["print_look"][v], None, v == look, LOOK_HINT[v] or None, sets))
             continue
@@ -338,7 +340,7 @@ def look_groups(b, H, P=None):
             o["delta"] = P.delta(p) if not on else (round(P.base - p_off, 2) if P.base is not None else None)
             groups.append({"key": "pantone", "label": "Brand colour", "control": "chips", "options": [o]})
 
-    if look != "none":
+    if look != "none" and rt_ != "rigid":            # 20 Dec (audit): a rigid wrap is printed outside only (inside is the lining)
         # sides
         cur = eff.get("print_sides") or "outside"
         opts = []
