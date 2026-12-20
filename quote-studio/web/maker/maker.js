@@ -1647,7 +1647,10 @@ function papersStocked(path) {
 function stockWarnings() {
   const ps = get(S.draft, 'materials.papers_stocked');
   const box = el('div', { id: 'stockwarn' });
-  if (!ps || typeof ps !== 'object') return box;
+  if (!ps || typeof ps !== 'object') {               // never ticked at all (critic round 2): the same note
+    box.append(el('div', { class: 'gnote plain', role: 'note' }, 'No GSMs ticked. Until you tick some ("All" on a row), boards are priced on our typical papers.'));
+    return box;
+  }
   const stocked = [...Object.values(ps.kraft || {}), ...Object.values(ps.white_top_bf || {}), ps.white_top || [], ps.duplex || [], ps.duplex_grey || [], ps.duplex_white || []].some(l => (l || []).length);
   if (!stocked) box.append(el('div', { class: 'gnote plain', role: 'note' }, 'No GSMs ticked. Until you tick some ("All" on a row), boards are priced on our typical papers.'));
   return box;
@@ -5654,8 +5657,10 @@ function gradeSel(t, to) {
   const JG = S.testOpts.job_grade;
   const seen = new Set();                        // 20 Dec (audit): a level with the same board as the one before is not listed again (kept if picked)
   const LV = { standard: 'Standard', medium: 'Medium', heavy: 'Heavy-duty', extra_heavy: 'Extra heavy-duty' };   // 20 Dec (critic S7): the level's name first
-  const opts = [...to.grades.map(g => [g.key, (LV[g.key] ? `${LV[g.key]} · ` : '') + ((g.by_ply || {})[String(t.ply)] || g.label)])
-    .filter(([k, l]) => { const dup = seen.has(l) && String(t.strength) !== String(k); seen.add(l); return !dup; }), ...(JG ? [[JG, 'Custom for this job']] : [])];   // 20 Dec: the ply picked
+  // the duplicate check reads the board (BS and papers), never the level name in front of it (critic round 2)
+  const board = g => (g.by_ply || {})[String(t.ply)] || g.label;
+  const opts = [...to.grades.filter(g => { const l = board(g), dup = seen.has(l) && String(t.strength) !== String(g.key); seen.add(l); return !dup; })
+    .map(g => [g.key, (LV[g.key] ? `${LV[g.key]} · ` : '') + board(g)]), ...(JG ? [[JG, 'Custom for this job']] : [])];   // 20 Dec: the ply picked
   return el('select', { 'aria-label': 'Board strength', onchange: e => {
     const prev = t.strength; t.strength = e.target.value;
     if (t.strength === JG) t.custom_grade = jobGradeFill(t, to, prev !== JG ? prev : null);
