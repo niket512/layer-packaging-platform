@@ -688,6 +688,7 @@ function cartonMargins() {
 // 15 Dec (mono v3): a blank carton die rate prices on the factory's corrugated die-cutting rate: the grey placeholder says which number
 const CARTON_DIE_FROM = { die_base: 'die_base', cut_per_inch: 'cut_per_inch', crease_per_inch: 'crease_per_inch', setup: 'setup', per_1000: 'per_1000' };
 function blankMeans(path) {
+  if (path === 'rigid.make_small_x' || path === 'rigid.make_large_x') return path.endsWith('small_x') ? '0.85' : '1.25';      // 21 Dec (critic R3-S1): pricing.RIGID_MINUTE_BAND
   const xm = path.match(/^(printing|rigid\.print)\.(offset_makeready|flexo_makeready|board_offset_setup)_extra$/);     // MAKEREADY_EXTRA_COLOUR_MATRIX X2
   if (xm) {                                         // blank: its own first colour; with that blank too, the shared rate's extra (or first)
     const own = get(S.draft, `${xm[1]}.${xm[2]}`);
@@ -2523,7 +2524,7 @@ function curveBlock(tab) {
         el('span', { class: 'cq' }, `${num(b.qty)} boxes`), el('div', { class: 'cbar', 'aria-hidden': 'true' }, el('i', { style: { width: `${Math.max(4, b.per_box / top * 100)}%` } })),
         el('b', { class: 'cp' }, inr(b.per_box, 2))))),
       el('div', { class: 'help' }, 'Is this how your price really falls? If not, type two of your own prices and we will say what to change.'),
-      el('button', { type: 'button', class: 'btn line sm', onclick: () => { S.testType = tab; go('test'); } }, 'Check against two of your prices →'));
+      el('button', { type: 'button', class: 'btn line sm', onclick: () => { checkPrices(tab, false); } }, 'Check against two of your prices →'));
   };
   curveHosts.add(host);
   host.refresh();
@@ -2588,7 +2589,7 @@ function twoPointBlock() {
     })() : null;
     host.replaceChildren(el('div', { class: 'lrow' }, el('b', {}, 'Check against two of your prices'), infoBtn('qty_rates', 'a different rate by quantity')),
       el('p', { class: 'muted small' }, 'Type what you really charge for this box at two quantities. We compare, and suggest one change; nothing is applied until you press it.'),
-      fair, row(0), row(1), el('button', { type: 'button', class: 'btn sm', onclick: run }, 'Check'), ...out);
+      ...[fair, row(0), row(1), el('button', { type: 'button', class: 'btn sm', onclick: run }, 'Check'), ...out].filter(Boolean));      // 21 Dec (critic R3-S2): no stray "null"
   }
   draw();
   return host;
@@ -3415,7 +3416,7 @@ function printSheet() {
 // don't fit a column (run by sheet count, plate unit, second pass, coverage, UV inks, inline coating) and the proof are rows under it.
 // the rows of a node not drawn in its table: drawn under it as plain rows (one header), never a second copy of a table cell
 function restRows(n, inTable, keep = () => true) {
-  const fields = [...treeWalk(n)].map(([l]) => l).filter(l => l.path && !inTable.has(l.path) && shown(l.when) && keep(l)).map(l => treeField(l, false)).filter(Boolean);
+  const fields = [...treeWalk(n)].map(([l]) => l).filter(l => l.path && !inTable.has(l.path) && shown(l.when) && keep(l)).flatMap(l => [].concat(l.qty ? treeQty(l, false) : treeField(l, false))).filter(Boolean);      // 21 Dec (critic R3-M1): a qty leaf keeps its "+ range"
   return fields.length ? rowsGrid(fields) : null;
 }
 const cellPaths = defs => new Set(defs.flatMap(d => [...Object.values(d.cells).map(c => c[0]), ...(d.min ? [d.min] : [])]));
@@ -4904,7 +4905,7 @@ function rateView(view) {
     tab && !sheet ? el('p', { class: 'muted small tabintro' }, TAB_INTRO[view][tab]) : null,
     // 20 Dec (QUOTE_GAPS C2): most carton makers quote one ₹ a carton; a check against two of their prices, at the top of Mono carton
     view === 'quote' && tab === 'carton' ? el('div', { class: 'livecheck-card' }, el('span', { class: 'small' }, 'You quote one price a carton? '),
-      el('button', { type: 'button', class: 'btn line sm', onclick: () => { S.testType = 'carton'; Q.cmpOpen = true; go('test'); } }, 'Check two of your prices against ours →')) : null,
+      el('button', { type: 'button', class: 'btn line sm', onclick: () => { checkPrices('carton'); } }, 'Check two of your prices against ours →')) : null,
     tab ? groupNodes(tab) : null,
     tab && !(R.lists[tab] || []).filter(x => !x.more).slice(-1).some(x => !isClosed(x.id)) ? handoff(R, tab) : null);
   left.append(el('section', { class: `band type ${tab || ''}`, 'aria-labelledby': 'bh-type' },
@@ -5012,8 +5013,8 @@ const livePreview = debounce(async () => {
     // check is a button that opens Quote a job with "Compare with your quote" already open
     tab === 'carton'
       ? el('div', { class: 'livecheck-card' }, el('span', { class: 'small' }, 'You quote one price a carton? '),
-          el('button', { type: 'button', class: 'btn line sm', onclick: () => { S.testType = tab; Q.cmpOpen = true; go('test'); } }, 'Check two of your prices against ours →'))
-      : el('button', { type: 'button', class: 'linkish small livecheck', onclick: () => { S.testType = tab; Q.cmpOpen = true; go('test'); } }, 'Check against two of your prices →'));
+          el('button', { type: 'button', class: 'btn line sm', onclick: () => { checkPrices(tab); } }, 'Check two of your prices against ours →'))
+      : el('button', { type: 'button', class: 'linkish small livecheck', onclick: () => { checkPrices(tab); } }, 'Check against two of your prices →'));
 }, 350);
 
 // ---------------------------------------------------------------- inbox
@@ -5436,7 +5437,10 @@ async function jobsMod() {
 const jobsCtx = () => ({ makerId: S.id, req, toast, el, inr });
 
 // first visit for a factory (nothing kept in this browser): start from its last saved job, else the rate card
+// 21 Dec (critic R3-M2): a "check your prices" button names the box type; the first visit's last-job prefill must not swap it
+function checkPrices(type, open = true) { S.testType = type; S.testAsk = type; if (open) Q.cmpOpen = true; go('test'); }
 async function prefillFromJobs() {
+  const ask = S.testAsk; S.testAsk = null;
   if (Q.prefilled[S.id]) return false;
   Q.prefilled[S.id] = true;
   if (Object.keys(S.tests || {}).length) return false;
@@ -5446,6 +5450,7 @@ async function prefillFromJobs() {
     if (!j) return false;
     const full = j.form ? j : await req('GET', `/api/makers/${S.id}/jobs/${j.id}`);
     if (!full?.form) return false;
+    if (ask && (full.form.material || full.form.type) && (full.form.material || full.form.type) !== ask) return false;
     applyFields(full.form, { amber: false });
     Q.from = full.name || j.name || 'your last job';
     return true;

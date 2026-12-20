@@ -5501,7 +5501,7 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
             bf_ = bx if _isnum(bx) and bx > 0 else RIGID_MINUTE_BAND[band]
             pct = _slab_value(r.get("make_pct_by_qty") if isinstance(r.get("make_pct_by_qty"), list) else None, q, "value", 100)   # R1: % by order size
             mrate = dr * bf_ * hf * (pct / 100 if _isnum(pct) and pct > 0 else 1)
-            mlabel = f"₹{dr:g} a box (your {d.get('name', 'design').replace('Rigid ', '').lower()} rate)" + (f" × {bf_:g} {dict(s='small', l='large')[band]}" if band != "m" else "") \
+            mlabel = f"₹{dr:g} a box (your {d.get('name', 'design').replace('Rigid ', '').lower()} rate)" + (f" × {bf_:g} {dict(s='small', l='large')[band]}" if band != "m" and bf_ != 1 else "") \
                 + (f" × {pct:g}% at {q:,}" if _isnum(pct) and pct != 100 else "") \
                 + (f" × {hf:g} for the paper" if hf != 1 else "")
         else:
