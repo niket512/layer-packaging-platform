@@ -371,6 +371,12 @@ export function renderLook(host, ctx) {
               data.logo && data.look !== 'none' ? el('img', { src: data.look === 'logo' ? logoTinted : data.logo, alt: '' }) : el('i')),
             el('b', {}, o.label.replace(' lamination', '')), el('small', {}, o.hint || ''), deltaTag(ctx, o, { included: '' })), o, 'Finish')))));
     }
+    if (by.lam_sides) {                               // 20 Dec (QUOTE_GAPS C1): a laminated mono carton, outside or both sides
+      root.append(section(ctx, 'lam_sides', 'Lamination sides', null,
+        el('div', { class: 'lk-row' }, by.lam_sides.options.map(o => bindOption(ctx,
+          el('button', { type: 'button', class: 'lk-chip' + (o.current ? ' on' : ''), 'aria-pressed': String(!!o.current) },
+            el('span', { class: 'lk-tick' }), el('b', {}, o.label), deltaTag(ctx, o, { included: '' })), o, 'Lamination sides')))));
+    }
     if (by.extras) {           // special touches the factory ticks (foil, emboss, raised UV ...): chips with a reason
       root.append(section(ctx, 'extras', 'Special touches', null,
         el('div', { class: 'lk-row lk-chips' }, by.extras.options.map(o => bindOption(ctx,

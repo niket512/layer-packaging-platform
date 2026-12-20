@@ -1648,3 +1648,6 @@ input.bad, select.bad, .unit.bad input, .pair input.bad { border-color: var(--be
 
 /* 20 Dec (critic): a BF not priced yet reads quieter (the note above the list says why) */
 .bfrow.unpriced .bfname { color: #6b7280; }
+
+/* 20 Dec (QUOTE_GAPS C2): the price check on Mono carton, easy to find */
+.livecheck-card { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }

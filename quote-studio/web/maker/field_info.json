@@ -3578,5 +3578,40 @@
   "key": "making.conversion_per_kg",
   "label": "Conversion, all in",
   "text": "One ₹/kg for making board into a box: corrugation, pasting, slotting, creasing, joining. Used for every box unless a row below has its own rate. Add a range if big orders cost less."
+ },
+ {
+  "key": "rigid.make_pct_by_qty",
+  "label": "Making by order size",
+  "text": "Optional. % of each design's making rate at each order size, e.g. 90% from 1,000 boxes. One ladder for every design. Blank: the same rate at every quantity."
+ },
+ {
+  "key": "rigid.make_small_x",
+  "label": "Small box ×",
+  "text": "Your making rate × this for a small box. Blank: 0.85."
+ },
+ {
+  "key": "rigid.make_large_x",
+  "label": "Large box ×",
+  "text": "Your making rate × this for a large box. Blank: 1.25."
+ },
+ {
+  "key": "rigid.print_box_by_qty.1",
+  "label": "Printing, ₹ a box, 1 colour",
+  "text": "Optional. One price a box for printing the wraps in 1 colour, by order size. Set: it replaces the plate, make-ready and run rates below. Blank: those rates price it."
+ },
+ {
+  "key": "rigid.print_box_by_qty.2",
+  "label": "Printing, ₹ a box, 2 colours",
+  "text": "Optional. As 1 colour, for 2 colours (a 1-colour job uses it if you give no 1-colour price)."
+ },
+ {
+  "key": "rigid.print_box_by_qty.4",
+  "label": "Printing, ₹ a box, full colour",
+  "text": "Optional. As 1 colour, for 3 or 4 colours."
+ },
+ {
+  "key": "lam_sides",
+  "label": "Lamination sides",
+  "text": "A mono carton laminated on both sides runs through the laminator twice, at your lamination rate."
  }
 ]

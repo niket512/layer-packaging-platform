@@ -368,6 +368,10 @@ TREE = [
     G("rigid_wrap", "Wrap paper", "rigid", [L("rigid.wraps"), L("rigid.printed_wrap_per_sheet")]),
     # 15 Dec (panel matrix M5): the wrap's own printing, one rate table as Corrugated and Mono carton (maker.js rigidPrintSheet)
     G("rigid_print", "Printing", "rigid", [
+        # 20 Dec (QUOTE_GAPS R3): printing ₹ a box by colours (a simple quoter); blank = the rates below
+        NEW("rigid.print_box_by_qty.1", "Printing, ₹ a box, 1 colour", "₹ a box", qty=True),
+        NEW("rigid.print_box_by_qty.2", "Printing, ₹ a box, 2 colours", "₹ a box", qty=True),
+        NEW("rigid.print_box_by_qty.4", "Printing, ₹ a box, full colour", "₹ a box", qty=True),
         G("rigid_offset", "Offset printing", "rigid", [
             NEW("rigid.print.offset_plate", "Plate, per colour", "₹"), NEW("rigid.print.offset_makeready", "Make-ready, first colour", "₹"),
             NEW("rigid.print.offset_makeready_extra", "Make-ready, each extra colour", "₹"),
@@ -451,7 +455,10 @@ TREE = [
                   NEW("rigid.guillotine.notch_per_1000", "Corner notching", "₹/1,000 blanks"),
               ], when="rigid.cut_methods~guillotine")]),
     T("rigid_making", "Making", "rigid",
-      summary=[NEW("rigid.make_per_box_by_design", "Making, ₹ a box", "table:rigid_make_by_design")],
+      summary=[NEW("rigid.make_per_box_by_design", "Making, ₹ a box", "table:rigid_make_by_design"),
+               # 20 Dec (QUOTE_GAPS R1 / R2): by order size, % of each design's rate; the factory's own small / large box factors
+               NEW("rigid.make_pct_by_qty", "Making by order size", "% of your rate", qty=True),
+               NEW("rigid.make_small_x", "Small box ×", "× your rate"), NEW("rigid.make_large_x", "Large box ×", "× your rate")],
       detail=[
           T("rigid_hand", "Hand work", "rigid", when="capability.rigid.make=hand|capability.rigid.make=both",
             summary=[L("rigid.hand.wrap_per_shell"), L("rigid.hand.corner_stay_per_shell"),

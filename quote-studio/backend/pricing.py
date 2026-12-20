@@ -433,6 +433,9 @@ DEFAULT_RATE_CARD = {
         "packing": {"labour_per_box": None, "shrink_per_bundle": None, "per_bundle": None, "shipper_inr": None, "per_shipper": None},   # Packing Full
         "board_freight_pct": None,        # 15 Dec (panel matrix R6): inward freight on greyboard, % of its price
         "max_colours": None,              # 15 Dec (Factory matrix): colours on wraps, at most; blank = the press's
+        "make_pct_by_qty": None,          # 20 Dec (QUOTE_GAPS R1): the Making Quick by order size, % of each design's rate [{min_qty, value %}]
+        "make_small_x": None, "make_large_x": None,      # R2: the factory's own small / large box factors (blank = 0.85 / 1.25)
+        "print_box_by_qty": None,         # R3: printing ₹ a box, Quick {"1": [slabs], "2": [...], "4": [...]} by colours; blank = In detail
         "make_per_box_by_design": None,   # 15 Dec (R-D3): the Making Quick, ₹ a box for each design made {design: ₹}, a medium box
         "wrap_gap_mm": None,              # 15 Dec (R-D6): gap between wraps on the press sheet; blank = geometry.press_gap_mm
         "print": {},                      # 15 Dec: the wrap's own printing rates, the same keys as "printing" (offset_quick_per_sheet, offset_plate, digital_card_per_m2, screen_card_setup ...); blank = the shared rate
@@ -1108,6 +1111,17 @@ def _rigid_problems(full):
     r = full.get("rigid")
     if not isinstance(r, dict):
         return ["rigid"]
+    # 20 Dec (QUOTE_GAPS R1-R3): the Making % ladder, the size factors and printing ₹ a box
+    lad_ok = lambda v, lo=0: v is None or (isinstance(v, list) and all(isinstance(x, dict) and _isnum(x.get("min_qty")) and x["min_qty"] >= 1    # noqa: E731
+                                                                           and _isnum(x.get("value")) and x["value"] > lo for x in v))
+    if not lad_ok(r.get("make_pct_by_qty")):
+        bad.append("rigid.make_pct_by_qty")
+    for k_ in ("make_small_x", "make_large_x"):
+        if r.get(k_) is not None and not (_isnum(r[k_]) and 0 < r[k_] <= 5):
+            bad.append(f"rigid.{k_}")
+    pbx_ = r.get("print_box_by_qty")
+    if pbx_ is not None and (not isinstance(pbx_, dict) or any(k_ not in ("1", "2", "4") or not lad_ok(v_, -1e-9) for k_, v_ in pbx_.items())):
+        bad.append("rigid.print_box_by_qty")
     gb = r.get("greyboard")
     if not isinstance(gb, dict) or not gb:
         bad.append("rigid.greyboard")
@@ -2639,7 +2653,7 @@ def styles_ready(rc):
 SPEC_DEFAULTS = {
     "style": "mailer", "inner_dims": [250, 180, 80], "quantity": 1000, "quantity_breaks": None,
     "ply": 3, "flute": None, "board_colour": "kraft", "strength": "standard", "print_method": "none",
-    "print_colours": 0, "print_sides": "outside", "coverage": "logo", "finish": "none", "extras": [],
+    "print_colours": 0, "print_sides": "outside", "lam_sides": "outside", "coverage": "logo", "finish": "none", "extras": [],
     "features": [], "insert": "none", "items_per_box": 1, "design_status": "new", "pincode": "", "city": "",
     "material": None, "backing": None, "carton_board": None, "carton_gsm": None,
     "greyboard_mm": None, "wrap": None, "closure": None,        # rigid only (dropped on other routes)
@@ -5483,8 +5497,12 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         byd = r.get("make_per_box_by_design")
         dr = byd.get(s["design"]) if isinstance(byd, dict) else None
         if _isnum(dr):
-            mrate = dr * RIGID_MINUTE_BAND[band] * hf
-            mlabel = f"₹{dr:g} a box (your {d.get('name', 'design').replace('Rigid ', '').lower()} rate)" + (f" × {RIGID_MINUTE_BAND[band]:g} {dict(s='small', l='large')[band]}" if band != "m" else "") \
+            bx = {"s": r.get("make_small_x"), "l": r.get("make_large_x")}.get(band)     # 20 Dec (QUOTE_GAPS R2): the factory's own size factors
+            bf_ = bx if _isnum(bx) and bx > 0 else RIGID_MINUTE_BAND[band]
+            pct = _slab_value(r.get("make_pct_by_qty") if isinstance(r.get("make_pct_by_qty"), list) else None, q, "value", 100)   # R1: % by order size
+            mrate = dr * bf_ * hf * (pct / 100 if _isnum(pct) and pct > 0 else 1)
+            mlabel = f"₹{dr:g} a box (your {d.get('name', 'design').replace('Rigid ', '').lower()} rate)" + (f" × {bf_:g} {dict(s='small', l='large')[band]}" if band != "m" else "") \
+                + (f" × {pct:g}% at {q:,}" if _isnum(pct) and pct != 100 else "") \
                 + (f" × {hf:g} for the paper" if hf != 1 else "")
         else:
             mrate = _slab_value(r.get("make_per_box_by_qty"), q, "value", None)
@@ -5494,7 +5512,13 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
         box += glue
         add("glue", glue)
         op("Wrap glue", "rigid_hand", q, 0, glue)        # every rupee shows a line
-    if pm != "none" and big and not bought_wrap:
+    pbx = r.get("print_box_by_qty") if isinstance(r.get("print_box_by_qty"), dict) else {}
+    pcol = next((c for c in ("1", "2", "4") if int(c) >= (cols or 1) and isinstance(pbx.get(c), list) and pbx[c]), None)
+    pbox = _slab_value(pbx.get(pcol), q, "value", None) if pcol else None
+    if pm != "none" and big and not bought_wrap and _isnum(pbox):      # 20 Dec (QUOTE_GAPS R3): printing ₹ a box, Quick, by colours
+        printing += q * pbox
+        op("Print wraps", "offset", psheets, 0, q * pbox, f"₹{pbox:g} a box, your {pcol}-colour rate")
+    elif pm != "none" and big and not bought_wrap:
         pj = _print_job(pm, cols, 1, psheets, parea, big["sheet_m2"], pr, card=True, pantone=s.get("pantone"), units=rc["capability"].get("press_units"))
         rp_ = r.get("print") or {}                     # 15 Dec: the wrap's own heavy-coverage extra and proof (blank = none)
         if pm == "offset" and s.get("coverage") == "full" and _num(rp_.get("heavy_coverage_pct")):
@@ -7192,7 +7216,8 @@ def _finish_jobs(s, fn, psheets, parea, impressions, lsheets, larea):
         out.append({"label": label, "machine": machine, "units": units, "setup": setup, "run": run, "tool": tool,
                     "waste_key": waste_key})
     if f in LAMINATIONS:
-        job(FINISH_LABEL[f], "laminate", lsheets, larea * lam_rate_m2(fn, f), waste_key="lamination")   # per m² or per sq inch, as the factory prices it
+        two = 2 if s.get("lam_sides") == "both" and s.get("route") == "card" else 1      # 20 Dec (QUOTE_GAPS C1): a carton laminated both sides, twice
+        job(FINISH_LABEL[f] + (", both sides" if two == 2 else ""), "laminate", lsheets * two, larea * two * lam_rate_m2(fn, f), waste_key="lamination")
     elif f in COATINGS:
         job(FINISH_LABEL[f], "varnish", psheets, parea * coat_rate_m2(fn, f))
     if "spot_uv" in s["extras"]:

@@ -366,6 +366,16 @@ def look_groups(b, H, P=None):
             opts.append(_opt(P, "finish", v, lab, p, v == cur, FINISH_HINT.get(v) or None, swatch=FINISH_SWATCH.get(v, v)))
         if len(opts) > 1:
             groups.append({"key": "finish", "label": "Finish", "control": "swatches", "options": opts})
+        # 20 Dec (QUOTE_GAPS C1): a laminated mono carton can be laminated on both sides (the sheet runs twice)
+        if rt_ == "card" and cur in H.pricing.LAMINATIONS:
+            ls_cur = eff.get("lam_sides") or "outside"
+            lopts = []
+            for v in ("outside", "both"):
+                p = P.base if v == ls_cur else P.trial({"lam_sides": v})[0]
+                if p is not None:
+                    lopts.append(_opt(P, "lam_sides", v, spec.ENUMS["lam_sides"][v], p, v == ls_cur, None))
+            if len(lopts) > 1:
+                groups.append({"key": "lam_sides", "label": "Lamination sides", "control": "sides", "options": lopts})
 
     # special touches: only those the factory lists; it confirms the price. A plain box has none, except a rigid
     # box's foil, emboss, deboss and texture, which work on a plain wrap (spec.PLAIN_EXTRAS)

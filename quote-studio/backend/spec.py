@@ -40,6 +40,7 @@ ENUMS = {
     "print_method": {"none": "No print", "flexo": "Flexo", "offset": "Offset",
                      "digital": "Digital", "screen": "Screen print"},
     "print_sides": {"outside": "Outside", "both": "Outside and inside"},
+    "lam_sides": {"outside": "Outside", "both": "Both sides"},        # 20 Dec (QUOTE_GAPS C1): mono carton lamination
     "coverage": {"logo": "Logo only", "partial": "Part of the surface", "full": "Full surface"},
     "finish": {"none": "No finish", "matte_lam": "Matte lamination", "gloss_lam": "Gloss lamination",
                "varnish": "Varnish",
@@ -75,7 +76,7 @@ FIELDS = {
     "greyboard_mm": "Greyboard", "wrap": "Wrap paper", "closure": "Closure",       # rigid boxes
     "board_kind": "Board", "inside_wrap": "Inside", "wrap_gsm": "Wrap GSM", "magnet_pairs": "Magnet pairs",
     "board_colour": "Board colour", "kraft_shade": "Kraft shade", "print_look": "Look", "print_method": "Print method",
-    "print_colours": "Colours", "pantone": "Exact brand colour", "print_sides": "Print sides", "coverage": "Print coverage",
+    "print_colours": "Colours", "pantone": "Exact brand colour", "print_sides": "Print sides", "lam_sides": "Lamination sides", "coverage": "Print coverage",
     "finish": "Finish", "extras": "Extras", "features": "Cut-outs and openings", "insert": "Insert",
     "strength": "Board strength", "stacking": "Stacking", "design_status": "Design", "order_frequency": "Reorders",
     "quantity": "Quantity",
@@ -508,7 +509,7 @@ def effective(brief):
 def pricing_spec(eff):
     keys = ["design", "style", "inner_dims", "quantity", "quantity_breaks", "material", "backing", "carton_board",
             "carton_gsm", "greyboard_mm", "wrap", "closure", "board_kind", "inside_wrap", "ply", "flute", "board_colour", "kraft_shade", "strength",
-            "print_method", "print_colours", "pantone", "print_sides", "coverage", "finish", "extras", "features", "insert",
+            "print_method", "print_colours", "pantone", "print_sides", "lam_sides", "coverage", "finish", "extras", "features", "insert",
             "items_per_box", "design_status", "pincode", "city", "foil_sq_in", "inside_colour", "wrap_gsm", "magnet_pairs"]
     return {k: eff.get(k) for k in keys if eff.get(k) is not None}
 
