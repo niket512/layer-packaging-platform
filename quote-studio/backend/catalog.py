@@ -19,8 +19,8 @@ import spec
 # "also": "rigid" (offset press and printing, both carton-tab) shows in the Rigid tab when the factory makes rigid but
 # not mono cartons, so the rigid wrap's print rates are never hidden and never asked twice.
 REELS = "board_source=reels|board_source=both"
-MICRO_WHEN = "|".join([f"capability.flute_combos~{c}" for c in ("E", "F", "G", "EB", "BE", "EE")]
-                      + [f"capability.flutes~{c}" for c in ("E", "F", "G")])       # 19 Dec (EFLUTE_EXTRA E1): makes a micro-flute
+MICRO_WHEN = "|".join(f"capability.flute_combos~{c}" for c in ("E", "F", "G", "EB", "BE", "EE"))   # 19 Dec (EFLUTE_EXTRA E1): makes a
+# micro-flute. 20 Dec (regression): the walls ticked only, never the draft's default flutes (a new factory ticked none)
 SHEETS = "board_source=sheets|board_source=both"
 CARD = "capability.materials~carton&capability.carton_backings~card"
 LITHO = "capability.materials~carton&capability.carton_backings~flute"      # 16 Dec: on flute, printed or not

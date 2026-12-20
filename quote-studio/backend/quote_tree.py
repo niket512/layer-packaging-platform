@@ -91,8 +91,11 @@ TREE = [
                L("making.conversion_per_kg"),
                # 19 Dec (CONVERSION_BY_JOB C1): optional rows by job type; blank = "Conversion, all in"
                NEW("making.conversion_mailer_by_qty", "Mailers and die-cut boxes", "₹/kg", qty=True),
-               NEW("making.conversion_ply5_by_qty", "5-ply", "₹/kg", qty=True, when="capability.plies~5"),
-               NEW("making.conversion_ply7_by_qty", "7-ply and over", "₹/kg", qty=True, when="capability.plies~7|capability.plies~9"),
+               # 20 Dec (regression): shown by the walls ticked (a new factory's draft keeps default plies it never ticked)
+               NEW("making.conversion_ply5_by_qty", "5-ply", "₹/kg", qty=True,
+                   when="|".join(f"capability.flute_combos~{c}" for c in ("AA", "AB", "AC", "BB", "BC", "BE", "CC", "EB", "EE"))),
+               NEW("making.conversion_ply7_by_qty", "7-ply and over", "₹/kg", qty=True,
+                   when="|".join(f"capability.flute_combos~{c}" for c in ("AAA", "ABA", "ABC", "ACA", "BBB", "BBC", "BCB", "BCC", "CCC", "BCBC"))),
                L("making.microflute_extra_per_kg", always=True),   # 19 Dec (EFLUTE_EXTRA E1/E2): on top of either mode, never greyed
                NEW("making.conversion_includes_cutting", "Punching is inside my conversion rate", "bool"),
                NEW("making.conversion_includes_joining", "Joining is inside my conversion rate", "bool"),

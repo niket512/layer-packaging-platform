@@ -967,7 +967,10 @@ function fieldInput(path, label, unit, help) {
       Object.entries(S.cat.choices[unit]).map(([kk, t]) => el('option', { value: kk, selected: now === kk }, t)));
   } else if (SELECTS.includes(unit)) {
     rowOK = true;
+    // 20 Dec (regression): an answer never given shows "Choose…", not the first option as if chosen (board source on a new factory)
+    const unanswered = val == null && unit === 'board_source';
     input = el('select', { onchange: e => change(e.target.value, true) },
+      unanswered ? el('option', { value: '', selected: true, disabled: true }, 'Choose…') : null,
       Object.entries(S.cat.choices[unit]).map(([k, t]) => el('option', { value: k, selected: val === k }, t)));
   } else if (unit === 'press_units') {             // colour units on the offset press; blank = not said (no extra pass priced)
     rowOK = true;
