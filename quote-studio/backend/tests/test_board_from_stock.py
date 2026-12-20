@@ -260,3 +260,27 @@ class ThinStockChips(unittest.TestCase):              # 20 Dec (audit): levels w
         lays = {(tuple(pricing.grade_layup(pricing.grade_at(full["materials"]["grades"][lv], 3), 3)),) for lv in pricing.BS_LEVELS}
         self.assertEqual(len(lays), 1)                     # every level builds 150/150/150: one board
         self.assertIn("seen, kept = set(), []", open(os.path.join(os.path.dirname(level_board.__file__), "level_board.py")).read())
+
+
+class WhiteTopKeepsStrength(unittest.TestCase):       # 20 Dec (decision 1): on a board built from stock, white-top keeps the top liner's GSM x BF
+    def card(self, wt):
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-KAVERI"])
+        k["capability"]["outside_faces"] = ["kraft", "white_top"]
+        k["materials"].update(white_top_per_kg=55, papers_stocked={"kraft": {"18": [120, 150, 180], "22": [150, 180, 200]}, "white_top_bf": wt})
+        return k
+
+    def top(self, k, lv):
+        q = pricing.quote({"style": "rsc", "inner_dims": [300, 200, 150], "quantity": 1000, "print_method": "none", "ply": 3, "flute": "B",
+                           "strength": lv, "outside_face": "white_top"}, k, breaks=[1000])
+        return next(l for l in q["board"]["layers"] if l.get("paper") == "white_top" or l["role"].startswith("White-top"))
+
+    def test_the_lightest_white_top_that_matches_the_kraft_liner(self):
+        k = self.card({"16": [200, 250, 300], "22": [150, 180, 200, 230]})
+        g = pricing.full_rate_card(k)["materials"]["grades"]["heavy"]
+        l = self.top(k, "heavy")
+        self.assertGreaterEqual(l["gsm"] * l["bf"], g["top_gsm"] * g["top_bf"])
+        self.assertEqual((l["gsm"], l["bf"]), (200, 22))             # 16 BF would need 300 GSM: heavier
+
+    def test_none_reaches_it_falls_back_to_the_stock_rule(self):
+        l = self.top(self.card({"22": [150, 180]}), "heavy")
+        self.assertEqual((l["gsm"], l["bf"]), (180, 22))

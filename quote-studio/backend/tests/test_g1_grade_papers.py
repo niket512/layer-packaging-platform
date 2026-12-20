@@ -168,7 +168,9 @@ class WhiteTopOwnBf(unittest.TestCase):      # W3 / W4 / W5
 
     def test_white_board_on_a_kraft_grade_uses_the_nearest_white_top_bf(self):     # W4
         l = self.wt_layer(self.card({"16": [150], "22": [150]}))
-        self.assertEqual((l["bf"], l["per_kg"]), (16, 52))
+        # 20 Dec (decision 1): kraft is stocked, so the board is built from stock and keeps its strength: 150 x 22 BF, not the weaker 16 BF
+        self.assertEqual((l["gsm"], l["bf"]), (150, 22))
+        self.assertEqual(pricing.white_top_bf_for({"papers_stocked": {"white_top_bf": {"16": [150], "22": [150]}}}, 18), 16)   # W4 rule, unchanged
 
     def test_an_old_card_keeps_the_grade_bf(self):                                   # W5: as today
         l = self.wt_layer(self.card(None))

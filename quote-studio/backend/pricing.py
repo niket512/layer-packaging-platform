@@ -3037,6 +3037,20 @@ def liner_in(m, grade, side, face, gsm, bf):
     this job's own liner (Quote a job: materials.job_liners), else the stock rule, the same for every grade: the lightest stocked GSM of that
     paper at or above the grade's, white-top at the nearest stocked BF. A grade's old per-paper cells are no longer read. Duplex has no BF (D4)."""
     jl = job_liner(m, side, face)
+    if face == "white_top" and not jl and isinstance(grade, dict) and grade.get("from_stock") and _isnum(gsm) and _isnum(bf):
+        # 20 Dec (decision 1): a board built from stock keeps its strength: the lightest stocked white-top whose GSM x BF is at least the
+        # kraft liner's (the same share of the BS); none reaches it = the stock rule below
+        ps = m.get("papers_stocked") if isinstance(m.get("papers_stocked"), dict) else {}
+        wb = ps.get("white_top_bf") if isinstance(ps.get("white_top_bf"), dict) else {}
+        cand = []
+        for b_, gs in wb.items():
+            try:
+                b_ = int(b_)
+            except (TypeError, ValueError):
+                continue
+            cand += [(g_, b_) for g_ in (gs or []) if _isnum(g_) and g_ * b_ >= gsm * bf - 1e-9]
+        if cand:
+            return min(cand, key=lambda c: (c[0] * c[1], c[0], abs(c[1] - bf)))
     if face == "white_top":
         bf_ = jl["bf"] if _isnum(jl.get("bf")) else white_top_bf_for(m, bf)
         return (jl["gsm"] if _isnum(jl.get("gsm")) else stock_gsm_pick(m, face, bf_, gsm)), bf_
