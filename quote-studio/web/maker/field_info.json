@@ -237,7 +237,7 @@
  {
   "key": "materials.kraft_shade_extra",
   "label": "Kraft shade premium",
-  "text": "Enter the extra ₹/kg your mill charges over natural kraft, or 0 if there's no extra. In material pricing, it applies to stocked shades on the outer and inner liners only."
+  "text": "Extra ₹/kg over natural brown for each kraft shade you offer (golden, black, coloured), on the visible outer and inner liners. 0 if your mill charges the same."
  },
  {
   "key": "materials.rates_updated",
@@ -717,7 +717,7 @@
  {
   "key": "operations.stitch.per_box",
   "label": "Per joint (stitching)",
-  "text": "The cost to stitch one side seam with metal pins, covering the wire and labour."
+  "text": "Your stitching rate, in the unit chosen under 'Stitching priced': ₹ a joint, ₹ a pin, or ₹ per inch of box height. Pins themselves are priced separately (In detail)."
  },
  {
   "key": "operations.tape_joint.per_box",
@@ -3478,5 +3478,100 @@
   "key": "capability.max_colours_by_method.rigid",
   "label": "Colours and Pantone, by method",
   "text": "For each method you print rigid wraps with: the most colours it prints in one job, and whether you match an exact brand colour (Pantone). Digital prints full colour, so it needs neither."
+ },
+ {
+  "key": "making.conversion_mailer_by_qty",
+  "label": "Mailers and die-cut boxes",
+  "text": "Optional. Your conversion ₹/kg for boxes cut on a die: mailers, trays, die-cut cartons. Mailers are mostly light E-flute and every one is die-cut, so many factories charge more per kg for them. Blank: they use Conversion, all in. When this rate prices a box, the E/F flute extra is not added on top (it is already in your mailer rate)."
+ },
+ {
+  "key": "making.conversion_ply5_by_qty",
+  "label": "5-ply",
+  "text": "Optional. Your conversion ₹/kg for 5-ply board. Heavy board runs through the machines once but weighs about twice as much, so it is often cheaper per kg. Blank: 5-ply uses Conversion, all in. This row wins over the mailer row for a 5-ply mailer."
+ },
+ {
+  "key": "making.conversion_ply7_by_qty",
+  "label": "7-ply and over",
+  "text": "Optional. Your conversion ₹/kg for 7 and 9-ply board. Blank: it uses the 5-ply row if you gave one, else Conversion, all in."
+ },
+ {
+  "key": "making.microflute_extra_per_kg",
+  "label": "E/F flute extra",
+  "text": "Extra ₹/kg added to conversion for board with an E, F or G flute (3-ply E/F/G, 5-ply EB, BE or EE). Light micro-flute board collects less per kg for the same machine time. Added in both ways of pricing conversion; not on sheets you buy. Not added when your 'Mailers and die-cut boxes' rate prices the box, since that rate already covers it. Blank: no extra."
+ },
+ {
+  "key": "making.packing_by_qty",
+  "label": "Packing, per box",
+  "text": "₹ a box for packing (bundling, shrink, labels). Add a range for bigger orders if you pack them cheaper per box. A job's own packing can be changed in Quote a job."
+ },
+ {
+  "key": "carton.packing_by_qty",
+  "label": "Packing, per carton",
+  "text": "₹ a carton for packing mono cartons, by order size. Blank: your corrugated packing rate is used."
+ },
+ {
+  "key": "rigid.packing_by_qty",
+  "label": "Packing, per box",
+  "text": "₹ a rigid box for packing, by order size. Blank: your corrugated packing rate is used."
+ },
+ {
+  "key": "operations.stitch.unit",
+  "label": "Stitching priced",
+  "text": "How you charge stitching: ₹ a joint, ₹ a pin (× the pins on the joint), or ₹ per inch of box height (× the joint's height)."
+ },
+ {
+  "key": "operations.stitch.pins_per_joint",
+  "label": "Pins a joint",
+  "text": "How many pins you put on one joint. Blank: we count them from the box height and your pin spacing."
+ },
+ {
+  "key": "operations.stitch.pins_per_box",
+  "label": "Pins a box",
+  "text": "Or give the pins for the whole box; we split them over its stitched joints. 'Pins a joint' wins if both are given."
+ },
+ {
+  "key": "operations.stitch.pin_unit",
+  "label": "Pins priced",
+  "text": "How you buy the pins: ₹ per 1,000 pins, or ₹ per kg of wire (then also the weight of one pin; 0.34 g if blank). Your labour rate above is separate."
+ },
+ {
+  "key": "operations.stitch.gi_per_1000",
+  "label": "GI pins",
+  "text": "₹ per 1,000 galvanised (GI) pins. The cheapest pin is used unless the brief asks for another."
+ },
+ {
+  "key": "operations.stitch.copper_per_1000",
+  "label": "Copper-coated pins",
+  "text": "₹ per 1,000 copper-coated steel pins (about the price of GI)."
+ },
+ {
+  "key": "operations.stitch.brass_per_1000",
+  "label": "Brass / copper pins",
+  "text": "₹ per 1,000 solid brass or copper pins, about 10 times copper-coated. Used when a brief asks for them."
+ },
+ {
+  "key": "operations.stitch.nickel_per_1000",
+  "label": "Nickel-coated pins",
+  "text": "₹ per 1,000 nickel-coated rust-proof pins."
+ },
+ {
+  "key": "operations.stitch.brass_per_kg",
+  "label": "Brass / copper wire",
+  "text": "₹ per kg of solid brass or copper stitching wire."
+ },
+ {
+  "key": "finishing.spot_uv_unit",
+  "label": "Spot UV run priced",
+  "text": "The area your spot UV run rate is for: per m², per sq ft, per 100 sq in or per sq inch of sheet. Changing it converts your rate so the price stays the same."
+ },
+ {
+  "key": "carton.finish.spot_uv_unit",
+  "label": "Spot UV run priced",
+  "text": "The area your mono carton spot UV rate is for. Blank: the same unit as Corrugated."
+ },
+ {
+  "key": "rigid.finish.spot_uv_unit",
+  "label": "Spot UV run priced",
+  "text": "The area your rigid box spot UV rate is for. Blank: the same unit as Corrugated."
  }
 ]
