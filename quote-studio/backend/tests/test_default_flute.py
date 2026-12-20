@@ -46,3 +46,16 @@ class DefaultFlute(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SlottedJoints(unittest.TestCase):               # 20 Dec (decision 5): RSC, HSC and FOL glued, stitched or taped
+    def test_a_stitch_only_factory_quotes_the_rsc(self):
+        self.assertEqual(pricing.joint_ops_for({"design": "0201", "style": "rsc"}), ["side_glue", "stitch", "tape_joint"])
+        k = copy.deepcopy(dict(catalog.DEMO_MAKERS)["MK-NANDI"])
+        k["operations"]["side_glue"]["offered"] = False
+        k["operations"]["tape_joint"]["offered"] = False
+        k["operations"]["stitch"]["offered"] = True
+        for code in ("0201", "0200", "0203"):
+            with self.subTest(code=code):
+                q = pricing.quote({"design": code, "inner_dims": [300, 200, 150], "quantity": 1000, "print_method": "none", "ply": 3, "flute": "B"}, k)
+                self.assertTrue(q["can_make"], q.get("cannot"))

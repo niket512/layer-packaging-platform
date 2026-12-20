@@ -1334,7 +1334,7 @@
     "rule": 1.0
    },
    "cut": "slotter",
-   "joint": "glue",
+   "joint": "tape_or_stitch",
    "pieces": 1,
    "machine": "M/A",
    "art": "RSC body, top flaps open, all four flaps same depth, long outer flaps meet in the middle",
@@ -1532,7 +1532,7 @@
     "rule": 1.0
    },
    "cut": "slotter",
-   "joint": "glue",
+   "joint": "tape_or_stitch",
    "pieces": 1,
    "machine": "M/A",
    "art": "RSC body but outer flaps as wide as the box, fully covering each other",
@@ -1783,7 +1783,7 @@
     "rule": 1.0
    },
    "cut": "slotter",
-   "joint": "glue",
+   "joint": "tape_or_stitch",
    "pieces": 1,
    "machine": "M/A",
    "art": "Slotted body with bottom flaps only, top edge plain and open",
