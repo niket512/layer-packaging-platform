@@ -4212,7 +4212,7 @@ def pin_unit(o):
     if o.get("pin_unit") in PIN_UNITS:
         return o["pin_unit"]
     return "kg" if any(_isnum(o.get(w + "_per_kg")) for w in STITCH_WIRES) else "1000"
-PIN_SPACING_MM, PIN_G = 50, 0.25                  # C7 defaults, to confirm with factories
+PIN_SPACING_MM, PIN_G = 50, 0.34                  # C7 defaults; 20 Dec (decision 3): 0.34 g a pin, the manufacturer's sheet (was 0.25)
 
 
 def stitch_pins(rc, geo):

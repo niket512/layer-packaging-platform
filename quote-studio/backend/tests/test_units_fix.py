@@ -123,3 +123,10 @@ class JoiningQuick(unittest.TestCase):                # 20 Dec (audit): Joining 
         q = pricing.quote(spec_, k, breaks=[1000])
         self.assertTrue(q["can_make"], q.get("cannot"))
         self.assertAlmostEqual(next(r["per_box"] for r in q["selected"]["cost_split"] if r["key"] == "joining"), 0.5, places=2)
+
+
+class PinWeight(unittest.TestCase):                   # 20 Dec (decision 3): a pin weighs 0.34 g unless the factory says
+    def test_default_weight(self):
+        self.assertEqual(pricing.PIN_G, 0.34)
+        rc = card(gi_per_kg=80)
+        self.assertAlmostEqual(pricing.stitch_wire({}, rc, GEO)["inr"], 5 * 0.34 / 1000 * 80)
