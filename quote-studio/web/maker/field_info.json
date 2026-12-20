@@ -2352,7 +2352,7 @@
  {
   "key": "making.conversion_by_qty",
   "label": "Conversion, all in",
-  "text": "One ₹ per kg of board for everything: corrugation, pasting, slotting, creasing and joining. The first break is your rate for any order; later breaks apply from that many boxes up."
+  "text": "One ₹/kg for making board into a box: corrugation, pasting, slotting, creasing, joining. Used for every box unless a row below has its own rate. Add a range if big orders cost less."
  },
  {
   "key": "making.conversion_includes_cutting",
@@ -3482,22 +3482,22 @@
  {
   "key": "making.conversion_mailer_by_qty",
   "label": "Mailers and die-cut boxes",
-  "text": "Optional. Your conversion ₹/kg for boxes cut on a die: mailers, trays, die-cut cartons. Mailers are mostly light E-flute and every one is die-cut, so many factories charge more per kg for them. Blank: they use Conversion, all in. When this rate prices a box, the E/F flute extra is not added on top (it is already in your mailer rate)."
+  "text": "Optional ₹/kg for die-cut boxes (mailers, trays). Mailers are mostly E-flute, so this rate covers that: the E/F extra isn't added. Blank: uses Conversion, all in."
  },
  {
   "key": "making.conversion_ply5_by_qty",
   "label": "5-ply",
-  "text": "Optional. Your conversion ₹/kg for 5-ply board. Heavy board runs through the machines once but weighs about twice as much, so it is often cheaper per kg. Blank: 5-ply uses Conversion, all in. This row wins over the mailer row for a 5-ply mailer."
+  "text": "Optional ₹/kg for 5-ply (heavy board is often cheaper per kg). Blank: uses Conversion, all in."
  },
  {
   "key": "making.conversion_ply7_by_qty",
   "label": "7-ply and over",
-  "text": "Optional. Your conversion ₹/kg for 7 and 9-ply board. Blank: it uses the 5-ply row if you gave one, else Conversion, all in."
+  "text": "Optional ₹/kg for 7 and 9-ply. Blank: uses the 5-ply row, else Conversion, all in."
  },
  {
   "key": "making.microflute_extra_per_kg",
   "label": "E/F flute extra",
-  "text": "Extra ₹/kg added to conversion for board with an E, F or G flute (3-ply E/F/G, 5-ply EB, BE or EE). Light micro-flute board collects less per kg for the same machine time. Added in both ways of pricing conversion; not on sheets you buy. Not added when your 'Mailers and die-cut boxes' rate prices the box, since that rate already covers it. Blank: no extra."
+  "text": "Extra ₹/kg on E, F or G flute board (light board, same machine time). Not added when the mailer rate prices the box, or on bought sheets. Blank: no extra."
  },
  {
   "key": "making.packing_by_qty",
@@ -3573,5 +3573,10 @@
   "key": "rigid.finish.spot_uv_unit",
   "label": "Spot UV run priced",
   "text": "The area your rigid box spot UV rate is for. Blank: the same unit as Corrugated."
+ },
+ {
+  "key": "making.conversion_per_kg",
+  "label": "Conversion, all in",
+  "text": "One ₹/kg for making board into a box: corrugation, pasting, slotting, creasing, joining. Used for every box unless a row below has its own rate. Add a range if big orders cost less."
  }
 ]
