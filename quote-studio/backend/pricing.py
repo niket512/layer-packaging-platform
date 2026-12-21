@@ -4437,9 +4437,11 @@ def layout_options(s, rc, geo, route=None):
         lo = [max((cmn or [0, 0])[0], (pmn or [0, 0])[0]), max((cmn or [0, 0])[1], (pmn or [0, 0])[1])]
         lo_src = ("your offset press's smallest sheet" if pmn and (not cmn or pmn[0] > cmn[0] or pmn[1] > cmn[1])
                   else "your smallest corrugated sheet")
-        lays = _limited(dieline.layouts(bw, bh, top[0], top[1], lo[0], lo[1], gap=corr_m["gap"], trim=corr_m["trim"], gripper=grip,
-                                        end_trim=corr_m["end_trim"], max_ups=mu), mg_, lo if any(lo) else None, lo_src)
-        return _on_reels(_cut_off(lays, rc), rc) if sheets_mode(rc, "corrugated") == "reels" else lays
+        def run(rot):
+            lays = _limited(dieline.layouts(bw, bh, top[0], top[1], lo[0], lo[1], gap=corr_m["gap"], trim=corr_m["trim"], gripper=grip,
+                                            end_trim=corr_m["end_trim"], max_ups=mu, rotations=rot), mg_, lo if any(lo) else None, lo_src)
+            return _on_reels(_cut_off(lays, rc), rc) if sheets_mode(rc, "corrugated") == "reels" else lays
+        return (run((True,)) if _flutes_up(s, rc) else []) or run((False, True))      # D1: flutes up the box when it fits, else as before
     if (s["print_method"] == "offset" and not geo.get("litho_seam")) or _card(s):   # carton board (any print), an on-flute sheet, or a rigid wrap
         card = _card(s) or s.get("route") == "rigid"     # 15 Dec (R-D6): a rigid wrap uses the Carton line's margins too
         ov = s.get("sheet_override")
@@ -4500,9 +4502,19 @@ def layout_options(s, rc, geo, route=None):
                                               end_trim=corr_g["end_trim"], max_ups=mu), w_in, h_in, corr_g, "corrugated sheet you buy")
         return out
     mn = cmn or (0, 0)
-    lays = _limited(dieline.layouts(bw, bh, *mx, *mn, gap=corr_g["gap"], trim=corr_g["trim"], gripper=corr_g["gripper"],
-                                    end_trim=corr_g["end_trim"], max_ups=mu), corr_g, cmn, "your smallest corrugated sheet")
-    return _on_reels(_cut_off(lays, rc), rc) if sheets_mode(rc, "corrugated") == "reels" else lays
+
+    def run(rot):
+        lays = _limited(dieline.layouts(bw, bh, *mx, *mn, gap=corr_g["gap"], trim=corr_g["trim"], gripper=corr_g["gripper"],
+                                        end_trim=corr_g["end_trim"], max_ups=mu, rotations=rot), corr_g, cmn, "your smallest corrugated sheet")
+        return _on_reels(_cut_off(lays, rc), rc) if sheets_mode(rc, "corrugated") == "reels" else lays
+    return (run((True,)) if _flutes_up(s, rc) else []) or run((False, True))      # D1: flutes up the box when it fits, else as before
+
+
+def _flutes_up(s, rc):
+    """22 Dec (AUDIT_MATHS D1, user: "fix the 7-ply flute direction first"): a slotted box is made with its flutes running up the box,
+    so the blank's W+H side runs across the corrugator (the deckle, and the reel) and its length along the machine. Only where the
+    factory runs its own sheets off the corrugator (reels or a size range); sheets bought in fixed sizes keep both ways."""
+    return s.get("style") in SLOTTED and not _card(s) and s.get("route") not in ("rigid", "litholam") and sheets_mode(rc, "corrugated") != "fixed"
 
 
 def _cut_off(lays, rc):
