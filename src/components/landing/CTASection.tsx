@@ -144,7 +144,7 @@ export default function CTASection() {
                     value={requirement}
                     onChange={(e) => setRequirement(e.target.value)}
                     className="w-full resize-none rounded-xl border border-border bg-background px-4 py-2.5 text-sm text-foreground outline-hidden focus:border-primary focus:ring-2 focus:ring-primary/20 placeholder:text-muted-foreground"
-                    placeholder="e.g. 5,000 stand-up pouches for a snacks launch..."
+                    placeholder="e.g. 5,000 mailer boxes for a skincare launch..."
                   />
                 </div>
                 <button

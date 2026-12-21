@@ -1,13 +1,11 @@
 import { useScrollReveal } from "@/hooks/use-scroll-reveal";
 import { ArrowRight } from "lucide-react";
-import standUpPouches from "@/assets/category-stand-up-pouches.webp";
-import flatPouches from "@/assets/category-flat-pouches.webp";
-import wrappers from "@/assets/category-wrappers.webp";
+import { BOX_STYLE_IMAGES } from "@/components/sourcing/box-style-images";
 
 const items = [
-  { image: standUpPouches, title: "Stand-Up Pouches", desc: "Custom printed, food-grade, flexible MOQs. Perfect for snacks, supplements, and pantry brands." },
-  { image: flatPouches, title: "Flat & Pillow Pouches", desc: "Lightweight, cost-effective packaging for sachets, powders, and single-serve formats." },
-  { image: wrappers, title: "Custom Wrappers", desc: "High-quality printed wrappers for confectionery, bakery, and FMCG products." },
+  { image: BOX_STYLE_IMAGES.mailer!, title: "Mailer Boxes", desc: "Custom printed, flexible MOQs. Perfect for skincare, supplements, and D2C shipping." },
+  { image: BOX_STYLE_IMAGES.rigid!, title: "Rigid Boxes", desc: "Premium rigid boxes with finishes that make launches and gifting stand out on the shelf." },
+  { image: BOX_STYLE_IMAGES.corrugated!, title: "Corrugated Boxes", desc: "Sturdy shipping and bulk boxes, cost-effective for FMCG brands scaling production." },
 ];
 
 export default function WhatWeOfferSection() {
@@ -21,7 +19,7 @@ export default function WhatWeOfferSection() {
             Starting with packaging — built to grow with you
           </h2>
           <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground md:mt-4 md:text-base">
-            We're beginning with flexible, high-quality packaging solutions for FMCG brands — pouches, wrappers, and more — with plans to expand across categories.
+            We're beginning with custom printed boxes for D2C and FMCG brands — mailer, rigid and corrugated — with plans to expand across categories.
           </p>
         </div>
 
@@ -34,7 +32,9 @@ export default function WhatWeOfferSection() {
             >
               <div className="h-40 overflow-hidden rounded-xl bg-secondary">
                 <img
-                  src={it.image}
+                  src={it.image.src}
+                  srcSet={it.image.srcSet}
+                  sizes="(min-width: 768px) 33vw, 100vw"
                   alt={it.title}
                   loading="lazy"
                   width={800}

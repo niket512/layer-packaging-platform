@@ -1,7 +1,7 @@
 import { useScrollReveal } from "@/hooks/use-scroll-reveal";
 
 const reviews = [
-  { quote: "Used to spend two weeks finding a pouch manufacturer. Now I spend that time arguing about flavour names instead. Much better problem to have.", name: "Ravi V.", role: "Founder, The Snack Lab", initials: "RV" },
+  { quote: "Used to spend two weeks finding a box manufacturer. Now I spend that time arguing about flavour names instead. Much better problem to have.", name: "Ravi V.", role: "Founder, The Snack Lab", initials: "RV" },
   { quote: "Our last supplier went silent post-payment. Snaplogo's tracking meant we actually knew where our order was — a novel concept, apparently.", name: "Ananya S.", role: "Co-Founder, Bare Basics", initials: "AS" },
   { quote: "Pricing was exactly what was quoted. I almost called to check if something had gone wrong. It hadn't. Highly recommend.", name: "Karan M.", role: "Head of Ops, Daily Ritual", initials: "KM" },
 ];

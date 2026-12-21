@@ -3,7 +3,7 @@ import articles from "@/data/packaging-articles.json";
 /** Central public-route metadata, rendered into the server HTML head by the root route. */
 export const BASE_URL = "https://snaplogo.in";
 const SITE_TITLE = "Snaplogo — Vetted Packaging Manufacturers, Quotes in 6 Hours";
-const SITE_DESCRIPTION = "Get quotes from 40+ vetted Indian manufacturers for corrugated boxes, sachets and stand-up pouches. Share your requirement — quotes from multiple manufacturers within 6 hours.";
+const SITE_DESCRIPTION = "Get quotes from 40+ vetted Indian manufacturers for mailer, rigid and corrugated boxes. Share your requirement — quotes from multiple manufacturers within 6 hours.";
 const pages: Record<string, { title: string; description: string; noindex?: boolean }> = {
   "/lp/a": {
     title: "Compare Custom Box Manufacturers in Bangalore & Mumbai | Snaplogo",
@@ -24,7 +24,7 @@ const pages: Record<string, { title: string; description: string; noindex?: bool
   ...Object.fromEntries(articles.map(article => [`/blog/${article.slug}`, { title: `${article.title} | Snaplogo`, description: article.description }])),
   "/": {
     title: "Snaplogo — Packaging Sourcing for Brands & Manufacturers",
-    description: "Discover Snaplogo, the packaging sourcing platform connecting Indian D2C brands with contract manufacturers for boxes, pouches, sachets and more.",
+    description: "Discover Snaplogo, the packaging sourcing platform connecting Indian D2C brands with contract manufacturers for custom boxes and more.",
   },
   "/sourcing": {
     title: `Sourcing Request | ${SITE_TITLE}`,

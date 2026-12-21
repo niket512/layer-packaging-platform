@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Plus, Minus } from "lucide-react";
 
 const faqs = [
-  { q: "What categories does Snaplogo cover?", a: "We're starting with flexible packaging (pouches, wrappers) for FMCG brands, with more categories coming soon." },
+  { q: "What categories does Snaplogo cover?", a: "We're starting with custom printed boxes (mailer, rigid, corrugated and gift boxes) for D2C and FMCG brands, with more categories coming soon." },
   { q: "What MOQs can I expect?", a: "Our manufacturer network is specifically selected to work with smaller quantities suited for emerging D2C brands." },
   { q: "How does pricing work?", a: "You receive a clear, itemised quote before committing to any order. No hidden charges or last-minute revisions." },
   { q: "How do you ensure quality?", a: "All manufacturers on our platform are onboarded through a verification process. We also manage sample approvals before production begins." },

@@ -2,11 +2,11 @@ import { useRef, useState } from "react";
 import { Search, Paperclip, X, Sparkles, CheckCircle2, ArrowRight } from "lucide-react";
 
 const chips = [
-  "Pouches & Sachets",
-  "Custom Wrappers",
-  "Rigid Boxes",
-  "Labels & Stickers",
   "Mailer Boxes",
+  "Rigid Boxes",
+  "Corrugated Boxes",
+  "Gift & Display Boxes",
+  "Labels & Stickers",
   "Bottles",
 ];
 
@@ -90,7 +90,7 @@ export default function HeroSection() {
                 <span className="h-2.5 w-2.5 rounded-full bg-[#FEBC2E]" />
                 <span className="h-2.5 w-2.5 rounded-full bg-[#28C840]" />
                 <div className="ml-3 hidden flex-1 rounded-md bg-muted px-3 py-1 text-[11px] text-muted-foreground sm:block">
-                  app.snaplogo.in / sourcing / pouches-q3
+                  app.snaplogo.in / sourcing / mailer-boxes-q3
                 </div>
                 <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-primary" /> Live
@@ -147,11 +147,11 @@ export default function HeroSection() {
                 </div>
                 <dl className="grid grid-cols-2 gap-y-1.5 text-[12px]">
                   <dt className="text-muted-foreground">Category</dt>
-                  <dd className="text-right font-semibold text-foreground">Stand-up Pouches</dd>
+                  <dd className="text-right font-semibold text-foreground">Mailer Boxes</dd>
                   <dt className="text-muted-foreground">Quantity</dt>
                   <dd className="text-right font-semibold text-foreground">10,000 units</dd>
                   <dt className="text-muted-foreground">Material</dt>
-                  <dd className="text-right font-semibold text-foreground">Food-grade laminate</dd>
+                  <dd className="text-right font-semibold text-foreground">Duplex board, 350 GSM</dd>
                   <dt className="text-muted-foreground">Lead time</dt>
                   <dd className="text-right font-semibold text-foreground">{`< 21 days`}</dd>
                 </dl>

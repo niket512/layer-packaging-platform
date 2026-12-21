@@ -1,13 +1,13 @@
 import { useScrollReveal } from "@/hooks/use-scroll-reveal";
-import { Package2, Sandwich, Layers3, Film, Tag, Boxes } from "lucide-react";
+import { Package, Gift, Layers3, Box, Tag, Boxes } from "lucide-react";
 
 const items = [
-  { icon: Package2, title: "Pouches packaging", desc: "Custom stand-up and flat pouches tailored perfectly for FMCG brand requirements." },
-  { icon: Sandwich, title: "Wrappers packaging", desc: "High-quality protective wrappers designed for snacks, confectionery, and retail products." },
-  { icon: Layers3, title: "Flexible packaging", desc: "Versatile, high-barrier film packaging solutions to maximize product shelf life." },
-  { icon: Film, title: "Custom rollstock", desc: "Premium printed rollstock engineered for high-speed automated packaging lines." },
+  { icon: Package, title: "Mailer boxes", desc: "Custom printed mailer boxes tailored perfectly for D2C brand requirements." },
+  { icon: Box, title: "Rigid boxes", desc: "Premium rigid boxes with finishes built for launches, gifting and retail shelves." },
+  { icon: Layers3, title: "Corrugated boxes", desc: "Sturdy shipping and bulk corrugated boxes that protect products in transit." },
+  { icon: Gift, title: "Gift & display boxes", desc: "Printed gift and display boxes that make your product stand out on the shelf." },
   { icon: Tag, title: "Labels & stickers", desc: "Vibrant, custom-cut brand labels to elevate shelf presence and product packaging." },
-  { icon: Boxes, title: "Raw materials", desc: "Ethically sourced, verified base components and substrates for manufacturing." },
+  { icon: Boxes, title: "Box materials", desc: "Ethically sourced, verified board and substrates for box manufacturing." },
 ];
 
 export default function WhatYouCanOrderSection() {
