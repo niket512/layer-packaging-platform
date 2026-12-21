@@ -5661,11 +5661,11 @@ def _rigid_at_quantity(q, s, rc, rg, lays, make_choice=None):
     # with film at the factory's window-patching rates; it was kept on the brief and priced ₹0
     win = 0.0
     if "window" in (s.get("features") or []) and isinstance(rc["operations"].get("window_patch"), dict):
-        wp = rc["operations"]["window_patch"]
+        wpr = rc["operations"]["window_patch"]          # not `wp`: that name holds the Wastage plan read below
         w_m2 = (L * 0.5 + 20) * (W * 0.4 + 20) / 1e6
-        win = q * (_num(wp.get("per_box")) + w_m2 * _num(wp.get("film_per_m2"))) + _num(wp.get("setup"))
+        win = q * (_num(wpr.get("per_box")) + w_m2 * _num(wpr.get("film_per_m2"))) + _num(wpr.get("setup"))
         if win:
-            op("Patch window", "fitting", q, _num(wp.get("setup")), win - _num(wp.get("setup")), f"{w_m2 * 1e4:.0f} cm² of film")
+            op("Patch window", "fitting", q, _num(wpr.get("setup")), win - _num(wpr.get("setup")), f"{w_m2 * 1e4:.0f} cm² of film")
     insert += clos + win
     add("closures", insert)
     if clos:

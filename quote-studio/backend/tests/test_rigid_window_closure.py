@@ -28,6 +28,14 @@ class Rigid(unittest.TestCase):
         k["operations"]["window_patch"]["offered"] = True
         self.assertGreater(pb({**base, "features": ["window"]}, k), pb(base, k))
 
+    def test_window_with_wastage_card_percent(self):
+        # live check 21 Dec: with the Wastage card in % mode the window's rates overwrote the wastage plan (KeyError 'cost_pct')
+        k = ivory()
+        k["materials"].setdefault("wastage", {}).update({"mode": "cost", "cost_pct": 3})
+        k["operations"].setdefault("window_patch", {}).update({"offered": True, "setup": 300, "per_box": 1, "film_per_m2": 40})
+        base = {"design": "R-LID", "inner_dims": [200, 150, 60], "quantity": 1000, "print_method": "none"}
+        self.assertGreater(pb({**base, "features": ["window"]}, k), pb(base, k))
+
     def test_magnet_and_ribbon_together(self):
         k = ivory()
         self.assertIn("magnet_ribbon", pricing.rigid_closures(pricing.full_rate_card(k)))
