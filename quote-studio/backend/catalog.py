@@ -1868,6 +1868,55 @@ def assumptions(raw, box, design=None):
     return out
 
 
+# 22 Dec (live check No. 3, No. 4): what a Factory page shows before publish: a box type ticked with no design, and a ticked design
+# the factory can't make for a machine or step it unticked (0427 needs its cut-outs stripped). The brand page would otherwise drop it
+# without a word. Only these refusals count: size, flute and print limits depend on the brand's job.
+DESIGN_STEP_REASONS = ("Does not strip cut-outs", "Does not glue crash-lock", "Does not glue ", "No folder-gluer", "No window patching")
+MAT_NAMES = {"corrugated": "Corrugated", "carton": "Mono carton", "rigid": "Rigid"}
+
+
+def design_problems(raw):
+    full = pricing.full_rate_card(raw)
+    made = pricing.materials_offered(full)
+    by = full["capability"].get("designs_by_material")
+    flutes = full["capability"].get("flutes") or ["B"]
+    out, groups = [], {}
+    for mat in ("corrugated", "carton", "rigid"):
+        if mat not in made:
+            continue
+        lst = by.get(mat) if isinstance(by, dict) and isinstance(by.get(mat), list) else None
+        if lst is not None and not lst:
+            out.append({"path": f"capability.designs_by_material.{mat}", "material": mat,
+                        "message": f"{MAT_NAMES[mat]} is ticked but none of its designs are: brands can't order one"})
+            continue
+        if mat == "rigid":
+            continue
+        if lst is None:                                         # older cards: the designs list, as implied_ops reads it
+            lst = [c for c in pricing.maker_designs(full)
+                   if any(r in designs.materials_of(designs.get(c)) for r in pricing.DESIGN_MATERIAL_ROUTES[mat])]
+        for c in lst:
+            d = designs.get(c)
+            if not d:
+                continue
+            spec = {"design": c, "inner_dims": [250, 180, 80], "quantity": 1000, "print_method": "none"}
+            if mat == "carton":
+                spec.update(material="carton")
+            else:
+                spec.update(ply=3, flute=flutes[0] if isinstance(flutes, list) and flutes else "B")
+            try:
+                r = pricing.quote(spec, raw, breaks=[1000])
+            except Exception:                                   # a check, never a reason to block the page
+                continue
+            why = [w for w in (r.get("cannot") or []) if isinstance(w, str) and w.startswith(DESIGN_STEP_REASONS)]
+            if why:
+                groups.setdefault((mat, why[0]), []).append(f"{d.get('name') or c} ({c})")
+    for (mat, why), names in groups.items():                    # one line a reason: "<reason>, so brands can't order: a, b and 3 more"
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        out.append({"path": f"capability.designs_by_material.{mat}", "material": mat, "designs": len(names),
+                    "message": f"{MAT_NAMES[mat]}: {why[0].lower() + why[1:]}, so brands can't order {shown}"})
+    return out
+
+
 def onboarding_status(raw):
     """What the page's progress line shows (N4): the needed fields still unanswered, and how many this factory has to answer in all."""
     shown_paths = set(visible_fields(raw, "quote")) | set(visible_fields(raw, "factory"))
@@ -1882,7 +1931,7 @@ def onboarding_status(raw):
     needed = [{"path": p, "label": labels.get(p, p)} for p in todo] + [{"path": p, "label": l} for p, l in extra]
     for n in needed:                                       # 17 Dec (F10, F11): which page each answer is on
         n["view"] = path_view(n["path"])
-    return {"needed": needed, "total": len(mine) + len(extra)}
+    return {"needed": needed, "total": len(mine) + len(extra), "problems": design_problems(raw)}
 
 
 SLAB_VALUE_PATHS = {"operations.die_cut.simple_per_sheet_by_qty", "carton.die_cut.simple_per_sheet_by_qty", "carton.glue_per_box_by_qty", "rigid.cut_per_blank_by_qty"}
