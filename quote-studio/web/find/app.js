@@ -36,7 +36,8 @@ const AT = { sample: 0, sampling: 0, check: 0, proofwait: 1, proof: 1, confirm: 
 const FRESH = {
   phase: 'ask', view: 'brand', thread: [], text: '', product: null, answers: {}, f: {}, rec: null,
   sizeBy: null, sizeOf: 'item', typed: ['', '', ''], asked: null,
-  city: 'Mumbai', cityGiven: false, days: 0, colour: '#2D4F7C', logo: null, logoName: '',
+  city: DEMO ? 'Mumbai' : 'Bengaluru', cityGiven: !DEMO, days: 0,      // real makers: Bengaluru only for now
+  colour: '#2D4F7C', logo: null, logoName: '',
   unpicked: [], declined: [], asks: [], repeat: null, name: '', phone: '', seed: 0,
   makerId: null, stage: null, sampled: false, round: 1, checks: {}, note: '', step: 0, problem: '', monthly: null, factoryId: null,
   own: null,                                              // the design they already have: its files and what they say
@@ -248,6 +249,7 @@ function parse(text) {
   if (/no rush|no hurry|no deadline|flexible/.test(t)) got.days = 0;
   const city = CITIES.find(c => t.includes(c.toLowerCase())) || (/bangalore/.test(t) ? 'Bengaluru' : /bombay/.test(t) ? 'Mumbai' : null);
   if (city) got.city = city;
+  if (!DEMO && got.city && got.city !== 'Bengaluru') { got.city = 'Bengaluru'; toast('We serve Bengaluru only for now'); }
   const colour = [[/\bblack\b|\bink\b|\bnavy\b/, '#172036'], [/\bblue\b/, '#2D4F7C'], [/\brust\b|\bred\b|\borange\b/, '#b94508'], [/\bgreen\b/, '#17794F'], [/\bpink\b|\bblush\b/, '#E7A1A1']].find(([r]) => r.test(t));
   if (colour) { got.colour = colour[1]; got.print_look = 'full'; }
   if (/\bwhite\b/.test(t)) got.board_colour = 'white'; else if (/\bkraft\b|\bbrown\b/.test(t)) got.board_colour = 'kraft';
@@ -405,12 +407,9 @@ function kindMessage(m) {
 }
 function browseCard() {
   const kind = KINDS[S.kind], q = kindSearch(S.kind), { fits } = findMakers(q);
-  const boxes = `<label><span>Boxes</span><input id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Any" value="${S.f.quantity || ''}"></label>`;
   return `<div class="card results"><div class="seg">${Object.entries(KINDS).map(([id, k]) => press('browse', id, id === S.kind, k.label)).join('')}</div>
-    <div class="card-h"><b>${fits.length} makers of ${kind.many}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
-    ${orderInputs(boxes)}
-    ${S.cityGiven && S.city !== 'Bengaluru' ? `<p class="small warn-line">These makers are around Bengaluru. Ask about freight to ${esc(S.city)}.</p>` : ''}
-    <p class="small muted">WhatsApp opens with your message written; you press send. For an instant quotation, type what goes inside below.</p>
+    <div class="card-h"><b>${fits.length} makers of ${kind.many}${S.f.quantity ? ` for ${fmt(S.f.quantity)}` : ''}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
+    <p class="small muted">${served()} For an instant quotation, type what goes inside below. WhatsApp opens with your message written; you press send.</p>
     <ol class="makers">${fits.slice(0, LIST).map(f => makerCard(f, q)).join('')}</ol>
     <p class="small muted"><a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}${S.f.quantity ? `&qty=${S.f.quantity}` : ''}">See the full list</a></p></div>`;
 }
@@ -462,19 +461,6 @@ function ownQuote() {
 }
 const priceNow = () => S.phase === 'own' ? ownQuote() : quoteBox(S.rec.spec, qty(), sizeOk() ? '' : 'It uses a typical size: confirm yours.');
 
-/* the start screen shows both on one example box, worked out like any other */
-const SHOWCASE = { quantity: 1000, spec: { design: '0427', style: 'mailer', material: 'corrugated', ply: 3, flute: 'E', inner_dims: [200, 150, 60], print_method: 'offset', finish: 'matte_lam' } };
-function showcase() {
-  const { fits } = findMakers({ types: ['mailer'], qty: 1000, print: 'offset', finishes: ['matte'], ply: 3, need: Infinity, travel: 0 });
-  const e = quoteFor(SHOWCASE);
-  return `<div class="shows">
-    <div><span class="cap">AI matching</span><b>${fits.length} of ${count()} makers fit</b>
-      <span class="faces">${fits.slice(0, 4).map(f => `<i>${esc(initials(f.m.name))}</i>`).join('')}${fits.length > 4 ? `<i>+${fits.length - 4}</i>` : ''}</span></div>
-    <div><span class="cap">Instant quotation</span><b>${e ? `${span(e.per_box)} a box` : e === null ? 'Ask the makers' : '…'}</b>
-      <span class="small muted">An estimate. The maker confirms it.</span></div>
-  </div><p class="small muted">Example: 1,000 mailer boxes, 20 × 15 × 6 cm, full colour, matte</p>`;
-}
-
 /* ---------- cards ---------- */
 const asChoices = map => Object.entries(map).map(([id, label]) => ({ id, label }));
 const block = (title, body) => `<div class="q-block"><b>${title}</b>${body}</div>`;
@@ -496,7 +482,8 @@ function sizeField() {
 }
 const boxesField = () => `<label class="${S.f.quantity ? '' : 'guess'}"><span>Boxes</span><input id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" value="${qty()}"></label>`;
 /* what every buyer knows, asked right with the makers */
-const orderInputs = (boxes = boxesField()) => `<div class="inputs">${boxes}
+/* the sample factories ship anywhere, so they ask where and by when; the real makers are all in Bengaluru */
+const orderInputs = (boxes = boxesField()) => !DEMO ? (boxes && `<div class="inputs">${boxes}</div>`) : `<div class="inputs">${boxes}
     <label class="${S.cityGiven ? '' : 'guess'}"><span>Deliver to</span><select id="q-city" data-city>${cityOptions()}</select></label>
     <label><span>Needed within</span><select id="q-days" data-days>${[...new Set([0, 10, 15, 30, S.days])].sort((a, b) => a - b).map(v => `<option value="${v}" ${S.days === v ? 'selected' : ''}>${v ? `${v} days` : 'Flexible'}</option>`).join('')}</select></label></div>`;
 /* the answers it rests on, still editable; amber is our estimate */
@@ -748,14 +735,29 @@ function makerCard({ m, moq, ask, confirmed }, q) {
   const name = m.website ? `<a ${tag('website')} target="_blank" rel="noopener" href="${esc(m.website)}">${esc(m.name)}</a>` : esc(m.name);
   return `<li><header><span class="logo" aria-hidden="true">${esc(initials(m.name))}</span><div><b>${name}</b>
       <span class="sub">${esc(m.area)}${m.since ? ` · Since ${m.since}` : ''}</span></div></header>
-    <dl>${m.rating ? stat('Google rating', m.rating, `/5 (${fmt(m.reviews)})`) : stat('Google rating', '-')}
+    ${m.photos ? `<div class="shots">${m.photos.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}${p.by ? ` · Photo: ${esc(p.by)}, Google Maps` : ''}"><img src="${esc(p.url)}" alt="${esc(p.shows)}" loading="lazy" referrerpolicy="no-referrer"></a>`).join('')}</div>` : ''}
+    <dl class="facts">${m.rating ? stat('Google rating', m.rating, `/5 (${fmt(m.reviews)})`) : stat('Google rating', '-')}
       ${moq ? stat('Min order', fmt(moq.v), moq.stated ? '' : 'est.') : stat('Min order', 'Ask')}
       ${lead === 'Ask' ? stat('Lead time', 'Ask') : stat('Lead time', lead.replace(' est.', ''), m.lead.stated ? '' : 'est.')}</dl>
-    <span class="cap">Makes</span>
-    <div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>
+    <span class="cap">${m.known ? 'Known for' : 'Makes'}</span>
+    <div class="cats">${m.known ? m.known.map(t => `<span>${esc(t)}</span>`).join('')
+      : `${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}`}</div>
+    ${[m.design && 'Design help', m.samples && 'Samples', m.delivery && 'Delivery'].some(Boolean)
+      ? `<span class="has">${[m.design && '✓ Design help', m.samples && '✓ Samples', m.delivery && '✓ Delivery'].filter(Boolean).join(' &nbsp; ')}</span>` : ''}
+    ${m.clients ? `<span class="ask">Brands on their site: ${esc(m.clients.slice(0, 3).join(', '))}${m.clients.length > 3 ? ` +${m.clients.length - 3}` : ''}</span>` : ''}
     ${confirmed && S.phase !== 'browse' ? '<em class="best">Fits all they state</em>' : ''}
     ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
-    ${ask.length ? `<span class="ask">Ask: ${esc(ask.join(', '))}</span>` : ''}${contact}</li>`;
+    ${ask.length ? `<span class="ask">Ask: ${esc(ask.join(', '))}</span>` : ''}
+    ${makerMore(m, types)}${contact}</li>`;
+}
+/* the rest, folded: what buyers say, their machines, what they print */
+function makerMore(m, types) {
+  const rows = [['Praise', m.praise], ['Complaints', m.complaints], ['Makes', types.map(MAKES).join(', ')],
+    ['Machines', m.machines?.join(' · ')], ['Printing', m.print?.map(p => E.print_method[p]?.split(',')[0] || (p === 'uv' ? 'UV' : p)).join(', ')],
+    ['Samples', m.samples], ['Design help', m.design], ['Delivery', m.delivery], ['Certificates', m.certs?.join(', ')]].filter(([, v]) => v);
+  return `<details class="more" data-k="mk${m.id}"><summary>More about them</summary>
+    <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v[0].toUpperCase() + v.slice(1))}</dd></div>`).join('')}</dl>
+    ${m.praise || m.complaints ? '<p>Praise and complaints are our summary of their Google reviews.</p>' : ''}</details>`;
 }
 const LIST = 20;
 function realMakers() {
@@ -768,8 +770,8 @@ function realMakers() {
   const open = `<div class="card results ${busy ? 'busy' : ''}">${priceNow()}<div class="card-h"><b>${head}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>${fix}${orderInputs(S.phase === 'own' ? '' : boxesField())}`;
   if (!S.cityGiven) return `${open}<p class="small muted">${fits.length ? 'Choose a city to see them.' : why}</p></div>`;
   return `${open}
-    ${S.city === 'Bengaluru' || !fits.length ? '' : `<p class="small warn-line">These makers are around Bengaluru. Ask about freight to ${esc(S.city)}.</p>`}
-    ${fits.length ? `<p class="small muted">Matched on box type, quantity, print and date. WhatsApp opens with your box written out; you press send${S.phase === 'own' ? ', then attach your files there' : ''}.</p>
+    ${!fits.length && S.days ? `<p class="small muted">${served()}</p>` : ''}
+    ${fits.length ? `<p class="small muted">Matched on box type, quantity and print. ${served()} WhatsApp opens with your box written out; you press send${S.phase === 'own' ? ', then attach your files there' : ''}.</p>
       <ol class="makers">${fits.slice(0, LIST).map(f => makerCard(f, q)).join('')}</ol>
       ${S.phase === 'own' ? '' : `<div class="acts">${btn('download', 'Download the dieline to attach', 'ghost sm')}</div>`}` : ''}
     <p class="small muted">${why ? `Not shown: ${why}. ` : ''}<a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}&qty=${q.qty}">See the full list</a></p></div>`;
@@ -968,8 +970,8 @@ function renderTop() {
     ${S.asks.length ? `<div class="role">${press('brand', '', S.view !== 'maker', 'Brand')}${press('factory', '', S.view === 'maker', 'Factory')}</div>` : ''}`;
 }
 function threadHTML() {
-  if (S.phase === 'ask') return `<div class="hero"><span class="eyebrow">✦ AI sourcing agent for packaging</span><h1>What are you packing?</h1><p>I engineer the board and find factories that can make it. You pick the design.</p>
-    ${DEMO ? '' : `${showcase()}<label class="btn ghost have" for="own">Already have a design? Attach a PDF, photo or video</label><p class="small muted">AI reads it. We don’t save your files.</p>`}</div>`;
+  if (S.phase === 'ask') return `<div class="hero"><span class="eyebrow">✦ AI sourcing agent for packaging${DEMO ? '' : ' · Bengaluru'}</span><h1>What are you packing?</h1>${DEMO ? '<p>I engineer the board and find factories that can make it. You pick the design.</p>'
+    : '<p class="pitch">AI matching as per your specification and instant quotation</p><span class="point" aria-hidden="true">↓</span>'}</div>`;
   if (S.view === 'maker' && S.asks.length) return factoryPage();
   const stop = working() ? S.thread.findIndex(e => e.t === 'rec') : -1;           // the answer follows the work
   const list = stop < 0 ? [...S.thread] : S.thread.slice(0, stop);
@@ -981,8 +983,8 @@ function threadHTML() {
   }).join('')}${stop < 0 ? '' : trace()}</div>`;
 }
 function placeholder() {
-  if (S.phase === 'ask') return 'Try: 1,000 boxes for soy candles, to Pune';
-  if (S.phase === 'own') return 'How many, where?';
+  if (S.phase === 'ask') return 'Try: 1,000 boxes for soy candles';
+  if (S.phase === 'own') return 'How many boxes?';
   if (S.phase === 'browse') return 'What goes inside, how many?';
   if (S.phase === 'order') return `Message ${chosenAsk().q.name}`;
   if (S.phase === 'need') return 'Or type it: “set of 4, by courier, logo”';
@@ -996,7 +998,8 @@ function renderStart() {
   startDrawn = true;
   const starts = DEMO ? `<h2>Or start from a design</h2>
     ${PICK_FAMILIES.map(k => `<button type="button" class="fam" data-act="startFamily" data-v="${k}"><span class="thumb" data-thumb="${familyOf(k).hero}"></span><b>${familyOf(k).label}</b><span>${inFamily(k).length} designs</span></button>`).join('')}`
-    : `<h2>Find manufacturers here</h2><div class="kinds">${Object.entries(KINDS).map(([id, k]) => `<button type="button" class="fam" data-act="browse" data-v="${id}"><span class="thumb" data-thumb="${k.thumb}"></span><b>${k.label}</b><span>${findMakers({ types: k.types, qty: Infinity, print: null, finishes: [], ply: 0, need: Infinity, travel: 0 }).fits.length} makers</span></button>`).join('')}</div>`;
+    : `<div class="upload"><label class="btn ghost have" for="own">Already have a design? Attach a PDF, photo or video</label><p class="small muted">AI reads it. We don’t save your files.</p></div>
+    <h2>Find manufacturers here</h2><div class="kinds">${Object.entries(KINDS).map(([id, k]) => `<button type="button" class="fam" data-act="browse" data-v="${id}"><span class="thumb" data-thumb="${k.thumb}"></span><b>${k.label}</b><span>${findMakers({ types: k.types, qty: Infinity, print: null, finishes: [], ply: 0, need: Infinity, travel: 0 }).fits.length} makers</span></button>`).join('')}</div>`;
   $('examples').innerHTML = starts;
   fillThumbs();
 }
@@ -1231,6 +1234,7 @@ document.addEventListener('click', e => {
   if (document.activeElement?.matches(HALF_TYPED)) document.activeElement.blur();   // read it first
   ACT[t.dataset.act]?.(t.dataset.v);
 });
+document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'ask') grow();
