@@ -796,40 +796,58 @@ const days = l => {
 const initials = n => n.replace(/\(.*?\)/g, '').split(/\s+/).filter(w => /^[a-z0-9]/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 const MAKES = t => { const w = TYPE_WORDS[t]?.[1] || `${t.replace(/_/g, ' ')}${t.endsWith('s') ? '' : 's'}`; return `${w[0].toUpperCase()}${w.slice(1)}`; };
 const SHOWN = 3;                                                     // box types named on a card
-function makerCard({ m, moq, ask, confirmed }, q, p) {      // p: their instant quote, which settles minimum, days and fit
-  if (p) { ask = []; confirmed = false; if (p.min_qty) moq = { v: p.min_qty, stated: true }; }
-  const tag = how => `data-contact="${how}" data-maker="${m.id}"`;
-  const contact = m.whatsapp ? `<a class="btn sm" ${tag('whatsapp')} target="_blank" rel="noopener" href="https://wa.me/91${m.whatsapp}?text=${encodeURIComponent(message(m, q) + quoteLine(m, q))}">WhatsApp</a>`
-    : m.phone ? `<a class="btn sm" ${tag('call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
+/* the WhatsApp mark: a speech bubble with a handset in it */
+const WA_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M21 11.5a8.4 8.4 0 0 1-12.3 7.400L3 21l2.100-5.700A8.400 8.400 0 1 1 21 11.500z"/><path fill="currentColor" transform="translate(7.300 6.300) scale(.42)" d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.700c.1 1 .4 1.900.7 2.800a2 2 0 0 1-.5 2.100L8.100 9.900a16 16 0 0 0 6 6l1.300-1.300a2 2 0 0 1 2.100-.400c.9.300 1.800.600 2.800.700a2 2 0 0 1 1.700 2z"/></svg>';
+const contactTag = (m, how) => `data-contact="${how}" data-maker="${m.id}" target="_blank" rel="noopener"`;
+const contactLink = (m, q) => m.whatsapp ? `<a class="btn sm wa" ${contactTag(m, 'whatsapp')} href="https://wa.me/91${m.whatsapp}?text=${encodeURIComponent(message(m, q) + quoteLine(m, q))}">${WA_ICON}WhatsApp</a>`
+  : m.phone ? `<a class="btn sm" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
+const portfolioLink = m => m.portfolio ? `<a class="btn sm ghost" ${contactTag(m, 'portfolio')} href="${esc(m.portfolio)}">Portfolio ↗</a>` : '';
+const nameLink = m => m.website ? `<a ${contactTag(m, 'website')} href="${esc(m.website)}">${esc(m.name)}</a>` : esc(m.name);
+const shotsOf = m => m.photos ? `<div class="shots">${m.photos.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}${p.by ? ` · Photo: ${esc(p.by)}, Google Maps` : ''}"><img src="${esc(p.url)}" alt="${esc(p.shows)}" loading="lazy" referrerpolicy="no-referrer"></a>`).join('')}</div>` : '';
+/* what is known of them; what isn't is left off */
+function facts(m, moq, p) {
   const stat = (label, value, note = '') => `<div><dt>${label}</dt><dd>${value}${note ? ` <i>${note}</i>` : ''}</dd></div>`;
-  const lead = p?.lead_days ? `${Math.ceil(p.lead_days)} days` : days(m.lead), types = Object.keys(m.types).sort((a, b) => q.types.includes(b) - q.types.includes(a));
-  const name = m.website ? `<a ${tag('website')} target="_blank" rel="noopener" href="${esc(m.website)}">${esc(m.name)}</a>` : esc(m.name);
-  return `<li><header><span class="logo" aria-hidden="true">${esc(initials(m.name))}</span><div><b>${name}</b>
-      <span class="sub">${esc(m.area)}${m.since ? ` · Since ${m.since}` : ''}</span></div></header>
-    ${m.photos ? `<div class="shots">${m.photos.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}${p.by ? ` · Photo: ${esc(p.by)}, Google Maps` : ''}"><img src="${esc(p.url)}" alt="${esc(p.shows)}" loading="lazy" referrerpolicy="no-referrer"></a>`).join('')}</div>` : ''}
+  const lead = p?.lead_days ? `${Math.ceil(p.lead_days)} days` : days(m.lead);
+  return `<dl class="facts">${m.rating ? stat('Google rating', m.rating, `/5 (${fmt(m.reviews)})`) : ''}
+    ${moq ? stat('Min order', fmt(moq.v), moq.stated ? '' : 'est.') : ''}
+    ${lead === 'Ask' ? '' : stat('Lead time', lead.replace(' est.', ''), p?.lead_days || m.lead.stated ? '' : 'est.')}</dl>`;
+}
+const whoHead = m => `<header><span class="logo" aria-hidden="true">${esc(initials(m.name))}</span><div><b>${nameLink(m)}</b>
+    <span class="sub">${esc(m.area)}${m.since ? ` · Since ${m.since}` : ''}</span></div></header>`;
+const offers = m => [m.design && '✓ Design help', m.samples && '✓ Samples', m.delivery && '✓ Delivery'].filter(Boolean).join(' &nbsp; ');
+const typesOf = (m, q) => Object.keys(m.types).sort((a, b) => q.types.includes(b) - q.types.includes(a));
+const listed = new Map();                                            // what each card was drawn from, for its profile
+function makerCard({ m, moq, confirmed }, q, p) {      // p: their instant quote, which settles minimum, days and fit
+  if (p) { confirmed = false; if (p.min_qty) moq = { v: p.min_qty, stated: true }; }
+  listed.set(m.id, { m, moq, q, p });
+  const types = typesOf(m, q);
+  return `<li>${whoHead(m)}
+    ${shotsOf(m)}
     ${p ? quoteTag(p, q.qty) : ''}
-    <dl class="facts">${m.rating ? stat('Google rating', m.rating, `/5 (${fmt(m.reviews)})`) : stat('Google rating', '-')}
-      ${moq ? stat('Min order', fmt(moq.v), moq.stated ? '' : 'est.') : stat('Min order', 'Ask')}
-      ${lead === 'Ask' ? stat('Lead time', 'Ask') : stat('Lead time', lead.replace(' est.', ''), p?.lead_days || m.lead.stated ? '' : 'est.')}</dl>
+    ${facts(m, moq, p)}
     <span class="cap">${m.known ? 'Known for' : 'Makes'}</span>
     <div class="cats">${m.known ? m.known.map(t => `<span>${esc(t)}</span>`).join('')
       : `${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}`}</div>
-    ${[m.design && 'Design help', m.samples && 'Samples', m.delivery && 'Delivery'].some(Boolean)
-      ? `<span class="has">${[m.design && '✓ Design help', m.samples && '✓ Samples', m.delivery && '✓ Delivery'].filter(Boolean).join(' &nbsp; ')}</span>` : ''}
-    ${m.clients ? `<span class="ask">Brands on their site: ${esc(m.clients.slice(0, 3).join(', '))}${m.clients.length > 3 ? ` +${m.clients.length - 3}` : ''}</span>` : ''}
+    ${offers(m) ? `<span class="has">${offers(m)}</span>` : ''}
     ${confirmed && S.phase !== 'browse' ? '<em class="best">Fits all they state</em>' : ''}
     ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
-    ${ask.length ? `<span class="ask">Ask: ${esc(ask.join(', '))}</span>` : ''}
-    ${makerMore(m, types)}${contact}</li>`;
+    <div class="mk-acts">${btn('profile', 'Profile', 'sm ghost', m.id)}${portfolioLink(m)}${contactLink(m, q)}</div></li>`;
 }
-/* the rest, folded: what buyers say, their machines, what they print */
-function makerMore(m, types) {
-  const rows = [['Praise', m.praise], ['Complaints', m.complaints], ['Makes', types.map(MAKES).join(', ')],
-    ['Machines', m.machines?.join(' · ')], ['Printing', m.print?.map(p => E.print_method[p]?.split(',')[0] || (p === 'uv' ? 'UV' : p)).join(', ')],
-    ['Samples', m.samples], ['Design help', m.design], ['Delivery', m.delivery], ['Certificates', m.certs?.join(', ')]].filter(([, v]) => v);
-  return `<details class="more" data-k="mk${m.id}"><summary>More about them</summary>
-    <dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v[0].toUpperCase() + v.slice(1))}</dd></div>`).join('')}</dl>
-    ${m.praise || m.complaints ? '<p>Praise and complaints are our summary of their Google reviews.</p>' : ''}</details>`;
+/* everything we hold on a maker: what buyers say, their machines, what they print, the brands they name */
+function showProfile(id) {
+  const { m, moq, q, p } = listed.get(id);
+  const rows = [['Known for', m.known?.join(' · ')], ['Makes', typesOf(m, q).map(MAKES).join(', ')],
+    ['Praise', m.praise], ['Complaints', m.complaints], ['Buyers warn', m.warns.join(', ')],
+    ['Machines', m.machines?.join(' · ')], ['Printing', m.print?.map(x => E.print_method[x]?.split(',')[0] || (x === 'uv' ? 'UV' : x)).join(', ')],
+    ['Samples', m.samples], ['Design help', m.design], ['Delivery', m.delivery], ['Certificates', m.certs?.join(', ')],
+    ['Brands on their site', m.clients?.join(', ')]].filter(([, v]) => v);
+  const box = $('profile');
+  box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
+    ${whoHead(m)}${shotsOf(m)}${p ? quoteTag(p, q.qty) : ''}${facts(m, moq, p)}
+    <dl class="rows">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v[0].toUpperCase() + v.slice(1))}</dd></div>`).join('')}</dl>
+    ${m.praise || m.complaints ? '<p class="small muted">Praise and complaints are our summary of their Google reviews.</p>' : ''}
+    <div class="mk-acts">${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}${contactLink(m, q)}</div></div></div>`;
+  box.showModal(); box.scrollTop = 0;
 }
 const LIST = 20;
 function realMakers() {
@@ -1211,6 +1229,8 @@ const ACT = {
   showDie: () => { UI.show = 'die'; dieShown = ''; renderStage(); window.scrollTo(0, 0); },
   closed: () => { UI.closed = !UI.closed; renderStage(); },
   rigidTab: v => { UI.rigidTab = v; drawDie(); },
+  profile: v => showProfile(+v),
+  closeProfile: () => $('profile').close(),
   family: v => { UI.family = v; render(); },
   design: v => { UI.picking = false; if (v !== S.f.design) setField('design', v); else render(); },
   redesign: () => { UI.picking = true; render(); },
@@ -1313,6 +1333,7 @@ document.addEventListener('click', e => {
   if (document.activeElement?.matches(HALF_TYPED)) document.activeElement.blur();   // read it first
   ACT[t.dataset.act]?.(t.dataset.v);
 });
+$('profile').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });     // a tap outside closes it
 document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
 document.addEventListener('input', e => {
   const t = e.target;
