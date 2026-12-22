@@ -1975,6 +1975,13 @@ def job_charges(q, fields):
                 if isinstance(want, (int, float)) and not isinstance(want, bool) and 0 <= want <= 10_000_000 and not o.get("reused"):
                     o["inr"], o["job"] = round(want), True
         b["one_time_total"] = round(sum(o.get("inr") or 0 for o in b.get("one_time") or []), 2)
+        if b.get("qty"):                                  # 22 Dec (live check No. 11): the landed price follows the typed charges
+            b["landed_per_box"] = round(b["per_box"] + b["one_time_total"] / b["qty"], 2)
+    sel, t = q.get("selected"), q.get("terms")
+    if sel and isinstance(t, dict) and isinstance(t.get("gst_pct"), (int, float)):     # ...and so do the order totals the working shows
+        order = sel["order_value"] + sel["one_time_total"] + (t.get("freight") or 0)
+        t.update({"total_before_gst": round(order), "gst": round(order * t["gst_pct"] / 100),
+                  "total_with_gst": round(order * (1 + t["gst_pct"] / 100))})
 
 
 def h_maker_test(m, body):

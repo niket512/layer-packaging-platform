@@ -2179,7 +2179,12 @@ function paperBfEditor(path, val) {
   const save = t => { setp(S.draft, path, t); setp(S.draft, 'materials.paper_bf_whole', true); saveDraft(); livePreview(); };
   const used = new Set();
   Object.keys(get(S.draft, 'materials.papers_stocked.kraft') || {}).forEach(bf => used.add(String(bf)));      // 19 Dec (BOARD_FROM_STOCK): boards are built from the stocked BFs
-  const bfs = Object.keys(tab).sort((x, y) => x - y);
+  // 22 Dec (No. 9): only the BFs the factory stocks (Factory → Papers you stock) get a price row, plus any BF an offered board grade is built from
+  const gradeBf = new Set();
+  for (const g of Object.values(get(S.draft, 'materials.grades') || {})) if (g && g.offered !== false)
+    for (const lay of [g, g.ply5, g.ply7, g.ply9]) if (lay)      // the 3-ply layup, then the 5-, 7- and 9-ply ones
+      for (const l of ['top', 'medium', 'inner', 'middle', 'middle2']) if (typeof lay[`${l}_bf`] === 'number') gradeBf.add(String(lay[`${l}_bf`]));
+  const bfs = Object.keys(tab).filter(bf => !used.size || used.has(bf) || gradeBf.has(bf)).sort((x, y) => x - y);
   const rows = bfs.map(bf => {
     const warn = el('span', { class: 'bfwarn small' });
     const inp = el('input', { type: 'number', step: 'any', min: 0, value: tab[bf] ?? '', placeholder: '–', 'aria-label': `${bf} BF kraft, rupees per kg of paper`, class: cellBad(`${path}.${bf}`),
@@ -2197,7 +2202,7 @@ function paperBfEditor(path, val) {
   const missing = [...used].filter(b => !(b in tab)).sort((x, y) => x - y);
   const next = b => { const up = bfs.filter(x => Number(x) >= Number(b)); return up.length ? up[0] : bfs[bfs.length - 1]; };
   const upd = fmtDateLong(get(S.draft, 'materials.rates_updated'));
-  const bulk = d => { const t = { ...(get(S.draft, path) || {}) }; for (const k of Object.keys(t)) if (t[k] != null) t[k] = Math.max(0, Math.round((Number(t[k]) + d) * 100) / 100); save(t); render(); };
+  const bulk = d => { const t = { ...(get(S.draft, path) || {}) }; for (const k of bfs) if (t[k] != null) t[k] = Math.max(0, Math.round((Number(t[k]) + d) * 100) / 100); save(t); render(); };
   const bulkBar = gridView() && bfs.length ? el('span', { class: 'bulk', role: 'group', 'aria-label': 'Change every BF price' },
     el('span', { class: 'muted small' }, 'All BF'), [[-1, '−₹1'], [1, '+₹1']].map(([d, t]) => el('button', { type: 'button', class: 'chip', onclick: () => bulk(d) }, t))) : null;
   const bfHead = gridView() ? sheetHeadRow(['Grade', 'Price', 'Unit', ''], 'bfhead') : null;
@@ -2421,10 +2426,13 @@ function setMachine(m, on) {
   } else setp(S.draft, tk.path, on);
   saveDraft(); livePreview(); render();
 }
+const SHEET_LIMIT_OPS = ['cutter_creaser', 'slotter', 'creaser', 'printer_slotter'];      // the operations whose "Largest sheet" the catalogue lists under Quotation
 function machineCards(type, secId) {
   const need = impliedOps(), ops = S.draft.operations || {}, carton = madeTypes().includes('carton');
   // 16 Dec (user: "only one machine is coming"): every machine is a tick the factory answers, not only the ones its designs need
-  const list = S.cat.machines[type].filter(m => type !== 'corrugated' || !(m.key === 'window_patch' && carton));
+  // 22 Dec (No. 25): a slotting machine's largest sheet is a capability: asked here on its card, not under Quotation
+  const list = S.cat.machines[type].filter(m => type !== 'corrugated' || !(m.key === 'window_patch' && carton))
+    .map(m => type === 'corrugated' && SHEET_LIMIT_OPS.includes(m.key) && !m.limits.length ? { ...m, limits: [`operations.${m.key}.max_sheet_mm`] } : m);
   const bk = get(S.draft, 'capability.carton_backings') || [];
   if (type === 'carton' && !bk.includes('card') && bk.includes('flute'))           // 16 Dec: card-carton machines don't apply to cartons on flute
     for (let i = list.length - 1; i >= 0; i--) if (String(list[i].tick.path).startsWith('carton.')) list.splice(i, 1);
@@ -2438,7 +2446,7 @@ function machineCards(type, secId) {
   const box = el('div', { class: 'ops optoggles wide' }, list.map(m => {
     const on = machineOn(m);
     const limits = on && m.limits.length ? el('div', { class: 'oplimit', onclick: e => { if (e.target.tagName !== 'INPUT') e.preventDefault(); } },     // inside the label: never toggles it
-      m.limits.map(p => { const f = fieldOf(p); return fieldInput(p, f[1].replace(/^(Machine line|Folder-gluer|Flat die|Board cutter|V-groover|Guillotine|Digital cutter): /, ''), f[2], f[3]); })) : null;
+      m.limits.map(p => { const f = fieldOf(p); return fieldInput(p, f[1].replace(/^(Machine line|Folder-gluer|Flat die|Board cutter|V-groover|Guillotine|Digital cutter|Cutter-creaser \\(rotary\\)|Slotter|Creaser|Printer-slotter): /, ''), f[2], f[3]); })) : null;
     return el('label', { class: 'opcard optoggle' + (on ? ' on' : ''), 'data-machine': m.key, 'data-path': m.tick.path },
       el('input', { type: 'checkbox', checked: on, 'aria-label': `We run ${m.label}`, onchange: e => setMachine(m, e.target.checked) }),
       el('span', {}, el('span', { class: 'lrow' }, el('b', {}, m.label), infoBtn(m.tick.path, m.label)),
@@ -3324,6 +3332,7 @@ const rangeable = path => (S.cat.box_rate_roots || []).some(r => path.startsWith
 function rangeLines(path, label, build) {
   const sp = rangeSpec(path), items = sp.get().map(x => [x, false]), pend = pendRange.get(path);
   if (pend) items.push([pend, true]);
+  items.sort((a, b) => Number(a[0].min_qty) - Number(b[0].min_qty));      // 22 Dec (No. 16): labels follow the sorted order
   const note = items.length ? `up to ${num(Number(items[0][0].min_qty) - 1)}` : '1+';
   const prevOf = i => (i ? items[i - 1][0][sp.key] : get(S.draft, path));
   const plus = el('button', { type: 'button', class: 'linkbtn qplus', 'aria-label': `Add a range to ${label}`, onclick: () => {
@@ -3391,7 +3400,7 @@ function cfgSheet(cols, defs, { first = 'Item', minOnce = new Set() } = {}) {
     const rowEl = () => row.rowEl;
     for (const [col, [path, unit, when]] of Object.entries(d.cells)) {
       if (when && !shown(when)) continue;
-      row.cells[col] = numCell(path, `${d.label}, ${col}`, rowEl, unit); row.paths.push(path);
+      row.cells[col] = numCell(path, `${d.label}, ${(cols.find(c => c.k === col)?.title || col)}`, rowEl, unit); row.paths.push(path);
     }
     if (d.per) row.cells.per = el('div', { class: 'stc stfix' }, d.per);
     if (d.min && !minOnce.has(d.min)) { minOnce.add(d.min); row.cells.min = numCell(d.min, `${d.label}, minimum for a job`, rowEl); row.paths.push(d.min); }
@@ -3580,7 +3589,7 @@ function opSheet(run) {
     const mk = MIN_ON_CARD[g.op];
     if ((F.setup || runPath) && mk) { row.cells.min = numCell(`step_minimums.${mk}`, `${o.label}, minimum for a job`, rowEl); used.add('min'); row.paths.push(`step_minimums.${mk}`); }
     row.info = `${base}.${runPath ? runPath.split('.').pop() : (F.setup ? 'setup' : Object.keys(F)[0])}`;
-    for (const [l, i] of g.items) if (!FIELD_COL[l.field] && !['per_1000', 'per_sheet', 'per_kg', 'per_box'].includes(l.field)) more.push([l, i]);
+    for (const [l, i] of g.items) if (!FIELD_COL[l.field] && !['per_1000', 'per_sheet', 'per_kg', 'per_box'].includes(l.field) && l.field !== 'max_sheet_mm') more.push([l, i]);      // 22 Dec (No. 25): the largest sheet lives on the machine card in Factory
     rows.push(row);
   }
   const out = [];
@@ -3604,7 +3613,7 @@ function opBlocks(run) {
     if (!need.has(g.op)) continue;
     if (!ops[g.op]?.offered && !RATE_ONLY_OPS.has(g.op)) { missing = true; continue; }
     const o = S.cat.operations.find(x => x.key === g.op);
-    const items = g.items.filter(([l]) => !(CUT_OPS.includes(g.op) && l.field === 'per_kg'));
+    const items = g.items.filter(([l]) => !(CUT_OPS.includes(g.op) && l.field === 'per_kg') && l.field !== 'max_sheet_mm');      // 22 Dec (No. 25): the largest sheet lives on the machine card in Factory
     const kids = items.map(([l, idle]) => { const f = fieldInput(l.path, l.label.replace(`${o.label}: `, ''), l.unit, ''); return f && idle ? greyOut(f) : f; }).filter(Boolean);
     if (items.some(([l]) => ['setup', 'per_1000', 'per_sheet'].includes(l.field))) { const m = stepMin(g.op); if (m) kids.push(items.every(([, i]) => i) ? greyOut(m) : m); }
     if (kids.length) out.push(el('div', { class: 'opcard on' }, o.label === grpTitle ? null : el('div', { class: 'ophead' }, el('b', {}, o.label)), rowsGrid(kids, 'opgrid')));
@@ -3675,6 +3684,7 @@ function treeQty(l, idle) {
   const lines = extras.map(x => [x, false]);
   const pend = pendQ.get(l.path);
   if (pend) lines.push([pend, true]);
+  lines.sort((a, b) => Number(a[0].min_qty) - Number(b[0].min_qty));      // 22 Dec (No. 16): labels follow the sorted order; the saved list is sorted the same way
   const nextFrom = i => (lines[i + 1] ? Number(lines[i + 1][0].min_qty) : null);
   const lab1 = first.querySelector('.lrow');
   if (lab1) {
@@ -5180,6 +5190,7 @@ function saveDieButton(q) {
 // factory in this browser; the lead text and photos stay in memory only.
 const TEST_SIZE = { corrugated: [250, 180, 80, 1000], carton: [60, 60, 150, 2000], rigid: [200, 150, 60, 500] };
 const MAGNET_BOXES = new Set(['R-BOOK', 'R-FOLD', 'R-DOOR']);      // rigid boxes with a hinged flap or doors for magnets
+const closureFits = design => c => !['magnet', 'magnet_ribbon'].includes(c) || MAGNET_BOXES.has(design);      // 22 Dec (A3c): the engine fits a magnet pair or the pair with ribbon only in a hinged flap (RIGID_FLAP)
 const TEST_FIRST = { corrugated: ['0427', '0201'], carton: ['TUCK', '0427'], rigid: ['R-LID', 'R-BOOK'] };
 const TEST_STYLES = { corrugated: ['mailer', 'rsc', 'tuck_end', 'crash_lock', 'hsc', 'fol', 'telescope', 'tray', 'sleeve'],
   carton: ['tuck_end', 'crash_lock', 'sleeve', 'tray', 'mailer', 'telescope'] };
@@ -5194,7 +5205,7 @@ const MM_IN = 25.4;
 function withInches(t) {
   const m = String(t ?? '').match(/^([\d.,]+(?: × [\d.,]+)*) mm(.*)$/);
   if (!m) return t;
-  const ins = m[1].split(' × ').map(x => +(Number(x.replace(/,/g, '')) / MM_IN).toFixed(2));
+  const ins = m[1].split(' × ').map(x => { const n = Number(x.replace(/,/g, '')) / MM_IN; return +n.toFixed(n < 0.1 ? 3 : 2); });      // 22 Dec (No. 30): a board thickness (0.4 mm = 0.016 in) needs a third decimal
   return `${m[1]} mm (${ins.join(' × ')} in)${m[2]}`;
 }
 // UNITS_MATRIX: the size as the factory typed it, while it still matches the mm in the form (any other change drops it)
@@ -5254,7 +5265,7 @@ function testState() {
   if (type === 'rigid') {
     t.greyboard_mm = to.greyboards.includes(Number(t.greyboard_mm)) ? Number(t.greyboard_mm) : greyDefault(to.greyboards, [t.l, t.w, t.h]);
     t.wrap = keep(t.wrap, to.wraps, to.wraps.includes('art') ? 'art' : to.wraps[0]);
-    const clos = to.closures.filter(c => c !== 'magnet' || MAGNET_BOXES.has(t.design));
+    const clos = to.closures.filter(closureFits(t.design));
     t.closure = keep(t.closure, clos, keep({ 'R-BOOK': 'magnet', 'R-FOLD': 'magnet', 'R-DOOR': 'magnet', 'R-DRAW': 'ribbon' }[t.design] || 'none', clos, 'none'));
     t.insert = keep(t.insert, to.inserts, 'none');
     t.board_kind = keep(t.board_kind, to.board_kinds || ['greyboard'], 'greyboard');
@@ -5289,7 +5300,10 @@ function testState() {
   }
   const noColour = o.max_colours === 0 && t.prints.includes('none');      // S11: "Colours at most 0" opens on No print
   t.print_method = keep(t.print_method, t.prints, noColour ? 'none' : t.prints.find(p => p !== 'none') || 'none');
-  t._maxCol = t.print_method === 'digital' ? 4 : Math.max(1, Math.min(9, o.max_colours || 4));
+  const posN = v => (typeof v === 'number' && v > 0) ? v : null;      // 22 Dec (No. 20): colours at most for this box type and print method, as the Factory page sets them
+  const typeCol = posN(Number(get(S.draft, type === 'carton' ? 'carton.max_colours' : type === 'rigid' ? 'rigid.max_colours' : 'capability.max_colours'))) ?? o.max_colours;
+  const methCol = posN(Number(get(S.draft, `capability.max_colours_by_method.${type}.${t.print_method}`))) ?? typeCol;
+  t._maxCol = t.print_method === 'digital' ? 4 : Math.max(1, Math.min(9, methCol || 4));
   if (t.print_method === 'none') t.print_colours = 0;
   else t.print_colours = Math.min(t._maxCol, Math.max(1, Number(t.print_colours) || (type === 'corrugated' ? 1 : 4)));
   t.finish = keep(t.finish, o.finishes, 'none');
@@ -5793,7 +5807,7 @@ function testForm(t) {
   ];
   let boardGroup;
   if (type === 'rigid') {
-    const clos = to.closures.filter(c => c !== 'magnet' || MAGNET_BOXES.has(t.design));
+    const clos = to.closures.filter(closureFits(t.design));
     const grades = boardGrades(to, t);
     if (!grades.some(b => b.i === t.board_grade)) delete t.board_grade;
     boardGroup = [
@@ -6468,7 +6482,7 @@ function buildDetails(q) {
       const by = q.debug_by_qty || {}, qtys = Object.keys(by).map(Number).sort((a, b) => a - b);
       const work = el('div', {});
       const draw = n => {                              // one quantity's working; the toggles pick which
-        const secs = by[String(n)] || q.debug;
+        const secs = (by[String(n)] || q.debug);
         const varsOf = x => el('div', { class: 'eqsec' }, el('h3', { class: 'section-h' }, x.title),     // 13 Dec: symbol, meaning, value, where it comes from
           el('table', { class: 'eqvars' }, el('colgroup', {}, ['v1', 'v2', 'v3', 'v4'].map(c => el('col', { class: c }))), el('thead', {}, el('tr', {}, ['Variable', 'Meaning', 'Value', 'Source'].map(h => el('th', {}, h)))),
             el('tbody', {}, x.vars.map(r => el('tr', { class: /^Your input/.test(r[3]) ? 'vown' : '' },

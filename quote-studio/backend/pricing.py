@@ -3468,8 +3468,18 @@ def board_build(s, rc):
             "inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers), 3),
             "corr_inr_m2": round(sum(l["gsm"] / 1000 * l["per_kg"] for l in layers if l["corrugated"]), 3),
             "grade_factor": round(paper_gsm / std_gsm, 3) if std_gsm else 1.0,
-            "label": f"{ply}-ply {wall_name(ply, flute)}-flute, {name} grade, " +
-                     "/".join(f"{l.get('flat_gsm', l['gsm']):g}" for l in layers if l['role'] != 'Starch') + " GSM" + _bs_note(layers, litholam)}
+            "label": _board_label(ply, flute, name, layers, litholam)}
+
+
+def _board_label(ply, flute, name, layers, litholam):
+    """22 Dec (live check No. 18): the board as one line. A grade named by its strength ("BS 6 kg/cm² · 180/100/140 GSM") says the
+    strength it was built for, then what these papers give, never the GSM twice ("…BS 6 … BS about 9.0" read as a contradiction)."""
+    gsms = "/".join(f"{l.get('flat_gsm', l['gsm']):g}" for l in layers if l['role'] != 'Starch') + " GSM"
+    note = _bs_note(layers, litholam)
+    if str(name).startswith("BS ") and " · " in str(name):
+        target = str(name).split(" · ")[0]
+        return f"{ply}-ply {wall_name(ply, flute)}-flute, built for {target}, {gsms}" + note.replace(", BS about", "; these papers give about BS", 1)
+    return f"{ply}-ply {wall_name(ply, flute)}-flute, {name} grade, {gsms}{note}"
 
 
 def wall_name(ply, flute):
@@ -8055,6 +8065,8 @@ def _debug_trace_rigid(out, s, rc):
             return f"{q:,} boxes × {f(c['glue_m2'], 4)} m² wrapped and lined × ₹{c['glue_rate']:g}/m²"
         if r["op"] == "Lining":
             return "section 5" + (", with fitting" if c["fit_in"] else "")
+        if r["op"] == "Print wraps" and str(r.get("note") or "").endswith("-colour rate"):     # 22 Dec (live check A2): the ₹ a box rate, as priced
+            return f"{q:,} boxes × {r['note'].split(',')[0]}"
         if r["op"] == "Rejected at QC" and c["reject_pct"]:
             return f"{rs((r.get('run_inr') or 0) * 100 / c['reject_pct'], 0)} cost so far × {c['reject_pct']:g}%"
         su, rn, u = r.get("setup_inr") or 0, r.get("run_inr") or 0, r.get("units") or 0

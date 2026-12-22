@@ -1721,7 +1721,11 @@ def factory_paths():
             out |= {f[0] for f in sec["fields"] if f[0] not in ("carton.boards", "rigid.boards")}       # shared tables: split below
     for ms in MACHINES.values():
         out |= {m["tick"]["path"] for m in ms}
+    out |= {f"operations.{k}.max_sheet_mm" for k in SHEET_LIMIT_OPS}      # 22 Dec (live check No. 25): asked on the machine card
     return out
+
+
+SHEET_LIMIT_OPS = ("cutter_creaser", "slotter", "creaser", "printer_slotter")     # the corrugated machines whose largest sheet Factory asks
 
 
 # 22 Dec (live check N1): parts of a Factory path that Quotation prices (a stocked paper's own GSM prices); they publish with prices
