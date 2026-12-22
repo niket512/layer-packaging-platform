@@ -29,6 +29,8 @@ const TRANSIT = { Bengaluru: 1, Chennai: 2, Hyderabad: 2, Mumbai: 3, Pune: 3, De
 export const transit = city => TRANSIT[city] ?? 4;
 export const PRINTS = { none: 'No print', logo: 'Logo', full: 'Full colour' };
 export const USAGE = { courier: 'By courier', retail: 'On a shelf', gift: 'As a gift', bulk: 'In bulk' };
+export const USED = { courier: 'Courier', retail: 'Shelf', gift: 'Gift', bulk: 'Bulk' };     // Quote Studio's words
+export const UNITS = { in: 25.4, cm: 10, mm: 1 };
 export const EXTRAS = { foil: 'Foil', spot_uv: 'Spot UV', cold_foil: 'Cold foil', emboss: 'Emboss', deboss: 'Deboss', metallic_ink: 'Metallic ink', metallic_paper: 'Metallic paper', raised_uv: 'Raised UV', textured: 'Textured' };
 export const FEATURES = { window: 'Window', handle_holes: 'Handle holes', tear_strip: 'Tear strip', vents: 'Air vents' };
 export const PRODUCTION = ['Board cut', 'Printed', 'Formed', 'Quality checked', 'Dispatched'];

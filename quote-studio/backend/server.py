@@ -2863,7 +2863,7 @@ H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, market=market, pricing=
                     get_brief=get_brief, get_maker=get_maker, brief_view=brief_view, whatsapp_for=whatsapp_for, estimate=estimate,
                     cheapest=cheapest, config=config, apply_set=apply_set, geometry=geometry, maker_meta=maker_meta,
                     shipper_offer=shipper_offer, material_swap=material_swap,
-                    test_brief=test_brief, test_options=test_options, design_in_material=design_in_material,      # find_market.py
+                    test_brief=test_brief, test_options=test_options, design_in_material=design_in_material, set_scope=set_scope,   # find_market.py
                     rate_card=lambda b: market.union_card(db) if market.is_market(b) else pricing.full_rate_card(db.maker_get(b["maker_id"])["data"])
                     if b.get("maker_id") and db.maker_get(b["maker_id"]) else None)
 

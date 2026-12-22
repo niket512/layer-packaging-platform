@@ -18,9 +18,10 @@ limited to what a demo factory runs, and `makers`, `limits` and `scarce` come ba
 POST /api/find/read  {files: [{name, data_url}]} → {read} what the brand's own dieline, artwork, sketch or sample
                      photos say about their box, or {read: null, why}. One AI call. The files are not stored.
 
-POST /api/find/quotes {spec, quantity} → {quotes: [{maker, per_box, order, one_time, gst_pct, lead_days, min_qty,
-                    below_min, basis}]}: one for each listed maker with a published rate card that can make this box,
-                    cheapest first. No rates or cost lines. No general figure.
+POST /api/find/quotes {fields} → {quotes: [{maker, per_box, order, one_time, priced, gst_pct, lead_days, min_qty,
+                    below_min, basis}]}: `fields` is what the brand said, the same inputs as the factory's own page.
+                    One quote for each listed maker with a published rate card that can make it, priced as that page
+                    prices it, cheapest first. No rates or cost lines. No general figure.
 """
 import base64
 import re
@@ -76,35 +77,51 @@ def _demo(H):
 # 22 Dec (user): no general figure. A maker on the list quotes only from its own rate card in Quote Studio, priced
 # as the /market/ flow prices it. {the factory's Quote Studio link: its number in web/find/makers.json}
 QUOTING = {"svt-prints": 1, "ascella": 9}
-SPEC_KEYS = ("design", "style", "inner_dims", "material", "backing", "carton_board", "carton_gsm", "greyboard_mm",
-             "ply", "flute", "strength", "print_method", "print_colours", "print_sides", "finish", "extras",
-             "features", "insert", "wrap", "closure", "inside_wrap", "board_colour", "kraft_shade")
+# what a brand can say on the factory's own page (/b/<slug>); anything else is left to the factory's card
+INPUTS = ("design", "material", "backing", "carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure", "inside_wrap",
+          "inner_dims", "quantity", "usage", "weight_band", "ply", "flute", "strength", "board_colour", "kraft_shade",
+          "print_look", "print_method", "print_colours", "pantone", "print_sides", "lam_sides", "finish", "extras", "features")
+
+
+def _priced(eff, qd):
+    """What the factory priced, where the brand left it to them: its board and print."""
+    pm = eff.get("print_method")
+    how = "no print" if pm in (None, "none") else f"{'flexo' if pm == 'flexo' else pm} print"
+    return f"{qd['board']['label'].split(',')[0].split(' · ')[0]}, {how}"
 
 
 @_route("POST", r"/api/find/quotes")
 def quotes(_, body, H):
-    body = body or {}
-    spec, qty = body.get("spec"), body.get("quantity")
+    given = (body or {}).get("fields")
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
-    size = spec.get("inner_dims") if isinstance(spec, dict) else None
-    if not (isinstance(size, list) and len(size) == 3 and all(num(v, 10, 1500) for v in size) and num(qty, 50, 1_000_000)):
-        raise H.ApiError(400, "Give the size in mm and how many boxes (50 or more)")
+    size, qty = (given.get("inner_dims"), given.get("quantity")) if isinstance(given, dict) else (None, None)
+    if not (isinstance(size, list) and len(size) == 3 and all(num(v, 10, 1500) for v in size) and num(qty, 50, 1_000_000)
+            and (given.get("print_look") or given.get("print_method"))):
+        raise H.ApiError(400, "Give the size in mm, how many boxes (50 or more) and how it is printed")
     qty = int(qty)
-    sp = {**{k: spec[k] for k in SPEC_KEYS if spec.get(k) is not None}, "quantity": qty}
+    fields = {k: given[k] for k in INPUTS if given.get(k) is not None}
     out = []
     for r in H.market.published(H.db):
         if r.get("slug") not in QUOTING:
             continue
         try:
-            qd = H.pricing.quote(sp, r["data"], H.maker_meta(r), breaks=[qty])
+            brief = {"fields": {}, "assets": {}}
+            H.set_scope(brief, r["id"])                     # their presses, flutes and box types fill what is left open
+            H.spec.set_fields(brief, fields, "user")
+            eff, _sug = H.spec.effective(brief)
+            if H.spec.missing_for_quote(eff):
+                continue
+            qd = H.pricing.quote(H.spec.pricing_spec(eff), r["data"], H.maker_meta(r), breaks=[qty])
             if not qd["can_make"]:
                 continue
             c = H.market._card(r, qd, True, [], qty, None, H)
+            priced = _priced(eff, qd)
         except Exception as e:  # noqa: BLE001 - a box their card can't price gets no quote from them
             print(f"find quotes {r['slug']}: {type(e).__name__}: {e}", file=sys.stderr)
             continue
         out.append({"maker": QUOTING[r["slug"]], "per_box": c["landed_per_box"], "order": c["order_total"],
-                    "one_time": c["one_time_total"], **{k: c[k] for k in ("gst_pct", "lead_days", "min_qty", "below_min", "basis")}})
+                    "one_time": c["one_time_total"], "priced": priced,
+                    **{k: c[k] for k in ("gst_pct", "lead_days", "min_qty", "below_min", "basis")}})
     return {"quotes": sorted(out, key=lambda q: q["per_box"])}
 
 

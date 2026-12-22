@@ -1,4 +1,4 @@
-/* An assistant workspace: say what goes in the box, answer what only you know (item size, count, travel, quantity,
+/* An assistant workspace: say what goes in the box, answer what Quote Studio's brand page asks (size, quantity,
    print), get a recommended box and material with reasons, ask up to 3 makers, follow the order. The rules, designs and dielines are Quote Studio's engine, checked against its demo
    factories. The only prices are makers' own instant quotes. The "assistant" is a few rules, and replies are
    played by hand. Nothing is sent, saved or charged. */
@@ -6,7 +6,7 @@ import { boxArtViewer, drawBox } from '/shared/boxart.js';
 import { renderBrandDieline, rigidParts } from '/shared/dieline.js';
 import { esc, readImage, readVideo } from '/shared/util.js';
 import { $, fmt, day, cm, loadCatalog, recommend, readFiles, quotesFor, dielineFor, DESIGN_WORDS, CITIES, transit,
-  PRINTS, USAGE, EXTRAS, FEATURES, PRODUCTION } from './model.js';
+  PRINTS, USAGE, USED, UNITS, EXTRAS, FEATURES, PRODUCTION } from './model.js';
 import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, maker, recordContact } from './directory.js';
 const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
 
@@ -25,7 +25,7 @@ const familyOf = k => familyList.find(f => f.key === k);
 const PICK_FAMILIES = familyList.map(f => f.key).filter(k => k !== 'insert');    // inserts are chosen under Print, not as the box
 const MATERIALS = ['corrugated', 'carton', 'rigid'].filter(m => options.materials[m]);
 const makes = (mat, code) => options.materials[mat]?.designs.includes(code);
-const ADVANCED = ['ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'inside_wrap', 'lam_sides', 'backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure',
+const ADVANCED = ['ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'inside_wrap', 'lam_sides', 'backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure', 'pantone',
   'print_method', 'print_colours', 'print_sides', 'finish', 'extras', 'features', 'insert'];
 const CARRIED = ['finish', 'extras', 'features', 'print_sides'];                  // survive a change of material
 const inFamily = k => Object.values(designs).filter(d => d.family === k && MATERIALS.some(m => makes(m, d.code)));
@@ -35,7 +35,7 @@ const AT = { sample: 0, sampling: 0, check: 0, proofwait: 1, proof: 1, confirm: 
 /* f: what the brand set itself. rec: what we recommend for it. */
 const FRESH = {
   phase: 'ask', view: 'brand', thread: [], text: '', product: null, answers: {}, f: {}, rec: null,
-  sizeBy: null, sizeOf: 'item', typed: ['', '', ''], asked: null,
+  sizeBy: null, sizeOf: 'item', typed: ['', '', ''], asked: null, unit: DEMO ? 'cm' : 'in',   // Quote Studio starts in inches
   city: DEMO ? 'Mumbai' : 'Bengaluru', cityGiven: !DEMO, days: 0,      // real makers: Bengaluru only for now
   colour: '#2D4F7C', logo: null, logoName: '',
   unpicked: [], declined: [], asks: [], repeat: null, name: '', phone: '', seed: 0,
@@ -68,6 +68,7 @@ const btn = (act, label, cls = '', v = '', off = false) => `<button type="button
 const say = (text, t = 'bot', name = '') => S.thread.push({ t, text, name });
 function put(t) { S.thread = S.thread.filter(e => e.t !== t); S.thread.push({ t }); }      // a card moves to the latest spot
 const spec = (s = S) => s.rec?.spec || {};
+const sized = d => d.map(v => +(v / UNITS[S.unit]).toFixed(2)).join(' × ') + ' ' + S.unit;
 const val = (k, s = S) => s.f[k] ?? spec(s)[k];                                        // yours, else our recommendation
 const design = (s = S) => designs[val('design', s)] || designs['0427'];
 const dims = () => val('inner_dims') || [120, 100, 90];
@@ -83,6 +84,7 @@ const question = key => S.rec?.questions.find(q => q.key === key);
 /* how we know the size: typed, a standard size picked, the maker will measure a sample, or only a typical one */
 function sizeState(s = S) {
   if (s.f.inner_dims || s.answers.my_dims) return 'typed';
+  if (!DEMO) return null;                                 // the size is typed, never assumed
   if (s.sizeBy === 'sample' || s.sizeBy === 'unsure') return s.sizeBy;
   return s.answers.variant && !s.rec?.product.generic ? 'picked' : null;
 }
@@ -105,7 +107,7 @@ function showRec() {
 }
 /* a typed size counts once all three sides are in */
 function applyTyped() {
-  const mm = S.typed.map(v => Math.round(Math.min(100, Math.max(1, parseFloat(v))) * 10));
+  const mm = S.typed.map(v => Math.round(Math.min(1500, Math.max(10, parseFloat(v) * UNITS[S.unit])) * 10) / 10);
   if (!mm.every(v => v > 0)) return false;
   const [to, from] = S.sizeOf === 'box' ? [S.f, S.answers] : [S.answers, S.f];
   const key = S.sizeOf === 'box' ? 'inner_dims' : 'my_dims';
@@ -230,11 +232,12 @@ function parse(text) {
   const size = t.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(mm|cm|inch(?:es)?|in\b)?/);
   if (size) {
     const k = size[4] === 'mm' ? 1 : size[4]?.startsWith('in') ? 25.4 : 10;
-    const mm = [1, 2, 3].map(i => Math.min(1000, Math.max(10, Math.round(size[i] * k))));
+    const mm = [1, 2, 3].map(i => Math.min(1000, Math.max(10, Math.round(size[i] * k * 10) / 10)));
     // "jar is 7x7x9" is the item; otherwise it is the inside of the box
     const before = t.slice(0, size.index), after = t.slice(size.index + size[0].length);
     const item = /\b(jar|bottle|tin|item|product|piece|tube|tub|each)s?\s*(?:is|are|of|measures?|size|:|,|-)?\s*$/.test(before) || /^\s*(each|jar|bottle|tin|item|tube|tub)s?\b/.test(after);
     got[item ? 'my_dims' : 'inner_dims'] = mm;
+    if (!DEMO && size[4]) got.unit = size[4] === 'mm' ? 'mm' : size[4].startsWith('in') ? 'in' : 'cm';
   }
   const count = t.match(/\b(?:set|pack) of\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:per|in (?:a|each|one)) box\b/);
   if (count) got.count = +(count[1] || count[2]);
@@ -279,7 +282,7 @@ function apply(got) {
   if (got.count) S.answers.count = got.count;
   if (got.fragility) S.answers.fragility = got.fragility;
   if (got.city !== undefined) { S.city = got.city; S.cityGiven = true; }
-  for (const k of ['days', 'colour']) if (got[k] !== undefined) S[k] = got[k];
+  for (const k of ['days', 'colour', 'unit']) if (got[k] !== undefined) S[k] = got[k];
 }
 /* ask for what's missing; recommend once we have it */
 function begin() {
@@ -348,12 +351,17 @@ async function readOwn(list) {
     s.own.type = read.type || '';
     if (read.size_mm) s.own.size = read.size_mm.map(String);
     if (read.quantity) s.f.quantity = read.quantity;
+    const look = lookIn(read.print);
+    if (look) s.f.print_look = look;
     await suggestBoard(s);
   }
   s.own.busy = false;
   render(s === S);
 }
-const ownReady = () => !!(S.own.type && S.f.quantity);
+/* what their files say about print, as one of the factory page's three looks */
+const lookIn = text => !text ? null : /no print|unprinted|plain/i.test(text) ? 'none' : /full|cmyk|[34] ?colou?r|multi/i.test(text) ? 'full'
+  : /(one|two|single|[12]) ?colou?r|logo/i.test(text) ? 'logo' : null;
+const ownReady = () => !!(S.own.type && S.f.quantity && S.own.size.every(v => +v > 0));
 const typedSize = () => { const mm = S.own.size.map(Number); return mm.every(v => v > 0) ? mm : null; };
 function ownCard() {
   const o = S.own, r = o.read;
@@ -364,18 +372,19 @@ function ownCard() {
     <p>${esc(o.board.why)}${handle ? ' It carries by its handle, so test the sample with it full.' : ''}</p>` : '';
   const rows = [['For', esc(r.for || '')], ['Board', board], ['Paper', esc(r.paper || '')], ['Print', esc(r.print || '')], ['Finish', esc(r.finish || '')],
     ['Insert', esc(r.insert || '')], ['Features', esc(r.features.join(', '))], ['Die', r.custom_die ? 'Custom shape. The maker draws it and sends a sample.' : '']];
-  const absent = [!r.board && 'board', !r.finish && 'finish', !r.insert && o.type === 'rigid' && 'insert'].filter(Boolean);
+  const absent = [!r.board && 'board', !r.finish && 'finish', DEMO && !r.insert && o.type === 'rigid' && 'insert'].filter(Boolean);
   return `<div class="card own">${files}
     <div class="card-h"><b>${esc(o.failed ? o.failed : r.what || 'Your box')}</b></div>
     <dl class="picks">
       <div><dt>Box type</dt><dd><select id="q-owntype" data-owntype aria-label="Box type">${o.type ? '' : '<option value="">Choose one</option>'}${Object.entries(TYPE_WORDS).map(([k, [w]]) => `<option value="${k}" ${o.type === k ? 'selected' : ''}>${w[0].toUpperCase()}${w.slice(1)}</option>`).join('')}</select></dd></div>
-      <div><dt>Size, mm</dt><dd><div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="q-own${i}" data-ownsize="${i}" type="number" inputmode="decimal" min="1" max="2000" step="0.1" placeholder="${n}" aria-label="${n} in mm" value="${esc(o.size[i])}">`).join('<span>×</span>')}</div>
+      <div><dt>Size</dt><dd><div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="q-own${i}" data-ownsize="${i}" type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n} in ${S.unit}" value="${esc(o.size[i] === '' ? '' : +(o.size[i] / UNITS[S.unit]).toFixed(2))}">`).join('<span>×</span>')}${unitPick()}</div>
         <small class="${r.size_mm ? 'yours' : 'warn'}">${r.size_mm ? `from your PDF${r.size_is ? `, ${r.size_is}` : ''}: check it` : 'type it from your drawing'}</small></dd></div>
       ${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
     </dl>
     ${!o.failed && absent.length ? `<p class="small warn-line">Not in your files: ${absent.join(', ')}.</p>` : ''}
+    ${block('How should it be printed?', `<div class="seg">${asChoices(PRINTS).map(p => press('need', `print_look:${p.id}`, S.f.print_look === p.id, p.label)).join('')}</div>`)}
     ${block('How many boxes?', `<div class="seg">${[250, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`)}
-    ${ownReady() ? '' : `<p class="small muted">${o.type ? 'Pick how many to see makers.' : 'Pick the box type and how many to see makers.'}</p>`}</div>`;
+    ${ownReady() ? '' : `<p class="small muted">${o.type ? 'Fill the size and how many to see makers.' : 'Pick the box type, size and how many to see makers.'}</p>`}</div>`;
 }
 const ownSearch = () => ({ types: S.own.type === 'die_cut' ? ['die_cut', 'mono'] : [S.own.type], qty: qty(), print: null, finishes: [], ply: 0,
   need: S.days || Infinity, travel: transit(S.city) });
@@ -385,7 +394,7 @@ function ownMessage(m, q) {
     `• Box: ${r.what ? `${r.what} (${one})` : one}`, r.for && `• For: ${r.for}`, `• Quantity: ${fmt(q.qty)}`,
     size ? `• Size: ${size.join(' × ')} mm${r.size_mm && r.size_is ? ` ${r.size_is}` : ''}` : '• Size: see my files',
     r.board ? `• Board: ${r.board}` : o.board && `• Board: ${o.board.value}, or tell me what you would use`,
-    r.paper && `• Paper: ${r.paper}`, r.print && `• Printing: ${r.print}`, r.finish && `• Finish: ${r.finish}`, r.insert && `• Insert: ${r.insert}`,
+    r.paper && `• Paper: ${r.paper}`, (r.print || S.f.print_look) && `• Printing: ${r.print || PRINTS[S.f.print_look]}`, r.finish && `• Finish: ${r.finish}`, r.insert && `• Insert: ${r.insert}`,
     r.features.length && `• Features: ${r.features.join(', ')}`, r.custom_die && '• Custom die: please draw it and send a sample before printing',
     `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
     `I’ll send my files in this chat: ${o.names.join(', ')}`,
@@ -429,37 +438,44 @@ const BASIS = { factory: 'Their own rates', snaplogo: 'Snaplogo rates, they conf
 const rupees = v => v < 100 ? `₹${v.toFixed(2)}` : `₹${fmt(v)}`;
 const quoteTag = (p, n) => `<div class="quote"><span class="cap">Instant quote</span><b>${rupees(p.per_box)} <small>a box, all-in</small></b>
   <p>₹${fmt(p.order)} for ${fmt(n)} boxes + ${p.gst_pct}% GST</p>
-  <p class="small muted">${p.below_min ? `Below their minimum: they check it · ` : ''}${BASIS[p.basis] || BASIS.snaplogo}</p></div>`;
+  <p class="small muted">${esc(p.priced)}<br>${p.below_min ? `Below their minimum: they check it · ` : ''}${BASIS[p.basis] || BASIS.snaplogo}</p></div>`;
 const quoteLine = (m, q) => shown.has(m.id) ? `\nYour instant quote showed ${rupees(shown.get(m.id).per_box)} a box, all-in, for ${fmt(q.qty)}. Can you confirm it?` : '';
 /* a brand's own design: its board and print where the files say, ours where they don't */
 const OWN_SPEC = {
-  mailer: { design: '0427', style: 'mailer', material: 'corrugated', ply: 3, flute: 'E' },
-  shipping: { design: '0201', style: 'rsc', material: 'corrugated', ply: 5, flute: 'BC' },
-  mono: { design: 'TUCK', style: 'tuck_end', material: 'carton', backing: 'card', carton_board: 'sbs', carton_gsm: 300 },
-  rigid: { design: 'R-LID', material: 'rigid', greyboard_mm: '2.0', wrap: 'art' },
+  mailer: { design: '0427', material: 'corrugated' }, shipping: { design: '0201', material: 'corrugated' },
+  mono: { design: 'TUCK', material: 'carton' }, rigid: { design: 'R-LID', material: 'rigid' },
 };
 function ownAsk() {
   const o = S.own, r = o.read, size = typedSize();
   if (!OWN_SPEC[o.type]) return { why: 'No instant quote for this box type. The makers price it from your files.' };
   if (!size) return { why: 'Type the size above to see instant quotes.' };
-  const spec = { ...OWN_SPEC[o.type], inner_dims: size, print_method: 'offset', finish: 'none' };
-  const board = String(r.board || o.board?.value || ''), mm = board.match(/(\d(?:\.\d)?)\s*mm/i), gsm = board.match(/(\d{3})\s*gsm/i);
-  if (o.type === 'rigid' && mm) spec.greyboard_mm = (+mm[1]).toFixed(1);
-  if (o.type === 'mono' && gsm) spec.carton_gsm = +gsm[1];
+  if (!S.f.print_look) return { why: 'Pick how it should be printed to see instant quotes.' };
+  const { design, material } = OWN_SPEC[o.type], fields = { design, material, inner_dims: size, quantity: qty(), print_look: S.f.print_look };
+  const board = String(r.board || ''), mm = board.match(/(\d(?:\.\d)?)\s*mm/i), gsm = board.match(/(\d{3})\s*gsm/i), ply = board.match(/([357])\s*-?\s*ply/i);
+  if (o.type === 'rigid' && mm) fields.greyboard_mm = (+mm[1]).toFixed(1);
+  if (o.type === 'mono' && gsm) fields.carton_gsm = +gsm[1];
+  if (material === 'corrugated' && ply) fields.ply = +ply[1];
   const card = [[/grey/i, 'gd2'], [/white[ -]?back/i, 'wb'], [/fbb/i, 'fbb'], [/kraft/i, 'kraft']].find(([rx]) => rx.test(board));
-  if (o.type === 'mono' && card) spec.carton_board = card[1];
-  const finish = String(r.finish || '');
-  spec.finish = /soft/i.test(finish) ? 'soft_touch' : /mat/i.test(finish) ? 'matte_lam' : /gloss/i.test(finish) ? 'gloss_lam' : 'none';
-  const used = o.type === 'rigid' ? `${spec.greyboard_mm} mm greyboard` : o.type === 'mono' ? `${spec.carton_gsm} GSM card` : `${spec.ply}-ply`;
-  const coat = { soft_touch: 'soft-touch', matte_lam: 'matte', gloss_lam: 'gloss', none: 'no finish' }[spec.finish];
-  return { spec, note: `Priced for ${used}, full-colour print, ${coat}.` };
+  if (o.type === 'mono' && card) fields.carton_board = card[1];
+  const finish = String(r.finish || ''), coat = /soft/i.test(finish) ? 'soft_touch' : /mat/i.test(finish) ? 'matte_lam' : /gloss/i.test(finish) ? 'gloss_lam' : null;
+  if (coat) fields.finish = coat;
+  return { fields, note: '' };
+}
+/* the box they have made up so far, as the factory's page would hold it */
+const SAID = ['backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure', 'inside_wrap', 'ply', 'flute', 'strength', 'board_colour',
+  'kraft_shade', 'print_method', 'print_colours', 'pantone', 'print_sides', 'lam_sides', 'finish', 'extras', 'features'];
+function recAsk() {
+  const fields = { design: val('design'), material: val('material') || 'corrugated', inner_dims: dims(), quantity: qty(), print_look: look_(),
+    usage: val('usage') || S.rec.usage, weight_band: S.answers.weight || question('weight')?.value };
+  for (const k of SAID) if (S.f[k] !== undefined) fields[k] = S.f[k];
+  return { fields, note: '' };
 }
 /* what to price now, or why not yet; then the quotes that came back */
 function pricing() {
-  const a = S.phase === 'own' ? ownAsk() : { spec: S.rec.spec, note: sizeOk() ? '' : 'Priced on a typical size: confirm yours.' };
+  const a = S.phase === 'own' ? ownAsk() : recAsk();
   if (a.why) return { line: a.why, list: [] };
-  if ((a.spec.inner_dims || []).length !== 3 || !(qty() >= 50)) return { line: '', list: [] };
-  const list = quotesOf({ spec: a.spec, quantity: qty() });
+  if ((a.fields.inner_dims || []).length !== 3 || !(qty() >= 50)) return { line: '', list: [] };
+  const list = quotesOf({ fields: a.fields });
   if (list === undefined) return { line: 'Getting instant quotes…', list: [] };
   if (!list?.length) return { line: list ? 'No maker here quotes this box instantly. Ask them on WhatsApp.' : 'Couldn’t get instant quotes just now.', list: [] };
   return { line: `${list.length} maker${list.length > 1 ? 's quote' : ' quotes'} this instantly, first below. ${a.note}`, list };
@@ -472,8 +488,16 @@ const asChoices = map => Object.entries(map).map(([id, label]) => ({ id, label }
 const block = (title, body) => `<div class="q-block"><b>${title}</b>${body}</div>`;
 const closeChips = () => S.rec.product.close.length
   ? `<div class="seg close"><span class="small muted">Or is it</span>${S.rec.product.close.map(c => press('product', c.id, false, esc(c.label))).join('')}</div>` : '';
-/* the size of one item (or of the box), the most important thing only the brand knows */
+/* the size, asked as Quote Studio asks it: product or box inside, in the brand's unit */
+const unitPick = () => `<div class="seg units">${Object.keys(UNITS).map(u => press('unit', u, S.unit === u, u)).join('')}</div>`;
 function sizeField() {
+  if (DEMO) return sampleSizeField();
+  const box = S.sizeOf === 'box';
+  return block('Size', `<div class="sizebar"><div class="seg">${press('sizeOf', 'item', !box, 'Product size')}${press('sizeOf', 'box', box, 'Box inside')}</div>${unitPick()}</div>
+    <div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input id="q-size${i}" data-typed="${i}" type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n} in ${S.unit}" value="${esc(S.typed[i])}" enterkeyhint="done">`).join('')}</div>`);
+}
+/* the sample factories' page (?demo) also offers standard sizes and a sample */
+function sampleSizeField() {
   const v = question('variant'), generic = S.rec.product.generic, box = S.sizeOf === 'box', state = sizeState();
   const picked = id => S.answers.variant === id && state === (generic ? 'unsure' : 'picked');
   const chips = (act, list) => `<div class="seg">${list.map(o => press(act, o.id, picked(o.id), esc(o.label))).join('')}</div>`;
@@ -498,10 +522,19 @@ function inputs() {
   const options = (list, current) => list.map(o => `<option value="${o.id}" ${String(current) === String(o.id) ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
   const select = (id, label, list, current, known) => `<label class="${known ? '' : 'guess'}"><span>${esc(label)}</span><select id="q-${id}" data-q="${id}">${options(list, current)}</select></label>`;
   const fixed = (label, text) => `<div class="fixed"><span>${label}</span><output>${esc(text)}</output>${press('resize', '', false, 'Change', 'link')}</div>`;
-  const size = state === 'typed' ? (S.f.inner_dims ? '' : fixed('Item size', cm(S.answers.my_dims)))    // box size is the Inside line
+  const size = state === 'typed' ? (S.f.inner_dims ? '' : fixed(DEMO ? 'Item size' : 'Product size', sized(S.answers.my_dims)))    // box size is the Inside line
     : state === 'sample' ? ''
     : v ? select('variant', v.label, v.options, v.value, state === 'picked') : '';
   const count = question('count');
+  if (!DEMO) {
+    const weight = S.answers.weight || question('weight')?.value;
+    return `<div class="inputs">${state === 'typed' ? size : ''}
+      ${select('usage', 'Used for', asChoices(USED), val('usage') || r.usage, S.f.usage)}
+      ${select('weight', 'Packed weight', asChoices(E.weight_band), weight, S.answers.weight)}
+      ${select('print_look', 'Print', asChoices(PRINTS), look_(), S.f.print_look)}
+      ${S.phase === 'results' ? '' : boxesField()}
+    </div>`;
+  }
   return `<div class="inputs">${size}
     ${count ? select('count', count.label, count.options, count.value, count.own) : ''}
     ${select('usage', 'Travels', asChoices(USAGE), val('usage') || r.usage, S.f.usage)}
@@ -517,14 +550,20 @@ function pickList(k, list, label, current = val(k), name = k) {
 const choose = (k, unset, name) => pickList(k, Object.keys(E[k]), v => E[k][v], val(k) || unset, name);
 const LAMINATED = ['matte_lam', 'gloss_lam', 'soft_touch', 'thermal', 'pet_lam'];
 /* the value of each line, changed where you read it */
+/* Board colour is one choice: white-top, or kraft in the shade it comes in */
+function boardColour(o) {
+  const shades = Object.keys(E.kraft_shade || {}), now = (val('board_colour') || 'kraft') === 'kraft' ? val('kraft_shade') || 'natural' : val('board_colour');
+  const list = o.board_colour.flatMap(c => c !== 'kraft' || !shades.length ? [[c, E.board_colour[c]]]
+    : shades.map(k => [k, k === 'natural' ? 'Kraft · natural brown' : `Kraft · ${E.kraft_shade[k].toLowerCase()}`]));
+  return `<select data-shade aria-label="Board colour">${list.map(([v, l]) => `<option value="${v}" ${now === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+}
 function control(key) {
   const mat = material(), o = options.materials[mat];
-  if (key === 'inner_dims') return `<div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="e-size${i}" data-draft="${i}" type="number" inputmode="decimal" min="1" max="100" step="0.5" value="${esc(UI.draft?.[i] ?? +(dims()[i] / 10).toFixed(1))}" enterkeyhint="done" aria-label="${n} inside, cm">`).join('<span>×</span>')}<span>cm</span></div>`;
+  if (key === 'inner_dims') return `<div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="e-size${i}" data-draft="${i}" type="number" inputmode="decimal" min="0" step="any" value="${esc(UI.draft?.[i] ?? +(dims()[i] / UNITS[S.unit]).toFixed(2))}" enterkeyhint="done" aria-label="${n} inside, ${S.unit}">`).join('<span>×</span>')}${DEMO ? '<span>cm</span>' : unitPick()}</div>`;
   if (key === 'material') return pickList('material', S.rec.materials.map(m => m.value), v => E.material[v], mat, 'Material')
     + (mat === 'carton' && o.backing.length > 1 ? pickList('backing', o.backing, v => E.backing[v], val('backing'), 'Backing') : '')
     + (mat === 'rigid' ? pickList('wrap', o.wrap, v => E.wrap[v], val('wrap'), 'Wrap') + pickList('closure', o.closure, v => E.closure[v], val('closure'), 'Closure') + (DEMO ? '' : choose('inside_wrap', 'none', 'Inside'))
-      : fluted() ? pickList('board_colour', o.board_colour, v => E.board_colour[v], val('board_colour') || 'kraft', 'Board colour')
-        + (!DEMO && (val('board_colour') || 'kraft') === 'kraft' ? choose('kraft_shade', 'natural', 'Kraft shade') : '') : '');
+      : fluted() ? (DEMO ? pickList('board_colour', o.board_colour, v => E.board_colour[v], val('board_colour') || 'kraft', 'Board colour') : boardColour(o)) : '');
   if (key === 'board') {
     if (mat === 'rigid') return pickList('greyboard_mm', o.greyboard_mm, v => `${v} mm greyboard`, val('greyboard_mm'), 'Greyboard');
     if (!fluted()) {
@@ -540,7 +579,8 @@ function control(key) {
   if (key === 'insert') return pickList('insert', ['none', ...o.inserts.filter(x => x !== 'none')], v => v === 'none' ? 'Nothing' : E.insert[v], val('insert') || 'none', 'Insert');
   return pickList('print_method', o.prints.filter(x => x !== 'none'), v => E.print_method[v].split(',')[0], val('print_method'), 'Printing method')
     + (look_() === 'logo' ? pickList('print_colours', [1, 2], v => `${v} colour${v > 1 ? 's' : ''}`, val('print_colours'), 'Colours') : '')
-    + pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides'), 'Sides printed');
+    + pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides'), 'Sides printed')
+    + (DEMO ? '' : press('pantone', '', !!val('pantone'), 'Exact brand colour', 'btn ghost sm'));
 }
 /* how it looks is theirs: never recommended */
 function lookRows() {
@@ -564,7 +604,7 @@ const fixes = () => (S.rec.limits || []).map((l, i) => btn('fixLimit',
 function lines(editable) {
   const note = p => p.key !== 'inner_dims' || sizeState() === 'picked' || sizeState() === 'typed' ? null
     : sizeState() === 'sample' ? 'from your sample' : 'typical size, not confirmed';
-  return `<dl class="picks">${S.rec.parts.map(p => {
+  return `<dl class="picks">${S.rec.parts.filter(p => DEMO || p.key !== 'insert').map(p => {
     const tag = note(p) ? `<small class="warn">${note(p)}</small>` : p.yours ? '<small class="yours">your choice</small>' : '';
     return `<div><dt>${p.label}</dt><dd>${editable ? `<div class="values">${control(p.key)}</div>` : `<b>${esc(p.value)}</b>`}
       ${p.spec ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
@@ -592,7 +632,7 @@ function designPick() {
   return `<div class="sub-h">Your design: pick one</div>
     <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${PICK_FAMILIES.map(k => press('family', k, tab === k, familyOf(k).label)).join('')}</div>
     <div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
-    ${all.length ? '' : `<p class="small muted">None of these can be made at ${cm(dims())}.</p>`}
+    ${all.length ? '' : `<p class="small muted">None of these can be made at ${sized(dims())}.</p>`}
     ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}`;
 }
 /* makers show as soon as there's a design and a size, and go if either is lost */
@@ -623,7 +663,8 @@ const CARDS = {
     const show = Object.keys(NEEDS).filter(k => S.asked?.includes(k) || miss.includes(k));
     return `<div class="card need"><div class="card-h"><b>Before I recommend</b></div>
       ${closeChips()}
-      ${show.map(k => ask[k]()).join('')}</div>`;
+      ${show.map(k => ask[k]()).join('')}
+      ${!DEMO && String(miss) === 'size' ? '<p class="small warn-line">Fill all three sides of the size to go on.</p>' : ''}</div>`;
   },
 
   rec() {
@@ -631,13 +672,13 @@ const CARDS = {
     if (!S.rec) return `<div class="card"><p class="muted">Working out your box…</p></div>`;
     const r = S.rec;
     const folded = S.phase === 'results';
-    const head = folded ? `<summary><b>Box details, filled in for you</b><span>${esc(recTitle())} · ${cm(dims())}</span><span>Check or change. Not sure? Leave them as they are.</span></summary>`
+    const head = folded ? `<summary><b>Box details, filled in for you</b><span>${esc(recTitle())} · ${sized(dims())}</span><span>Check or change. Not sure? Leave them as they are.</span></summary>`
       : '<div class="card-h"><b>My recommendation</b></div>';
     return `<${folded ? 'details data-k="box"' : 'div'} class="card rec ${busy ? 'busy' : ''}">${head}
       ${closeChips()}
       ${hasDesign() ? '' : designPick()}
       ${inputs()}
-      ${sizeOk() ? '' : `<div class="confirm-size"><p>This is a typical size. Confirm it, or send a sample, before I ask any maker.</p>${sizeField()}</div>`}
+      ${sizeOk() ? '' : `<div class="confirm-size"><p>${DEMO ? 'This is a typical size. Confirm it, or send a sample, before I ask any maker.' : 'Enter your size to see makers.'}</p>${sizeField()}</div>`}
       ${lines(true)}
       ${r.note ? `<p class="small warn-line">${esc(r.note)}</p>` : ''}
       ${strength()}
@@ -708,7 +749,7 @@ function message(m, q) {
   if (S.phase === 'own') return ownMessage(m, q);
   const sp = spec(), [one] = TYPE_WORDS[q.types[0]];
   const rigid = (val('material') || sp.material) === 'rigid';
-  const chosen = ['material', 'board', 'insert'].map(part).filter(p => p && p.value)
+  const chosen = ['material', 'board', ...(DEMO ? ['insert'] : [])].map(part).filter(p => p && p.value)
     .map(p => `• ${p.label}: ${p.value}${p.spec ? ` · ${p.spec}` : ''}`);
   const also = [rigid && val('wrap') ? `• Wrap: ${E.wrap[val('wrap')]}` : '', rigid && val('closure') && val('closure') !== 'none' ? `• Closure: ${E.closure[val('closure')]}` : '',
     rigid && val('inside_wrap') && val('inside_wrap') !== 'none' ? `• Inside: ${E.inside_wrap[val('inside_wrap')]}` : '',
@@ -716,7 +757,7 @@ function message(m, q) {
     val('lam_sides') === 'both' ? '• Lamination: both sides' : ''].filter(Boolean);
   return [`Hi ${m.name} team, I found you on ${PAGE}`, 'I’d like a quote for custom boxes:',
     `• Box: ${design().name} (${one})`, `• Quantity: ${fmt(q.qty)}`,
-    `• Inside size: ${cm(dims())}${sizeState() === 'sample' ? ' (I’ll send one item to measure)' : ''}`,
+    `• Inside size: ${sized(dims())}${sizeState() === 'sample' ? ' (I’ll send one item to measure)' : ''}`,
     ...chosen, ...also, `• Printing: ${q.print ? `${E.print_method[q.print].split(',')[0]}` : 'none'}`,
     ...(q.finishes.length ? [`• Finish: ${q.finishes.map(f => E.finish[f] || EXTRAS[f] || FEATURES[f] || f).join(', ')}`] : []),
     `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
@@ -872,7 +913,7 @@ function factoryPage() {
   }
   const talk = S.thread.filter(e => (e.t === 'maker' || e.t === 'you') && e.name === m.name);
   const touches = [...(val('extras') || []).map(k => EXTRAS[k]), ...(val('features') || []).map(k => FEATURES[k])];
-  const rows = [['Design', `${design().name} (${val('design')})`], ['Inside', sizeState() === 'sample' ? `About ${cm(dims())}, measure their sample` : cm(dims())], ['Quantity', fmt(qty())],
+  const rows = [['Design', `${design().name} (${val('design')})`], ['Inside', sizeState() === 'sample' ? `About ${sized(dims())}, measure their sample` : sized(dims())], ['Quantity', fmt(qty())],
     ['Made of', part('material')?.value], ['Board', boardText(m)], ['Print', `${PRINTS[look_()]} (${printText(m)})`],
     ['Finish', E.finish[val('finish') || 'none']], ['Extras', touches.join(', ') || 'None'],
     ['Deliver to', S.city], ['Needed', S.days ? day(S.days) : 'Flexible']];
@@ -1000,9 +1041,9 @@ function placeholder() {
   if (S.phase === 'own') return 'How many boxes?';
   if (S.phase === 'browse') return 'What goes inside, how many?';
   if (S.phase === 'order') return `Message ${chosenAsk().q.name}`;
-  if (S.phase === 'need') return 'Or type it: “set of 4, by courier, logo”';
+  if (S.phase === 'need') return DEMO ? 'Or type it: “set of 4, by courier, logo”' : 'Or type it: “1,000 boxes, 8 × 6 × 3 in, logo”';
   if (S.phase === 'quotes') return 'Change something to ask again';
-  return 'Try “very fragile”, “set of 4” or “matte”';
+  return DEMO ? 'Try “very fragile”, “set of 4” or “matte”' : 'Try “matte”, “full colour” or “white”';
 }
 let startDrawn = false;
 function renderStart() {
@@ -1089,7 +1130,7 @@ async function submit(text) {
     const r = await recommend({ text, fields: {} }).catch(() => null);
     if (r && !r.product.generic) product = r.product.id;
     if (!product && !/set of|per box|\d+\s*(ml|g|kg)\b/i.test(text)) {
-      say('Tell me what goes inside, or try “very fragile”, “set of 4”, “matte” or “drawer box”.');
+      say(DEMO ? 'Tell me what goes inside, or try “very fragile”, “set of 4”, “matte” or “drawer box”.' : 'Tell me what goes inside, or try “matte”, “full colour” or “drawer box”.');
       return render(true);
     }
   }
@@ -1139,6 +1180,8 @@ const ACT = {
   sizeMode: mode => { clearSize(); if (!S.rec.product.generic) delete S.answers.variant; S.sizeBy = mode; specChanged(); },
   resize: () => { clearSize(); delete S.answers.variant; specChanged(); },
   sizeOf: v => { S.sizeOf = v; S.typed = ['', '', '']; render(); },
+  unit: u => { S.typed = S.typed.map(x => x === '' ? '' : String(+(x * UNITS[S.unit] / UNITS[u]).toFixed(2))); UI.draft = null; S.unit = u; render(); },
+  pantone: () => setField('pantone', val('pantone') ? undefined : true),
 
   /* the preview */
   show: v => { UI.show = v; dieShown = ''; renderStage(); },
@@ -1256,14 +1299,14 @@ document.addEventListener('input', e => {
   if (t.id === 'phone') S.phone = t.value;
   if (t.dataset.typed !== undefined) S.typed[+t.dataset.typed] = t.value;
   if (t.dataset.draft !== undefined) { UI.draft = UI.draft || []; UI.draft[+t.dataset.draft] = t.value; }
-  if (t.dataset.ownsize !== undefined) S.own.size[+t.dataset.ownsize] = t.value;
+  if (t.dataset.ownsize !== undefined) S.own.size[+t.dataset.ownsize] = t.value === '' ? '' : String(+(t.value * UNITS[S.unit]).toFixed(2));
 });
 // a press must not blur a half-typed field first: that redraws the card and the press is lost
 const HALF_TYPED = 'input[data-typed], input[data-draft], input[data-num="quantity"], input[data-ownsize]';
 // an edited size applies when the three boxes are left, or on Enter
 document.addEventListener('focusout', e => {
   if (rendering || !UI.draft || e.target.dataset?.draft === undefined || e.relatedTarget?.dataset?.draft !== undefined) return;
-  const mm = [0, 1, 2].map(i => Math.round(Math.min(100, Math.max(1, parseFloat(UI.draft[i] ?? dims()[i] / 10))) * 10));
+  const mm = [0, 1, 2].map(i => Math.round(Math.min(1500, Math.max(10, parseFloat(UI.draft[i] ?? dims()[i] / UNITS[S.unit]) * UNITS[S.unit])) * 10) / 10);
   UI.draft = null;
   if (mm.every(v => v > 0) && String(mm) !== String(dims())) setField('inner_dims', mm); else render();
 });
@@ -1283,7 +1326,17 @@ document.addEventListener('change', async e => {
     if (k === 'variant') S.sizeBy = S.rec.product.generic ? 'unsure' : null;
     return setAnswer(k, t.value);
   }
-  if (t.dataset.typed !== undefined) { S.typed[+t.dataset.typed] = t.value; if (applyTyped()) specChanged(); return; }
+  if (t.dataset.typed !== undefined) {
+    S.typed[+t.dataset.typed] = t.value;
+    if (applyTyped()) specChanged();
+    else if (!DEMO && t.value === '' && sizeOk()) { delete S.f.inner_dims; delete S.answers.my_dims; specChanged(); }
+    return;
+  }
+  if (t.dataset.shade !== undefined) {
+    const v = t.value; t.blur();
+    if (E.kraft_shade[v]) { S.f.kraft_shade = v; return setField('board_colour', 'kraft'); }
+    delete S.f.kraft_shade; return setField('board_colour', v);
+  }
   if (t.dataset.field) {
     const v = /^-?\d+(\.\d+)?$/.test(t.value) ? +t.value : t.value;
     t.blur(); return setField(t.dataset.field, v);

@@ -407,3 +407,5 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 /* the chat takes their image, design or video; a short word once the box is on the move on a phone */
 .attach .narrow { display: none; }
 @media (max-width: 999px) { .app:not(.asking) .attach .wide { display: none; } .app:not(.asking) .attach .narrow { display: inline; } }
+.sizebar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.size .units { margin-left: 4px; }
