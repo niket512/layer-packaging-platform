@@ -36,6 +36,7 @@ import { Route as DesignsFlexiblePouchesRouteImport } from './routes/designs.fle
 import { Route as LpARouteImport } from './routes/lp.a'
 import { Route as LpBRouteImport } from './routes/lp.b'
 import { Route as LpBoxMakersRouteImport } from './routes/lp.box-makers'
+import { Route as LpBoxesRouteImport } from './routes/lp.boxes'
 import { Route as LpThanksRouteImport } from './routes/lp.thanks'
 import { Route as SourcingIndexRouteImport } from './routes/sourcing.index'
 import { Route as SourcingCorrugatedBoxesRouteImport } from './routes/sourcing.corrugated-boxes'
@@ -183,6 +184,11 @@ const LpBoxMakersRoute = LpBoxMakersRouteImport.update({
   path: '/lp/box-makers',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LpBoxesRoute = LpBoxesRouteImport.update({
+  id: '/lp/boxes',
+  path: '/lp/boxes',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LpThanksRoute = LpThanksRouteImport.update({
   id: '/lp/thanks',
   path: '/lp/thanks',
@@ -263,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/lp/a': typeof LpARoute
   '/lp/b': typeof LpBRoute
   '/lp/box-makers': typeof LpBoxMakersRoute
+  '/lp/boxes': typeof LpBoxesRoute
   '/lp/thanks': typeof LpThanksRoute
   '/sourcing/corrugated-boxes': typeof SourcingCorrugatedBoxesRoute
   '/sourcing/cosmetic-packaging': typeof SourcingCosmeticPackagingRoute
@@ -303,6 +310,7 @@ export interface FileRoutesByTo {
   '/lp/a': typeof LpARoute
   '/lp/b': typeof LpBRoute
   '/lp/box-makers': typeof LpBoxMakersRoute
+  '/lp/boxes': typeof LpBoxesRoute
   '/lp/thanks': typeof LpThanksRoute
   '/sourcing/corrugated-boxes': typeof SourcingCorrugatedBoxesRoute
   '/sourcing/cosmetic-packaging': typeof SourcingCosmeticPackagingRoute
@@ -344,6 +352,7 @@ export interface FileRoutesById {
   '/lp/a': typeof LpARoute
   '/lp/b': typeof LpBRoute
   '/lp/box-makers': typeof LpBoxMakersRoute
+  '/lp/boxes': typeof LpBoxesRoute
   '/lp/thanks': typeof LpThanksRoute
   '/sourcing/corrugated-boxes': typeof SourcingCorrugatedBoxesRoute
   '/sourcing/cosmetic-packaging': typeof SourcingCosmeticPackagingRoute
@@ -386,6 +395,7 @@ export interface FileRouteTypes {
     | '/lp/a'
     | '/lp/b'
     | '/lp/box-makers'
+    | '/lp/boxes'
     | '/lp/thanks'
     | '/sourcing/corrugated-boxes'
     | '/sourcing/cosmetic-packaging'
@@ -426,6 +436,7 @@ export interface FileRouteTypes {
     | '/lp/a'
     | '/lp/b'
     | '/lp/box-makers'
+    | '/lp/boxes'
     | '/lp/thanks'
     | '/sourcing/corrugated-boxes'
     | '/sourcing/cosmetic-packaging'
@@ -466,6 +477,7 @@ export interface FileRouteTypes {
     | '/lp/a'
     | '/lp/b'
     | '/lp/box-makers'
+    | '/lp/boxes'
     | '/lp/thanks'
     | '/sourcing/corrugated-boxes'
     | '/sourcing/cosmetic-packaging'
@@ -507,6 +519,7 @@ export interface RootRouteChildren {
   LpARoute: typeof LpARoute
   LpBRoute: typeof LpBRoute
   LpBoxMakersRoute: typeof LpBoxMakersRoute
+  LpBoxesRoute: typeof LpBoxesRoute
   LpThanksRoute: typeof LpThanksRoute
   SourcingCorrugatedBoxesRoute: typeof SourcingCorrugatedBoxesRoute
   SourcingCosmeticPackagingRoute: typeof SourcingCosmeticPackagingRoute
@@ -716,6 +729,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LpBoxMakersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lp/boxes': {
+      id: '/lp/boxes'
+      path: '/lp/boxes'
+      fullPath: '/lp/boxes'
+      preLoaderRoute: typeof LpBoxesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/lp/thanks': {
       id: '/lp/thanks'
       path: '/lp/thanks'
@@ -819,6 +839,7 @@ const rootRouteChildren: RootRouteChildren = {
   LpARoute: LpARoute,
   LpBRoute: LpBRoute,
   LpBoxMakersRoute: LpBoxMakersRoute,
+  LpBoxesRoute: LpBoxesRoute,
   LpThanksRoute: LpThanksRoute,
   SourcingCorrugatedBoxesRoute: SourcingCorrugatedBoxesRoute,
   SourcingCosmeticPackagingRoute: SourcingCosmeticPackagingRoute,
