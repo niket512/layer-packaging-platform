@@ -1857,9 +1857,15 @@ def assumptions(raw, box, design=None):
                 continue                                         # not used by this design
             if not _num(_raw_get(raw, p_)):                      # 17 Dec (RIGID_WRAPS C5, RIGID_SIX)
                 out.append({"path": p_, "label": lbl_, "value": v_})
+    dz = designs.get(design) if design else None
+    die_cut = bool(dz) and box == "corrugated" and (dz.get("cut") == "die" or dz.get("base") not in pricing.SLOTTED)
     for p in ASSUMED_FIELDS.get(box, []):
         if design and p in RIGID_USES and design not in RIGID_USES[p]:
             continue                                             # 17 Dec: a setting this design doesn't use
+        if die_cut and p == "geometry.blank_allowance_by_ply":
+            continue                                             # 22 Dec (live check No. 19): slotted boxes only; a die-cut blank is the die's
+        if dz and box == "corrugated" and p == "geometry.glue_flap_mm" and dz.get("joint") == "none":
+            continue                                             # no glued joint, no glue flap (a mailer)
         v = _raw_get(raw, p)
         if v is None or (p.endswith("blank_allowance_by_ply") and not any(_num(x) for r in (v or {}).values() if isinstance(r, dict) for x in r.values())):
             d = _default_of(p)
