@@ -1081,3 +1081,8 @@ html.market .top .factory, html.market .top .finfo, html.market .tabs [data-tab=
 .tp-need, .tp-none { margin: 0; font-size: 14.5px; line-height: 1.45; }
 .tp-foot { margin: 0; }
 @media (min-width: 900px) { .tp-go { width: auto; justify-self: start; min-width: 260px; } }
+/* 22 Dec: market, state filter */
+.tp-states { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.tp-wrap { display: grid; gap: 10px; min-width: 0; }
+.tp-chip { border: 1.5px solid var(--ink-200); background: var(--sheet); color: var(--ink); border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+.tp-chip.on { border-color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--ink) inset; }

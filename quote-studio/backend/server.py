@@ -2705,7 +2705,15 @@ def h_brief_top(m, _=None):
     b = row["data"]
     if not market.is_market(b):
         raise ApiError(400, "Only a marketplace brief has a top list")
-    return market.top(db, b, H)
+    st = str((track.ctx() or {}).get("query", {}).get("state") or "").upper()[:3] or None      # 22 Dec: ?state=KA | ALL
+    return market.top(db, b, H, state=st)
+
+
+def h_market_makers(_, __):
+    """22 Dec (user): the marketplace's factories, one list for /market/ and /find/: published, listed, with their state.
+    ?state=KA narrows it. Public: brands already see these factories."""
+    st = str((track.ctx() or {}).get("query", {}).get("state") or "").upper()[:3] or None
+    return market.directory(db, H, st)
 
 
 def attach_shipper(qd, eff, mrow):
@@ -2871,7 +2879,7 @@ ROUTES = [
     ("POST", r"/api/price", h_price), ("POST", r"/api/dieline", h_dieline),
     ("POST", r"/api/briefs", h_brief_create), ("GET", r"/api/briefs/([\w-]+)", h_brief_get),
     ("PATCH", r"/api/briefs/([\w-]+)", h_brief_patch), ("POST", r"/api/briefs/([\w-]+)/chat", h_brief_chat),
-    ("POST", r"/api/briefs/([\w-]+)/submit", h_brief_submit), ("GET", r"/api/briefs/([\w-]+)/top", h_brief_top),
+    ("POST", r"/api/briefs/([\w-]+)/submit", h_brief_submit), ("GET", r"/api/briefs/([\w-]+)/top", h_brief_top), ("GET", r"/api/market/makers", h_market_makers),
     ("POST", r"/api/briefs/([\w-]+)/files", h_brief_file),
     ("POST", r"/api/briefs/([\w-]+)/preview", h_brief_preview),
     ("GET", r"/api/briefs/([\w-]+)/config", h_brief_config),
@@ -2996,7 +3004,7 @@ class Handler(BaseHTTPRequestHandler):
         scope = None if admin else maker_scope(self.headers)
         track.begin(self.headers, self.path, self.client_address[0] if self.client_address else None, admin)
         track.ctx().update(maker_scope=scope, maker_cookie=track._cookie(self.headers.get("Cookie"), maker_auth.COOKIE),
-                           https=(self.headers.get("X-Forwarded-Proto") or "").lower() == "https",
+                           https=(self.headers.get("X-Forwarded-Proto") or "").lower() == "https", query=self._query(),
                            host=self.headers.get("X-Forwarded-Host") or self.headers.get("Host"))
         try:
             return self._route(method, path, admin, scope)

@@ -10,15 +10,27 @@ const BASIS = { factory: 'Factory’s own rates', snaplogo: 'Snaplogo rates, fac
 const ticks = {};          // brief id -> { set: Set of maker ids, touched: bool }
 const sentTo = {};         // brief id -> [{ id, name }] already sent from this page
 const sentNone = {};       // brief id -> true once sent to the Snaplogo team (no manufacturer ticked)
+const stateFor = {};       // brief id -> the state chip picked ('ALL' or a code); 22 Dec (user): a state filter
 
 export function renderTop(ctx, { id, commitTyped, typed } = {}) {
   const { el } = ctx;
   const root = el('section', { class: 'tp', 'aria-label': 'Manufacturers for your box' });
-  root.append(el('div', { class: 'lk-skel' }, el('i'), el('i')));
+  const chipsBox = el('div', { class: 'tp-states', role: 'group', 'aria-label': 'Where the manufacturer is' });
+  const list = el('div', { class: 'tp-wrap' }, el('div', { class: 'lk-skel' }, el('i'), el('i')));
+  root.append(chipsBox, list);
+  // the state chips: All India, then each state with its number of manufacturers; the brand's own state says "near you"
+  const chips = top => {
+    const cur = top.state || 'ALL', all = (top.states || []).reduce((n, s) => n + s.makers, 0);
+    const chip = (code, label) => el('button', { type: 'button', class: 'tp-chip' + (cur === code ? ' on' : ''), 'aria-pressed': String(cur === code),
+      onclick: () => { if (cur === code) return; stateFor[id] = code; list.replaceChildren(el('div', { class: 'lk-skel' }, el('i'), el('i'))); load(); } }, label);
+    chipsBox.replaceChildren(...((top.states || []).length > 1 ? [chip('ALL', `All India (${all})`),
+      ...top.states.map(s => chip(s.code, `${s.name} (${s.makers})${s.code === top.brand_state ? ' · near you' : ''}`))] : []));
+  };
+  const load = () => ctx.api(`/api/briefs/${id}/top${stateFor[id] && stateFor[id] !== 'ALL' ? `?state=${encodeURIComponent(stateFor[id])}` : ''}`).then(top => {
+    chips(top);
   const tk = ticks[id] || (ticks[id] = { set: new Set(), touched: false });
   const bar = st => ctx.sendReady?.({ market: true, ...st });
 
-  ctx.api(`/api/briefs/${id}/top`).then(top => {
     if (top.sent && !sentTo[id] && !sentNone[id]) {          // sent before this page loaded: the server remembers (market_sent)
       if (top.sent.to_team) sentNone[id] = true;
       else sentTo[id] = (top.sent.makers || []).map(mid => ({ id: mid, name: (top.cards || []).find(c => c.maker.id === mid)?.maker.name || 'a manufacturer' }));
@@ -34,7 +46,7 @@ export function renderTop(ctx, { id, commitTyped, typed } = {}) {
     if (!top.ready) {
       body.push(el('p', { class: 'tp-need' }, 'Still needed: ', el('b', {}, (top.missing || []).join(', '))));
       bar({ disabled: true, n: 0, send: null });
-      root.replaceChildren(...body);
+      list.replaceChildren(...body);
       return;
     }
 
@@ -43,7 +55,7 @@ export function renderTop(ctx, { id, commitTyped, typed } = {}) {
       const msg = el('p', { class: 'tp-none' }, top.message || 'No manufacturer on Snaplogo makes this yet. Send it to us: we\u2019ll find a factory.');
       const btn = el('button', { type: 'button', class: 'btn lg tp-go', disabled: already ? true : null }, already ? 'Sent to Snaplogo \u2713' : 'Send it to Snaplogo');
       btn.addEventListener('click', () => submit([], btn, () => { sentNone[id] = true; ctx.toast('Sent. We\u2019ll find a factory and keep you posted.'); }));
-      root.replaceChildren(...[banner(), msg, el('div', { class: 'tp-act' }, btn)].filter(Boolean));
+      list.replaceChildren(...[banner(), msg, el('div', { class: 'tp-act' }, btn)].filter(Boolean));
       bar({ disabled: already, n: 0, none: true, sent: already, send: () => btn.click() });
       return;
     }
@@ -95,7 +107,7 @@ export function renderTop(ctx, { id, commitTyped, typed } = {}) {
     body.push(el('div', { class: 'tp-list' }, cards.map(card)));
     body.push(el('div', { class: 'tp-act' }, btn));
     body.push(el('p', { class: 'muted small tp-foot' }, 'They confirm their prices; we’ll keep you posted on WhatsApp.'));
-    root.replaceChildren(...body.filter(Boolean));
+    list.replaceChildren(...body.filter(Boolean));
 
     btn.addEventListener('pointerdown', ev => { if (typed?.()) ev.preventDefault(); });
     btn.addEventListener('click', () => {
@@ -108,7 +120,8 @@ export function renderTop(ctx, { id, commitTyped, typed } = {}) {
       });
     });
     draw();
-  }).catch(err => { root.replaceChildren(el('div', { class: 'error-box' }, err.message)); bar({ disabled: true, n: 0, send: null }); });
+  }).catch(err => { list.replaceChildren(el('div', { class: 'error-box' }, err.message)); bar({ disabled: true, n: 0, send: null }); });
+  load();
 
   // one submit for the list and for "send it to Snaplogo" ({makers: []}); the server's "sent" names who got it
   async function submit(ids, btn, remember) {

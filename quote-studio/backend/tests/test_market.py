@@ -56,3 +56,20 @@ class Lowest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class States(unittest.TestCase):
+    def test_state_from_pincode_and_directory_filter(self):
+        import server
+        ka = copy.deepcopy(DM["MK-KAVERI"]); ka.setdefault("profile", {})["pincode"] = "560091"
+        mh = copy.deepcopy(DM["MK-VRISHABHA"]); mh.setdefault("profile", {})["pincode"] = "400072"
+        rows = [row("MK-A", ka, "a"), row("MK-B", mh, "b")]
+        dbx = FakeDB(rows)
+        self.assertEqual(market.state_of(rows[0]), "KA")
+        d = market.directory(dbx, server.H)
+        self.assertEqual({m["state"] for m in d["makers"]}, {"KA", "MH"})
+        self.assertEqual({s["code"] for s in d["states"]}, {"KA", "MH"})
+        only = market.directory(dbx, server.H, "MH")
+        self.assertEqual([m["id"] for m in only["makers"]], ["MK-B"])
+        self.assertEqual(only["state"], "MH")
+        self.assertEqual(market.directory(dbx, server.H, "ALL")["state"], None)
