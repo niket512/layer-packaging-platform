@@ -89,10 +89,11 @@ function sizeState(s = S) {
   return s.answers.variant && !s.rec?.product.generic ? 'picked' : null;
 }
 const sizeOk = () => ['typed', 'picked', 'sample'].includes(sizeState());
-// in the brand page's order: look, size, how many. Travel and count are assumed, shown amber
-const NEEDS = { print_look: 'print', size: 'size', quantity: 'quantity' };
+/* asked before recommending: what the brand page asks first, what it's used for and how heavy. ?demo keeps its own three */
+const NEEDS = DEMO ? { size: 'size', quantity: 'quantity', print_look: 'print' } : { usage: 'use', weight: 'weight' };
 function missing() {
-  const has = { size: sizeState(), quantity: S.f.quantity, print_look: S.f.print_look };
+  if (S.skipped) return [];
+  const has = DEMO ? { size: sizeState(), quantity: S.f.quantity, print_look: S.f.print_look } : { usage: S.f.usage, weight: S.answers.weight };
   return Object.keys(NEEDS).filter(k => !has[k]);
 }
 const STEP_MS = 220;
@@ -288,7 +289,7 @@ function apply(got) {
 /* ask for what's missing; recommend once we have it */
 function begin() {
   S.seed ||= 1 + Math.floor(Math.random() * 1e9);       // whose turn it is among equals: fixed for this box
-  S.phase = 'need'; S.asked = null;
+  S.phase = 'need'; S.asked = null; S.skipped = false;
   put('need');
   refresh(true);
 }
@@ -521,6 +522,7 @@ const boxesField = () => `<label class="${S.f.quantity ? '' : 'guess'}"><span>Bo
 const orderInputs = (boxes = boxesField()) => !DEMO ? (boxes && `<div class="inputs">${boxes}</div>`) : `<div class="inputs">${boxes}
     <label class="${S.cityGiven ? '' : 'guess'}"><span>Deliver to</span><select id="q-city" data-city>${cityOptions()}</select></label>
     <label><span>Needed within</span><select id="q-days" data-days>${[...new Set([0, 10, 15, 30, S.days])].sort((a, b) => a - b).map(v => `<option value="${v}" ${S.days === v ? 'selected' : ''}>${v ? `${v} days` : 'Flexible'}</option>`).join('')}</select></label></div>`;
+const howMany = () => block('How many boxes?', `<div class="seg">${[250, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`);
 /* the answers it rests on, still editable; amber is our estimate */
 function inputs() {
   const r = S.rec, state = sizeState(), v = question('variant');
@@ -536,9 +538,10 @@ function inputs() {
     return {
       use: box(select('usage', 'Used for', asChoices(USED), val('usage') || r.usage, S.f.usage)
         + select('weight', 'Packed weight', asChoices(E.weight_band), weight, S.answers.weight)),
-      look: box(select('print_look', 'Print', asChoices(PRINTS), look_(), S.f.print_look)),
+      look: S.f.print_look ? box(select('print_look', 'Print', asChoices(PRINTS), look_(), true))
+        : block('How should it be printed?', `<div class="seg">${asChoices(PRINTS).map(o => press('need', `print_look:${o.id}`, false, o.label)).join('')}</div>`),
       size: box(state === 'typed' ? size : ''),
-      count: box(S.phase === 'results' ? '' : boxesField()),
+      count: S.phase === 'results' ? '' : S.f.quantity ? box(boxesField()) : howMany(),
     };
   }
   return `<div class="inputs">${size}
@@ -649,15 +652,15 @@ function ordered(confirmSize) {
   const at = inputs(), board = lines(true, ['board'], false), rigid = material() === 'rigid';
   return `${lines(true, ['material'], false)}
     ${designPick(at.use)}
-    ${at.look}${lines(true, ['print_method'])}
-    ${rigid ? board : ''}${at.size}${confirmSize}${lines(true, ['inner_dims'], false)}${rigid ? '' : board}
+    ${at.look}${S.f.print_look ? lines(true, ['print_method']) : lines(true, [], true)}
+    ${rigid ? board : ''}${at.size}${confirmSize}${sizeOk() ? lines(true, ['inner_dims'], false) : ''}${rigid ? '' : board}
     ${S.rec.note ? `<p class="small warn-line">${esc(S.rec.note)}</p>` : ''}
-    ${strength()}
+    ${sizeOk() ? strength() : ''}
     ${at.count}`;
 }
-/* makers show as soon as there's a design and a size, and go if either is lost */
+/* makers show as soon as there's a design, a size, a print and how many, and go if any is lost */
 function settle() {
-  const ready = hasDesign() && sizeOk();
+  const ready = hasDesign() && sizeOk() && (DEMO || !!(S.f.print_look && S.f.quantity));
   if (S.phase === 'rec' && ready) { S.phase = 'results'; S.unpicked = []; put('results'); }
   else if (S.phase === 'results' && !ready) { S.phase = 'rec'; S.thread = S.thread.filter(e => e.t !== 'results'); }
 }
@@ -677,14 +680,16 @@ const CARDS = {
     const chips = (key, list, current) => `<div class="seg">${list.map(o => press('need', `${key}:${o.id}`, String(current) === String(o.id), esc(o.label))).join('')}</div>`;
     const ask = {
       size: sizeField,
-      quantity: () => block('How many boxes?', `<div class="seg">${[250, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`),
+      quantity: howMany,
       print_look: () => block('How should it be printed?', chips('print_look', asChoices(PRINTS), S.f.print_look)),
+      usage: () => block('Used for', chips('usage', asChoices(USED), S.f.usage)),
+      weight: () => block('Packed weight', chips('weight', asChoices(E.weight_band), S.answers.weight)),
     };
     const show = Object.keys(NEEDS).filter(k => S.asked?.includes(k) || miss.includes(k));
     return `<div class="card need"><div class="card-h"><b>Before I recommend</b></div>
       ${closeChips()}
       ${show.map(k => ask[k]()).join('')}
-      ${!DEMO && String(miss) === 'size' ? '<p class="small warn-line">Fill all three sides of the size to go on.</p>' : ''}</div>`;
+      ${DEMO ? '' : press('skipNeed', '', false, 'Not sure, skip', 'link')}</div>`;
   },
 
   rec() {
@@ -1082,7 +1087,7 @@ function placeholder() {
   if (S.phase === 'own') return 'How many boxes?';
   if (S.phase === 'browse') return 'What goes inside, how many?';
   if (S.phase === 'order') return `Message ${chosenAsk().q.name}`;
-  if (S.phase === 'need') return DEMO ? 'Or type it: “set of 4, by courier, logo”' : 'Or type it: “1,000 boxes, 8 × 6 × 3 in, logo”';
+  if (S.phase === 'need') return DEMO ? 'Or type it: “set of 4, by courier, logo”' : 'Or type it: “by courier”';
   if (S.phase === 'quotes') return 'Change something to ask again';
   return DEMO ? 'Try “very fragile”, “set of 4” or “matte”' : 'Try “matte”, “full colour” or “white”';
 }
@@ -1165,6 +1170,13 @@ async function submit(text) {
     put('own');
     return render(true);
   }
+  // "about 800 g" typed while the packed weight is being asked answers it
+  const weighed = !DEMO && S.phase === 'need' && text.match(/(\d+(?:\.\d+)?)\s*(kg|g|gm|grams?)\b/i);
+  if (weighed) {
+    const grams = +weighed[1] * (weighed[2].toLowerCase() === 'kg' ? 1000 : 1);
+    got.weight = grams < 500 ? 'lt0.5' : grams <= 2000 ? '0.5-2' : grams <= 7000 ? '2-7' : grams <= 15000 ? '7-15' : 'gt15';
+    S.answers.weight = got.weight;
+  }
   // a new product? ask the server what these words name
   let product = null;
   if (!Object.keys(got).length) {
@@ -1177,7 +1189,7 @@ async function submit(text) {
   }
   if (product && product !== S.product) { switchProduct(product); S.text = text; apply(got); refresh(true); return render(true); }
   S.text = text;
-  if (/\d+\s*(ml|g|kg)\b/i.test(text)) { delete S.answers.variant; clearSize(); }     // a standard size named: read it again
+  if (!weighed && /\d+\s*(ml|g|kg)\b/i.test(text)) { delete S.answers.variant; clearSize(); }     // a standard size named: read it again
   apply(got);
   if (S.phase === 'quotes') withdraw();
   else if (S.phase === 'need') put('need');
@@ -1214,8 +1226,9 @@ const ACT = {
   },
   need: v => {
     const [k, x] = v.split(':');
-    if (k === 'count') setAnswer(k, x); else setField(k, k === 'quantity' ? +x : x);
+    if (k === 'count' || k === 'weight') setAnswer(k, x); else setField(k, k === 'quantity' ? +x : x);
   },
+  skipNeed: () => { S.skipped = true; showRec(); render('rec'); },
   pickSize: id => { clearSize(); S.answers.variant = id; specChanged(); },
   roughSize: id => { clearSize(); S.answers.variant = id; S.sizeBy = 'unsure'; specChanged(); },
   sizeMode: mode => { clearSize(); if (!S.rec.product.generic) delete S.answers.variant; S.sizeBy = mode; specChanged(); },
