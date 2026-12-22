@@ -7850,8 +7850,11 @@ def _debug_vars(out, s, rc):
         pv = rc.get("printing") or {}
         keys = [k for k in pv if k.startswith(pm + "_") and _isnum(pv.get(k)) and pv.get(k)]
         add(f"Print ({pm})", "Plates, make-ready and run rates", " · ".join(f"{k[len(pm) + 1:].replace('_', ' ')} {pv[k]:g}" for k in keys[:4]) or "–", f"printing.{pm}")
-    add("Packing", f"Packing a box, at {q:,} boxes" if mk.get("packing_by_qty") else "Packing a box", f"₹{_num(packing_quick(mk, q)):g}/box",
-        "making.packing_by_qty" if mk.get("packing_by_qty") else "making.packing_per_box")       # 19 Dec (PACKING_BY_QTY)
+    own_pk = (rc.get("carton") or {}) if card else {}                # 22 Dec (live check No. 17): a carton's own packing, as priced (_with_own)
+    own_pk_set = _isnum(own_pk.get("packing_per_box")) or bool(own_pk.get("packing_by_qty"))
+    pmk = _with_own(rc, own_pk, "carton")["making"] if own_pk_set else mk
+    add("Packing", f"Packing a box, at {q:,} boxes" if pmk.get("packing_by_qty") else "Packing a box", f"₹{_num(packing_quick(pmk, q)):g}/box",
+        ("carton." if own_pk_set else "making.") + ("packing_by_qty" if pmk.get("packing_by_qty") else "packing_per_box"))       # 19 Dec (PACKING_BY_QTY)
     own_m = (rc.get("carton") or {}) if card else {}                # 16 Dec (8.4): the box type's own margin and minimum job
     add("Margin", f"Your margin at {q:,} boxes", f"{margin_for_type(rc, s, q):g}%",
         "carton.margin_by_qty" if own_m.get("margin_by_qty") else "carton.margin_pct" if _isnum(own_m.get("margin_pct"))

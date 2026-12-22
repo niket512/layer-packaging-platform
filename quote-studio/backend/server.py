@@ -1883,7 +1883,8 @@ VIEW_NAME = {"quote": "Quotation", "factory": "Factory & capability", "monthly":
 def _debug_where():
     """Rate-card path -> where the factory sets it ("Quotation › Board grades"), from the catalog."""
     out = {}
-    for sec in catalog.RATE_SECTIONS:
+    # 22 Dec (live check No. 17): an operation's rates are set in Quotation, so its Quotation section names it before Factory's machine tick
+    for sec in sorted(catalog.RATE_SECTIONS, key=lambda s_: s_.get("view") == "factory"):
         where = f"{VIEW_NAME.get(sec.get('view'), 'Quotation')} › {sec.get('title') or sec['id']}"
         for f in sec.get("fields") or []:
             out.setdefault(f[0], where)
