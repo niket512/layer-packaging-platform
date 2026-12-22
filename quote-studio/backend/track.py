@@ -33,6 +33,7 @@ CLIENT_EVENTS = {
     "session_start", "step_view", "step_complete", "path_switch", "choice", "ask_sent", "ask_done", "ask_suggestion_tap",
     "ask_undo", "photo_upload", "logo_upload", "price_shown", "cant_make", "view", "factory_switch", "error",
     "idle", "active", "page_hidden", "send_click", "contact_shown", "whatsapp_open",
+    "maker_contact",                       # /find/: a brand went to a box maker (WhatsApp, call or website)
 }
 # what only the server logs
 SERVER_EVENTS = {"link_open", "brief_created", "ask", "photo_read", "quote_sent", "contact_submitted",

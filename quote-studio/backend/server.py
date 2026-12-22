@@ -2840,13 +2840,14 @@ H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, market=market, pricing=
                     get_brief=get_brief, get_maker=get_maker, brief_view=brief_view, whatsapp_for=whatsapp_for, estimate=estimate,
                     cheapest=cheapest, config=config, apply_set=apply_set, geometry=geometry, maker_meta=maker_meta,
                     shipper_offer=shipper_offer, material_swap=material_swap,
+                    test_brief=test_brief, test_options=test_options, design_in_material=design_in_material,      # find_market.py
                     rate_card=lambda b: market.union_card(db) if market.is_market(b) else pricing.full_rate_card(db.maker_get(b["maker_id"])["data"])
                     if b.get("maker_id") and db.maker_get(b["maker_id"]) else None)
 
 
 def _module_routes():
     out = []
-    for name in ("level_board", "level_look", "ask", "maker_api", "level_product", "sheets"):
+    for name in ("level_board", "level_look", "ask", "maker_api", "level_product", "sheets", "find_market"):
         try:
             mod = __import__(name)
         except ImportError:
@@ -2898,7 +2899,8 @@ MAX_EVENTS_BODY = 256 * 1024
 
 STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/index.html", "/favicon.ico": "favicon.svg",
           "/console/": "console/index.html", "/admin/": "admin/index.html",
-          "/admin/factory/": "admin/factory.html"}
+          "/admin/factory/": "admin/factory.html",
+          "/find/": "find/index.html"}       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
 # The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
@@ -3125,7 +3127,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
-        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/market"):
+        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/market", "/find"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         if path == "/market/":                         # 22 Dec: the marketplace: the brand page in market mode (one codebase)
             page = brand_html((WEB / "brand" / "index.html").read_text())
@@ -3162,7 +3164,9 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
-        extra = dict(self._html_headers(path.startswith("/brand/"))) if target.suffix == ".html" else {}
+        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/")))) if target.suffix == ".html" else {}
+        if path.startswith("/find/"):
+            extra["X-Robots-Tag"] = "noindex"       # demo factories only: not for search yet
         if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
             ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
             extra.update({"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})

@@ -51,6 +51,11 @@
   .grate .r { width: 90px; } .grate .n { width: 110px; } .grate .u { width: min(340px, 100%); }
   .grate .shown { font-size: 13px; color: var(--ink-500); align-self: center; }
   .grate .shown b { color: #B7791F; }
+  .tap { overflow-x: auto; background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 14px; }
+  .tap table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .tap th, .tap td { padding: 9px 14px; text-align: right; white-space: nowrap; border-top: 1px solid var(--ink-100); }
+  .tap th { font-size: 12px; color: var(--ink-500); border-top: 0; }
+  .tap th:first-child, .tap td:first-child { text-align: left; white-space: normal; }
   .empty { padding: 26px; text-align: center; color: var(--ink-500); background: var(--sheet); border: 1px dashed var(--ink-200); border-radius: 14px; }
   @media (max-width: 760px) {
     .add { grid-template-columns: 1fr; }
@@ -80,6 +85,8 @@
   <div class="bar"><h2>All factories</h2><span class="muted small" id="count"></span>
     <input type="search" id="filter" placeholder="Search name or phone" aria-label="Search factories"></div>
   <div class="list" id="list"><div class="empty">Loading…</div></div>
+  <div class="bar"><h2>Box makers brands went to</h2><span class="muted small">From /find/. Taps, not sent messages; our own testing is left out.</span></div>
+  <div id="taps"><div class="empty">Loading…</div></div>
 </main>
 <script type="module">
 import { adminKey } from '/shared/admin.js';
@@ -178,6 +185,17 @@ async function load() {
   try { rows = await call('GET', '/api/admin/makers'); draw(); }
   catch (e) { $('list').replaceChildren(el('div', { class: 'empty' }, e.status === 401 ? 'Admin key needed. Reload to enter it.' : e.message)); }
 }
+async function loadTaps() {
+  try {
+    const list = (await call('GET', '/api/admin/funnel')).q11_find_contacts || [];
+    const when = t => new Date(t * 1000).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+    const row = (cells, tag) => el('tr', {}, cells.map(c => el(tag, {}, String(c))));
+    $('taps').replaceChildren(list.length ? el('div', { class: 'tap' }, el('table', {},
+      el('thead', {}, row(['Maker', 'WhatsApp', 'Calls', 'Website', 'Brands', 'Last'], 'th')),
+      el('tbody', {}, list.map(t => row([t.maker, t.whatsapp, t.calls, t.website, t.brands, when(t.last)], 'td')))))
+      : el('div', { class: 'empty' }, 'No brand has tapped a maker yet.'));
+  } catch (e) { $('taps').replaceChildren(el('div', { class: 'empty' }, e.message)); }
+}
 async function update(f, body, msg) {
   try {
     const r = await call('POST', `/api/admin/makers/${encodeURIComponent(f.id)}`, body);
@@ -244,7 +262,7 @@ $('add').addEventListener('submit', async e => {
 });
 $('filter').addEventListener('input', draw);
 $('signOut').addEventListener('click', () => { adminKey.clear(); location.reload(); });
-load();
+load().then(loadTaps);
 </script>
 </body>
 </html>
