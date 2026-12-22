@@ -421,8 +421,9 @@ def estimate(eff, maker=None):
     ld = [x["terms"]["lead_days"] for x in res]
     return {"ready": True, "can_make": len(res), "factories": len(rows), "qty": sp["quantity"],
             "landed_min": min(lp), "landed_max": max(lp),
-            # 20 Dec (audit): the order total as the quote and WhatsApp say it (boxes + one-time), never rounded per box × qty
-            "order_min": min(round(x["selected"]["order_value"] + x["selected"]["one_time_total"]) for x in res),
+            # 22 Dec (user, live check No. 13): the price a box is rounded first, and the total is that price × quantity, so the two
+            # the brand reads always agree (was boxes + one-time unrounded: "₹21.12 a box · ₹21,123 for 1,000")
+            "order_min": min(round(x["selected"]["landed_per_box"] * x["selected"]["qty"]) for x in res),
             # 20 Dec (audit): the factory in scope's smallest job, when this order is under it (the factory re-prices it)
             **({"below_min_job": mj_} if one and (mj_ := _below_min_job(one, sp, res[0])) else {}),
             "per_box_min": min(pb), "per_box_max": max(pb), "one_time_min": min(ot), "one_time_max": max(ot),
@@ -2346,7 +2347,8 @@ def enquiry(row, sample=False):
     box = sel.get("per_box")
     ots = [(o.get("label") or "One-time", round(float(o.get("inr") or 0))) for o in sel.get("one_time") or []
            if not o.get("included") and float(o.get("inr") or 0) > 0]
-    order = round(box * qty + sum(v for _l, v in ots)) if box is not None and qty else None
+    # 22 Dec (user, live check No. 13): the order total the brand saw: the rounded price a box (one-time spread in) × quantity
+    order = round(per * qty) if per is not None and qty else (round(box * qty + sum(v for _l, v in ots)) if box is not None and qty else None)
     who = db.contacts_for_brief(row["id"])
     sure = (f.get("inner_dims") or {}).get("source") in reasons.OWN + (reasons.PHOTO,)
     return {"maker": mk, "name": maker_meta(mk)["name"], "rows": rows, "qty": qty, "per_box": per, "box_per": box, "one_time_items": ots,

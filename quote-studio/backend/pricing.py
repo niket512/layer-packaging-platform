@@ -2215,6 +2215,9 @@ def clean_job_grade(cg, ply):
         if not (GSM_RANGE[0] <= gsm <= GSM_RANGE[1] and BF_RANGE[0] <= bf <= BF_RANGE[1]):
             bad.append(label)
             continue
+        if k.startswith("medium") and gsm > FLUTE_MAX_GSM:     # 22 Dec (user, live check No. 12): a typed flute paper is capped too
+            out.setdefault("_capped", []).append(int(gsm) if gsm.is_integer() else gsm)
+            gsm = float(FLUTE_MAX_GSM)
         out[f"{k}_gsm"], out[f"{k}_bf"] = int(gsm) if gsm.is_integer() else gsm, int(bf) if bf.is_integer() else bf
     return out, bad
 
@@ -2231,7 +2234,9 @@ def with_job_grade(raw, fields):
         return raw
     full = full_rate_card(raw)
     base = grade_of(full, (fields.get("custom_grade") or {}).get("from") or "standard")
-    g = {"label": "Custom grade", "offered": True, "top_paper": base.get("top_paper", "kraft"), "inner_paper": base.get("inner_paper", "kraft"), **vals}
+    capped = vals.pop("_capped", None)
+    g = {"label": "Custom grade" + (f" (flute paper {'/'.join(f'{x:g}' for x in capped)} GSM priced at {FLUTE_MAX_GSM} GSM, our cap)" if capped else ""),
+         "offered": True, "top_paper": base.get("top_paper", "kraft"), "inner_paper": base.get("inner_paper", "kraft"), **vals}
     out = copy.deepcopy(raw)
     out.setdefault("materials", {}).setdefault("grades", {})[JOB_GRADE] = g
     return out

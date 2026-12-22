@@ -444,14 +444,14 @@ function waGo(w, wa) {
 export const phoneOk = s => /^(?:91|0)?[6-9]\d{9}$/.test(PHONE_DIGITS(s));
 
 // 22 Dec (live check 13 / 22): the price lines of a quantity that is picked, built in one place so the redraw and the
-// instant patch (syncReviewQty) say the same. The total is the server's (e.order_min: what the quote and WhatsApp say,
-// 20 Dec audit), never per-box x quantity.
+// instant patch (syncReviewQty) say the same. The total is the server's e.order_min: the rounded price a box × quantity
+// (22 Dec, user), as WhatsApp says it.
 function boxesTotal(ctx, e) {
   const shq = (e.quotes || [])[0]?.shipper;
   const total = ctx.orderTotal ? ctx.orderTotal(e) : Math.round(e.landed_min * e.qty);
   return { total, shq, boxes: total - (shq?.total || 0) };
 }
-function perBoxText(ctx, e) {      // two decimals, as the price bar (No. 13, the ₹0.01 gap to the total, is the user's call)
+function perBoxText(ctx, e) {      // two decimals, as the price bar; the total is this × quantity (No. 13)
   return ctx.inr(e.landed_min, 2);
 }
 function pickedPrice(ctx, e, name) {
