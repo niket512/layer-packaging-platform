@@ -972,7 +972,7 @@ function renderTop() {
     ${S.asks.length ? `<div class="role">${press('brand', '', S.view !== 'maker', 'Brand')}${press('factory', '', S.view === 'maker', 'Factory')}</div>` : ''}`;
 }
 function threadHTML() {
-  if (S.phase === 'ask') return `<div class="hero"><span class="eyebrow">✦ AI sourcing agent for packaging${DEMO ? '' : ' · Bengaluru'}</span><h1>What are you packing?</h1>${DEMO ? '<p>I engineer the board and find factories that can make it. You pick the design.</p>'
+  if (S.phase === 'ask') return `<div class="hero"><h1>What are you packing?</h1>${DEMO ? '<p>I engineer the board and find factories that can make it. You pick the design.</p>'
     : '<p class="pitch">AI matching as per your specification and instant quotation</p><span class="point" aria-hidden="true">↓</span>'}</div>`;
   if (S.view === 'maker' && S.asks.length) return factoryPage();
   const stop = working() ? S.thread.findIndex(e => e.t === 'rec') : -1;           // the answer follows the work

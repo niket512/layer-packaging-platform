@@ -318,7 +318,6 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .app.asking { background: radial-gradient(900px 420px at 30% 0, #e9ecff, transparent 70%), radial-gradient(800px 420px at 75% 40px, #f3e9ff, transparent 70%), #fff; }
 .app.asking .top { position: static; flex: none; background: none; justify-content: space-between; padding: 12px max(16px, calc(50% - 520px)); }
 .app.asking .thread { padding-top: 6vh; }
-.eyebrow { display: inline-block; font-size: 12.5px; font-weight: 700; color: var(--accent); background: #fff; border: 1px solid #d9ddfb; border-radius: 999px; padding: 4px 13px; margin-bottom: 16px; }
 .app.asking .composer { border: 2px solid transparent; background: linear-gradient(#fff, #fff) padding-box, linear-gradient(120deg, var(--accent), #8b3df5 60%, #e0569b) border-box; box-shadow: 0 14px 44px rgba(79, 70, 229, .16); }
 .app.asking .examples { width: min(1040px, calc(100% - 32px)); grid-template-columns: repeat(4, minmax(0, 1fr)); padding-bottom: 24px; }
 .examples h2 { display: flex; align-items: center; gap: 8px; margin-top: 30px; font-size: 17px; color: var(--ink); letter-spacing: -.01em; scroll-margin-top: 12px; }
