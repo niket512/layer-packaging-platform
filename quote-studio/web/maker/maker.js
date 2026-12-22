@@ -427,10 +427,15 @@ function saveDraft() {
 // (POST /onboarding, nothing saved); the page shows the count, a jump to the next one, the badge on each section and the Publish label.
 let onbTimer = null;
 function refreshOnboarding() {
-  if (!S.id || !S.draft || everPublished()) { S.onb = null; return; }
+  if (!S.id || !S.draft) { S.onb = null; S.problems = []; return; }
+  const pub = everPublished();
+  if (pub) S.onb = null;
   clearTimeout(onbTimer);
   onbTimer = setTimeout(async () => {
-    try { S.onb = await req('POST', `/api/makers/${S.id}/onboarding`, { data: publishPayload() }); } catch { return; }
+    let r;
+    try { r = await req('POST', `/api/makers/${S.id}/onboarding`, { data: publishPayload() }); } catch { return; }
+    S.problems = r.problems || [];             // 22 Dec (live check No. 3, No. 4): a box type with no design, designs an unticked step rules out
+    S.onb = pub ? null : r;
     paintOnboarding();
   }, 350);
 }
@@ -447,9 +452,13 @@ function visiblePaths() {                              // the fields this factor
 }
 const typicalLeft = () => { const vis = visiblePaths(); return Object.entries(S.cat.start || {}).filter(([p, st]) => st === 'check' && vis.has(p)
   && typeof get(S.cat.rate_card_defaults, p) === 'number' && unconfirmed(p, get(S.draft, p))).length; };
+function problemLines() {                    // what brands can't order as the draft stands; said on Factory & capability, where it is fixed
+  const ps = S.view === 'factory' ? (S.problems || []) : [];
+  return ps.length ? el('div', { class: 'onbprob' }, ps.map(p => el('p', { class: 'small' }, '⚠ ' + p.message))) : null;
+}
 function onbBar() {
   const box = el('div', { class: 'onbbar' });
-  if (everPublished() || !S.onb) return box;
+  if (everPublished() || !S.onb) { const pl = problemLines(); if (pl) { box.classList.add('on'); box.append(pl); } return box; }
   const n = S.onb.needed.length, done = S.onb.total - n, typ = typicalLeft();
   box.classList.add('on');
   box.append(el('div', { class: 'onbline' },
@@ -457,7 +466,7 @@ function onbBar() {
     ` ${done} of ${S.onb.total} done` + (typ ? ` · ${typ} typical rates to check` : '') + '.'),
   el('div', { class: 'onbbtns' },
     n ? el('button', { type: 'button', class: 'btn sm', onclick: goNextNeeded }, 'Next needed') : null,
-    typ ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { go('quote'); setTimeout(() => jumpTo('ess-' + (curTab() || 'common')), 60); } }, 'Check typical rates') : null));
+    typ ? el('button', { type: 'button', class: 'btn line sm', onclick: () => { go('quote'); setTimeout(() => jumpTo('ess-' + (curTab() || 'common')), 60); } }, 'Check typical rates') : null), problemLines());
   return box;
 }
 // the section holding a path: on the page asked for first (Factory stock and Quotation prices share carton.boards, rigid.boards)
@@ -478,7 +487,9 @@ function goNextNeeded() {
   if (sec && sec.view !== S.view) go(sec.view, sec.id); else jumpToPath(first.path, true);
 }
 function paintOnboarding() {
-  document.querySelector('.onbbar')?.replaceWith(onbBar());
+  const ob = document.querySelector('.onbbar');
+  if (ob) ob.replaceWith(onbBar());
+  else if (S.view === 'factory' && (S.problems || []).length) document.querySelector('.vhead')?.parentElement?.querySelector('.lead, .vhead')?.after(onbBar());   // 22 Dec: a published factory's page has no bar until there is something to say
   const need = S.onb?.needed || [];
   document.querySelectorAll('.stp').forEach(n => {
     const st = n._st; if (!st) return;
