@@ -200,3 +200,16 @@ select case when product then 'product' else 'box' end as path, switched, count(
 from s
 group by 1, 2
 order by sessions desc;
+
+-- name: q11_find_contacts
+-- Q11. /find/: which box makers brands opened WhatsApp, a call or a website for. A tap, not a sent message.
+select json_extract(props, '$.maker')                       as maker,
+       sum(json_extract(props, '$.how') = 'whatsapp')       as whatsapp,
+       sum(json_extract(props, '$.how') = 'call')           as calls,
+       sum(json_extract(props, '$.how') = 'website')        as website,
+       count(distinct visitor_id)                           as brands,
+       max(ts)                                              as last
+from events
+where name = 'maker_contact' and ts between :since and :until and (internal = 0 or :internal = 1)
+group by maker
+order by whatsapp + calls desc, website desc, maker;

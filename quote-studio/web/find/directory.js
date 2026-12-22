@@ -76,3 +76,21 @@ export function findMakers({ types, qty, print, finishes, ply, need, travel }) {
   fits.sort((a, b) => b.confirmed - a.confirmed || a.gaps - b.gaps || a.tier - b.tier || b.score - a.score || a.m.id - b.m.id);
   return { fits, hidden };
 }
+
+/* which maker a brand went to, for the admin page. A random id for the browser, never a name, number or message.
+   ?internal=1 marks this browser as ours (the studio's own switch), so testing stays out of the count. */
+const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch { /* blocked */ } return null; };
+const random = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+const mine = new URLSearchParams(location.search).get('internal');
+if (mine === '1') store('snaplogo.internal', '1'); else if (mine === '0') store('snaplogo.internal', null);
+let visitor = store('snaplogo.anon');
+if (!visitor) { visitor = `a-${random()}`; store('snaplogo.anon', visitor); }
+
+export function recordContact(how, id, about) {
+  const maker = makers.find(m => m.id === id);
+  if (!maker) return;
+  const body = { anon_id: visitor, internal: mine === '1' || store('snaplogo.internal') === '1',
+    events: [{ event_id: `find-${random()}`, name: 'maker_contact', ts: Date.now(), path: 'find',
+      props: { maker: maker.name, maker_id: id, how, ...about } }] };
+  navigator.sendBeacon?.('/api/events', new Blob([JSON.stringify(body)], { type: 'application/json' }));
+}

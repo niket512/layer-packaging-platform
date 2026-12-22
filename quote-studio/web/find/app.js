@@ -7,7 +7,7 @@ import { renderBrandDieline, rigidParts } from '/shared/dieline.js';
 import { esc, readImage } from '/shared/util.js';
 import { $, fmt, day, cm, loadCatalog, recommend, dielineFor, DESIGN_WORDS, CITIES, transit,
   PRINTS, USAGE, EXTRAS, FEATURES, PRODUCTION } from './model.js';
-import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count } from './directory.js';
+import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, recordContact } from './directory.js';
 const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
 
 let catalog, designs, families, options;
@@ -549,10 +549,11 @@ const days = l => {
   return a == null ? 'Ask' : `${a === b ? a : `${a}–${b}`} days${l.stated ? '' : ' est.'}`;
 };
 function makerRow({ m, moq, ask, confirmed }, q) {
-  const contact = m.whatsapp ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${m.whatsapp}?text=${encodeURIComponent(message(m, q))}">WhatsApp</a>`
-    : m.phone ? `<a class="btn sm" href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
+  const tag = how => `data-contact="${how}" data-maker="${m.id}"`;
+  const contact = m.whatsapp ? `<a class="btn sm" ${tag('whatsapp')} target="_blank" rel="noopener" href="https://wa.me/91${m.whatsapp}?text=${encodeURIComponent(message(m, q))}">WhatsApp</a>`
+    : m.phone ? `<a class="btn sm" ${tag('call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
   const facts = [esc(m.area), moq ? `min ${about(moq)}` : '', m.lead && days(m.lead) !== 'Ask' ? days(m.lead) : '', m.rating ? `${m.rating} ★ (${m.reviews})` : '',
-    m.website ? `<a class="link" target="_blank" rel="noopener" href="${esc(m.website)}">Website</a>` : ''].filter(Boolean).join(' · ');
+    m.website ? `<a class="link" ${tag('website')} target="_blank" rel="noopener" href="${esc(m.website)}">Website</a>` : ''].filter(Boolean).join(' · ');
   return `<li><div><b>${esc(m.name)}</b>${confirmed ? '<em class="best">Fits all they state</em>' : ''}<span class="sub">${facts}</span>
     ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
     ${ask.length ? `<span class="ask">Ask: ${esc(ask.join(', '))}</span>` : ''}</div>${contact}</li>`;
@@ -986,6 +987,12 @@ const ACT = {
 };
 
 /* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-contact]');
+  if (!a) return;
+  const q = search();
+  recordContact(a.dataset.contact, +a.dataset.maker, { box: q.types[0], qty: q.qty, city: S.city });
+});
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]');
   if (!t || t.disabled) return;

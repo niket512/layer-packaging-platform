@@ -12,6 +12,7 @@ from pathlib import Path
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+import analytics  # noqa: E402
 import db  # noqa: E402
 import server  # noqa: E402
 
@@ -72,6 +73,19 @@ class FindMarket(unittest.TestCase):
         self.assertIn(out["spec"]["print_method"], cat["materials"]["rigid"]["prints"])
         for word in (b'"per_box"', b'price', b'_inr', "₹".encode()):
             self.assertNotIn(word, raw)
+    def test_a_tap_on_a_maker_is_counted_and_our_own_is_not(self):
+        def tap(n, how, internal=False):
+            self.call("/api/events", {"anon_id": f"a-brand000{n}", "internal": internal, "events": [
+                {"event_id": f"find-{n}-{how}", "name": "maker_contact", "path": "find",
+                 "props": {"maker": "Test Boxes", "maker_id": 1, "how": how}}]})
+        tap(1, "whatsapp")
+        tap(2, "whatsapp")
+        tap(2, "website")
+        tap(3, "call", internal=True)
+        rows = analytics.funnel({})["q11_find_contacts"]
+        self.assertEqual([(r["maker"], r["whatsapp"], r["calls"], r["website"], r["brands"]) for r in rows],
+                         [("Test Boxes", 2, 0, 1, 2)])
+
 
 if __name__ == "__main__":
     unittest.main()
