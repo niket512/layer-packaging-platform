@@ -89,7 +89,8 @@ function sizeState(s = S) {
   return s.answers.variant && !s.rec?.product.generic ? 'picked' : null;
 }
 const sizeOk = () => ['typed', 'picked', 'sample'].includes(sizeState());
-const NEEDS = { size: 'size', quantity: 'quantity', print_look: 'print' };     // travel and count are assumed, shown amber
+// in the brand page's order: look, size, how many. Travel and count are assumed, shown amber
+const NEEDS = { print_look: 'print', size: 'size', quantity: 'quantity' };
 function missing() {
   const has = { size: sizeState(), quantity: S.f.quantity, print_look: S.f.print_look };
   return Object.keys(NEEDS).filter(k => !has[k]);
@@ -372,17 +373,21 @@ function ownCard() {
     <p>${esc(o.board.why)}${handle ? ' It carries by its handle, so test the sample with it full.' : ''}</p>` : '';
   const rows = [['For', esc(r.for || '')], ['Board', board], ['Paper', esc(r.paper || '')], ['Print', esc(r.print || '')], ['Finish', esc(r.finish || '')],
     ['Insert', esc(r.insert || '')], ['Features', esc(r.features.join(', '))], ['Die', r.custom_die ? 'Custom shape. The maker draws it and sends a sample.' : '']];
+  const picks = keys => rows.filter(([k, v]) => v && keys.includes(k)).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const absent = [!r.board && 'board', !r.finish && 'finish', DEMO && !r.insert && o.type === 'rigid' && 'insert'].filter(Boolean);
   return `<div class="card own">${files}
     <div class="card-h"><b>${esc(o.failed ? o.failed : r.what || 'Your box')}</b></div>
     <dl class="picks">
       <div><dt>Box type</dt><dd><select id="q-owntype" data-owntype aria-label="Box type">${o.type ? '' : '<option value="">Choose one</option>'}${Object.entries(TYPE_WORDS).map(([k, [w]]) => `<option value="${k}" ${o.type === k ? 'selected' : ''}>${w[0].toUpperCase()}${w.slice(1)}</option>`).join('')}</select></dd></div>
+      ${picks(['For', 'Print', 'Finish'])}
+    </dl>
+    ${block('How should it be printed?', `<div class="seg">${asChoices(PRINTS).map(p => press('need', `print_look:${p.id}`, S.f.print_look === p.id, p.label)).join('')}</div>`)}
+    <dl class="picks">
       <div><dt>Size</dt><dd><div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="q-own${i}" data-ownsize="${i}" type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n} in ${S.unit}" value="${esc(o.size[i] === '' ? '' : +(o.size[i] / UNITS[S.unit]).toFixed(2))}">`).join('<span>×</span>')}${unitPick()}</div>
         <small class="${r.size_mm ? 'yours' : 'warn'}">${r.size_mm ? `from your PDF${r.size_is ? `, ${r.size_is}` : ''}: check it` : 'type it from your drawing'}</small></dd></div>
-      ${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
+      ${picks(['Board', 'Paper', 'Insert', 'Features', 'Die'])}
     </dl>
     ${!o.failed && absent.length ? `<p class="small warn-line">Not in your files: ${absent.join(', ')}.</p>` : ''}
-    ${block('How should it be printed?', `<div class="seg">${asChoices(PRINTS).map(p => press('need', `print_look:${p.id}`, S.f.print_look === p.id, p.label)).join('')}</div>`)}
     ${block('How many boxes?', `<div class="seg">${[250, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`)}
     ${ownReady() ? '' : `<p class="small muted">${o.type ? 'Fill the size and how many to see makers.' : 'Pick the box type, size and how many to see makers.'}</p>`}</div>`;
 }
@@ -448,8 +453,8 @@ const OWN_SPEC = {
 function ownAsk() {
   const o = S.own, r = o.read, size = typedSize();
   if (!OWN_SPEC[o.type]) return { why: 'No instant quote for this box type. The makers price it from your files.' };
-  if (!size) return { why: 'Type the size above to see instant quotes.' };
   if (!S.f.print_look) return { why: 'Pick how it should be printed to see instant quotes.' };
+  if (!size) return { why: 'Type the size above to see instant quotes.' };
   const { design, material } = OWN_SPEC[o.type], fields = { design, material, inner_dims: size, quantity: qty(), print_look: S.f.print_look };
   const board = String(r.board || ''), mm = board.match(/(\d(?:\.\d)?)\s*mm/i), gsm = board.match(/(\d{3})\s*gsm/i), ply = board.match(/([357])\s*-?\s*ply/i);
   if (o.type === 'rigid' && mm) fields.greyboard_mm = (+mm[1]).toFixed(1);
@@ -527,13 +532,14 @@ function inputs() {
     : v ? select('variant', v.label, v.options, v.value, state === 'picked') : '';
   const count = question('count');
   if (!DEMO) {
-    const weight = S.answers.weight || question('weight')?.value;
-    return `<div class="inputs">${state === 'typed' ? size : ''}
-      ${select('usage', 'Used for', asChoices(USED), val('usage') || r.usage, S.f.usage)}
-      ${select('weight', 'Packed weight', asChoices(E.weight_band), weight, S.answers.weight)}
-      ${select('print_look', 'Print', asChoices(PRINTS), look_(), S.f.print_look)}
-      ${S.phase === 'results' ? '' : boxesField()}
-    </div>`;
+    const weight = S.answers.weight || question('weight')?.value, box = html => html ? `<div class="inputs">${html}</div>` : '';
+    return {
+      use: box(select('usage', 'Used for', asChoices(USED), val('usage') || r.usage, S.f.usage)
+        + select('weight', 'Packed weight', asChoices(E.weight_band), weight, S.answers.weight)),
+      look: box(select('print_look', 'Print', asChoices(PRINTS), look_(), S.f.print_look)),
+      size: box(state === 'typed' ? size : ''),
+      count: box(S.phase === 'results' ? '' : boxesField()),
+    };
   }
   return `<div class="inputs">${size}
     ${count ? select('count', count.label, count.options, count.value, count.own) : ''}
@@ -562,25 +568,26 @@ function control(key) {
   if (key === 'inner_dims') return `<div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="e-size${i}" data-draft="${i}" type="number" inputmode="decimal" min="0" step="any" value="${esc(UI.draft?.[i] ?? +(dims()[i] / UNITS[S.unit]).toFixed(2))}" enterkeyhint="done" aria-label="${n} inside, ${S.unit}">`).join('<span>×</span>')}${DEMO ? '<span>cm</span>' : unitPick()}</div>`;
   if (key === 'material') return pickList('material', S.rec.materials.map(m => m.value), v => E.material[v], mat, 'Material')
     + (mat === 'carton' && o.backing.length > 1 ? pickList('backing', o.backing, v => E.backing[v], val('backing'), 'Backing') : '')
-    + (mat === 'rigid' ? pickList('wrap', o.wrap, v => E.wrap[v], val('wrap'), 'Wrap') + pickList('closure', o.closure, v => E.closure[v], val('closure'), 'Closure') + (DEMO ? '' : choose('inside_wrap', 'none', 'Inside'))
-      : fluted() ? (DEMO ? pickList('board_colour', o.board_colour, v => E.board_colour[v], val('board_colour') || 'kraft', 'Board colour') : boardColour(o)) : '');
+    + (!DEMO ? '' : mat === 'rigid' ? pickList('wrap', o.wrap, v => E.wrap[v], val('wrap'), 'Wrap') + pickList('closure', o.closure, v => E.closure[v], val('closure'), 'Closure')
+      : fluted() ? pickList('board_colour', o.board_colour, v => E.board_colour[v], val('board_colour') || 'kraft', 'Board colour') : '');
   if (key === 'board') {
-    if (mat === 'rigid') return pickList('greyboard_mm', o.greyboard_mm, v => `${v} mm greyboard`, val('greyboard_mm'), 'Greyboard');
+    if (mat === 'rigid') return pickList('greyboard_mm', o.greyboard_mm, v => `${v} mm greyboard`, val('greyboard_mm'), 'Greyboard')
+      + (DEMO ? '' : pickList('wrap', o.wrap, v => E.wrap[v], val('wrap'), 'Wrap') + choose('inside_wrap', 'none', 'Inside') + pickList('closure', o.closure, v => E.closure[v], val('closure'), 'Closure'));
     if (!fluted()) {
       const board = val('carton_board') || Object.keys(o.carton_boards)[0];
       return pickList('carton_board', Object.keys(o.carton_boards), v => E.carton_board[v], board, 'Board')
         + pickList('carton_gsm', o.carton_boards[board] || [], v => `${v} GSM`, val('carton_gsm'), 'Weight of card');
     }
     const ply = +(val('ply') || 3);
-    return pickList('ply', o.ply, v => `${v}-ply`, ply, 'Ply')
-      + pickList('flute', o.flute.filter(x => (x.length === 1 ? 3 : x.length === 2 ? 5 : 7) === ply), v => `${v}-flute`, val('flute'), 'Flute')
-      + pickList('strength', ['standard', 'medium', 'heavy', 'extra_heavy'].filter(x => o.strength.includes(x)), v => `${E.strength[v].split(' (')[0]} paper`, val('strength'), 'Paper');
+    const flute = pickList('flute', o.flute.filter(x => (x.length === 1 ? 3 : x.length === 2 ? 5 : 7) === ply), v => `${v}-flute`, val('flute'), 'Flute');
+    const paper = pickList('strength', ['standard', 'medium', 'heavy', 'extra_heavy'].filter(x => o.strength.includes(x)), v => `${E.strength[v].split(' (')[0]} paper`, val('strength'), 'Paper');
+    return pickList('ply', o.ply, v => `${v}-ply`, ply, 'Ply') + (DEMO ? flute + paper : paper + boardColour(o) + flute);
   }
   if (key === 'insert') return pickList('insert', ['none', ...o.inserts.filter(x => x !== 'none')], v => v === 'none' ? 'Nothing' : E.insert[v], val('insert') || 'none', 'Insert');
   return pickList('print_method', o.prints.filter(x => x !== 'none'), v => E.print_method[v].split(',')[0], val('print_method'), 'Printing method')
+    + (DEMO ? '' : press('pantone', '', !!val('pantone'), 'Exact brand colour', 'btn ghost sm'))
     + (look_() === 'logo' ? pickList('print_colours', [1, 2], v => `${v} colour${v > 1 ? 's' : ''}`, val('print_colours'), 'Colours') : '')
-    + pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides'), 'Sides printed')
-    + (DEMO ? '' : press('pantone', '', !!val('pantone'), 'Exact brand colour', 'btn ghost sm'));
+    + pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides'), 'Sides printed');
 }
 /* how it looks is theirs: never recommended */
 function lookRows() {
@@ -601,16 +608,18 @@ function cost(...at) {
 const fixes = () => (S.rec.limits || []).map((l, i) => btn('fixLimit',
   l.line === 'quantity' ? `Make it ${l.what}: ${factories(l.can)}` : l.line === 'design' ? `Change design: ${factories(l.can)}` : `Without ${l.what}: ${factories(l.can)}`,
   'ghost sm', i)).join('');
-function lines(editable) {
+function lines(editable, only = null, looks = editable) {
   const note = p => p.key !== 'inner_dims' || sizeState() === 'picked' || sizeState() === 'typed' ? null
     : sizeState() === 'sample' ? 'from your sample' : 'typical size, not confirmed';
-  return `<dl class="picks">${S.rec.parts.filter(p => DEMO || p.key !== 'insert').map(p => {
+  const parts = S.rec.parts.filter(p => (DEMO || p.key !== 'insert') && (!only || only.includes(p.key)));
+  if (!parts.length && !looks) return '';
+  return `<dl class="picks">${parts.map(p => {
     const tag = note(p) ? `<small class="warn">${note(p)}</small>` : p.yours ? '<small class="yours">your choice</small>' : '';
     return `<div><dt>${p.label}</dt><dd>${editable ? `<div class="values">${control(p.key)}</div>` : `<b>${esc(p.value)}</b>`}
       ${p.spec ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
       ${p.ours ? `<p class="ours">My pick: ${esc(p.ours)}</p>` : ''}${p.warn ? `<small class="warn">${esc(p.warn)}</small>` : ''}${editable ? cost(p.key) : ''}
       ${p.yours && editable && (p.key !== 'inner_dims' || p.ours) ? press('useOurs', p.key, false, 'Use my pick', 'link') : ''}</dd></div>`;
-  }).join('')}${editable ? lookRows() : ''}</dl>`;
+  }).join('')}${looks ? lookRows() : ''}</dl>`;
 }
 /* calculated load it takes against load it gets; fluted boards only */
 function strength() {
@@ -622,18 +631,29 @@ function strength() {
     <p>${esc(s.test)}</p>
     <details data-k="basis"><summary>How this is worked out</summary><p>${esc(s.basis)}</p><p>GSM is paper weight per m². BF is burst factor, the paper’s strength.</p></details></div>`;
 }
-function designPick() {
+function designPick(between = '') {
   // marked only where the design itself is what narrows it
   const rare = code => { const n = S.rec.scarce?.[code]; return n === undefined || (n === 1 && made() < 2) ? '' : `<small>${factories(n)}</small>`; };
-  if (hasDesign() && !UI.picking) return `<div class="sub-h">Your design</div><div class="chosen"><span class="thumb" data-thumb="${val('design')}"></span><b>${esc(design().name)}</b>${press('redesign', '', false, 'Change', 'link')}</div>${cost('design')}`;
+  if (hasDesign() && !UI.picking) return `<div class="sub-h">Your design</div><div class="chosen"><span class="thumb" data-thumb="${val('design')}"></span><b>${esc(design().name)}</b>${press('redesign', '', false, 'Change', 'link')}</div>${cost('design')}${between}`;
   const tab = UI.family || 'suits';
   const all = tab === 'suits' ? S.rec.designs : inFamily(tab).filter(d => !S.rec.undrawable?.includes(d.code));
   const list = tab === 'suits' && !UI.allDesigns ? all.slice(0, 8) : all;
   return `<div class="sub-h">Your design: pick one</div>
     <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${PICK_FAMILIES.map(k => press('family', k, tab === k, familyOf(k).label)).join('')}</div>
-    <div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
+    ${between}<div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
     ${all.length ? '' : `<p class="small muted">None of these can be made at ${sized(dims())}.</p>`}
     ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}`;
+}
+/* the recommendation card, top to bottom in the order Quote Studio's brand page asks */
+function ordered(confirmSize) {
+  const at = inputs(), board = lines(true, ['board'], false), rigid = material() === 'rigid';
+  return `${lines(true, ['material'], false)}
+    ${designPick(at.use)}
+    ${at.look}${lines(true, ['print_method'])}
+    ${rigid ? board : ''}${at.size}${confirmSize}${lines(true, ['inner_dims'], false)}${rigid ? '' : board}
+    ${S.rec.note ? `<p class="small warn-line">${esc(S.rec.note)}</p>` : ''}
+    ${strength()}
+    ${at.count}`;
 }
 /* makers show as soon as there's a design and a size, and go if either is lost */
 function settle() {
@@ -674,15 +694,18 @@ const CARDS = {
     const folded = S.phase === 'results';
     const head = folded ? `<summary><b>Box details, filled in for you</b><span>${esc(recTitle())} · ${sized(dims())}</span><span>Check or change. Not sure? Leave them as they are.</span></summary>`
       : '<div class="card-h"><b>My recommendation</b></div>';
-    return `<${folded ? 'details data-k="box"' : 'div'} class="card rec ${busy ? 'busy' : ''}">${head}
+    const confirmSize = sizeOk() ? '' : `<div class="confirm-size"><p>${DEMO ? 'This is a typical size. Confirm it, or send a sample, before I ask any maker.' : 'Enter your size to see makers.'}</p>${sizeField()}</div>`;
+    const wrap = body => `<${folded ? 'details data-k="box"' : 'div'} class="card rec ${busy ? 'busy' : ''}">${head}
       ${closeChips()}
-      ${hasDesign() ? '' : designPick()}
+      ${body}</${folded ? 'details' : 'div'}>`;
+    if (!DEMO) return wrap(ordered(confirmSize));
+    return wrap(`${hasDesign() ? '' : designPick()}
       ${inputs()}
-      ${sizeOk() ? '' : `<div class="confirm-size"><p>${DEMO ? 'This is a typical size. Confirm it, or send a sample, before I ask any maker.' : 'Enter your size to see makers.'}</p>${sizeField()}</div>`}
+      ${confirmSize}
       ${lines(true)}
       ${r.note ? `<p class="small warn-line">${esc(r.note)}</p>` : ''}
       ${strength()}
-      ${hasDesign() ? designPick() : ''}</${folded ? 'details' : 'div'}>`;
+      ${hasDesign() ? designPick() : ''}`);
   },
 
   results() {
