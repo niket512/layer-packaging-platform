@@ -362,24 +362,31 @@ async function newMaker() {
 
 function isDirty() { const { _confirmed, ...d } = S.draft || {}; return JSON.stringify(d) !== JSON.stringify(S.server.data); }      // R2: the marks are not a change
 
-// Which view has unpublished changes: Factory & capability owns profile, capability, every minimum order (corrugated,
-// carton, rigid and the minimum job value), where the corrugated board comes from and which operations are switched on;
-// Quotation owns everything else.
+// Which view has unpublished changes. 22 Dec (live check N1): the split is the server's own (catalog.merge_part): the Factory paths it
+// sends (S.cat.factory_paths) less the parts Quotation prices (quote_subpaths); carton boards' offered/GSM and rigid board rows are
+// Factory's, their ₹/kg Quotation's. A hand-kept list here drifted from the server, and edits counted on the wrong page were lost.
 function viewParts(d) {
   d = clone(d) || {};
-  const fac = { profile: d.profile, capability: d.capability, carton_min_qty: d.carton?.min_qty, rigid_min_qty: d.rigid?.min_qty, min_job_value: d.making?.min_job_value, board_source: d.board_source,
-    carton_line: { layout: d.carton?.layout, flap: d.carton?.glue_flap_mm, cut: d.carton?.cut_methods, min: d.carton?.folder_gluer?.min_mm, max: d.carton?.folder_gluer?.max_mm,
-      strip: d.carton?.strip_offered, hand: d.carton?.hand_paste, crash: d.carton?.folder_gluer?.crash_lock, colours: d.carton?.max_colours,
-      stock: Object.fromEntries(Object.entries(d.carton?.boards || {}).map(([k, b]) => [k, [b?.offered, b?.gsm]])) },     // 15 Dec: Factory → Mono carton
-    ops: Object.fromEntries(Object.entries(d.operations || {}).map(([k, o]) => [k, !!o?.offered])) };
-  delete d.profile; delete d.capability; delete d.dies; delete d._confirmed;
-  if (d.carton) { delete d.carton.min_qty; delete d.carton.layout; delete d.carton.glue_flap_mm; delete d.carton.cut_methods; delete d.carton.strip_offered; delete d.carton.hand_paste; delete d.carton.max_colours;
-    if (d.carton.folder_gluer) { delete d.carton.folder_gluer.min_mm; delete d.carton.folder_gluer.max_mm; delete d.carton.folder_gluer.crash_lock; }
-    for (const b of Object.values(d.carton.boards || {})) if (b) { delete b.offered; delete b.gsm; } }
-  if (d.rigid) delete d.rigid.min_qty;
-  if (d.making) delete d.making.min_job_value;
-  delete d.board_source;
-  for (const o of Object.values(d.operations || {})) if (o) delete o.offered;
+  delete d._confirmed; delete d.dies;
+  const fps = S.cat.factory_paths || [], qsub = S.cat.quote_subpaths || [];
+  const del = (o, path) => { const ks = path.split('.'), last = ks.pop(), par = ks.reduce((a, k) => (a == null ? a : a[k]), o); if (par && typeof par === 'object') delete par[last]; };
+  const fac = {};
+  for (const p of fps) {
+    const v = clone(get(d, p));
+    if (v === undefined) continue;
+    const box = { v };
+    for (const q of qsub) if (q.startsWith(p + '.')) del(box, 'v.' + q.slice(p.length + 1));
+    fac[p] = box.v;
+  }
+  fac['carton.boards'] = Object.fromEntries(Object.entries(d.carton?.boards || {}).map(([k, b]) => [k, [b?.offered, b?.gsm]]));
+  const rkey = r => `${r?.kind}|${r?.mm}|${r?.gsm}`;
+  const rb = Array.isArray(d.rigid?.boards) ? d.rigid.boards : null;
+  fac['rigid.boards'] = rb && rb.map(r => { const { per_kg, ...rest } = r || {}; return rest; });
+  const qkeep = qsub.map(q => [q, clone(get(d, q))]);
+  for (const p of fps) del(d, p);
+  for (const [q, v] of qkeep) if (v != null) setp(d, q, v);
+  for (const b of Object.values(d.carton?.boards || {})) if (b) { delete b.offered; delete b.gsm; }
+  if (rb) d.rigid.boards = Object.fromEntries(rb.filter(r => r?.per_kg != null).map(r => [rkey(r), r.per_kg]));      // a row with no price yet is Factory's only
   return { factory: JSON.stringify(fac), quote: JSON.stringify(d) };
 }
 // 17 Dec (F11): the leaves where the draft differs from what is published and that belong to one page (arrays count as one leaf)

@@ -1724,8 +1724,14 @@ def factory_paths():
     return out
 
 
+# 22 Dec (live check N1): parts of a Factory path that Quotation prices (a stocked paper's own GSM prices); they publish with prices
+QUOTE_SUBPATHS = ("materials.papers_stocked.prices",)
+
+
 def path_view(p):
     """factory | quote: the page a path is answered on."""
+    if any(p == x or p.startswith(x + ".") for x in QUOTE_SUBPATHS):
+        return "quote"
     fp = factory_paths()
     return "factory" if any(p == x or p.startswith(x + ".") for x in fp) else "quote"
 
@@ -1755,6 +1761,11 @@ def merge_part(cur, new, part):
     out = copy.deepcopy(quo)
     for p in factory_paths():
         v = _getp(fac, p)
+        if v is None and _getp(out, p) is None:
+            continue
+        _setp(out, p, v)
+    for p in QUOTE_SUBPATHS:                                          # Quotation's part of a Factory path
+        v = _getp(quo, p)
         if v is None and _getp(out, p) is None:
             continue
         _setp(out, p, v)
@@ -1958,6 +1969,7 @@ def payload():
                                                                               for k, v in CHOICES.items()},
             "rate_card_defaults": pricing.DEFAULT_RATE_CARD, "samples": SAMPLE_SPECS, "rigid_samples": RIGID_SAMPLE_SPECS,
             "operations": OPERATIONS, "start": start_map(), "machines": MACHINES,
+            "factory_paths": sorted(factory_paths()), "quote_subpaths": list(QUOTE_SUBPATHS),      # 22 Dec (N1): the page splits edits as merge_part does
             "quote_tree": QUOTE_TREE, "qty_columns_default": QTY_COLUMNS_DEFAULT,      # 13 Dec: Quotation as a tree (P2)
             "style_needs": {st: {"cut": pricing.CUT_ROUTES[st], "joint": pricing.JOINTS[st]} for st in pricing.CUT_ROUTES},
             "features": {k: v for k, v in pricing.dieline.FEATURES.items()},
