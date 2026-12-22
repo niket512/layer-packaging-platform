@@ -30,3 +30,22 @@ class SameMobile(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class MarketHidden(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.mkdtemp()
+        db.UPLOADS = Path(d) / "uploads"
+        db.init(Path(d) / "t.db")
+
+    def test_hide_survives_a_rating_edit_and_shows_again(self):
+        import market
+        a = server.h_admin_maker_create(None, {"name": "Our SVT", "phone": "9164813254"})
+        out = server.h_admin_maker_update([a["id"]], {"market_hidden": True})
+        self.assertTrue(out["market_hidden"])
+        server.h_admin_maker_update([a["id"]], {"google_rating": "4.4", "google_reviews": "12"})
+        row = db.maker_get(a["id"])
+        self.assertTrue(row["data"]["listing"]["market_hidden"])
+        self.assertFalse(market._listed(row))
+        self.assertFalse(server.h_admin_maker_update([a["id"]], {"market_hidden": False})["market_hidden"])
+        self.assertTrue(market._listed(db.maker_get(a["id"])))

@@ -2457,6 +2457,7 @@ def admin_maker_row(r):
             "password": "changed by factory" if r.get("password_by_factory") else "starting" if r.get("password_hash") else "none",
             "brand_link": f"/b/{r['slug']}" if r.get("slug") else None,
             "rates_set": bool(r.get("rates_set_at")), "rates_set_at": r.get("rates_set_at"),
+            "market_hidden": bool((r["data"].get("listing") or {}).get("market_hidden")),
             "briefs_sent": (sent or {}).get("n") or 0, "created": r["created"], "updated": r["updated"]}
 
 
@@ -2559,6 +2560,20 @@ def h_admin_maker_update(m, body):
     if "google_rating" in body:                     # the Google rating shown on its box studio; empty clears it
         li = clean_listing(body)
         data = db.maker_get(r["id"])["data"]
+        if (data.get("listing") or {}).get("market_hidden"):     # 22 Dec: the marketplace switch survives a rating edit
+            li = {**(li or {}), "market_hidden": True}
+        if li:
+            data["listing"] = li
+        else:
+            data.pop("listing", None)
+        db.maker_put(r["id"], data, db.maker_get(r["id"])["active"])
+    if "market_hidden" in body:                     # 22 Dec (user): kept off the marketplace (/market/, /api/market/makers); its own pages stay
+        data = db.maker_get(r["id"])["data"]
+        li = dict(data.get("listing") or {})
+        if body.get("market_hidden") is True:
+            li["market_hidden"] = True
+        else:
+            li.pop("market_hidden", None)
         if li:
             data["listing"] = li
         else:

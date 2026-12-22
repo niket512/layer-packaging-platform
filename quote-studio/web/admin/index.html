@@ -136,6 +136,8 @@ function card(f) {
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editName(f) }, 'Edit name'),
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editPhone(f) }, 'Edit mobile'),
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => editLink(f) }, 'Edit link'),
+        f.rates_set ? el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { market_hidden: !f.market_hidden },
+          f.market_hidden ? 'Back in the marketplace' : 'Hidden from the marketplace: its own pages stay') }, f.market_hidden ? 'Show in marketplace' : 'Hide from marketplace') : null,      // 22 Dec
         el('button', { type: 'button', class: 'btn ghost sm', onclick: () => update(f, { active: !f.active }, f.active ? 'Paused: its links stop working' : 'Active again') }, f.active ? 'Pause' : 'Activate'),
         el('button', { type: 'button', class: 'btn ghost sm danger', onclick: () => remove(f) }, 'Delete'))),
     el('div', { class: 'links' },
