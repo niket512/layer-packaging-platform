@@ -461,6 +461,8 @@ function ownQuote() {
 }
 const priceNow = () => S.phase === 'own' ? ownQuote() : quoteBox(S.rec.spec, qty(), sizeOk() ? '' : 'It uses a typical size: confirm yours.');
 
+const served = () => `We serve Bengaluru for now.${S.days ? ` Needed within ${S.days} days ${press('fixDate', '', false, 'Drop', 'link')}` : ''}`;
+
 /* ---------- cards ---------- */
 const asChoices = map => Object.entries(map).map(([id, label]) => ({ id, label }));
 const block = (title, body) => `<div class="q-block"><b>${title}</b>${body}</div>`;
