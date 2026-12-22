@@ -7791,7 +7791,9 @@ def _debug_vars(out, s, rc):
             if l_.get("role") == "Starch" or l_.get("bf") is None or l_["bf"] in seen:
                 continue
             seen.add(l_["bf"])
-            add(f"₹/kg BF {l_['bf']}", f"Kraft paper price at BF {l_['bf']}, delivered", f"₹{l_['per_kg']:g}/kg", f"materials.paper_bf.{l_['bf']}")
+            at = bf_listed(m.get("paper_bf") or {}, l_["bf"])          # 22 Dec (live check No. 10): an unlisted BF names the rate it is priced at
+            add(f"₹/kg BF {l_['bf']}", f"Kraft paper price at BF {l_['bf']}, delivered" + (f" (your {at:g} BF rate)" if at != l_["bf"] else ""),
+                f"₹{l_['per_kg']:g}/kg", f"materials.paper_bf.{at:g}" if at != l_["bf"] else f"materials.paper_bf.{l_['bf']}")
         for l_ in board["layers"]:
             if l_.get("takeup"):
                 add("Take-up", f"{l_['role'].split(' ')[0]} paper used per m² of board, the waves included", f"× {l_['takeup']:g}", f"materials.takeup.{l_['role'].split('-')[0]}")
