@@ -2533,8 +2533,10 @@ def h_admin_maker_create(_, body):
     if not num:
         raise ApiError(400, "Enter a 10-digit mobile number", {"field": "phone"})
     phone = "+" + num
-    if any((r["data"].get("profile") or {}).get("phone") == phone for r in db.makers()):
-        raise ApiError(409, "A factory with this mobile number already exists", {"field": "phone"})
+    same = next((r for r in db.makers() if (r["data"].get("profile") or {}).get("phone") == phone), None)
+    if same and body.get("allow_same_phone") is not True:     # 22 Dec (user): relaxed: the admin may add a second factory on purpose
+        raise ApiError(409, "A factory with this mobile number already exists",
+                       {"field": "phone", "existing": {"id": same["id"], "name": maker_meta(same)["name"], "slug": same.get("slug")}})
     made = h_maker_create(None, {"name": name, "data": {"profile": {"name": name, "phone": phone}}})
     pw = maker_auth.new_password()
     maker_auth.set_password(made["id"], pw, by_factory=False)

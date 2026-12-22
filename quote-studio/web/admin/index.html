@@ -230,7 +230,12 @@ $('add').addEventListener('submit', async e => {
   if (!/^(?:\+?91|0)?[6-9]\d{9}$/.test(phone.replace(/[\s()+.-]/g, ''))) { $('addErr').textContent = 'Enter a 10-digit mobile number'; $('fPhone').focus(); return; }
   $('addBtn').disabled = true;
   try {
-    const f = await call('POST', '/api/admin/makers', { name, phone });
+    let f;
+    try { f = await call('POST', '/api/admin/makers', { name, phone }); }
+    catch (err) {                    // 22 Dec: one mobile, two factories, only when the admin says so
+      if (err.status !== 409 || !confirm(`${err.message}${err.data?.existing ? ` (${err.data.existing.name})` : ''}. Add ${name} on the same mobile anyway?`)) throw err;
+      f = await call('POST', '/api/admin/makers', { name, phone, allow_same_phone: true });
+    }
     fresh[f.id] = f.new_password;
     rows = [f, ...rows]; $('fName').value = ''; $('fPhone').value = ''; draw();
     toast(`${f.name} added. Send it its link and password on WhatsApp.`);
