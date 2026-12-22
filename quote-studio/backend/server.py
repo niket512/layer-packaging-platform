@@ -2864,13 +2864,14 @@ H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, market=market, pricing=
                     cheapest=cheapest, config=config, apply_set=apply_set, geometry=geometry, maker_meta=maker_meta,
                     shipper_offer=shipper_offer, material_swap=material_swap,
                     test_brief=test_brief, test_options=test_options, design_in_material=design_in_material, set_scope=set_scope,   # find_market.py
+                    site_url=lambda: site_url(),                                                                              # find_share.py
                     rate_card=lambda b: market.union_card(db) if market.is_market(b) else pricing.full_rate_card(db.maker_get(b["maker_id"])["data"])
                     if b.get("maker_id") and db.maker_get(b["maker_id"]) else None)
 
 
 def _module_routes():
     out = []
-    for name in ("level_board", "level_look", "ask", "maker_api", "level_product", "sheets", "find_market"):
+    for name in ("level_board", "level_look", "ask", "maker_api", "level_product", "sheets", "find_market", "find_share"):
         try:
             mod = __import__(name)
         except ImportError:
@@ -3175,6 +3176,17 @@ class Handler(BaseHTTPRequestHandler):
             code, page = maker_jobs.share_page(m.group(1))
             return self._send(code, page, "text/html; charset=utf-8", {
                 **self._html_headers(False), "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"})
+        m = re.fullmatch(r"/find/r/([A-Za-z0-9_-]{20,64})(/dieline\.svg|/?)", path)   # a box sent from the marketplace
+        if m:
+            import find_share
+            private = {"Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+            if m.group(2).endswith(".svg"):
+                code, svg = find_share.dieline_svg(m.group(1))
+                if code != 200:
+                    return self._send(code, {"error": "Not found"})
+                return self._send(code, svg, "image/svg+xml", {**private, "Content-Disposition": 'attachment; filename="dieline.svg"'})
+            code, page = find_share.page(m.group(1))
+            return self._send(code, page, "text/html; charset=utf-8", {**self._html_headers(False), **private})
         if path.startswith("/uploads/"):
             base, rel = db.UPLOADS, path[len("/uploads/"):]
         else:
@@ -3194,6 +3206,16 @@ class Handler(BaseHTTPRequestHandler):
             ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
             extra.update({"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
         data = target.read_bytes()
+        if base == db.UPLOADS and target.suffix in (".mp4", ".mov", ".webm", ".3gp"):     # iPhones play a video only in ranges
+            r = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range") or "")
+            extra["Accept-Ranges"] = "bytes"
+            if r and any(r.groups()):
+                size = len(data)
+                start = int(r.group(1)) if r.group(1) else max(0, size - int(r.group(2)))
+                end = min(int(r.group(2)), size - 1) if r.group(1) and r.group(2) else size - 1
+                if start > end:
+                    return self._send(416, b"", ctype, {"Content-Range": f"bytes */{size}"})
+                return self._send(206, data[start:end + 1], ctype, {**extra, "Content-Range": f"bytes {start}-{end}/{size}"})
         if target.suffix == ".html" and base == WEB and rel == "brand/index.html":
             data = brand_html(data.decode()).encode()
         gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()

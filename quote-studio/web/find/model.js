@@ -17,6 +17,8 @@ export const loadCatalog = demo => Promise.all([call('/api/catalog'), call('/api
 export const recommend = body => call('/api/find/recommend', body);
 export const readFiles = files => call('/api/find/read', { files });
 export const quotesFor = body => call('/api/find/quotes', body);
+export const shareBox = body => call('/api/find/share', body);
+export const shareFile = (token, file) => call(`/api/find/share/${token}/file`, file);
 export const dielineFor = spec => call('/api/dieline', { spec });
 
 /* words that name a box design */

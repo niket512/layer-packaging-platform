@@ -8,6 +8,7 @@ import { esc, readImage, readVideo } from '/shared/util.js';
 import { $, fmt, day, cm, loadCatalog, recommend, readFiles, quotesFor, dielineFor, DESIGN_WORDS, CITIES, transit,
   PRINTS, USAGE, USED, UNITS, EXTRAS, FEATURES, PRODUCTION } from './model.js';
 import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, maker, recordContact } from './directory.js';
+import { share, shared } from './share.js';
 const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
 
 let catalog, designs, families, options;
@@ -328,10 +329,12 @@ async function suggestBoard(s) {
     if (p) o.board = { value: p.value, why: p.why };
   } catch { /* the maker suggests one */ }
 }
+const ownFiles = new Map();                                // own id -> the files themselves, to send with the box
 async function readOwn(list) {
   if (list.length > 4) return toast('Attach up to 4 files');
   if (S.phase !== 'ask') addOrder(FRESH);
   const id = `own-${Date.now()}`;
+  ownFiles.set(id, list);
   S.phase = 'own';
   S.own = { id, names: list.map(f => f.name), busy: true, type: '', size: ['', '', ''], read: { features: [] }, board: null, failed: '' };
   put('own'); render(true);
@@ -394,7 +397,7 @@ function ownCard() {
 }
 const ownSearch = () => ({ types: S.own.type === 'die_cut' ? ['die_cut', 'mono'] : [S.own.type], qty: qty(), print: null, finishes: [], ply: 0,
   need: S.days || Infinity, travel: transit(S.city) });
-function ownMessage(m, q) {
+function ownMessage(m, q, linked) {        // linked: the link already holds all their files
   const o = S.own, r = o.read, [one] = TYPE_WORDS[o.type], size = typedSize();
   return [`Hi ${m.name} team, I found you on ${PAGE}`, 'I have a design and would like a quote:',
     `• Box: ${r.what ? `${r.what} (${one})` : one}`, r.for && `• For: ${r.for}`, `• Quantity: ${fmt(q.qty)}`,
@@ -403,7 +406,7 @@ function ownMessage(m, q) {
     r.paper && `• Paper: ${r.paper}`, (r.print || S.f.print_look) && `• Printing: ${r.print || PRINTS[S.f.print_look]}`, r.finish && `• Finish: ${r.finish}`, r.insert && `• Insert: ${r.insert}`,
     r.features.length && `• Features: ${r.features.join(', ')}`, r.custom_die && '• Custom die: please draw it and send a sample before printing',
     `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
-    `I’ll send my files in this chat: ${o.names.join(', ')}`,
+    !linked && `I’ll send my files in this chat: ${o.names.join(', ')}`,
     'Please share your rate per box, any die charge, your minimum order and lead time.'].filter(Boolean).join('\n');
 }
 
@@ -772,9 +775,9 @@ function search() {
     finishes: [val('finish'), ...extras].filter(f => f && f !== 'none'), ply: fluted ? +(val('ply') || sp.ply) : 0,
     need: S.days || Infinity, travel: transit(S.city) };
 }
-function message(m, q) {
+function message(m, q, linked) {
   if (S.phase === 'browse') return kindMessage(m);
-  if (S.phase === 'own') return ownMessage(m, q);
+  if (S.phase === 'own') return ownMessage(m, q, linked);
   const sp = spec(), [one] = TYPE_WORDS[q.types[0]];
   const rigid = (val('material') || sp.material) === 'rigid';
   const chosen = ['material', 'board', ...(DEMO ? ['insert'] : [])].map(part).filter(p => p && p.value)
@@ -784,7 +787,10 @@ function message(m, q) {
     !rigid && val('kraft_shade') && val('kraft_shade') !== 'natural' ? `• Kraft shade: ${E.kraft_shade[val('kraft_shade')]}` : '',
     val('lam_sides') === 'both' ? '• Lamination: both sides' : ''].filter(Boolean);
   return [`Hi ${m.name} team, I found you on ${PAGE}`, 'I’d like a quote for custom boxes:',
-    `• Box: ${design().name} (${one})`, `• Quantity: ${fmt(q.qty)}`,
+    `• Box: ${design().name}${design().name.toLowerCase() === one.toLowerCase() ? '' : ` (${one})`}`, `• Quantity: ${fmt(q.qty)}`,
+    ...(S.f.usage ? [`• Used for: ${USED[S.f.usage] || S.f.usage}`] : []),
+    ...(S.answers.weight ? [`• Packed weight: ${E.weight_band[S.answers.weight]}`] : []),
+    ...(S.answers.my_dims ? [`• Product size: ${sized(S.answers.my_dims)}`] : []),
     `• Inside size: ${sized(dims())}${sizeState() === 'sample' ? ' (I’ll send one item to measure)' : ''}`,
     ...chosen, ...also, `• Printing: ${q.print ? `${E.print_method[q.print].split(',')[0]}` : 'none'}`,
     ...(q.finishes.length ? [`• Finish: ${q.finishes.map(f => E.finish[f] || EXTRAS[f] || FEATURES[f] || f).join(', ')}`] : []),
@@ -796,6 +802,51 @@ const days = l => {
   const a = l?.lo ?? l?.hi, b = l?.hi ?? l?.lo;
   return a == null ? 'Ask' : `${a === b ? a : `${a}–${b}`} days${l.stated ? '' : ' est.'}`;
 };
+/* what the maker's page holds: the message's own lines, what they typed, the drawing's spec and their files */
+function boxShare(m, q) {
+  const rows = message(m, q).split('\n').filter(l => l.startsWith('• ') && l.includes(': '))
+    .map(l => [l.slice(2, l.indexOf(': ')), l.slice(l.indexOf(': ') + 2)]);
+  const words = S.thread.filter(e => e.t === 'you').map(e => e.text);
+  const die = S.phase !== 'own' && sizeOk() ? { ...spec(), inner_dims: dims() } : undefined;
+  const files = S.phase === 'own' ? ownFiles.get(S.own.id) || [] : [];
+  return { key: JSON.stringify([rows, words, die, S.phase === 'own' && S.own.id]), details: { rows, words, spec: die }, files };
+}
+/* the WhatsApp message, written now and finished once the link is known: what's typed meanwhile isn't part of it */
+function writer(m, q, box) {
+  const whole = message(m, q, true) + quoteLine(m, q), partly = message(m, q) + quoteLine(m, q);
+  return link => {
+    const files = box.files.length, all = link && files && !link.missed;
+    const label = all ? 'All my details and files' : box.details.spec ? 'All my details and dieline' : 'All my details';
+    const text = `${all ? whole : partly}${link ? `\n\n${label}: ${link.url}` : ''}`;
+    return `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent(text)}`;
+  };
+}
+const sending = new Set();
+/* the tap on WhatsApp: the link is made now, so nothing of theirs is stored until they send */
+function sendBox(e, a, m, q) {
+  const box = boxShare(m, q), write = writer(m, q, box), done = shared(box.key);
+  if (done || a.dataset.plain) { a.href = write(done); return; }
+  e.preventDefault();
+  if (sending.has(box.key)) return;
+  sending.add(box.key);
+  // with no files the link takes a moment: a tab opened now cannot be blocked. Files take longer, and a phone would
+  // pause this page behind a new tab, so they are added here first
+  const tab = box.files.length ? null : window.open('', '_blank');
+  if (tab) { tab.opener = null; tab.document.title = 'WhatsApp'; tab.document.body.textContent = 'Adding your box details…'; }
+  const face = a.innerHTML;
+  if (!tab) a.textContent = 'Adding your files…';
+  share(box.key, box.details, box.files).then(link => ({ link }), () => ({ link: null })).then(({ link }) => {
+    sending.delete(box.key);
+    a.innerHTML = face;
+    const url = write(link);
+    if (!link) a.dataset.plain = '1';                     // the next tap sends the message as it is
+    if (tab) return tab.location.replace(url);
+    const win = window.open(url, '_blank');
+    if (win) win.opener = null;
+    else toast(link ? 'Ready. Tap WhatsApp again' : 'Couldn’t add your details. Tap again to send without them');
+    if (win && link?.missed) toast('Some files didn’t fit the link. Send them in the chat');
+  });
+}
 /* one card a maker, laid out like a supplier directory: who, three facts to compare, what they make. Only what the
    list holds: a figure we worked out says "est.", and one nobody stated says "Ask". */
 const initials = n => n.replace(/\(.*?\)/g, '').split(/\s+/).filter(w => /^[a-z0-9]/i.test(w)).slice(0, 2).map(w => w[0].toUpperCase()).join('');
@@ -1098,7 +1149,7 @@ function renderStart() {
   startDrawn = true;
   const starts = DEMO ? `<h2>Or start from a design</h2>
     ${PICK_FAMILIES.map(k => `<button type="button" class="fam" data-act="startFamily" data-v="${k}"><span class="thumb" data-thumb="${familyOf(k).hero}"></span><b>${familyOf(k).label}</b><span>${inFamily(k).length} designs</span></button>`).join('')}`
-    : `<p class="small muted upload">AI reads the files you add. We don’t save them.</p>
+    : `<p class="small muted upload">AI reads your files. They’re saved only when you WhatsApp a maker.</p>
     <h2>Find manufacturers here</h2><div class="kinds">${Object.entries(KINDS).map(([id, k]) => `<button type="button" class="fam" data-act="browse" data-v="${id}"><span class="thumb" data-thumb="${k.thumb}"></span><b>${k.label}</b><span>${findMakers({ types: k.types, qty: Infinity, print: null, finishes: [], ply: 0, need: Infinity, travel: 0 }).fits.length} makers</span></button>`).join('')}</div>`;
   $('examples').innerHTML = starts;
   fillThumbs();
@@ -1334,10 +1385,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-contact]');
   if (!a) return;
   const q = search();
-  if (S.phase === 'own' && a.dataset.contact === 'whatsapp') {      // written at the tap: a size just typed is in it
-    const found = findMakers(q, shown).fits.find(f => f.m.id === +a.dataset.maker);
-    if (found) a.href = `https://wa.me/91${found.m.whatsapp}?text=${encodeURIComponent(ownMessage(found.m, q) + quoteLine(found.m, q))}`;
-  }
+  if (a.dataset.contact === 'whatsapp' && S.phase !== 'browse') sendBox(e, a, listed.get(+a.dataset.maker).m, q);
   recordContact(a.dataset.contact, +a.dataset.maker, { box: S.phase === 'browse' ? S.kind : q.types[0], qty: q.qty === Infinity ? null : q.qty, city: S.cityGiven ? S.city : null });
 });
 document.addEventListener('click', e => {
