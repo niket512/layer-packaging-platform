@@ -36,8 +36,9 @@ def _listed(r):
 
 def published(db):
     rows = db.makers(active_only=True)
-    real = [r for r in rows if r.get("rates_set_at") and r["id"] not in _DEMO and _listed(r)]
-    return real or rows             # a demo-only database (local, the tests): every active factory, as before
+    if all(r["id"] in _DEMO for r in rows):     # a demo-only database (the tests, a fresh local copy): every factory, as before
+        return rows
+    return [r for r in rows if r.get("rates_set_at") and r["id"] not in _DEMO and _listed(r)]
 
 
 def full_card(row):
