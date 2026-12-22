@@ -32,13 +32,6 @@ const inFamily = k => Object.values(designs).filter(d => d.family === k && MATER
 
 const ORDER_STAGES = ['Sample', 'Artwork proof', 'Place order', 'Making', 'Arrival', 'Next order'];
 const AT = { sample: 0, sampling: 0, check: 0, proofwait: 1, proof: 1, confirm: 2, production: 3, delivered: 4, done: 5 };
-const EXAMPLES = [
-  ['0471', '1,000 boxes for soy candles sent by courier, delivered to Pune'],
-  ['TUCK', '2,000 boxes for a serum dropper bottle, shop shelf, Mumbai'],
-  ['0427', '500 boxes for t-shirts, sent by courier to Bengaluru'],
-  ['R-LID', '300 rigid gift hamper boxes, black, in Delhi'],
-];
-
 /* f: what the brand set itself. rec: what we recommend for it. */
 const FRESH = {
   phase: 'ask', view: 'brand', thread: [], text: '', product: null, answers: {}, f: {}, rec: null,
@@ -988,7 +981,7 @@ function threadHTML() {
   }).join('')}${stop < 0 ? '' : trace()}</div>`;
 }
 function placeholder() {
-  if (S.phase === 'ask') return 'What goes inside, how many, and which city';
+  if (S.phase === 'ask') return 'Try: 1,000 boxes for soy candles, to Pune';
   if (S.phase === 'own') return 'How many, where?';
   if (S.phase === 'browse') return 'What goes inside, how many?';
   if (S.phase === 'order') return `Message ${chosenAsk().q.name}`;
@@ -1004,8 +997,7 @@ function renderStart() {
   const starts = DEMO ? `<h2>Or start from a design</h2>
     ${PICK_FAMILIES.map(k => `<button type="button" class="fam" data-act="startFamily" data-v="${k}"><span class="thumb" data-thumb="${familyOf(k).hero}"></span><b>${familyOf(k).label}</b><span>${inFamily(k).length} designs</span></button>`).join('')}`
     : `<h2>Find manufacturers here</h2><div class="kinds">${Object.entries(KINDS).map(([id, k]) => `<button type="button" class="fam" data-act="browse" data-v="${id}"><span class="thumb" data-thumb="${k.thumb}"></span><b>${k.label}</b><span>${findMakers({ types: k.types, qty: Infinity, print: null, finishes: [], ply: 0, need: Infinity, travel: 0 }).fits.length} makers</span></button>`).join('')}</div>`;
-  $('examples').innerHTML = `${EXAMPLES.map(([code, text], i) => `<button type="button" class="ex" data-act="example" data-v="${i}"><span class="thumb" data-thumb="${code}"></span><span>${text}</span></button>`).join('')}
-    ${starts}`;
+  $('examples').innerHTML = starts;
   fillThumbs();
 }
 
@@ -1111,7 +1103,6 @@ const ACT = {
   rail: () => $('app').classList.toggle('open'),
   newBox: () => { $('app').classList.remove('open'); if (S.phase !== 'ask') addOrder(FRESH); UI.family = null; UI.picking = false; render(); window.scrollTo(0, 0); },
   open: v => { $('app').classList.remove('open'); if (+v !== current) openOrder(+v); render(true); },
-  example: v => submit(EXAMPLES[v][1]),
   startFamily: k => {                                     // start from a drawing instead of a sentence
     say(`A ${familyOf(k).label.toLowerCase()}, please.`, 'you');
     S.f.design = familyOf(k).hero;
