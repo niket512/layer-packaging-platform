@@ -354,12 +354,23 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .acts.few { justify-content: flex-start; flex-wrap: wrap; }
 
 /* the real makers, as a list: what they state, what to ask, and the way to reach them */
-.card.results .list { list-style: none; margin: 0; padding: 0; display: grid; }
-.list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line); }
-.list b { font-size: 14.5px; }
-.list .sub, .list .ask, .list .warn { display: block; font-size: 12.5px; color: var(--mid); overflow-wrap: anywhere; }
-.list .warn { color: var(--warn); }
-.list a.btn { text-decoration: none; }
+.makers { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.makers li { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+.makers header { display: flex; gap: 10px; align-items: flex-start; min-width: 0; width: 100%; }
+.makers header > div { min-width: 0; }
+.makers .logo { flex: none; width: 42px; height: 42px; border-radius: 10px; background: var(--tint); color: var(--accent); display: grid; place-items: center; font-weight: 800; font-size: 14px; }
+.makers b { display: block; font-size: 14.5px; line-height: 1.3; overflow-wrap: anywhere; }
+.makers b a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.makers .sub, .makers .ask, .makers .warn { display: block; font-size: 12.5px; color: var(--mid); overflow-wrap: anywhere; }
+.makers dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 3px 0 0; width: 100%; }
+.makers dt, .makers .cap { font-size: 11.5px; color: var(--mid); }
+.makers dd { margin: 0; font-size: 15px; font-weight: 800; }
+.makers dd i { font-style: normal; font-weight: 500; font-size: 11.5px; color: var(--faint); }
+.makers .cats { display: flex; flex-wrap: wrap; gap: 5px; margin-top: -5px; }
+.makers .cats span { background: var(--soft); border-radius: 7px; padding: 3px 8px; font-size: 12px; }
+.makers .best { margin: 0; }
+.makers .warn { color: var(--warn); }
+.makers a.btn { text-decoration: none; margin-top: auto; align-self: stretch; text-align: center; }
 .results a.link { color: var(--accent); font-weight: 700; text-decoration: none; }
 
 /* a design they already have */
@@ -369,3 +380,5 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .card.own + .card { margin-top: 12px; }
 .card.own .size input { width: 92px; }
 @media (max-width: 500px) { .card.own .size { flex-wrap: nowrap; gap: 4px; } .card.own .size input { width: 100%; min-width: 0; flex: 1; padding-left: 7px; padding-right: 2px; } }
+.examples .kinds { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.app.browsing .col { max-width: 980px; }
