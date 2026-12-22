@@ -15,6 +15,7 @@ async function call(path, body) {
 /* real makers can be asked for anything the studio knows; the sample factories only for what they run */
 export const loadCatalog = demo => Promise.all([call('/api/catalog'), call('/api/designs'), call(demo ? '/api/find/options' : '/api/find/catalogue')]);
 export const recommend = body => call('/api/find/recommend', body);
+export const readFiles = files => call('/api/find/read', { files });
 export const dielineFor = spec => call('/api/dieline', { spec });
 
 /* words that name a box design */

@@ -1,12 +1,15 @@
 """The box marketplace at /find/ (find_market.py), against the demo factories."""
+import base64
 import json
 import os
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
+from unittest import mock
 from pathlib import Path
 
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
@@ -14,6 +17,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import analytics  # noqa: E402
 import db  # noqa: E402
+import find_market  # noqa: E402
+import llm  # noqa: E402
 import server  # noqa: E402
 
 
@@ -85,6 +90,35 @@ class FindMarket(unittest.TestCase):
         rows = analytics.funnel({})["q11_find_contacts"]
         self.assertEqual([(r["maker"], r["whatsapp"], r["calls"], r["website"], r["brands"]) for r in rows],
                          [("Test Boxes", 2, 0, 1, 2)])
+
+
+    def test_a_brands_own_files_are_read_once_and_only_plain_facts_come_back(self):
+        pdf = "data:application/pdf;base64," + base64.b64encode(b"%PDF-1.4 test").decode()
+        sent = []
+
+        def fake(messages, **_kw):
+            sent.append(messages[0]["content"])
+            return ({"what": "Rigid box, call +91 98450 12345", "type": "rigid", "size_mm": [294.9, 210.8, 76.2],
+                     "size_printed": True, "size_is": "outside", "paper": "170 gsm art paper", "finish": "not stated",
+                     "print": "see www.example.com", "quantity": "lots", "price": 90}, "test-model")
+        with mock.patch.object(llm, "available", return_value=True), mock.patch.object(llm, "chat_json", fake):
+            r = json.loads(self.call("/api/find/read", {"files": [{"name": "die.pdf", "data_url": pdf}]})[1])["read"]
+        self.assertEqual(sent[0][1]["type"], "file")
+        self.assertEqual((r["type"], r["size_mm"], r["paper"]), ("rigid", [294.9, 210.8, 76.2], "170 gsm art paper"))
+        self.assertEqual((r["what"], r["print"], r["finish"], r["quantity"]), ("Rigid box, call", "see", None, None))
+        self.assertNotIn("price", r)
+
+        guessed = find_market._clean_read({"type": "castle", "size_mm": [10, 10, 10], "size_printed": False}, True)
+        self.assertEqual((guessed["type"], guessed["size_mm"]), (None, None))
+        sketch = {"size_mm": [140, 115, 55], "size_printed": True}          # no PDF: the brand types the size
+        self.assertIsNone(find_market._clean_read(sketch, False)["size_mm"])
+        with mock.patch.object(llm, "available", return_value=False):
+            off = self.call("/api/find/read", {"files": [{"data_url": pdf}]})[1]
+            self.assertEqual(json.loads(off), {"read": None, "why": "off"})
+        exe = "data:application/pdf;base64," + base64.b64encode(b"MZ not a pdf").decode()
+        for bad in ([], [{"data_url": exe}], [{"data_url": "data:text/html;base64,PGI+"}], [{"data_url": pdf}] * 5):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.call("/api/find/read", {"files": bad})
 
 
 if __name__ == "__main__":

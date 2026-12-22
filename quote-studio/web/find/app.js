@@ -4,8 +4,8 @@
    played by hand. Nothing is sent, saved or charged. */
 import { boxArtViewer, drawBox } from '/shared/boxart.js';
 import { renderBrandDieline, rigidParts } from '/shared/dieline.js';
-import { esc, readImage } from '/shared/util.js';
-import { $, fmt, day, cm, loadCatalog, recommend, dielineFor, DESIGN_WORDS, CITIES, transit,
+import { esc, readImage, readVideo } from '/shared/util.js';
+import { $, fmt, day, cm, loadCatalog, recommend, readFiles, dielineFor, DESIGN_WORDS, CITIES, transit,
   PRINTS, USAGE, EXTRAS, FEATURES, PRODUCTION } from './model.js';
 import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, recordContact } from './directory.js';
 const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
@@ -46,7 +46,9 @@ const FRESH = {
   city: 'Mumbai', cityGiven: false, days: 0, colour: '#2D4F7C', logo: null, logoName: '',
   unpicked: [], declined: [], asks: [], repeat: null, name: '', phone: '', seed: 0,
   makerId: null, stage: null, sampled: false, round: 1, checks: {}, note: '', step: 0, problem: '', monthly: null, factoryId: null,
+  own: null,                                              // the design they already have: its files and what they say
 };
+if (DEMO) $('ownAttach').hidden = true;
 const S = structuredClone(FRESH);
 let orders = [{ id: 1, state: null }], current = 1, nextId = 2;
 
@@ -215,6 +217,7 @@ function setField(k, v) {
 function setAnswer(k, v) { S.answers[k] = v; specChanged(); }
 /* anything already asked for is out of date once the box changes */
 function specChanged() {
+  if (S.phase === 'own') return render();
   if (S.phase === 'quotes') withdraw();
   refresh(); render();
 }
@@ -296,6 +299,103 @@ function start(text) {
   begin();
 }
 
+/* ---------- a design they already have: read it, ask only what's missing, then the makers ---------- */
+const OWN_MATERIAL = { rigid: 'rigid', mailer: 'corrugated', shipping: 'corrugated' };       // the rest are card
+const PDF_LIMIT = 12 * 1024 * 1024;
+const isPDF = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name);
+const isVideo = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|3gp)$/i.test(f.name);
+const asDataURL = file => new Promise((ok, no) => {
+  const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error(`Couldn’t open ${file.name}`)); r.readAsDataURL(file);
+});
+async function prepare(file) {
+  if (isPDF(file)) {
+    if (file.size > PDF_LIMIT) throw new Error(`${file.name} is larger than 12 MB`);
+    return { name: file.name, data_url: (await asDataURL(file)).replace(/^data:[^;,]*/, 'data:application/pdf') };
+  }
+  if (isVideo(file)) return { name: file.name, data_url: (await readVideo(file, 1280)).data_url, video: true };
+  return { name: file.name, data_url: (await readImage(file, 1600)).data_url };
+}
+/* board and why, only when their files don't name one */
+async function suggestBoard(s) {
+  const o = s.own;
+  o.board = null;
+  if (!o.type || o.read.board) return;
+  try {
+    const r = await recommend({ text: o.read.for || o.read.what || '', any_maker: true,
+      fields: { material: OWN_MATERIAL[o.type] || 'carton', print_look: 'full', quantity: s.f.quantity || 1000 } });
+    const p = r.parts.find(x => x.key === 'board');
+    if (p) o.board = { value: p.value, why: p.why };
+  } catch { /* the maker suggests one */ }
+}
+async function readOwn(list) {
+  if (list.length > 4) return toast('Attach up to 4 files');
+  if (S.phase !== 'ask') addOrder(FRESH);
+  const id = `own-${Date.now()}`;
+  S.phase = 'own';
+  S.own = { id, names: list.map(f => f.name), busy: true, type: '', size: ['', '', ''], read: { features: [] }, board: null, failed: '' };
+  put('own'); render(true);
+  const state = () => S.own?.id === id ? S : orders.find(o => o.state?.own?.id === id)?.state;   // they may have switched box
+  let read = null, failed = '';
+  try {
+    const files = [];
+    for (const f of list) files.push(await prepare(f));
+    const r = await readFiles(files);
+    read = r.read;
+    if (!read) failed = r.why === 'off' ? 'I can’t read files right now.' : 'I couldn’t read these files.';
+  } catch (e) { failed = e.message; }
+  const s = state();
+  if (!s) return;
+  s.own.failed = failed;
+  if (read) {
+    if (read.what) read.what = read.what[0].toUpperCase() + read.what.slice(1);
+    s.own.read = read;
+    s.own.type = read.type || '';
+    if (read.size_mm) s.own.size = read.size_mm.map(String);
+    if (read.quantity) s.f.quantity = read.quantity;
+    await suggestBoard(s);
+  }
+  s.own.busy = false;
+  render(s === S);
+}
+const ownReady = () => !!(S.own.type && S.f.quantity);
+const typedSize = () => { const mm = S.own.size.map(Number); return mm.every(v => v > 0) ? mm : null; };
+function ownCard() {
+  const o = S.own, r = o.read;
+  const files = `<div class="files">${o.names.map(n => `<span>${esc(n)}</span>`).join('')}</div>`;
+  if (o.busy) return `<div class="card own">${files}<p class="thinking">Reading your files…</p></div>`;
+  const handle = r.features.some(f => /handle/i.test(f));
+  const board = r.board ? esc(r.board) : o.board ? `<b>${esc(o.board.value)}</b> <small class="yours">my suggestion</small>
+    <p>${esc(o.board.why)}${handle ? ' It carries by its handle, so test the sample with it full.' : ''}</p>` : '';
+  const rows = [['For', esc(r.for || '')], ['Board', board], ['Paper', esc(r.paper || '')], ['Print', esc(r.print || '')], ['Finish', esc(r.finish || '')],
+    ['Insert', esc(r.insert || '')], ['Features', esc(r.features.join(', '))], ['Die', r.custom_die ? 'Custom shape. The maker draws it and sends a sample.' : '']];
+  const absent = [!r.board && 'board', !r.finish && 'finish', !r.insert && o.type === 'rigid' && 'insert'].filter(Boolean);
+  return `<div class="card own">${files}
+    <div class="card-h"><b>${esc(o.failed ? o.failed : r.what || 'Your box')}</b></div>
+    <dl class="picks">
+      <div><dt>Box type</dt><dd><select id="q-owntype" data-owntype aria-label="Box type">${o.type ? '' : '<option value="">Choose one</option>'}${Object.entries(TYPE_WORDS).map(([k, [w]]) => `<option value="${k}" ${o.type === k ? 'selected' : ''}>${w[0].toUpperCase()}${w.slice(1)}</option>`).join('')}</select></dd></div>
+      <div><dt>Size, mm</dt><dd><div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="q-own${i}" data-ownsize="${i}" type="number" inputmode="decimal" min="1" max="2000" step="0.1" placeholder="${n}" aria-label="${n} in mm" value="${esc(o.size[i])}">`).join('<span>×</span>')}</div>
+        <small class="${r.size_mm ? 'yours' : 'warn'}">${r.size_mm ? `from your PDF${r.size_is ? `, ${r.size_is}` : ''}: check it` : 'type it from your drawing'}</small></dd></div>
+      ${rows.filter(([, v]) => v).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
+    </dl>
+    ${!o.failed && absent.length ? `<p class="small warn-line">Not in your files: ${absent.join(', ')}.</p>` : ''}
+    ${block('How many boxes?', `<div class="seg">${[250, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`)}
+    ${ownReady() ? '' : `<p class="small muted">${o.type ? 'Pick how many to see makers.' : 'Pick the box type and how many to see makers.'}</p>`}</div>`;
+}
+const ownSearch = () => ({ types: S.own.type === 'die_cut' ? ['die_cut', 'mono'] : [S.own.type], qty: qty(), print: null, finishes: [], ply: 0,
+  need: S.days || Infinity, travel: transit(S.city) });
+function ownMessage(m, q) {
+  const o = S.own, r = o.read, [one] = TYPE_WORDS[o.type], size = typedSize();
+  return [`Hi ${m.name} team, I found you on ${PAGE}`, 'I have a design and would like a quote:',
+    `• Box: ${r.what ? `${r.what} (${one})` : one}`, r.for && `• For: ${r.for}`, `• Quantity: ${fmt(q.qty)}`,
+    size ? `• Size: ${size.join(' × ')} mm${r.size_mm && r.size_is ? ` ${r.size_is}` : ''}` : '• Size: see my files',
+    r.board ? `• Board: ${r.board}` : o.board && `• Board: ${o.board.value}, or tell me what you would use`,
+    r.paper && `• Paper: ${r.paper}`, r.print && `• Printing: ${r.print}`, r.finish && `• Finish: ${r.finish}`, r.insert && `• Insert: ${r.insert}`,
+    r.features.length && `• Features: ${r.features.join(', ')}`, r.custom_die && '• Custom die: please draw it and send a sample before printing',
+    `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
+    `I’ll send my files in this chat: ${o.names.join(', ')}`,
+    'Please share your rate per box, any die charge, your minimum order and lead time.'].filter(Boolean).join('\n');
+}
+
 /* ---------- cards ---------- */
 const asChoices = map => Object.entries(map).map(([id, label]) => ({ id, label }));
 const block = (title, body) => `<div class="q-block"><b>${title}</b>${body}</div>`;
@@ -317,7 +417,7 @@ function sizeField() {
 }
 const boxesField = () => `<label class="${S.f.quantity ? '' : 'guess'}"><span>Boxes</span><input id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" value="${qty()}"></label>`;
 /* what every buyer knows, asked right with the makers */
-const orderInputs = () => `<div class="inputs">${boxesField()}
+const orderInputs = (boxes = true) => `<div class="inputs">${boxes ? boxesField() : ''}
     <label class="${S.cityGiven ? '' : 'guess'}"><span>Deliver to</span><select id="q-city" data-city>${cityOptions()}</select></label>
     <label><span>Needed within</span><select id="q-days" data-days>${[...new Set([0, 10, 15, 30, S.days])].sort((a, b) => a - b).map(v => `<option value="${v}" ${S.days === v ? 'selected' : ''}>${v ? `${v} days` : 'Flexible'}</option>`).join('')}</select></label></div>`;
 /* the answers it rests on, still editable; amber is our estimate */
@@ -436,6 +536,8 @@ function recTitle() {
 
 const trace = () => `<ol class="trace">${STEPS.map((t, i) => `<li style="animation-delay:${i * STEP_MS - (STEPS.length * STEP_MS - working())}ms"><b>${t}</b></li>`).join('')}</ol>`;
 const CARDS = {
+  own: () => `${ownCard()}${!S.own.busy && ownReady() ? realMakers() : ''}`,
+
   need() {
     if (!S.rec) return `<div class="card"><p class="thinking">Reading that…</p></div>`;
     const count = question('count'), miss = missing();
@@ -520,6 +622,7 @@ const CARDS = {
 
 /* the real makers: nothing is sent from here, each message goes from their own WhatsApp */
 function search() {
+  if (S.phase === 'own') return ownSearch();
   const sp = spec(), extras = [...(val('extras') || []), ...(val('features') || [])], fluted = !!S.rec.strength;   // only fluted boxes have a strength figure
   const types = typesFor({ family: design().family, code: val('design'), material: val('material') || sp.material, fluted });
   return { types, qty: qty(), print: look_() === 'none' ? null : val('print_method') || sp.print_method,
@@ -527,6 +630,7 @@ function search() {
     need: S.days || Infinity, travel: transit(S.city) };
 }
 function message(m, q) {
+  if (S.phase === 'own') return ownMessage(m, q);
   const sp = spec(), [one] = TYPE_WORDS[q.types[0]];
   const rigid = (val('material') || sp.material) === 'rigid';
   const chosen = ['material', 'board', 'insert'].map(part).filter(p => p && p.value)
@@ -566,13 +670,13 @@ function realMakers() {
   const least = hidden.moq.length ? Math.min(...hidden.moq) : 0;
   const fix = fits.length > 2 ? '' : `<div class="acts few">${least ? btn('need', `Make it ${fmt(least)}`, 'ghost sm', `quantity:${least}`) : ''}${S.days ? btn('fixDate', 'Drop the deadline', 'ghost sm') : ''}</div>`;
   const head = fits.length ? `${fits.length} of ${count()} box makers may fit` : 'No maker on the list fits this';
-  const open = `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>${fix}${orderInputs()}`;
+  const open = `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>${fix}${orderInputs(S.phase !== 'own')}`;
   if (!S.cityGiven) return `${open}<p class="small muted">${fits.length ? 'Choose a city to see them.' : why}</p></div>`;
   return `${open}
     ${S.city === 'Bengaluru' || !fits.length ? '' : `<p class="small warn-line">These makers are around Bengaluru. Ask about freight to ${esc(S.city)}.</p>`}
-    ${fits.length ? `<p class="small muted">WhatsApp opens with your box written out; you press send.</p>
+    ${fits.length ? `<p class="small muted">WhatsApp opens with your box written out; you press send${S.phase === 'own' ? ', then attach your files there' : ''}.</p>
       <ol class="list">${fits.slice(0, LIST).map(f => makerRow(f, q)).join('')}</ol>
-      <div class="acts">${btn('download', 'Download the dieline to attach', 'ghost sm')}</div>` : ''}
+      ${S.phase === 'own' ? '' : `<div class="acts">${btn('download', 'Download the dieline to attach', 'ghost sm')}</div>`}` : ''}
     <p class="small muted">${why ? `Not shown: ${why}. ` : ''}<a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}&qty=${q.qty}">See the full list</a></p></div>`;
 }
 
@@ -732,13 +836,14 @@ function renderStage() {
 
 /* ---------- render ---------- */
 function yourTurn(s) {
-  if (['need', 'rec', 'results'].includes(s.phase)) return true;
+  if (['need', 'rec', 'results'].includes(s.phase) || (s.phase === 'own' && !s.own.busy)) return true;
   if (s.phase === 'quotes') return s.asks.every(a => a.status !== 'asked') || s.asks.some(a => a.status === 'confirmed' || a.status === 'changed');
   return s.phase === 'order' && ['sample', 'check', 'proof', 'confirm', 'delivered', 'done'].includes(s.stage);
 }
 const STATUS = { ask: 'Not started', need: 'A few questions', rec: 'Board recommended', results: 'Ready to send', quotes: 'Waiting for makers' };
 const ORDER_STATUS = { sample: 'Maker chosen', sampling: 'Sample being made', check: 'Check your sample', proofwait: 'Proof coming', proof: 'Approve the proof', confirm: 'Ready to order', production: 'Being made', delivered: 'Arrived', done: 'Complete' };
 function statusOf(s) {
+  if (s.phase === 'own') return s.own.busy ? 'Reading your files' : !(s.own.type && s.f.quantity) ? 'A few questions' : s.cityGiven ? 'Makers found' : 'Pick a city';
   if (s.phase === 'order') return ORDER_STATUS[s.stage];
   const prices = s.asks.filter(a => a.status === 'confirmed' || a.status === 'changed').length;
   if (s.phase === 'quotes' && s.asks.every(a => a.status === 'declined')) return 'Everyone declined';
@@ -746,7 +851,7 @@ function statusOf(s) {
   if (s.phase === 'results' && !DEMO) return 'Makers found';
   return s.phase === 'quotes' && prices ? `${prices} can make it` : STATUS[s.phase];
 }
-const titleOf = s => s.phase === 'ask' ? 'New box' : s.rec && !s.rec.product.generic ? s.rec.product.label
+const titleOf = s => s.phase === 'ask' ? 'New box' : s.phase === 'own' ? s.own.read.what || 'Your design' : s.rec && !s.rec.product.generic ? s.rec.product.label
   : s.f.design ? design(s).name : 'New box';
 
 function renderRail() {
@@ -767,7 +872,8 @@ function renderTop() {
     ${S.asks.length ? `<div class="role">${press('brand', '', S.view !== 'maker', 'Brand')}${press('factory', '', S.view === 'maker', 'Factory')}</div>` : ''}`;
 }
 function threadHTML() {
-  if (S.phase === 'ask') return `<div class="hero"><span class="eyebrow">✦ AI sourcing agent for packaging</span><h1>What are you packing?</h1><p>I engineer the board and find factories that can make it. You pick the design.</p></div>`;
+  if (S.phase === 'ask') return `<div class="hero"><span class="eyebrow">✦ AI sourcing agent for packaging</span><h1>What are you packing?</h1><p>I engineer the board and find factories that can make it. You pick the design.</p>
+    ${DEMO ? '' : '<label class="btn ghost have" for="own">Already have a design? Attach a PDF, photo or video</label><p class="small muted">AI reads it. We don’t save your files.</p>'}</div>`;
   if (S.view === 'maker' && S.asks.length) return factoryPage();
   const stop = working() ? S.thread.findIndex(e => e.t === 'rec') : -1;           // the answer follows the work
   const list = stop < 0 ? [...S.thread] : S.thread.slice(0, stop);
@@ -780,6 +886,7 @@ function threadHTML() {
 }
 function placeholder() {
   if (S.phase === 'ask') return 'What goes inside, how many, and which city';
+  if (S.phase === 'own') return 'How many, where?';
   if (S.phase === 'order') return `Message ${chosenAsk().q.name}`;
   if (S.phase === 'need') return 'Or type it: “set of 4, by courier, logo”';
   if (S.phase === 'quotes') return 'Change something to ask again';
@@ -804,7 +911,7 @@ function render(follow = false) {
   const open = [...document.querySelectorAll('details[open]')].map(d => d.dataset.k);
   const asking = S.phase === 'ask';
   $('app').classList.toggle('asking', asking);
-  $('app').classList.toggle('no-stage', S.phase === 'need' || (S.phase === 'rec' && !hasDesign()));
+  $('app').classList.toggle('no-stage', S.phase === 'own' || S.phase === 'need' || (S.phase === 'rec' && !hasDesign()));
   // keep what's being typed in the thread when the recommendation arrives
   const active = document.activeElement, typing = active && $('thread').contains(active) && active.matches('input:not([type=checkbox]), textarea, select') && !follow ? active.id : null;
   const caret = typing ? active.selectionStart : null;
@@ -843,6 +950,14 @@ async function submit(text) {
   if (S.phase === 'order') { say(text, 'you', chosenAsk().q.name); put('order'); return render(true); }
   const got = parse(text);
   say(text, 'you');
+  if (S.phase === 'own') {                                  // their box is decided: only how many, where and when
+    if (got.quantity) S.f.quantity = got.quantity;
+    if (got.city) { S.city = got.city; S.cityGiven = true; }
+    if (got.days !== undefined) S.days = got.days;
+    if (!got.quantity && !got.city && got.days === undefined) say('Tell me how many, which city or by when. The box type and size are on the card.');
+    put('own');
+    return render(true);
+  }
   // a new product? ask the server what these words name
   let product = null;
   if (!Object.keys(got).length) {
@@ -991,6 +1106,10 @@ document.addEventListener('click', e => {
   const a = e.target.closest('[data-contact]');
   if (!a) return;
   const q = search();
+  if (S.phase === 'own' && a.dataset.contact === 'whatsapp') {      // written at the tap: a size just typed is in it
+    const found = findMakers(q).fits.find(f => f.m.id === +a.dataset.maker);
+    if (found) a.href = `https://wa.me/91${found.m.whatsapp}?text=${encodeURIComponent(ownMessage(found.m, q))}`;
+  }
   recordContact(a.dataset.contact, +a.dataset.maker, { box: q.types[0], qty: q.qty, city: S.city });
 });
 document.addEventListener('click', e => {
@@ -1007,6 +1126,7 @@ document.addEventListener('input', e => {
   if (t.id === 'phone') S.phone = t.value;
   if (t.dataset.typed !== undefined) S.typed[+t.dataset.typed] = t.value;
   if (t.dataset.draft !== undefined) { UI.draft = UI.draft || []; UI.draft[+t.dataset.draft] = t.value; }
+  if (t.dataset.ownsize !== undefined) S.own.size[+t.dataset.ownsize] = t.value;
 });
 // a press must not blur a half-typed field first: that redraws the card and the press is lost
 const HALF_TYPED = 'input[data-typed], input[data-draft], input[data-num="quantity"]';
@@ -1036,6 +1156,13 @@ document.addEventListener('change', async e => {
   if (t.dataset.num === 'quantity') { const v = Math.round(+t.value); if (v > 0) setField('quantity', Math.min(1000000, v)); return; }
   if (t.dataset.city !== undefined) { if (!t.value) return; S.city = t.value; S.cityGiven = true; t.blur(); return render(); }
   if (t.dataset.days !== undefined) { S.days = +t.value; t.blur(); return render(); }
+  if (t.dataset.owntype !== undefined) {
+    S.own.type = t.value; t.blur();
+    const s = S;
+    await suggestBoard(s);
+    return render();
+  }
+  if (t.id === 'own') { const list = [...t.files]; t.value = ''; if (list.length) readOwn(list); return; }
   if (t.id !== 'logo' || !t.files[0]) return;
   try {
     const img = await readImage(t.files[0], 800);

@@ -361,3 +361,11 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .list .warn { color: var(--warn); }
 .list a.btn { text-decoration: none; }
 .results a.link { color: var(--accent); font-weight: 700; text-decoration: none; }
+
+/* a design they already have */
+.btn.have { display: inline-block; margin: 16px 0 6px; cursor: pointer; }
+.files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.files span { background: var(--soft); border-radius: 8px; padding: 3px 9px; font-size: 12.5px; overflow-wrap: anywhere; }
+.card.own + .card { margin-top: 12px; }
+.card.own .size input { width: 92px; }
+@media (max-width: 500px) { .card.own .size { flex-wrap: nowrap; gap: 4px; } .card.own .size input { width: 100%; min-width: 0; flex: 1; padding-left: 7px; padding-right: 2px; } }

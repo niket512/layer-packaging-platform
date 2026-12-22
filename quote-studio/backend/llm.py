@@ -69,7 +69,7 @@ def cost_inr(model_name, usage):
 def _has_image(messages):
     for m in messages:
         c = m.get("content") if isinstance(m, dict) else None
-        if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "image_url" for x in c):
+        if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") in ("image_url", "file") for x in c):
             return True
     return False
 
