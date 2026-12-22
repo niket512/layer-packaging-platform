@@ -65,6 +65,24 @@ class FindMarket(unittest.TestCase):
         for word in (b'"per_box"', b'price', b'_inr', "₹".encode()):
             self.assertNotIn(word, raw)
 
+    def test_an_instant_estimate_is_a_range_with_no_breakdown(self):
+        spec = {"design": "0427", "style": "mailer", "material": "corrugated", "ply": 3, "flute": "E",
+                "inner_dims": [200, 150, 60], "print_method": "offset", "finish": "matte_lam"}
+        out = json.loads(self.call("/api/find/estimate", {"spec": spec, "quantity": 1000})[1])["estimate"]
+        self.assertEqual(set(out), {"per_box", "order", "one_time", "gst_pct"})   # no rates, no cost lines
+        low, high = out["per_box"]
+        self.assertTrue(0 < low < high)
+        fewer = json.loads(self.call("/api/find/estimate", {"spec": spec, "quantity": 200})[1])["estimate"]
+        self.assertGreaterEqual(fewer["per_box"][0], low)
+        for spec_ in ({"design": "TUCK", "style": "tuck_end", "material": "carton", "backing": "card", "carton_board": "sbs",
+                       "carton_gsm": 300, "inner_dims": [60, 60, 120], "print_method": "offset"},
+                      {"design": "R-LID", "material": "rigid", "greyboard_mm": "2.0", "wrap": "art",
+                       "inner_dims": [200, 150, 60], "print_method": "offset"}):
+            self.assertIsNotNone(json.loads(self.call("/api/find/estimate", {"spec": spec_, "quantity": 500})[1])["estimate"])
+        for bad in ({"spec": spec, "quantity": 0}, {"spec": {**spec, "inner_dims": [1, 1]}, "quantity": 500}, {"quantity": 500}):
+            with self.assertRaises(urllib.error.HTTPError):
+                self.call("/api/find/estimate", bad)
+
     def test_real_makers_can_be_asked_for_anything_the_studio_knows(self):
         cat = json.loads(self.call("/api/find/catalogue")[1])
         self.assertIn("soft_touch", cat["finishes"])

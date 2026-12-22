@@ -1,11 +1,11 @@
 /* An assistant workspace: say what goes in the box, answer what only you know (item size, count, travel, quantity,
    print), get a recommended box and material with reasons, ask up to 3 makers, follow the order. The rules, designs and dielines are Quote Studio's engine, checked against its demo
-   factories. No prices anywhere: makers send their own quotes. The "assistant" is a few rules, and replies are
+   factories. The one price is an instant estimate; makers send their own quotes. The "assistant" is a few rules, and replies are
    played by hand. Nothing is sent, saved or charged. */
 import { boxArtViewer, drawBox } from '/shared/boxart.js';
 import { renderBrandDieline, rigidParts } from '/shared/dieline.js';
 import { esc, readImage, readVideo } from '/shared/util.js';
-import { $, fmt, day, cm, loadCatalog, recommend, readFiles, dielineFor, DESIGN_WORDS, CITIES, transit,
+import { $, fmt, day, cm, loadCatalog, recommend, readFiles, estimateFor, dielineFor, DESIGN_WORDS, CITIES, transit,
   PRINTS, USAGE, EXTRAS, FEATURES, PRODUCTION } from './model.js';
 import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, recordContact } from './directory.js';
 const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
@@ -417,9 +417,69 @@ function browseCard() {
     <div class="card-h"><b>${fits.length} makers of ${kind.many}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
     ${orderInputs(boxes)}
     ${S.cityGiven && S.city !== 'Bengaluru' ? `<p class="small warn-line">These makers are around Bengaluru. Ask about freight to ${esc(S.city)}.</p>` : ''}
-    <p class="small muted">WhatsApp opens with your message written; you press send.</p>
+    <p class="small muted">WhatsApp opens with your message written; you press send. For an instant quotation, type what goes inside below.</p>
     <ol class="makers">${fits.slice(0, LIST).map(f => makerCard(f, q)).join('')}</ol>
     <p class="small muted"><a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}${S.f.quantity ? `&qty=${S.f.quantity}` : ''}">See the full list</a></p></div>`;
+}
+
+/* ---------- instant quotation: an estimate from the server, asked once for each box ---------- */
+const quotes = new Map();
+function quoteFor(ask) {                                  // undefined while we wait, null when there is none
+  const key = JSON.stringify(ask);
+  if (!quotes.has(key)) {
+    quotes.set(key, undefined);
+    estimateFor(ask).then(r => r.estimate, () => null).then(e => { quotes.set(key, e); render(); });
+  }
+  return quotes.get(key);
+}
+const span = ([a, b]) => { const f = v => b < 20 ? v.toFixed(1) : fmt(v); return `₹${f(a)}–${f(b)}`; };   // both ends alike
+function quoteBox(spec, quantity, note = '') {
+  const size = spec.inner_dims || [];
+  if (size.length !== 3 || !(quantity >= 50)) return '';
+  const e = quoteFor({ spec, quantity });
+  const body = e === undefined ? '<p class="thinking">Pricing your box…</p>'
+    : !e ? '<p class="small muted">No instant quote for this one. The makers price it.</p>'
+    : `<b>${span(e.per_box)} <small>a box</small></b>
+      <p>${span(e.order)} for ${fmt(quantity)} boxes${e.one_time ? `, plus about ₹${fmt(e.one_time)} once for die and plates` : ''}. Before ${e.gst_pct}% GST and freight.</p>
+      <p class="small muted">Our estimate, not a maker’s quote.${note ? ` ${note}` : ''}</p>`;
+  return `<div class="quote"><span class="cap">Instant quotation</span>${body}</div>`;
+}
+/* a brand's own design: its board and print where the files say, ours where they don't */
+const OWN_SPEC = {
+  mailer: { design: '0427', style: 'mailer', material: 'corrugated', ply: 3, flute: 'E' },
+  shipping: { design: '0201', style: 'rsc', material: 'corrugated', ply: 5, flute: 'BC' },
+  mono: { design: 'TUCK', style: 'tuck_end', material: 'carton', backing: 'card', carton_board: 'sbs', carton_gsm: 300 },
+  rigid: { design: 'R-LID', material: 'rigid', greyboard_mm: '2.0', wrap: 'art' },
+};
+function ownQuote() {
+  const o = S.own, r = o.read, size = typedSize();
+  if (!OWN_SPEC[o.type]) return '<div class="quote"><span class="cap">Instant quotation</span><p class="small muted">No instant quote for this box type. The makers price it from your files.</p></div>';
+  if (!size) return '<div class="quote"><span class="cap">Instant quotation</span><p class="small muted">Type the size above to see a price.</p></div>';
+  const spec = { ...OWN_SPEC[o.type], inner_dims: size, print_method: 'offset', finish: 'none' };
+  const board = String(r.board || o.board?.value || ''), mm = board.match(/(\d(?:\.\d)?)\s*mm/i), gsm = board.match(/(\d{3})\s*gsm/i);
+  if (o.type === 'rigid' && mm) spec.greyboard_mm = (+mm[1]).toFixed(1);
+  if (o.type === 'mono' && gsm) spec.carton_gsm = +gsm[1];
+  const card = [[/grey/i, 'gd2'], [/white[ -]?back/i, 'wb'], [/fbb/i, 'fbb'], [/kraft/i, 'kraft']].find(([rx]) => rx.test(board));
+  if (o.type === 'mono' && card) spec.carton_board = card[1];
+  const finish = String(r.finish || '');
+  spec.finish = /soft/i.test(finish) ? 'soft_touch' : /mat/i.test(finish) ? 'matte_lam' : /gloss/i.test(finish) ? 'gloss_lam' : 'none';
+  const used = o.type === 'rigid' ? `${spec.greyboard_mm} mm greyboard` : o.type === 'mono' ? `${spec.carton_gsm} GSM card` : `${spec.ply}-ply`;
+  const coat = { soft_touch: 'soft-touch', matte_lam: 'matte', gloss_lam: 'gloss', none: 'no finish' }[spec.finish];
+  return quoteBox(spec, qty(), `Worked out for ${used}, full-colour print, ${coat}.`);
+}
+const priceNow = () => S.phase === 'own' ? ownQuote() : quoteBox(S.rec.spec, qty(), sizeOk() ? '' : 'It uses a typical size: confirm yours.');
+
+/* the start screen shows both on one example box, worked out like any other */
+const SHOWCASE = { quantity: 1000, spec: { design: '0427', style: 'mailer', material: 'corrugated', ply: 3, flute: 'E', inner_dims: [200, 150, 60], print_method: 'offset', finish: 'matte_lam' } };
+function showcase() {
+  const { fits } = findMakers({ types: ['mailer'], qty: 1000, print: 'offset', finishes: ['matte'], ply: 3, need: Infinity, travel: 0 });
+  const e = quoteFor(SHOWCASE);
+  return `<div class="shows">
+    <div><span class="cap">AI matching</span><b>${fits.length} of ${count()} makers fit</b>
+      <span class="faces">${fits.slice(0, 4).map(f => `<i>${esc(initials(f.m.name))}</i>`).join('')}${fits.length > 4 ? `<i>+${fits.length - 4}</i>` : ''}</span></div>
+    <div><span class="cap">Instant quotation</span><b>${e ? `${span(e.per_box)} a box` : e === null ? 'Ask the makers' : '…'}</b>
+      <span class="small muted">An estimate. The maker confirms it.</span></div>
+  </div><p class="small muted">Example: 1,000 mailer boxes, 20 × 15 × 6 cm, full colour, matte</p>`;
 }
 
 /* ---------- cards ---------- */
@@ -711,12 +771,12 @@ function realMakers() {
     .filter(([n]) => n).map(([n, text]) => `${n} ${text}`).join(' · ');
   const least = hidden.moq.length ? Math.min(...hidden.moq) : 0;
   const fix = fits.length > 2 ? '' : `<div class="acts few">${least ? btn('need', `Make it ${fmt(least)}`, 'ghost sm', `quantity:${least}`) : ''}${S.days ? btn('fixDate', 'Drop the deadline', 'ghost sm') : ''}</div>`;
-  const head = fits.length ? `${fits.length} of ${count()} box makers may fit` : 'No maker on the list fits this';
-  const open = `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>${fix}${orderInputs(S.phase === 'own' ? '' : boxesField())}`;
+  const head = fits.length ? `AI matched ${fits.length} of ${count()} box makers` : 'No maker on the list fits this';
+  const open = `<div class="card results ${busy ? 'busy' : ''}">${priceNow()}<div class="card-h"><b>${head}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>${fix}${orderInputs(S.phase === 'own' ? '' : boxesField())}`;
   if (!S.cityGiven) return `${open}<p class="small muted">${fits.length ? 'Choose a city to see them.' : why}</p></div>`;
   return `${open}
     ${S.city === 'Bengaluru' || !fits.length ? '' : `<p class="small warn-line">These makers are around Bengaluru. Ask about freight to ${esc(S.city)}.</p>`}
-    ${fits.length ? `<p class="small muted">WhatsApp opens with your box written out; you press send${S.phase === 'own' ? ', then attach your files there' : ''}.</p>
+    ${fits.length ? `<p class="small muted">Matched on box type, quantity, print and date. WhatsApp opens with your box written out; you press send${S.phase === 'own' ? ', then attach your files there' : ''}.</p>
       <ol class="makers">${fits.slice(0, LIST).map(f => makerCard(f, q)).join('')}</ol>
       ${S.phase === 'own' ? '' : `<div class="acts">${btn('download', 'Download the dieline to attach', 'ghost sm')}</div>`}` : ''}
     <p class="small muted">${why ? `Not shown: ${why}. ` : ''}<a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}&qty=${q.qty}">See the full list</a></p></div>`;
@@ -916,7 +976,7 @@ function renderTop() {
 }
 function threadHTML() {
   if (S.phase === 'ask') return `<div class="hero"><span class="eyebrow">✦ AI sourcing agent for packaging</span><h1>What are you packing?</h1><p>I engineer the board and find factories that can make it. You pick the design.</p>
-    ${DEMO ? '' : '<label class="btn ghost have" for="own">Already have a design? Attach a PDF, photo or video</label><p class="small muted">AI reads it. We don’t save your files.</p>'}</div>`;
+    ${DEMO ? '' : `${showcase()}<label class="btn ghost have" for="own">Already have a design? Attach a PDF, photo or video</label><p class="small muted">AI reads it. We don’t save your files.</p>`}</div>`;
   if (S.view === 'maker' && S.asks.length) return factoryPage();
   const stop = working() ? S.thread.findIndex(e => e.t === 'rec') : -1;           // the answer follows the work
   const list = stop < 0 ? [...S.thread] : S.thread.slice(0, stop);
@@ -1191,7 +1251,7 @@ document.addEventListener('input', e => {
   if (t.dataset.ownsize !== undefined) S.own.size[+t.dataset.ownsize] = t.value;
 });
 // a press must not blur a half-typed field first: that redraws the card and the press is lost
-const HALF_TYPED = 'input[data-typed], input[data-draft], input[data-num="quantity"]';
+const HALF_TYPED = 'input[data-typed], input[data-draft], input[data-num="quantity"], input[data-ownsize]';
 // an edited size applies when the three boxes are left, or on Enter
 document.addEventListener('focusout', e => {
   if (rendering || !UI.draft || e.target.dataset?.draft === undefined || e.relatedTarget?.dataset?.draft !== undefined) return;
@@ -1200,6 +1260,11 @@ document.addEventListener('focusout', e => {
   if (mm.every(v => v > 0) && String(mm) !== String(dims())) setField('inner_dims', mm); else render();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.draft !== undefined) e.target.blur(); });
+// their design's size prices the box once its three fields are left, or on Enter
+document.addEventListener('focusout', e => {
+  if (!rendering && e.target.dataset?.ownsize !== undefined && e.relatedTarget?.dataset?.ownsize === undefined) render();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.ownsize !== undefined) e.target.blur(); });
 document.addEventListener('mousedown', e => { if (e.target.closest('[data-act]') && document.activeElement?.matches(HALF_TYPED)) e.preventDefault(); });
 document.addEventListener('change', async e => {
   const t = e.target;

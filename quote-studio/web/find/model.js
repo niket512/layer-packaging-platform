@@ -1,6 +1,6 @@
 /* What the screen needs that isn't markup: Quote Studio's catalogue and recommendations (over the API), and a few
    constants. Designs, boards, the box we recommend and who can make it are the engine's. Dates and replies are
-   sample data. No prices anywhere. */
+   sample data. The one price is the instant estimate. */
 export const $ = id => document.getElementById(id);
 export const fmt = n => Math.round(n).toLocaleString('en-IN');
 export const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -16,6 +16,7 @@ async function call(path, body) {
 export const loadCatalog = demo => Promise.all([call('/api/catalog'), call('/api/designs'), call(demo ? '/api/find/options' : '/api/find/catalogue')]);
 export const recommend = body => call('/api/find/recommend', body);
 export const readFiles = files => call('/api/find/read', { files });
+export const estimateFor = body => call('/api/find/estimate', body);
 export const dielineFor = spec => call('/api/dieline', { spec });
 
 /* words that name a box design */
