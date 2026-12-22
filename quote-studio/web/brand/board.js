@@ -124,7 +124,7 @@ export async function renderBoard(host, ctx) {
     (() => {                           // say straight away when the size won't go through this factory's machines
       const e = ctx.brief.estimate || {};
       const big = e.ready && !e.can_make && (e.reasons || []).some(r => /larger than/i.test(r));
-      return big ? el('div', { class: 'why warn' }, `Too big for ${ctx.brief.maker?.name || 'the factory'}'s machines. Try smaller.`) : null;
+      return big ? el('div', { class: 'why warn' }, (ctx.market ? 'Too big for the manufacturers on Snaplogo. Try smaller.' : `Too big for ${ctx.brief.maker?.name || 'the factory'}'s machines. Try smaller.`)) : null;
     })());
 
   // quantity is chosen on Review now (founder, 6 Dec): no "How many boxes" row here
@@ -158,7 +158,7 @@ export async function renderBoard(host, ctx) {
     inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); apply(); } });
     grade.append(el('div', { class: 'bopts bscustom' }, el('span', { class: 'muted small' }, 'Custom BS'), inp, el('span', { class: 'muted small' }, 'kg/cm²'),
         el('button', { type: 'button', class: 'chip', onclick: apply }, 'Apply')),
-      el('div', { class: 'why plain' }, el('span', { class: 'muted' }, "We build the lightest board from this factory's papers that reaches this burst strength. If none does, you get its strongest, with its real BS on the card.")));
+      el('div', { class: 'why plain' }, el('span', { class: 'muted' }, (ctx.market ? "We build the lightest board from the manufacturers' papers that reaches this burst strength." : "We build the lightest board from this factory's papers that reaches this burst strength. If none does, you get its strongest, with its real BS on the card."))));
   }
   // no board colour under a mono carton face (QA fix 8): the carton board or the printed top sheet is the face
   const colour = d.colour?.length && !['card', 'litholam'].includes(ctx.brief.made_of?.route) ? row('6', 'Board colour', d.colour.map(o => chip(o, o.set || { board_colour: o.value }, o.label))) : null;

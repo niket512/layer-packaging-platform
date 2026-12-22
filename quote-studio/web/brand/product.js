@@ -111,7 +111,7 @@ export async function renderProduct(host, ctx) {
   ctx.resetNeed?.('P');
   ctx.need?.('P', 'design', 'A box', v.cards.map(c => ({ value: c.code, set: { design: c.code }, current: isOn(c) })));
   const cards = v.cards.map((c, i) => el('button', { type: 'button', class: 'dcard pcard' + (isOn(c) ? ' on' : ''),
-    'aria-label': `Choose ${c.name}, ${inr(c.price, 2)} a box`, onclick: () => !isOn(c) && post({ design: c.code }),
+    'aria-label': `Choose ${c.name}, ${ctx.market ? 'from ' : ''}${inr(c.price, 2)} a box`, onclick: () => !isOn(c) && post({ design: c.code }),
     onmouseenter: ctx.canHover?.() ? () => { try { ctx.preview({ design: c.code }); } catch { /* preview is optional */ } } : null,
     onmouseleave: ctx.canHover?.() ? () => { try { ctx.endPreview(); } catch { /* */ } } : null },
     el('div', { class: 'art' }, drawBox(c.art, (v.facts?.inner) || c.art_dims, { title: c.name })),
@@ -120,7 +120,7 @@ export async function renderProduct(host, ctx) {
     el('b', {}, c.name),
     // our pick: the badge carries its reason (the card's why line moves into it); other cards keep their why line
     c.current && !picked ? ctx.recTag(c.photo ? 'like your photo' : c.why) : el('span', { class: 'why' }, c.why),
-    el('span', { class: 'pprice' }, el('b', {}, inr(c.price, 2)), ' a box')));
+    el('span', { class: 'pprice' }, ctx.market ? 'from ' : null, el('b', {}, inr(c.price, 2)), ' a box')));
 
 
   host.append(...[
@@ -130,6 +130,6 @@ export async function renderProduct(host, ctx) {
       v.estimated ? el('p', { class: 'muted' }, el('em', { class: 'typ' }, 'Estimated'), ' change to yours') : null),
     el('div', { class: 'pcard-q' }, ...rows),
     cards.length ? el('div', { class: 'dgrid pgrid', 'data-key': 'design' }, ...cards)
-      : el('div', { class: 'empty' }, `${ctx.brief.maker?.name || 'This factory'} can't make this. Pick a box type instead.`),
+      : el('div', { class: 'empty' }, `${ctx.market ? 'No manufacturer on Snaplogo' : (ctx.brief.maker?.name || 'This factory')} can't make this. Pick a box type instead.`),
     factsLine].filter(Boolean));
 }

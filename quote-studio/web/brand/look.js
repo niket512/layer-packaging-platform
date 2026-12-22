@@ -7,6 +7,7 @@ import { renderDieline, rigidParts } from '../shared/dieline.js';
 import { quoteBreakdown, statusPill } from '../shared/quote-view.js';
 import { canHover, WA_SVG, sizeText } from '../shared/util.js';
 import { track, tellParent } from './track.js';
+import { renderTop } from './top5.js';   // 22 Dec: market
 
 const TINT = { kraft: '#C9A06C', golden: '#DDBB78', black: '#2B2B2B', coloured: '#A8433A', white: '#F2F0EA' };   // 20 Dec (K1)
 const safe = fn => { try { return fn(); } catch { return null; } };
@@ -18,7 +19,7 @@ function deltaTag(ctx, o, { included = 'Included' } = {}) {
   if (o.price == null) return el('span', { class: 'lk-d muted' }, '–');
   if (o.current && !o.on) return el('span', { class: 'lk-d cur' }, included);
   const d = o.delta;
-  if (d == null) return el('span', { class: 'lk-d' }, ctx.inr(o.price, 2));
+  if (d == null) return el('span', { class: 'lk-d' }, (ctx.market ? 'from ' : '') + ctx.inr(o.price, 2));   // 22 Dec: market: the lowest across manufacturers
   if (Math.abs(d) < 0.005) return o.on ? el('span', { class: 'lk-d zero' }, 'On') : null;
   if (o.on) return el('span', { class: 'lk-d on' }, `${ctx.inr(d, 2)} a box`);
   return el('span', { class: 'lk-d ' + (d > 0 ? 'up' : 'down') }, `${d > 0 ? '+' : '−'}${ctx.inr(Math.abs(d), 2)}`);
@@ -267,7 +268,7 @@ function quantityBlock(ctx, q) {
     exact.value = c.qty;
     const now = curve.find(x => x.qty === q.current);
     sNote.replaceChildren();
-    if (c.below_moq) sNote.append(el('span', { class: 'warn' }, belowMoqNote(q.factory, q.moq)));
+    if (c.below_moq && !ctx.market) sNote.append(el('span', { class: 'warn' }, belowMoqNote(q.factory, q.moq)));
     else if (now && c.qty !== now.qty) {
       const d = c.landed_per_box - now.landed_per_box;
       sNote.append(el('span', { class: d < 0 ? 'down' : 'up' }, `${d < 0 ? '' : '+'}${ctx.inr(d, 2)} a box vs ${now.qty.toLocaleString('en-IN')}`));
@@ -470,8 +471,9 @@ export function syncReviewQty(root, ctx) {
   if (!root || !e?.ready || !e.can_make || !e.qty) return;
   const price = root.querySelector('.rv-price'), note = price?.querySelector('.rv-note');
   if (!price || !note) return;
-  price.querySelectorAll('.rv-big, .rv-total, .rv-minjob').forEach(n => n.remove());
-  note.before(...pickedPrice(ctx, e, ctx.brief.maker?.name || 'the factory'));
+  if (ctx.market) { /* 22 Dec: market has no single price here; the list redraws */ }
+  else price.querySelectorAll('.rv-big, .rv-total, .rv-minjob').forEach(n => n.remove());
+  if (!ctx.market) note.before(...pickedPrice(ctx, e, ctx.brief.maker?.name || 'the factory'));
   root.querySelectorAll('.rv-qc').forEach(c => {
     const on = Number(c.querySelector('b')?.textContent.replace(/,/g, '')) === +e.qty;
     c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on));
@@ -486,8 +488,9 @@ export function renderReview(host, ctx) {
   if (!id) return;
   watchWidth(host, ctx);
   return ctx.api(`/api/briefs/${id}/review`).then(async data => {
-    const name = data.maker?.name || 'the factory';
-    const who = ctx.shortName ? ctx.shortName() : name;
+    const MK = !!ctx.market;                         // 22 Dec: marketplace mode, no single factory
+    const name = MK ? 'manufacturers' : data.maker?.name || 'the factory';
+    const who = MK ? 'manufacturers' : ctx.shortName ? ctx.shortName() : name;
     const root = el('div', { class: 'rv-root rv2' });
     const sep = () => el('span', { class: 'rv-sep', 'aria-hidden': 'true' }, '·');
     const keep = t => String(t).replace(/ × /g, ' × ').replace(/(\d) (cm|mm|in|ml|g|kg)\b/g, '$1 $2');   // "11.5 × 11.5 × 12.5 cm" never splits
@@ -579,7 +582,8 @@ export function renderReview(host, ctx) {
     const shq = qd?.shipper;
     const total = ok ? (ctx.orderTotal ? ctx.orderTotal(e) : Math.round(e.landed_min * e.qty)) : null;
     const price = el('div', { class: 'rv-price' });
-    if (!e.ready) price.append(el('p', { class: 'rv-big rv-need' }, 'Still needed: ', el('b', {}, (e.missing || data.missing || []).join(', '))));
+    if (MK) { /* 22 Dec: the manufacturers' own prices are the list at the foot */ }
+    else if (!e.ready) price.append(el('p', { class: 'rv-big rv-need' }, 'Still needed: ', el('b', {}, (e.missing || data.missing || []).join(', '))));
     else if (!e.can_make) price.append(el('p', { class: 'rv-big rv-need' }, `${name} can’t make this exact box: `, (e.reasons || []).join(', ').toLowerCase()));
     else if (picked) {
       price.append(...pickedPrice(ctx, e, name));
@@ -588,7 +592,7 @@ export function renderReview(host, ctx) {
       price.append(el('p', { class: 'rv-big' }, el('span', { class: 'rv-from' }, 'From '), el('b', { class: 'num' }, ctx.inr(from, 2)), el('span', {}, headTxt)));
     }
     const note = el('div', { class: 'rv-note' });
-    note.append(el('p', { class: 'rv-nl rv-nconf' }, `${who} confirms the price in 6 hrs`));
+    if (!MK) note.append(el('p', { class: 'rv-nl rv-nconf' }, `${who} confirms the price in 6 hrs`));
     const sh = data.shipper;                          // mono carton by courier (FIXES B12), or a rigid box shipped assembled
     let shipSel = null, shipOn = null;
     if (sh && ok) {
@@ -610,10 +614,10 @@ export function renderReview(host, ctx) {
       }
     }
     if (late) note.append(el('p', { class: 'rv-nl rv-late' }, `Ready in about ${e.lead_min} days: after your ${need}-day date`));
-    const smp = ok ? t.sample : null;
+    const smp = ok && !MK ? t.sample : null;
     const smpText = smp ? `${smp.inr ? ctx.inr(smp.inr, 0) + (smp.unit === 'set' ? ' a set' : '') : 'Free'}${smp.days != null ? ` · ${smp.days} days` : ''}` : '';
     if (smp) note.append(el('p', { class: 'rv-nl' }, `Sample available · ${smpText}`));
-    price.append(note);
+    if (!MK || note.childElementCount) price.append(note);   // market: no empty strip when there is no shipper or late line
     sum.append(price);
 
     // ---- 3. quantity: chips at or above the factory's minimum, each with its all-in price a box; none picked for the brand
@@ -649,10 +653,10 @@ export function renderReview(host, ctx) {
         'aria-label': `${fmtN(c.qty)} boxes, ${ctx.inr(c.landed_per_box, 2)} a box` },
         el('b', { class: 'num' }, fmtN(c.qty)), el('span', { class: 'num' }, ctx.inr(c.landed_per_box, 2)));
       const cu = Q.custom;
-      const below = cu?.below_moq ? el('p', { class: 'rv-qwarn' }, belowMoqNote(who, Q.moq)) : null;
+      const below = cu?.below_moq && !MK ? el('p', { class: 'rv-qwarn' }, belowMoqNote(who, Q.moq)) : null;
       root.append(el('section', { class: 'rv-qty', 'aria-label': 'Quantity' },
-        el('div', { class: 'rv-qh' }, el('h3', {}, 'Quantity'), el('span', {}, 'a box'),
-          Q.moq ? el('span', { class: 'rv-qmin' }, `${who}’s minimum ${fmtN(Q.moq)}`) : null),
+        el('div', { class: 'rv-qh' }, el('h3', {}, 'Quantity'), el('span', {}, MK ? 'from, a box' : 'a box'),
+          Q.moq && !MK ? el('span', { class: 'rv-qmin' }, `${who}’s minimum ${fmtN(Q.moq)}`) : null),
         el('div', { class: 'rv-qchips', role: 'group', 'aria-label': 'Quantity' }, Q.chips.map(chip)), otherRow, below));
     }
 
@@ -674,14 +678,23 @@ export function renderReview(host, ctx) {
       needIn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); commitNeed(); } });
       needIn.addEventListener('change', commitNeed);
       const needRow = el('label', { class: 'rv-inl', hidden: !leadOpen }, el('span', {}, 'Need them in'), needIn, el('span', {}, 'days'));
-      tr('Lead time', `${e.lead_min} days`, () => { leadOpen = !leadOpen; needRow.hidden = !leadOpen; if (leadOpen) needIn.focus(); },
+      tr('Lead time', MK ? `from ${Math.ceil(e.lead_min)} days` : `${e.lead_min} days`, () => { leadOpen = !leadOpen; needRow.hidden = !leadOpen; if (leadOpen) needIn.focus(); },
         late ? el('span', { class: 'rv-latetag' }, 'after your date') : need ? el('span', { class: 'rv-typ' }, `you need ${need} days`) : null, needRow);
     }
     if (shipOn) tr('Shipper', `${shipOn.n} carton${shipOn.n > 1 ? 's' : ''} each · ${ctx.inr(shipOn.per_box, 2)} a carton`, () => shipSel?.focus());
     if (tbl.childElementCount) root.append(tbl);
 
     // ---- 5. one small line: GST, terms, freight, Breakdown › (never die & plates: founder, 7 Dec)
-    if (ok) {
+    if (ok && MK) {                                   // 22 Dec: market: only the delivery pincode; terms are on each card
+      const pin = data.pincode;
+      const pinIn = el('input', { type: 'text', inputmode: 'numeric', maxlength: 6, class: 'rv-pinin', value: pin || '', placeholder: '560001', 'aria-label': 'Delivery pincode' });
+      const commitPin = () => { const v = pinIn.value.trim(); if (/^\d{6}$/.test(v) && v !== pin) { pinOpen = false; ctx.set({ pincode: v }, 'Deliver to'); } };
+      pinIn.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); commitPin(); } });
+      pinIn.addEventListener('change', commitPin);
+      const pinRow = el('label', { class: 'rv-inl', hidden: !pinOpen }, el('span', {}, 'Deliver to pincode'), pinIn);
+      root.append(el('p', { class: 'rv-meta2' }, el('button', { type: 'button', class: 'rv-link', onclick: () => { pinOpen = !pinOpen; pinRow.hidden = !pinOpen; if (pinOpen) pinIn.focus(); } },
+        pin ? `Delivering to ${pin} ✎` : 'Add your delivery pincode ›')), pinRow);
+    } else if (ok) {
       const gst = t.gst_pct ?? e.gst_pct;
       const freight = t.freight != null ? t.freight : null;
       const pin = data.pincode;
@@ -717,7 +730,7 @@ export function renderReview(host, ctx) {
     // unmet asks: one line for the factory
     const notes = (data.unmet || []).map(u => (u.verbatim && u.verbatim.length < 90 ? `“${u.verbatim}”` : u.text));
     if (notes.length) {
-      root.append(el('p', { class: 'rv-notes' }, el('b', {}, `${notes.length} note${notes.length > 1 ? 's' : ''} for the factory: `),
+      root.append(el('p', { class: 'rv-notes' }, el('b', {}, `${notes.length} note${notes.length > 1 ? 's' : ''} for the ${MK ? 'manufacturers' : 'factory'}: `),
         notes.join(' · '), el('span', { class: 'muted' }, ' · may change the price')));
     }
 
@@ -725,8 +738,16 @@ export function renderReview(host, ctx) {
     root.append(el('div', { class: 'rv-sr' }, el('h3', {}, 'Your box, in words'),
       el('ul', {}, rows.map(r => el('li', {}, `${r.label}: ${['suggested', 'preset'].includes(r.source)        // our guess is not the brand's
         ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || `${r.text} (★ Recommended)` : r.text}`)),
-        ok ? el('li', {}, picked ? `Price: ${perBoxText(ctx, e)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
+        ok && !MK ? el('li', {}, picked ? `Price: ${perBoxText(ctx, e)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
           : `Price: from ${ctx.inr(head ? head.landed_per_box : (Q.from ?? e.landed_min), 2)}${headTxt}; pick a quantity`) : null)));
+
+    // 22 Dec: market: the ranked manufacturers replace the single price and Send; the rest of Review stays
+    if (MK) {
+      root.append(renderTop(ctx, { id, typed: () => !!typedQty, commitTyped: () => commitTyped() }));
+      host.replaceChildren(root);
+      data.hint = 'Tap any value to change';
+      return data;
+    }
 
     // ---- Send: one button that names the factory (on a phone the sticky bar presses this same button)
     const live = (data.quotes || []).filter(x => x.status !== 'superseded');

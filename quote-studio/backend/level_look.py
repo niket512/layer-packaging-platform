@@ -8,6 +8,7 @@ GET /api/briefs/<id>/review  every choice grouped Design / Size / Board / Look &
 
 Loaded by server.py (ROUTES); never imports server. Every price comes from pricing.quote.
 """
+import copy
 import json
 import math
 import re
@@ -86,6 +87,15 @@ class Pricer:
 
     def __init__(self, b, H):
         self.H, self.b = H, b
+        self.market = H.market.is_market(b)
+        if self.market:                     # 22 Dec (market): options from the published factories' union, prices the lowest among them
+            self.row, self.raw = None, None
+            self.meta = {"id": None, "name": "manufacturers on Snaplogo"}
+            self.rc = H.market.union_card(H.db)
+            self.cap = self.rc["capability"]
+            self.eff, self.sug = H.spec.effective(b)
+            self.base = self.price_eff(self.eff)
+            return
         row = H.db.maker_get(b.get("maker_id") or "") if b.get("maker_id") else None
         if not row:
             raise H.ApiError(400, "Pick a factory first")
@@ -99,6 +109,8 @@ class Pricer:
     def price_eff(self, eff):
         if self.H.spec.missing_for_quote(eff):
             return None
+        if self.market:
+            return self.H.cheapest(eff, None)
         sp = self.H.spec.pricing_spec(eff)
         try:
             qd = self.H.pricing.quote(sp, self.raw, self.meta, breaks=[sp["quantity"]])
@@ -126,6 +138,18 @@ class Pricer:
         eff, _ = self.H.spec.effective(b2)
         if self.H.spec.missing_for_quote(eff):
             return []
+        if self.market:                     # none of them can: the reasons of the one closest to making it
+            if self.price_eff(eff) is not None:
+                return []
+            best = None
+            for r in self.H.market.published(self.H.db):
+                try:
+                    qd = self.H.pricing.quote(self.H.spec.pricing_spec(eff), r["data"], None, breaks=[eff.get("quantity") or 1000])
+                except Exception:
+                    continue
+                if best is None or len(qd.get("cannot") or []) < len(best):
+                    best = qd.get("cannot") or []
+            return best or []
         try:
             qd = self.H.pricing.quote(self.H.spec.pricing_spec(eff), self.raw, self.meta, breaks=[eff.get("quantity") or 1000])
         except Exception as e:
@@ -443,8 +467,36 @@ def look_groups(b, H, P=None):
     return groups, not_offered, P
 
 
+def _as_row(P, r):
+    """22 Dec (market): a copy of the market pricer standing for one published factory."""
+    Q = copy.copy(P)
+    Q.market, Q.row, Q.raw, Q.meta = False, r, r["data"], P.H.maker_meta(r)
+    Q.rc = P.H.market.full_card(r)
+    Q.cap = Q.rc["capability"]
+    return Q
+
+
+def _merge_min(outs, key, list_key):
+    """At each quantity, the lowest all-in price among the factories (their minimums: the lowest)."""
+    best = {}
+    for o in outs:
+        for c in o.get(list_key) or []:
+            if c["qty"] not in best or c[key] < best[c["qty"]][key]:
+                best[c["qty"]] = c
+    return [best[q] for q in sorted(best)]
+
+
 def quantity_block(P):
     """Price per box at each slider step, from ONE pricing.quote call with breaks."""
+    if getattr(P, "market", False):
+        outs = [quantity_block(_as_row(P, r)) for r in P.H.market.published(P.H.db)]
+        outs = [o for o in outs if o.get("curve")] or outs[:1]
+        if not outs:
+            return {"steps": [], "curve": [], "moq": None, "current": int(P.eff.get("quantity") or 1000), "min": 10, "max": 1_000_000, "factory": None}
+        out = dict(outs[0], factory=None, moq=min((o["moq"] for o in outs if o.get("moq")), default=None))
+        out["curve"] = _merge_min(outs, "landed_per_box", "curve")
+        out["steps"] = [c["qty"] for c in out["curve"]] or out["steps"]
+        return out
     H, eff, cap = P.H, P.eff, P.cap
     moq = int(cap.get("min_qty") or 0)
     cur = int(eff.get("quantity") or 1000)
@@ -499,6 +551,21 @@ def route_moq(P, route):
 
 
 def quantity_chips(P, route=None):
+    if getattr(P, "market", False):                    # 22 Dec (market): each chip at the lowest price among the factories
+        outs = [quantity_chips(_as_row(P, r), route) for r in P.H.market.published(P.H.db)]
+        made = [o for o in outs if o.get("chips")]
+        if not made:
+            return outs[0] if outs else None
+        out = dict(made[0], moq=min((o["moq"] for o in made if o.get("moq")), default=None))
+        out["chips"] = _merge_min(made, "landed_per_box", "chips")
+        cus = [o["custom"] for o in made if o.get("custom")]
+        out["custom"] = min(cus, key=lambda c: c["landed_per_box"]) if cus else None
+        out["from"] = min(c["landed_per_box"] for c in out["chips"]) if out["chips"] else None
+        return out
+    return _quantity_chips(P, route)
+
+
+def _quantity_chips(P, route=None):
     """Review's chips: 250 · 500 · 1,000 · 2,000 · 5,000 at or above the minimum (the minimum itself leads when it
     is not one of them), plus the brand's own number; each priced all-in per box from ONE pricing.quote call."""
     H, eff = P.H, P.eff
@@ -524,7 +591,7 @@ def quantity_chips(P, route=None):
     by = {br["qty"]: br for br in qd["breaks"]}
     row = lambda q: {"qty": q, "landed_per_box": by[q]["landed_per_box"], "per_box": by[q]["per_box"],
                      "one_time_total": by[q]["one_time_total"], "order_value": by[q]["order_value"],
-                     "total": round(by[q]["order_value"] + by[q]["one_time_total"]), "below_moq": bool(moq and q < moq),   # 20 Dec: as the quote says
+                     "total": round(by[q]["landed_per_box"] * q), "below_moq": bool(moq and q < moq),   # 22 Dec (user): the rounded price a box × quantity
                      "on": picked and q == cur}
     out["chips"] = [row(q) for q in steps if q in by]
     if custom and custom in by:
@@ -688,7 +755,7 @@ def h_review(m, _body, H):
     if not eff.get("pantone") or (eff.get("print_look") or "none") == "none":
         hide.add("pantone")
     try:
-        rc = H.rate_card(b) if b.get("maker_id") else None
+        rc = H.rate_card(b) if b.get("maker_id") or H.market.is_market(b) else None
     except Exception:
         rc = None
     finishes = [x for x in (((rc or {}).get("capability") or {}).get("finishes") or []) if x != "none"]
@@ -816,12 +883,13 @@ def h_review(m, _body, H):
     if route == "rigid" and eff.get("usage") in (None, "courier"):   # rigid ships assembled (RIGID_SPEC §4)
         shipper = {"note": RIGID_COURIER, "options": [], "n": 0}
     qty = None
-    if b.get("maker_id"):
+    if b.get("maker_id") or H.market.is_market(b):
         try:
             qty = quantity_chips(Pricer(b, H), route)
         except Exception:
             qty = None
     return {"brief_id": row["id"], "maker": maker, "cards": cards, "lines": lines, "assumed": assumed, "quantity": qty,
+            "market": {"makers": H.market.makers_count(H.db)} if H.market.is_market(b) else None,
             "pincode": (f.get("pincode") or {}).get("value"), "freight_offered": bool(est.get("freight_offered")),
             "shipper": shipper, "needed_in_days": eff.get("needed_in_days"),
             "board_text": spec.rigid_text(ns) if route == "rigid" else None,

@@ -38,6 +38,7 @@ import llm  # noqa: E402
 import pricing  # noqa: E402
 import reasons  # noqa: E402
 import spec  # noqa: E402
+import market  # noqa: E402
 import analytics  # noqa: E402
 import factory_report  # noqa: E402
 import budget  # noqa: E402
@@ -395,7 +396,7 @@ def estimate(eff, maker=None):
         return {"ready": False, "missing": missing}
     sp = spec.pricing_spec(eff)
     one = db.maker_get(maker) if maker else None
-    rows = [one] if one else db.makers(active_only=True)
+    rows = [one] if one else market.published(db)        # 22 Dec (MARKETPLACE_MATRIX 10): published, not demo
     res, reasons, quotes, cannot = [], [], [], []
     for r in rows:
         try:
@@ -515,6 +516,11 @@ def estimate_line(e):
 
 def cheapest(eff, maker=None):
     """Lowest all-in price per box (from the factory in scope), or None if it can't be made."""
+    if not maker:                                    # 22 Dec (market): the lowest among published factories, one memoised quote each
+        if spec.missing_for_quote(eff):
+            return None
+        sp = spec.pricing_spec(eff)
+        return market.lowest(db, sp, [sp["quantity"]])
     e = estimate(eff, maker)
     return e.get("landed_min") if e.get("ready") and e.get("can_make") else None
 
@@ -878,7 +884,29 @@ def _trial_brief(b, fam=None, design=None, look=None):
     return b2
 
 
+_PD_MEMO = {}
+
+
 def _price_design(b, rc, row, code, fam, look=None):
+    if row is None:                                  # 22 Dec (market): the lowest among published factories that can make it
+        best = (None, None)
+        b2 = _trial_brief(b, fam, code, look)        # keyed by what is priced, so briefs that differ only elsewhere share it
+        e2, _ = spec.effective(b2)
+        fk = json.dumps([spec.pricing_spec(e2) if not spec.missing_for_quote(e2) else e2, (b2.get("fields") or {}).get("print_look"),
+                         (b2.get("fields") or {}).get("print_method")], sort_keys=True, default=str)
+        for r in market.published(db):
+            k = (r["id"], r.get("updated"), code, fam, look, fk)
+            if k not in _PD_MEMO:
+                if len(_PD_MEMO) > 20000:
+                    _PD_MEMO.clear()
+                _PD_MEMO[k] = _price_design(b, market.full_card(r), r, code, fam, look)
+            p, e = _PD_MEMO[k]
+            if p is not None and (best[0] is None or p < best[0]):
+                best = (p, e)
+        if best[1] is None:
+            b2 = _trial_brief(b, fam, code, look)
+            best = (None, spec.effective(b2)[0])
+        return best
     b2 = _trial_brief(b, fam, code, look)
     eff, _ = spec.effective(b2)
     try:
@@ -912,6 +940,8 @@ def _price_design(b, rc, row, code, fam, look=None):
 
 
 def _scope(b):
+    if market.is_market(b):                          # 22 Dec: every published factory; options from their union
+        return None, market.union_card(db)
     row = db.maker_get(b.get("maker_id") or "")
     if not row:
         raise ApiError(400, "Pick a factory first")
@@ -1059,7 +1089,7 @@ def families_view(b):
         own_size = bool(eff.get("inner_dims") or eff.get("product_dims"))
         start = fam["hero"] if fam["hero"] in makeable else makeable[0]
         sd = designs.get(start)                         # the tile shows the design the preview will start on
-        lo, hi, pending = range_ratio(_trial_brief(b, sd["family"] if mono else key, start))
+        lo, hi, pending = (1.0, 1.0, []) if row is None else range_ratio(_trial_brief(b, sd["family"] if mono else key, start))   # market: no ranges
         ad = sd.get("art_dims")
         if key in ("tray", "c_display") and ad:         # a tray tile reads as a tray, not a tall box (QA fix 13)
             ad = [ad[0], ad[1], min(ad[2], round(0.3 * max(ad[0], ad[1]), 2))]
@@ -1070,7 +1100,7 @@ def families_view(b):
                         "real": sorted({designs.get(c)["family"] for c in makeable})} if mono else {}),
                     "designs": n, "from_price": min(prices),
                     "best": best[2], "best_score": best[0],      # its best fit for the product (step 2's default)
-                    "price_low": round(min(prices) * lo, 2), "price_high": round(max(common or prices) * hi, 2),
+                    "price_low": round(min(prices) * lo, 2), "price_high": round(min(prices) if row is None else max(common or prices) * hi, 2),
                     "pending": pending,
                     "at": "your size" if own_size else "a typical size",
                     "current": (designs.carton_family(designs.get(eff.get("design"))) if mono else eff.get("family")) == key})
@@ -1081,6 +1111,7 @@ def families_view(b):
     told = any(eff.get(k) for k in ("usage", "shape", "weight_band"))
     rec = max(reversed(out), key=lambda f: f["best_score"], default=None) if told else (out[0] if out else None)
     return {"families": out, "not_made": hidden, "maker": scope_meta(b), "mono": mono,
+            "market": {"makers": market.makers_count(db)} if row is None else None,
             "recommended": rec["key"] if rec else None,          # step 2 opens on it when the brief has no box type
             "made_of": {**sw, "current": mat} if sw else None,
             "single": None if sw else single_material(rc),       # step 1 pre-chosen at a one-material factory
@@ -1108,7 +1139,7 @@ def designs_view(b, body):
     codes = {d["code"] for d in fam_designs}
     first = cur if cur in codes else None
     first = first or next((d["code"] for d in fam_designs), None)
-    lo, hi, pending = range_ratio(_trial_brief(b, designs.get(first)["family"], first)) if first else (1.0, 1.0, [])
+    lo, hi, pending = range_ratio(_trial_brief(b, designs.get(first)["family"], first)) if first and row is not None else (1.0, 1.0, [])
     for d in fam_designs:
         price, deff = _price_design(b, rc, row, d["code"], d["family"])
         if price is None:
@@ -1126,7 +1157,7 @@ def designs_view(b, body):
                       "approx": d["code"] not in dieline.DESIGN_GENERATORS and not designs.rigid_only(d),
                       "base": d["base"], "pieces": d.get("pieces", 1)})
     sel = next((c for c in cards if c["current"]), None)
-    if sel:                        # the selected card shows the sidebar's own range (one source, QA fix 10)
+    if sel and row is not None:    # the selected card shows the sidebar's own range (one source, QA fix 10); none in the market
         est = estimate(eff, b.get("maker_id"))
         r = price_range(b, eff, est) if est.get("landed_min") is not None \
             and abs(est["landed_min"] - sel["price"]) < 0.01 else None
@@ -1322,7 +1353,7 @@ def brief_view(row, with_messages=True):
                                                          fields["strength"]["value"], eff.get("ply") or 3)
     geo = geometry(eff)
     est = estimate(eff, b.get("maker_id"))
-    est["range"] = price_range(b, eff, est)
+    est["range"] = None if market.is_market(b) else price_range(b, eff, est)      # 22 Dec: the market shows "from", no range
     made = made_of_text(b, eff)
     if est["range"] and not est["range"]["final"]:      # the sidebar's "Our picks": what the price still rests on
         est["picks"] = reasons.picks(est["range"].get("swings"), {**eff, **(made or {})}, fields, b.get("usecase"))
@@ -1330,7 +1361,8 @@ def brief_view(row, with_messages=True):
     if sm:
         mk = db.maker_get(b["maker_id"])
         sm = {**sm, "whatsapp": bool(mk), "whatsapp_direct": bool(mk and wa_number((mk["data"].get("profile") or {}).get("phone")))}
-    out = {"id": row["id"], "status": row["status"], "maker": sm, "fields": fields, "effective": eff,
+    out = {"id": row["id"], "status": row["status"], "maker": sm, "market": {"makers": market.makers_count(db)} if market.is_market(b) else None,
+           "fields": fields, "effective": eff,
            "missing": spec.missing_for_quote(eff), "slot": b.get("pending_slot"), "assets": b.get("assets") or {},
            "typed": {k: t for k, t in (b.get("typed") or {}).items()
                      if k not in spec.SIZE_KEYS or spec.typed_matches(t, eff.get(k))},         # UNITS_MATRIX U3: sizes as typed
@@ -1605,6 +1637,7 @@ def h_maker_put(m, body):
     db.maker_put(m[0], data, 1 if body.get("active", True) else 0)
     if part != "factory":
         db.maker_mark_rates_set(m[0])               # the first prices publish: its brand link opens and is shown in the workspace
+    market_warm()                                    # 22 Dec: the market's prices for this factory changed
     return h_maker_get(m, None)
 
 
@@ -2170,6 +2203,8 @@ def h_brief_create(_, body):
     link = db.maker_by_slug(slug) if slug else None
     maker = body.get("maker") or (link["id"] if link else None)
     set_scope(brief, maker)
+    if body.get("market") and not brief.get("maker_id"):     # 22 Dec: a marketplace brief (/market/): every published factory
+        brief["market"] = True
     via = body.get("via") or (c.get("referer_query") or {}).get("via")
     if link:
         brief["link"] = {"slug": link["slug"], "via": str(via)[:60] if via else None}
@@ -2591,7 +2626,15 @@ def h_brief_submit(m, body=None):
     snapshot = {"fields": bv["fields"], "assets": bv["assets"], "effective": bv["effective"],
                 "brand_colour": bv["brand_colour"], "box_colour": bv["box_colour"]}
     scoped = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
-    for r in ([scoped] if scoped else db.makers(active_only=True)):
+    pub = market.published(db)
+    if market.is_market(b):                           # 22 Dec (market): only the factories the brand ticked; none = to the Snaplogo team
+        want = [str(x) for x in (body.get("makers") or []) if isinstance(x, str)]
+        targets = [r for r in pub if r["id"] in want]
+        b["market_sent"] = {"makers": [r["id"] for r in targets], "at": db.now(), "to_team": not targets}
+    else:
+        targets = [scoped] if scoped else pub
+    sent = []
+    for r in targets:
         try:
             qd = pricing.quote(sp, r["data"], maker_meta(r))
         except Exception as e:
@@ -2611,7 +2654,10 @@ def h_brief_submit(m, body=None):
         qd["brief_version"] = b["version"]
         if auto:
             qd["responded_at"] = db.now()
+        if market.is_market(b):
+            qd["via"] = "market"
         db.quote_insert(row["id"], r["id"], status, qd)
+        sent.append({"id": r["id"], "name": maker_meta(r)["name"]})
         made += 1
         first = first or qd
     b["submitted"] = b.get("submitted") or bool(made)
@@ -2627,7 +2673,9 @@ def h_brief_submit(m, body=None):
         "unmet_count": len(b.get("unmet") or []),
         "contact_captured": bool(contact or db.contacts_for_brief(row["id"]))}, step="review")
     n = made
-    text = (f"Sent to {n} factor{'y' if n == 1 else 'ies'} that can make this box. Each one starts from its own rate "
+    text = ("We've got your box. The Snaplogo team will find a factory for it and come back to you." if market.is_market(b) and not n else
+            f"Sent to {n} manufacturer{'' if n == 1 else 's'} on Snaplogo. Each starts from its own rates; a price turns green when they confirm it."
+            if market.is_market(b) else None) or (f"Sent to {n} factor{'y' if n == 1 else 'ies'} that can make this box. Each one starts from its own rate "
             "card, so you already see a price; it turns green when the factory confirms it."
             if n else "None of the factories on Snaplogo can make this exact box yet. Try another style or print, "
                       "or we'll find a factory for you.")
@@ -2637,9 +2685,25 @@ def h_brief_submit(m, body=None):
     else:
         opts = spec.options("quote", b)
     db.msg_add(row["id"], "assistant", {"text": text, "options": opts, "submitted": True, "skipped": skipped})
+    if market.is_market(b) and not made:              # the team finds a factory: the brief stays sent to us
+        b["submitted"] = True
+        b["pending_slot"] = "after"
+        db.brief_put(row["id"], b, "submitted")
+        if not row.get("sent_at"):
+            db.brief_cols(row["id"], sent_at=db.now())
     out = brief_view(db.brief_get(row["id"]))
-    out["whatsapp"] = whatsapp_for(row["id"]) if made else None
+    out["whatsapp"] = whatsapp_for(row["id"]) if made and not market.is_market(b) else None
+    out["sent"] = sent
     return out
+
+
+def h_brief_top(m, _=None):
+    """22 Dec (market): the last step: the published factories ranked for this brief, each with its own quote."""
+    row = get_brief(m[0])
+    b = row["data"]
+    if not market.is_market(b):
+        raise ApiError(400, "Only a marketplace brief has a top list")
+    return market.top(db, b, H)
 
 
 def attach_shipper(qd, eff, mrow):
@@ -2770,11 +2834,11 @@ def h_funnel(_, __):
 # Each module exposes ROUTES = [(method, regex, fn)], fn(match_groups, body, H) -> dict, and never imports server.
 from types import SimpleNamespace  # noqa: E402
 
-H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, pricing=pricing, designs=designs, dieline=dieline, llm=llm,
+H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, market=market, pricing=pricing, designs=designs, dieline=dieline, llm=llm,
                     get_brief=get_brief, get_maker=get_maker, brief_view=brief_view, whatsapp_for=whatsapp_for, estimate=estimate,
                     cheapest=cheapest, config=config, apply_set=apply_set, geometry=geometry, maker_meta=maker_meta,
                     shipper_offer=shipper_offer, material_swap=material_swap,
-                    rate_card=lambda b: pricing.full_rate_card(db.maker_get(b["maker_id"])["data"])
+                    rate_card=lambda b: market.union_card(db) if market.is_market(b) else pricing.full_rate_card(db.maker_get(b["maker_id"])["data"])
                     if b.get("maker_id") and db.maker_get(b["maker_id"]) else None)
 
 
@@ -2804,7 +2868,7 @@ ROUTES = [
     ("POST", r"/api/price", h_price), ("POST", r"/api/dieline", h_dieline),
     ("POST", r"/api/briefs", h_brief_create), ("GET", r"/api/briefs/([\w-]+)", h_brief_get),
     ("PATCH", r"/api/briefs/([\w-]+)", h_brief_patch), ("POST", r"/api/briefs/([\w-]+)/chat", h_brief_chat),
-    ("POST", r"/api/briefs/([\w-]+)/submit", h_brief_submit),
+    ("POST", r"/api/briefs/([\w-]+)/submit", h_brief_submit), ("GET", r"/api/briefs/([\w-]+)/top", h_brief_top),
     ("POST", r"/api/briefs/([\w-]+)/files", h_brief_file),
     ("POST", r"/api/briefs/([\w-]+)/preview", h_brief_preview),
     ("GET", r"/api/briefs/([\w-]+)/config", h_brief_config),
@@ -3059,8 +3123,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
-        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory"):
+        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/market"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
+        if path == "/market/":                         # 22 Dec: the marketplace: the brand page in market mode (one codebase)
+            page = brand_html((WEB / "brand" / "index.html").read_text())
+            page = page.replace("<head>", '<head>\n<script>window.QS_MODE="market";</script>', 1).replace(
+                '<a class="logo" href="/">', '<a class="logo" href="/market/">', 1)
+            return self._send(200, page.encode(), "text/html; charset=utf-8", self._html_headers(True), cache="no-cache")
         m = re.fullmatch(r"/b/([A-Za-z0-9-]{1,40})/?", path)
         if m:
             return self._brand_link(m.group(1).lower())
@@ -3162,6 +3231,30 @@ def seed():
             db.maker_put(mid, {**data, "_demo_version": catalog.DEMO_VERSION})
 
 
+_WARMING = threading.Lock()
+
+
+def market_warm():
+    """22 Dec (market): price the marketplace's first two steps for a new brief in the background (every published factory),
+    so the first brand doesn't wait for them. Run at start and after a factory publishes."""
+    def run():
+        if not _WARMING.acquire(blocking=False):
+            return
+        try:
+            b = {"fields": {}, "assets": {}, "version": 0, "market": True}
+            families_view(b)
+            for fam in designs.FAMILIES:
+                try:
+                    designs_view(b, {"family": fam})
+                except Exception:
+                    pass
+        except Exception:
+            traceback.print_exc()
+        finally:
+            _WARMING.release()
+    threading.Thread(target=run, daemon=True).start()
+
+
 def main():
     host = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
     port = int(os.environ.get("PORT", 8787))
@@ -3173,6 +3266,7 @@ def main():
         print(f"SEED_ONLY_DEMO: started an empty database; the old one is at {backup}")
     db.init()
     seed()
+    market_warm()
     srv = ThreadingHTTPServer((host, port), Handler)
     print(f"Snaplogo Quote Studio on http://{'localhost' if host in LOOPBACK else host}:{port}")
     print(f"  brand link    http://localhost:{port}/b/kaveri")

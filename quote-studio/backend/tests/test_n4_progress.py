@@ -63,7 +63,10 @@ class Page(unittest.TestCase):
 
     def test_a_published_factory_never_sees_it(self):
         i = JS.index("function onbBar()")
-        self.assertIn("if (everPublished() || !S.onb) return box;", JS[i:i + 200])
+        head = JS[i:i + 260]       # 22 Dec: a published factory sees only what brands can't order (problemLines), never the progress line
+        self.assertIn("if (everPublished() || !S.onb) {", head)
+        self.assertIn("problemLines()", head)
+        self.assertIn("return box; }", head)
 
 
 if __name__ == "__main__":

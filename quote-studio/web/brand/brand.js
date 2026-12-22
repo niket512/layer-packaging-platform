@@ -17,6 +17,9 @@ const MKEY = 'snaplogo.brand.factory';
 const BKEY = 'snaplogo.brand.brief.';          // old key (+ factory id) from when a reload restored the brief; cleared once
 // /b/<slug> (window.QS_LINK from the server): one factory, no picker, the logo stays on the link
 const LINK = window.QS_LINK || null;
+// 22 Dec: /market/ (window.QS_MODE from the server): the same flow, no single factory; prices are the lowest across manufacturers,
+// and the last step lists the manufacturers to ask. /brand/ and /b/<slug> are unchanged.
+const MARKET = window.QS_MODE === 'market';
 let FRAMED = false;
 try { FRAMED = window.top !== window.self; } catch { FRAMED = true; }
 // two paths: box-type (the brand knows the box) and product (it only knows what it ships: "Your box")
@@ -113,7 +116,7 @@ const ctx = {
   // Review's Send and its headline price, for the phone bar and the right pane (both redraw: one price on Review)
   sendReady: st => { S.send = st; if (S.level === 'review') renderEstimate(); },
   openSheet: (tab, full) => openSheet(tab, full),
-  isPhone, canHover, shortName: () => shortName(S.brief),
+  isPhone, canHover, shortName: () => shortName(S.brief), market: MARKET,
   // the chosen design as the hero draws it: closed, real outside size, board or print colour, logo on the lid
   artFor: () => {
     const b = S.brief, eff = b.effective, g = b.geometry, d = eff.design && S.designs?.[eff.design];
@@ -260,7 +263,7 @@ async function keepLastBox() {
   if (!id) return;
   try {
     const b = await api.brief(id);
-    if (b?.maker?.id === S.maker) keepBox(b);
+    if (MARKET ? b?.market : b?.maker?.id === S.maker) keepBox(b);
   } catch { /* gone: nothing to offer */ }
 }
 function forgetSaved() {                      // one-time clean-up of the old "reload restores" keys
@@ -289,21 +292,25 @@ async function init() {
     S.artOpen = x.dataset.v === 'open'; renderPreview(S.brief);
     T.track('view', { art_open: S.artOpen });
   }));
-  S.makers = await api.makers().catch(() => []);
+  S.makers = MARKET ? [] : await api.makers().catch(() => []);      // market: no factory is picked
   const qs = new URLSearchParams(location.search);
   const want = LINK?.maker || qs.get('maker') || store(MKEY);
-  S.maker = (S.makers.find(m => m.id === want) || S.makers[0] || {}).id || null;
-  if (LINK) document.documentElement.classList.add('locked');   // the factory picker hides (brand.css)
+  S.maker = MARKET ? null : (S.makers.find(m => m.id === want) || S.makers[0] || {}).id || null;
+  if (LINK || MARKET) document.documentElement.classList.add('locked');   // the factory picker hides (brand.css)
+  if (MARKET) document.documentElement.classList.add('market');
   drawFactoryHead();
-  $('factory').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.maker }, m.name)));
-  $('factory').addEventListener('change', switchFactory);
+  if (!MARKET) {
+    $('factory').replaceChildren(...S.makers.map(m => el('option', { value: m.id, selected: m.id === S.maker }, m.name)));
+    $('factory').addEventListener('change', switchFactory);
+  }
   // the brief: only an explicit ?brief=<id> link reopens one; a refresh (or #b= from older links) starts fresh
   forgetSaved();
   const hp = parseHash();
   const id = qs.get('brief');
   if (id) { try { S.brief = await api.brief(id); } catch { S.brief = null; } }
   if (S.brief?.maker && LINK && S.brief.maker.id !== LINK.maker) S.brief = null;   // a link stays on its own factory
-  if (S.brief?.maker) { S.maker = S.brief.maker.id; $('factory').value = S.maker; }
+  if (MARKET && S.brief && !S.brief.market) S.brief = null;                        // a factory's box does not open in the marketplace
+  if (S.brief?.maker && !MARKET) { S.maker = S.brief.maker.id; $('factory').value = S.maker; }
   if (!S.brief) { await keepLastBox(); await newBrief(); }
   await loadMadeOf();                                           // which materials this factory makes (step 1)
   let h = id ? hp.path : (hp.path[0] === 'd' ? hp.path : []);   // a fresh box opens on step 1 (step 2 at a one-material factory)
@@ -354,7 +361,7 @@ async function openBrief(id, lv) {
 
 async function newBrief() {
   keepBox(S.brief);
-  S.brief = await call('/api/briefs', { method: 'POST', body: { session: T.ids.session, maker: S.maker,
+  S.brief = await call('/api/briefs', { method: 'POST', body: { session: T.ids.session, ...(MARKET ? { market: true } : { maker: S.maker }),
     ...(LINK ? { link: LINK.slug, via: LINK.via } : {}) } });
   S.level = startLevel(); S.focus = null; S.tab = 'preview'; S.des = null; S.changes = {};
   S.landing = true; S.l1Shut = false;             // a new box opens on the first page: describe it, or pick a material
@@ -384,6 +391,12 @@ const MATERIAL_LABEL = { corrugated: 'Corrugated', carton: 'Mono carton', rigid:
 // the top bar is the factory's own: its logo (set in admin) and name; its initials where it has no logo yet
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 function drawFactoryHead() {
+  if (MARKET) {                                    // 22 Dec: market: Snaplogo only, no factory logo, rating or GSTIN
+    $('fmark').replaceChildren(el('span', {}, 'S')); $('fmark').classList.remove('img');
+    $('fname').textContent = 'Snaplogo';
+    document.querySelector('.top .logo')?.setAttribute('aria-label', 'Snaplogo box studio');
+    return;
+  }
   const m = S.makers.find(x => x.id === S.maker) || (LINK ? LINK : null);
   const name = m?.name || '';
   $('fmark').replaceChildren(m?.logo ? el('img', { src: m.logo, alt: '' }) : el('span', {}, initials(name)));
@@ -1275,7 +1288,7 @@ function designsView(des, fam, key) {
     const ad = c.art_dims;                       // the design's own proportions; the 3D preview shows your real size
     const mine = picked(c) && b.fields.design?.source === 'user';
     const ranged = c.price_high > c.price_low * 1.02;   // the label says the price the card shows (a range, or one price)
-    const shown = ranged ? `${inr(Math.floor(c.price_low), 0)} to ${inr(Math.ceil(c.price_high), 0)}` : inr(c.price, 2);
+    const shown = (MARKET ? 'from ' : '') + (ranged ? `${inr(Math.floor(c.price_low), 0)} to ${inr(Math.ceil(c.price_high), 0)}` : inr(c.price, 2));
     const n = el('button', { type: 'button', class: 'dcard' + (picked(c) ? ' on' : '') + (c.why_not ? ' less' : ''), onclick: () => chooseDesign(c.code),
       'aria-label': `Choose ${c.name}, ${shown} a box` },
       el('div', { class: 'art' }, drawBox(c.art, ad, { title: c.name })),
@@ -1286,7 +1299,7 @@ function designsView(des, fam, key) {
       c.why_not ? el('span', { class: 'why' }, c.why_not) : null,
       ranged
         ? el('span', { class: 'price' }, el('b', { class: 'num' }, `${inr(Math.floor(c.price_low), 0)} – ${inr(Math.ceil(c.price_high), 0)}`), ' a box')
-        : el('span', { class: 'price' }, el('b', { class: 'num' }, inr(c.price, 2)), ' a box'));
+        : el('span', { class: 'price' }, MARKET ? 'from ' : null, el('b', { class: 'num' }, inr(c.price, 2)), ' a box'));
     hover(n, () => ({ design: c.code }));
     return el('div', { class: 'dwrap' }, n, el('button', { type: 'button', class: 'dinfo', 'aria-label': `Details of ${c.name}`,
       onclick: e => { e.stopPropagation(); openDesign(c, des); } }, el('span', { 'aria-hidden': 'true' }, 'Details')));
@@ -1299,7 +1312,7 @@ function designsView(des, fam, key) {
   ];
   // 20 Dec (phone bug): "Closest below" only when something is below; nothing at all says so plainly
   if (!des.fits.length) out.push(el('div', { class: 'empty' }, des.less.length ? 'None fits every filter. Closest below.'
-    : `${S.brief?.maker?.name || 'This factory'} has no box it can make here yet. Try another box type or material.`));
+    : `${MARKET ? 'No manufacturer on Snaplogo' : (S.brief?.maker?.name || 'This factory')} makes no box like this yet. Try another box type or material.`));
   if (des.less.length) {
     const open = S.showLess || !des.fits.length;
     out.push(el('button', { type: 'button', class: 'linkbtn', 'aria-expanded': open, onclick: () => { S.showLess = !S.showLess; renderLevel(); } },
@@ -1353,7 +1366,7 @@ function openDesign(c, des) {
       c.why_not ? el('div', {}, el('span', { class: 'k' }, 'Watch out'), el('span', { class: 'why' }, c.why_not)) : null,
       el('div', {}, el('span', { class: 'k' }, 'Pieces'), el('span', {}, c.pieces > 1 ? `${c.pieces} pieces` : 'One piece, ships flat')),
       c.approx ? el('div', {}, el('span', { class: 'k' }, 'Price'), el('span', { class: 'muted' }, 'From the closest standard die')) : null),
-    el('div', { class: 'dbuy' }, el('div', {}, el('b', { class: 'num big' }, inr(c.price, 2)), el('span', { class: 'muted small' }, ` a box, all-in · ${num(des.qty)} boxes`)),
+    el('div', { class: 'dbuy' }, el('div', {}, MARKET ? el('span', { class: 'muted small' }, 'from ') : null, el('b', { class: 'num big' }, inr(c.price, 2)), el('span', { class: 'muted small' }, ` a box, all-in · ${num(des.qty)} boxes`)),
       el('button', { type: 'button', class: 'btn lg', onclick: () => chooseDesign(c.code) }, c.current && S.brief.fields.design?.source === 'user' ? 'Keep this design →' : 'Use this design →'))));
   d.classList.remove('hidden');
   T.track('view', { design_drawer: c.code });
@@ -1613,7 +1626,7 @@ function renderQuotes(b) {
   host.replaceChildren();
   const list = b.quotes.length ? b.quotes : (b.estimate.quotes || []);
   if (!list.length) {
-    host.append(el('div', { class: 'empty' }, b.missing.length ? 'Pick a design to see the price.' : `${b.maker?.name || 'This factory'} can't make this exact box. Change the design or board.`));
+    host.append(el('div', { class: 'empty' }, b.missing.length ? 'Pick a design to see the price.' : `${MARKET ? 'No manufacturer on Snaplogo' : (b.maker?.name || 'This factory')} can't make this exact box. Change the design or board.`));
     return;
   }
   if (!b.quotes.length) host.append(el('p', { class: 'muted small' }, 'The factory\'s own price. Send it and they confirm within 6 hours.'));
@@ -1687,13 +1700,13 @@ function renderEstimate(b = S.brief) {
     return;
   }
   if (!e.can_make) {
-    host.append(el('div', {}, el('div', { class: 'need' }, `${b.maker?.name || 'This factory'} can't make this exact box`),
+    host.append(el('div', {}, el('div', { class: 'need' }, `${MARKET ? 'No manufacturer on Snaplogo' : (b.maker?.name || 'This factory')} can't make this exact box`),
       el('div', { class: 'sub' }, (e.reasons || []).join(' · '))));
     return;
   }
   const has = b.quotes.length > 0 && !b.changed_since_submit;
   // a range on L1–L2 while the key values are open; from L3 on, one price (our recommendations fill the gaps)
-  const rg = !b.live && e.range && !e.range.final && ['L1', 'L2'].includes(S.level) ? e.range : null;
+  const rg = !b.live && e.range && !e.range.final && ['L1', 'L2'].includes(S.level) && !(MARKET && Math.abs(e.range.high - e.range.low) < 0.005) ? e.range : null;   // market: one price, no range
   const estimated = !rg && e.range && !e.range.final;
   const money = rg ? `${inr(Math.floor(rg.low), 0)} – ${inr(Math.ceil(rg.high), 0)}` : inr(e.landed_min, 2);
   const GO = { design: ['L2'], size: ['L3', 'size'], quantity: ['review'], print: ['L4', 'look'], board: ['L3', 'ply'] };
@@ -1711,13 +1724,13 @@ function renderEstimate(b = S.brief) {
   const hd = onReview && !qtyPicked(b) ? S.send?.dflt : null;
   host.append(el('div', { class: 'estbody' },
     el('div', { class: 'sub' }, hd ? `From · at ${num(hd.qty)} boxes, all-in` : qtyPicked(b) ? `${num(e.qty)} boxes, all-in` : `at ${num(e.qty)} boxes, all-in`),
-    el('div', { class: 'price' + (rg ? ' range' : '') }, hd ? inr(hd.per_box, 2) : money, el('span', { class: 'sub' }, ' a box'), hd ? null : deltaChip()),
+    el('div', { class: 'price' + (rg ? ' range' : '') }, MARKET ? el('span', { class: 'sub mfromw' }, 'from ') : null, hd ? inr(hd.per_box, 2) : money, el('span', { class: 'sub' }, ' a box'), hd ? null : deltaChip()),
     shipperOf(e) ? el('div', { class: 'sub shipline' }, `+ shipper ${inr(shipperOf(e).per_box, 2)} a box`,
       hd ? null : ' · ', hd ? null : el('b', { class: 'num' }, `${inr(orderTotal(e), 0)} total`)) : null,
     onReview ? (qtyPicked(b) ? null : el('div', { class: 'sub' }, 'Pick your quantity on the left to see your total')) : pend,
     onReview ? null : el('div', { class: 'sub' }, rg ? `Now ${inr(e.landed_min, 2)} with the recommended picks · ${gstText(e)}`
       : `All-in · ${e.lead_min} days · ${gstText(e)}`)),     // the words Review uses
-    ...(onReview ? [] : [has ? el('button', { class: 'btn line lg', onclick: () => { S.tab = 'quotes'; renderStudio(); } }, 'View quote')
+    ...(onReview ? [] : [has && !MARKET ? el('button', { class: 'btn line lg', onclick: () => { S.tab = 'quotes'; renderStudio(); } }, 'View quote')
       : el('button', { class: 'btn lg', disabled: !unlocked('review'), onclick: () => { closeSheet(); go('review', null, { via: 'review_button' }); } }, 'Review and send')]));
 }
 
@@ -1755,8 +1768,17 @@ function renderBar() {
     mbar.append(el('span', { class: 'mprice muted small' }, !e.ready ? needText(b) : 'Can\'t make this exact box'), mThumb());
     return;
   }
-  const rg = e.range && !e.range.final && ['L1', 'L2'].includes(S.level) ? e.range : null;
+  const rg = e.range && !e.range.final && ['L1', 'L2'].includes(S.level) && !(MARKET && Math.abs(e.range.high - e.range.low) < 0.005) ? e.range : null;
   const money = rg ? `${inr(Math.floor(rg.low), 0)} – ${inr(Math.ceil(rg.high), 0)}` : inr(e.landed_min, 2);
+  if (onReview && MARKET) {                          // 22 Dec: market: "from ₹x a box" and Request quotes (N), pressed from the list's own button
+    const st = S.send || {};
+    mbar.append(el('div', { class: 'mrow' },
+      el('div', { class: 'mprice' }, el('span', { class: 'mfrom' }, 'From'), el('b', { class: 'num' }, inr(e.landed_min, 2)), el('span', { class: 'small muted' }, 'a box')),
+      mThumb(),
+      el('button', { type: 'button', class: 'btn msend', disabled: st.disabled || !st.send ? true : null, onclick: () => st.send?.(), onpointerdown: ev => ev.preventDefault() },
+        st.busy ? 'Sending…' : st.sent ? 'Sent ✓' : st.none ? 'Send to Snaplogo' : `Request quotes (${st.n || 0})`)));
+    return;
+  }
   if (onReview) {
     const st = S.send || {}, who = shortName(b);
     const sh = shipperOf(e);
@@ -1780,7 +1802,7 @@ function renderBar() {
     return;
   }
   const order = LEVELS.map(l => l[0]), nxt = order[order.indexOf(S.level) + 1];
-  mbar.append(...[el('div', { class: 'mprice' }, el('b', { class: 'num' }, money), deltaChip(),
+  mbar.append(...[el('div', { class: 'mprice' }, MARKET ? el('span', { class: 'mfrom' }, 'From') : null, el('b', { class: 'num' }, money), deltaChip(),
     // the quantity this price is for stays on the narrowest phones (QA 9 Dec: ₹5.47 here, "From ₹4.43" on Review)
     rg ? el('span', { class: 'mqty' }, 'a box')
       : shipperOf(e) ? el('span', { class: 'small muted' }, ` + shipper · ${inr(orderTotal(e), 0)}`)

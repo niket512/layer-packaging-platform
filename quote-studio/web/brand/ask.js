@@ -187,7 +187,7 @@ export function askBox(host, ctx, level, focus) {
         if (f.size > 15 * 1024 * 1024) throw new Error(`${f.name} is larger than 15 MB`);
         const data_url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('Could not read the file')); r.readAsDataURL(f); });
         await ctx.api(`/api/briefs/${ctx.brief.id}/files`, { method: 'POST', body: { name: f.name, data_url } });
-        ctx.toast(`${f.name} attached. ${ctx.brief.maker?.name || 'The factory'} gets it with your box.`);
+        ctx.toast(`${f.name} attached. ${ctx.market ? 'The manufacturers you ask get' : `${ctx.brief.maker?.name || 'The factory'} gets`} it with your box.`);
         track('photo_upload', { level: state.level, kb: Math.round(f.size / 1024), file: true });
       } catch (e) { ctx.toast(e.message); }
     }
@@ -307,7 +307,7 @@ export function askBox(host, ctx, level, focus) {
     }
     if (r.unmet?.length && r.noted) {                    // on Review a note is what the brand asked for
       kids.push(el('span', { class: 'ak-i note', html: ICON.note }),
-        el('span', { class: 'ak-txt note' }, `Added as a note for ${r.factory || 'the factory'}`));
+        el('span', { class: 'ak-txt note' }, `Added as a note for ${ctx.market ? 'the manufacturers' : r.factory || 'the factory'}`));
     } else if (r.unmet?.length) {                         // we don't have it: say so, change nothing
       kids.push(noLine(applied ? (r.not_made_short || 'Not available here') : (r.not_made || r.reply)));
     }
