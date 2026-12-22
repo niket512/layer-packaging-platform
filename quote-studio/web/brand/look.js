@@ -443,6 +443,41 @@ function waGo(w, wa) {
 }
 export const phoneOk = s => /^(?:91|0)?[6-9]\d{9}$/.test(PHONE_DIGITS(s));
 
+// 22 Dec (live check 13 / 22): the price lines of a quantity that is picked, built in one place so the redraw and the
+// instant patch (syncReviewQty) say the same. The total is the server's (e.order_min: what the quote and WhatsApp say,
+// 20 Dec audit), never per-box x quantity.
+function boxesTotal(ctx, e) {
+  const shq = (e.quotes || [])[0]?.shipper;
+  const total = ctx.orderTotal ? ctx.orderTotal(e) : Math.round(e.landed_min * e.qty);
+  return { total, shq, boxes: total - (shq?.total || 0) };
+}
+function perBoxText(ctx, e) {      // two decimals, as the price bar (No. 13, the ₹0.01 gap to the total, is the user's call)
+  return ctx.inr(e.landed_min, 2);
+}
+function pickedPrice(ctx, e, name) {
+  const { el } = ctx, { total, shq } = boxesTotal(ctx, e);
+  return [el('p', { class: 'rv-big' }, el('b', { class: 'num' }, perBoxText(ctx, e)), el('span', {}, ' a box'),
+    shq ? el('span', { class: 'rv-shq num' }, ` + shipper ${ctx.inr(shq.per_box, 2)}`) : null),
+  el('p', { class: 'rv-total' }, el('b', { class: 'num' }, ctx.inr(total, 0)), ` for ${fmtN(e.qty)} boxes, all-in`),
+  // 20 Dec (audit): an order under the factory's smallest job is said, not hidden (the factory will re-price it)
+  ...(e.below_min_job ? [el('p', { class: 'muted small rv-minjob' }, `${name}'s smallest job is ${ctx.inr(e.below_min_job.min, 0)}. Order more, or they'll quote the difference.`)] : [])];
+}
+// 22 Dec (live check 22): a pick redraws the whole step from a fresh /review, so for that moment Review still showed the
+// quantity before ("₹19.77 for 500" beside a price bar saying 1,000). The brand page calls this the moment the pick is
+// saved: the price lines and the chips follow the brief's own estimate at once; the redraw then replaces them.
+export function syncReviewQty(root, ctx) {
+  const e = ctx.brief?.estimate;
+  if (!root || !e?.ready || !e.can_make || !e.qty) return;
+  const price = root.querySelector('.rv-price'), note = price?.querySelector('.rv-note');
+  if (!price || !note) return;
+  price.querySelectorAll('.rv-big, .rv-total, .rv-minjob').forEach(n => n.remove());
+  note.before(...pickedPrice(ctx, e, ctx.brief.maker?.name || 'the factory'));
+  root.querySelectorAll('.rv-qc').forEach(c => {
+    const on = Number(c.querySelector('b')?.textContent.replace(/,/g, '')) === +e.qty;
+    c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on));
+  });
+}
+
 export function renderReview(host, ctx) {
   const { el } = ctx;
   const id = ctx.brief && ctx.brief.id;
@@ -450,7 +485,7 @@ export function renderReview(host, ctx) {
   host.replaceChildren(el('div', { class: 'lk-skel' }, el('i'), el('i'), el('i')));
   if (!id) return;
   watchWidth(host, ctx);
-  return ctx.api(`/api/briefs/${id}/review`).then(data => {
+  return ctx.api(`/api/briefs/${id}/review`).then(async data => {
     const name = data.maker?.name || 'the factory';
     const who = ctx.shortName ? ctx.shortName() : name;
     const root = el('div', { class: 'rv-root rv2' });
@@ -458,6 +493,17 @@ export function renderReview(host, ctx) {
     const keep = t => String(t).replace(/ × /g, ' × ').replace(/(\d) (cm|mm|in|ml|g|kg)\b/g, '$1 $2');   // "11.5 × 11.5 × 12.5 cm" never splits
     const goRow = r => () => ctx.go(r.level, r.focus, { from: 'review' });
     const rows = (data.lines || []).flatMap(ln => ln.rows);
+    // 22 Dec (live check 21): a size reads in the unit the brand sizes in (typed mm stays mm), as Look and the pictures do;
+    // the server's row text uses the unit saved on the brief, which a unit picked on the page never reaches
+    for (const r of rows) if (['inner_dims', 'product_dims'].includes(r.key) && Array.isArray(r.value) && r.value.length === 3) r.text = sizeText(r.value);
+    // 22 Dec (live check A5): "Gloss lamination, both sides" where Look offers the sides (a laminated mono carton); the
+    // choice is read from Look's own groups, so it is named only for a job that has it
+    const finRow = rows.find(r => r.key === 'finish');
+    if (finRow && ctx.brief?.made_of?.route === 'card' && ['gloss_lam', 'matte_lam', 'soft_touch', 'thermal', 'pet_lam'].includes(finRow.value)) {
+      const lg = await ctx.api(`/api/briefs/${id}/look`).then(d => (d.groups || []).find(g => g.key === 'lam_sides'), () => null);
+      const cur = lg?.options?.find(o => o.current)?.label;
+      if (cur) finRow.text = `${finRow.text}, ${cur.toLowerCase()}`;
+    }
     const row = (...keys) => keys.map(k => rows.find(r => r.key === k)).find(Boolean) || null;
     const e = data.estimate || {};
     const qd = (e.quotes || [])[0];
@@ -536,11 +582,7 @@ export function renderReview(host, ctx) {
     if (!e.ready) price.append(el('p', { class: 'rv-big rv-need' }, 'Still needed: ', el('b', {}, (e.missing || data.missing || []).join(', '))));
     else if (!e.can_make) price.append(el('p', { class: 'rv-big rv-need' }, `${name} can’t make this exact box: `, (e.reasons || []).join(', ').toLowerCase()));
     else if (picked) {
-      price.append(el('p', { class: 'rv-big' }, el('b', { class: 'num' }, ctx.inr(e.landed_min, 2)), el('span', {}, ' a box'),
-        shq ? el('span', { class: 'rv-shq num' }, ` + shipper ${ctx.inr(shq.per_box, 2)}`) : null),
-      el('p', { class: 'rv-total' }, el('b', { class: 'num' }, ctx.inr(total, 0)), ` for ${fmtN(e.qty)} boxes, all-in`),
-      // 20 Dec (audit): an order under the factory's smallest job is said, not hidden (the factory will re-price it)
-      ...(e.below_min_job ? [el('p', { class: 'muted small rv-minjob' }, `${name}'s smallest job is ${ctx.inr(e.below_min_job.min, 0)}. Order more, or they'll quote the difference.`)] : []));
+      price.append(...pickedPrice(ctx, e, name));
     } else {
       const from = head ? head.landed_per_box : (Q.from ?? e.landed_min);
       price.append(el('p', { class: 'rv-big' }, el('span', { class: 'rv-from' }, 'From '), el('b', { class: 'num' }, ctx.inr(from, 2)), el('span', {}, headTxt)));
@@ -683,7 +725,7 @@ export function renderReview(host, ctx) {
     root.append(el('div', { class: 'rv-sr' }, el('h3', {}, 'Your box, in words'),
       el('ul', {}, rows.map(r => el('li', {}, `${r.label}: ${['suggested', 'preset'].includes(r.source)        // our guess is not the brand's
         ? ({ inner_dims: 'not given yet', product_dims: 'not given yet', quantity: 'not picked yet' })[r.key] || `${r.text} (★ Recommended)` : r.text}`)),
-        ok ? el('li', {}, picked ? `Price: ${ctx.inr(e.landed_min, 2)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
+        ok ? el('li', {}, picked ? `Price: ${perBoxText(ctx, e)} a box, ${ctx.inr(total, 0)} for ${fmtN(e.qty)} boxes, all-in`
           : `Price: from ${ctx.inr(head ? head.landed_per_box : (Q.from ?? e.landed_min), 2)}${headTxt}; pick a quantity`) : null)));
 
     // ---- Send: one button that names the factory (on a phone the sticky bar presses this same button)

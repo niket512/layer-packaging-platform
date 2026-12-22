@@ -100,6 +100,8 @@ const ctx = {
       choices(prev, S.brief, how);
       track(prev, S.brief, false);
       render();
+      // 22 Dec (live check 22): Review's own redraw waits for every step's data; its price lines follow the pick meanwhile
+      if (updates && 'quantity' in updates && S.level === 'review' && mods.look) mods.look.then(m => m.syncReviewQty?.(document.querySelector('#level .rv-root'), ctx)).catch(() => {});
       document.dispatchEvent(new CustomEvent('snaplogo:set', { detail: { updates } }));   // the chat clears a stale answer
       return S.brief;
     } catch (e) { toast(e.message); throw e; }
