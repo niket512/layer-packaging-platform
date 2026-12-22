@@ -1,5 +1,5 @@
 """Box marketplace (web/marketplace/v3): recommend a box and its material from what the brand packs, and say which
-DEMO factories can make it. The only money that leaves this module is the estimate from /api/find/estimate.
+DEMO factories can make it. The only money that leaves this module is a listed maker's own quote from /api/find/quotes.
 
 GET  /api/find/options    the designs, boards, prints and finishes at least one demo factory runs
 GET  /api/find/catalogue  every value the studio knows: what a brand can ask a real maker for
@@ -18,12 +18,9 @@ limited to what a demo factory runs, and `makers`, `limits` and `scarce` come ba
 POST /api/find/read  {files: [{name, data_url}]} → {read} what the brand's own dieline, artwork, sketch or sample
                      photos say about their box, or {read: null, why}. One AI call. The files are not stored.
 
-POST /api/find/estimate {spec, quantity} → {estimate: {per_box, order, one_time, gst_pct}} or {estimate: null}: an
-                    instant estimate on the engine's standard rates, not any factory's card, given as a range. No
-                    breakdown and no rates are returned.
-
-Loaded by server.py (ROUTES); never imports server. Uses H.db, H.pricing, H.spec, H.designs, H.ApiError,
-H.test_brief, H.test_options, H.design_in_material, H.maker_meta.
+POST /api/find/quotes {spec, quantity} → {quotes: [{maker, per_box, order, one_time, gst_pct, lead_days, min_qty,
+                    below_min, basis}]}: one for each listed maker with a published rate card that can make this box,
+                    cheapest first. No rates or cost lines. No general figure.
 """
 import base64
 import re
@@ -75,23 +72,17 @@ def _demo(H):
             yield r, H.pricing.full_rate_card(r["data"])
 
 
-# ---------------------------------------------------------------- an instant estimate
-# The engine's standard rates on a card that can make every box: it is no factory's card.
-ESTIMATE_CARD = {"capability": {
-    "materials": ["corrugated", "carton", "rigid"], "carton_backings": ["card"], "styles": ["rsc", "hsc", "mailer", "tuck_end"],
-    "plies": [3, 5, 7], "flutes": ["E", "B", "C"], "print_methods": ["none", "flexo", "offset", "digital", "screen"],
-    "max_colours": 4, "finishes": ["none", "gloss_lam", "matte_lam", "soft_touch", "varnish"],
-    "extras": ["foil", "emboss", "deboss", "spot_uv"], "min_qty": 50, "max_sheet_mm": [2500, 1800]}}
-# The top of the range. 22 Dec: two boxes a Bengaluru maker quoted (mailers, 5,000) came 7% and 41% above the
-# engine, so the engine's figure is the bottom and 1.45 × it the top. Two quotes are thin: widen or narrow as more come.
-ESTIMATE_SPREAD = 1.45
-ESTIMATE_KEYS = ("design", "style", "inner_dims", "material", "backing", "carton_board", "carton_gsm", "greyboard_mm",
-                 "ply", "flute", "strength", "print_method", "print_colours", "print_sides", "finish", "extras",
-                 "features", "insert", "wrap", "closure", "inside_wrap", "board_colour", "kraft_shade")
+# ---------------------------------------------------------------- each maker's own instant quote
+# 22 Dec (user): no general figure. A maker on the list quotes only from its own rate card in Quote Studio, priced
+# as the /market/ flow prices it. {the factory's Quote Studio link: its number in web/find/makers.json}
+QUOTING = {"svt-prints": 1, "ascella": 9}
+SPEC_KEYS = ("design", "style", "inner_dims", "material", "backing", "carton_board", "carton_gsm", "greyboard_mm",
+             "ply", "flute", "strength", "print_method", "print_colours", "print_sides", "finish", "extras",
+             "features", "insert", "wrap", "closure", "inside_wrap", "board_colour", "kraft_shade")
 
 
-@_route("POST", r"/api/find/estimate")
-def estimate(_, body, H):
+@_route("POST", r"/api/find/quotes")
+def quotes(_, body, H):
     body = body or {}
     spec, qty = body.get("spec"), body.get("quantity")
     num = lambda v, lo, hi: isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
@@ -99,18 +90,22 @@ def estimate(_, body, H):
     if not (isinstance(size, list) and len(size) == 3 and all(num(v, 10, 1500) for v in size) and num(qty, 50, 1_000_000)):
         raise H.ApiError(400, "Give the size in mm and how many boxes (50 or more)")
     qty = int(qty)
-    try:
-        q = H.pricing.quote({**{k: spec[k] for k in ESTIMATE_KEYS if spec.get(k) is not None}, "quantity": qty},
-                            ESTIMATE_CARD, breaks=[qty])
-        row = q["breaks"][0] if q["can_make"] else None
-    except Exception as e:  # noqa: BLE001 - a box the engine can't price has no estimate; the page says so
-        print(f"find estimate: {type(e).__name__}: {e}", file=sys.stderr)
-        row = None
-    if not row:
-        return {"estimate": None}
-    low, high = row["per_box"], row["per_box"] * ESTIMATE_SPREAD
-    return {"estimate": {"per_box": [round(low, 1), round(high, 1)], "order": [round(low * qty), round(high * qty)],
-                         "one_time": round(row.get("one_time_total") or 0, -2), "gst_pct": q["terms"]["gst_pct"]}}
+    sp = {**{k: spec[k] for k in SPEC_KEYS if spec.get(k) is not None}, "quantity": qty}
+    out = []
+    for r in H.market.published(H.db):
+        if r.get("slug") not in QUOTING:
+            continue
+        try:
+            qd = H.pricing.quote(sp, r["data"], H.maker_meta(r), breaks=[qty])
+            if not qd["can_make"]:
+                continue
+            c = H.market._card(r, qd, True, [], qty, None, H)
+        except Exception as e:  # noqa: BLE001 - a box their card can't price gets no quote from them
+            print(f"find quotes {r['slug']}: {type(e).__name__}: {e}", file=sys.stderr)
+            continue
+        out.append({"maker": QUOTING[r["slug"]], "per_box": c["landed_per_box"], "order": c["order_total"],
+                    "one_time": c["one_time_total"], **{k: c[k] for k in ("gst_pct", "lead_days", "min_qty", "below_min", "basis")}})
+    return {"quotes": sorted(out, key=lambda q: q["per_box"])}
 
 
 # ---------------------------------------------------------------- a brand's own files

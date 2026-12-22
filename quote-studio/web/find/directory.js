@@ -1,11 +1,12 @@
 /* The real Bengaluru box makers (makers.json, taken from snaplogo.in/lp/box-makers), matched by that page's
    rules: a maker is hidden only by what it states. An estimate, or something it never stated, keeps it in and
    is put to it as a question. Order: everything stated fits, then fewer gaps, then how likely the quantity is,
-   then the page's match score. No prices, no paid rank. */
+   then the page's match score. No paid rank. */
 
 export const PAGE = 'https://snaplogo.in/lp/box-makers';
 let makers = [], cityMean = 4.5;
 export const count = () => makers.length;
+export const maker = id => makers.find(m => m.id === id);
 export async function loadMakers() {
   makers = (await (await fetch('makers.json')).json()).makers;
   const rated = makers.filter(m => m.rating && m.reviews);
@@ -49,16 +50,16 @@ function score(m, types) {
 }
 
 /* need: days until it must be in hand (Infinity for no rush); travel: days from Bengaluru */
-export function findMakers({ types, qty, print, finishes, ply, need, travel }) {
+export function findMakers({ types, qty, print, finishes, ply, need, travel }, sure = new Map()) {      // sure: makers who quote it
   const fits = [], hidden = { type: 0, moq: [], late: 0 };
   for (const m of makers) {
     const listed = types.filter(t => t in m.types);
-    if (!listed.length) { hidden.type += 1; continue; }
+    if (!listed.length && !sure.has(m.id)) { hidden.type += 1; continue; }
     const figs = listed.map(t => m.types[t]).filter(Boolean);
     const moq = figs.find(f => f.stated) || [...figs].sort((a, b) => a.v - b.v)[0] || null;
-    if (moq?.stated && moq.v > qty) { hidden.moq.push(moq.v); continue; }
+    if (moq?.stated && moq.v > qty && !sure.has(m.id)) { hidden.moq.push(moq.v); continue; }
     const soonest = m.lead?.lo ?? m.lead?.hi;
-    if (m.lead?.stated && soonest != null && soonest + 2 + travel > need) { hidden.late += 1; continue; }
+    if (m.lead?.stated && soonest != null && soonest + 2 + travel > need && !sure.has(m.id)) { hidden.late += 1; continue; }
     const ask = [];                                                  // [what to ask them, whether it still looks fine]
     if (!moq) ask.push(['minimum order', m.rank.smallOrders]);
     else if (!moq.stated) ask.push(['minimum order', moq.v <= qty]);

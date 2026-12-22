@@ -366,7 +366,6 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .results a.link { color: var(--accent); font-weight: 700; text-decoration: none; }
 
 /* a design they already have */
-.btn.have { display: inline-block; margin: 16px 0 6px; cursor: pointer; }
 .files { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 .files span { background: var(--soft); border-radius: 8px; padding: 3px 9px; font-size: 12.5px; overflow-wrap: anywhere; }
 .card.own + .card { margin-top: 12px; }
@@ -379,6 +378,8 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .quote > b small { font-size: 13px; font-weight: 600; color: var(--mid); letter-spacing: 0; }
 .quote p { margin: 0; font-size: 13px; }
 .quote .cap { font-size: 11.5px; font-weight: 700; color: var(--accent); }
+.makers .quote > b { font-size: 22px; }
+.quoting { margin: 0; font-size: 13.5px; font-weight: 700; }
 /* the search box is the start of everything: a placeholder you can read across the room */
 .app.asking .composer textarea { font-size: 19px; font-weight: 600; }
 .app.asking .composer textarea::placeholder { color: var(--mid); opacity: 1; }
@@ -401,6 +402,8 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 @keyframes glow { 0%, 100% { box-shadow: 0 14px 44px rgba(79, 70, 229, .16), 0 0 0 0 rgba(139, 61, 245, .28); } 50% { box-shadow: 0 14px 44px rgba(79, 70, 229, .26), 0 0 0 9px rgba(139, 61, 245, .07); } }
 .app.asking .thread { padding-bottom: 10px; }
 .examples .upload { grid-column: 1 / -1; text-align: center; }
-.examples .upload p { margin: 6px 0 0; }
 @media (max-width: 500px) { .app.asking .hero .pitch { font-size: 18px; } }
 @media (prefers-reduced-motion: reduce) { .point, .app.asking .composer { animation: none; } }
+/* the chat takes their image, design or video; a short word once the box is on the move on a phone */
+.attach .narrow { display: none; }
+@media (max-width: 999px) { .app:not(.asking) .attach .wide { display: none; } .app:not(.asking) .attach .narrow { display: inline; } }
