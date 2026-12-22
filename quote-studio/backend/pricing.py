@@ -2717,6 +2717,18 @@ def reel_for(rc, deckle_mm):
     return r_in * MM_PER_IN, f"next whole inch + {plus:g} in" + (f", raised to your smallest reel {cap['reel_min_in']:g} in" if at_min else "")
 
 
+def _reel_strip(lays, rc):
+    """22 Dec (live check No. 7): a sheet the factory drew or typed (Quote a job sends its drawn sheet) is still cut from a reel, so it
+    pays the same strip as our own layouts; one no reel fits is kept as typed, without the strip."""
+    if sheets_mode(rc, "corrugated") != "reels":
+        return lays
+    out = []
+    for lay in lays:
+        r = reel_for(rc, lay["sheet_mm"][0]) if lay and lay.get("sheet_mm") else None
+        out.append({**lay, "reel_mm": round(r[0], 1), "reel_how": r[1], "reel_factor": r[0] / lay["sheet_mm"][0]} if r else lay)
+    return out
+
+
 def _on_reels(lays, rc):
     """C2: each corrugated layout on its reel; a layout no reel fits is dropped. The board is paid at the reel's width (the strip beyond
     the sheet is material, not wastage), so reel_factor replaces the flat Corrugator trim % for this factory."""
@@ -4490,9 +4502,9 @@ def layout_options(s, rc, geo, route=None):
     corr_g = {**corr_m, "gripper": _num(_geo(rc, "sheet_gripper_mm"))}
     mx = route_max_sheet(rc, route) if route else cap["max_sheet_mm"]
     if own_ups(ov):                                           # UPS_EDIT_MATRIX: the factory's own layout for this quote
-        return [custom_layout(bw, bh, ov, corr_g, mx)]
+        return _reel_strip([custom_layout(bw, bh, ov, corr_g, mx)], rc)
     if isinstance(ov, dict) and isinstance(ov.get("sheet_mm"), (list, tuple)) and len(ov["sheet_mm"]) == 2:
-        return [_override_layout(s, rc, bw, bh, ov)]          # 13 Dec (P3): the factory typed its own sheet and ups for this quote
+        return _reel_strip([_override_layout(s, rc, bw, bh, ov)], rc)      # 13 Dec (P3): the factory typed its own sheet and ups for this quote
     if sheets_mode(rc, "corrugated") == "fixed":            # S6: the corrugated sheet sizes bought
         out = []
         for w_in, h_in in cap["corr_sheets_in"]:
@@ -6988,6 +7000,8 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
             if r_["machine"] in inside and (r_["setup_inr"] or r_["run_inr"]):
                 r_.update(setup_inr=0, run_inr=0, run_rate=None, note=(r_["note"] + " · " if r_["note"] else "") + "inside your conversion rate")
             elif r_["op"] == "Paper and corrugation":
+                if fx_old:                            # 22 Dec (live check No. 7): the flute extra moved to the conversion row (or, on a mailer, dropped)
+                    r_["note"] = r_["note"].replace(f" · {s['flute']} flute extra ₹{flute_extra(mk, s):g}/kg", "")
                 r_["run_inr"] = round(r_["run_inr"] - corr_amt)
                 r_["run_rate"] = round(r_["run_inr"] / r_["units"], 4) if r_["units"] else None
                 r_["note"] = (r_["note"] + " · " if r_["note"] else "") + "corrugation is inside your conversion rate"
