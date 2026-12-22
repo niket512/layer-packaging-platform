@@ -64,6 +64,7 @@ def is_market(b):
     return bool((b or {}).get("market")) and not (b or {}).get("maker_id")
 
 
+BUILT_BY_US = {"risali-draft", "ascella", "svt", "neoconcepts", "7ply", "apex", "veerpack", "akpackaging", "sanghvi", "mittal"}   # from public data + averages
 HIDDEN_SLUGS = {"dummy", "dummy-factory", "updated-factory", "updated-dummy"}     # our own test factories on live
 _TESTY = re.compile(r"\b(dummy|test)\b", re.I)
 
@@ -183,7 +184,8 @@ def _card(row, qd, exact, diffs, qty, brand_city, H):
     meta = H.maker_meta(row)
     rc = full_card(row)
     moq = int((rc.get("capability") or {}).get("min_qty") or 0)
-    basis = (row["data"].get("listing") or {}).get("rates_basis") or row["data"].get("rates_basis") or "snaplogo"
+    basis = (row["data"].get("listing") or {}).get("rates_basis") or row["data"].get("rates_basis") \
+        or ("snaplogo" if row.get("slug") in BUILT_BY_US else "factory")      # 22 Dec: a factory that filled its own card: its own rates
     st = state_of(row)
     return {"maker": {"id": row["id"], "name": meta["name"], "city": meta.get("city"), "area": meta.get("area"),
                       "state": st, "state_name": STATE_NAMES.get(st, st) if st else None},
