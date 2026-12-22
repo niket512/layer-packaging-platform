@@ -1,0 +1,982 @@
+/* An assistant workspace: say what goes in the box, answer what only you know (item size, count, travel, quantity,
+   print), get a recommended box and material with reasons, ask up to 3 makers, follow the order. The rules, designs and dielines are Quote Studio's engine, checked against its demo
+   factories. No prices anywhere: makers send their own quotes. The "assistant" is a few rules, and replies are
+   played by hand. Nothing is sent, saved or charged. */
+import { boxArtViewer, drawBox } from '/shared/boxart.js';
+import { renderBrandDieline, rigidParts } from '/shared/dieline.js';
+import { esc, readImage } from '/shared/util.js';
+import { $, fmt, day, cm, loadCatalog, recommend, dielineFor, DESIGN_WORDS, CITIES, transit,
+  COLOURS, PRINTS, USAGE, EXTRAS, FEATURES, PRODUCTION } from './model.js';
+
+let catalog, designs, families, options;
+try {
+  const [c, d, o] = await loadCatalog();
+  catalog = c; options = o; families = d.families; designs = Object.fromEntries(d.designs.map(x => [x.code, x]));
+} catch (e) {
+  $('thread').innerHTML = `<div class="hero"><h1>Can’t reach the server</h1><p>Start the server (python3 backend/server.py) and reload. ${esc(e.message)}</p></div>`;
+  throw e;
+}
+const E = catalog.enums;
+const familyList = Array.isArray(families) ? families : Object.entries(families).map(([key, v]) => ({ key, ...v }));
+const familyOf = k => familyList.find(f => f.key === k);
+const PICK_FAMILIES = familyList.map(f => f.key).filter(k => k !== 'insert');    // inserts are chosen under Print, not as the box
+const MATERIALS = ['corrugated', 'carton', 'rigid'].filter(m => options.materials[m]);
+const makes = (mat, code) => options.materials[mat]?.designs.includes(code);
+const ADVANCED = ['ply', 'flute', 'strength', 'board_colour', 'backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure',
+  'print_method', 'print_colours', 'print_sides', 'finish', 'extras', 'features', 'insert'];
+const CARRIED = ['finish', 'extras', 'features', 'print_sides'];                  // survive a change of material
+const inFamily = k => Object.values(designs).filter(d => d.family === k && MATERIALS.some(m => makes(m, d.code)));
+
+const ORDER_STAGES = ['Sample', 'Artwork proof', 'Place order', 'Making', 'Arrival', 'Next order'];
+const AT = { sample: 0, sampling: 0, check: 0, proofwait: 1, proof: 1, confirm: 2, production: 3, delivered: 4, done: 5 };
+const EXAMPLES = [
+  ['0471', '1,000 boxes for soy candles sent by courier, delivered to Pune'],
+  ['TUCK', '2,000 boxes for a serum dropper bottle, shop shelf, Mumbai'],
+  ['0427', '500 boxes for t-shirts, sent by courier to Bengaluru'],
+  ['R-LID', '300 rigid gift hamper boxes, black, in Delhi'],
+];
+
+/* f: what the brand set itself. rec: what we recommend for it. */
+const FRESH = {
+  phase: 'ask', view: 'brand', thread: [], text: '', product: null, answers: {}, f: {}, rec: null,
+  sizeBy: null, sizeOf: 'item', typed: ['', '', ''], asked: null,
+  city: 'Mumbai', cityGiven: false, weeks: 0, colour: '#2D4F7C', logo: null, logoName: '',
+  unpicked: [], declined: [], asks: [], repeat: null, name: '', phone: '', seed: 0,
+  makerId: null, stage: null, sampled: false, round: 1, checks: {}, note: '', step: 0, problem: '', monthly: null, factoryId: null,
+};
+const S = structuredClone(FRESH);
+let orders = [{ id: 1, state: null }], current = 1, nextId = 2;
+
+/* the panel's own state: what you're looking at, not what you ordered */
+const UI = { family: null, picking: false, show: '3d', closed: false, rigidTab: 'wrap', allDesigns: false, draft: null, workingUntil: 0 };
+// the settings behind each recommended line, all theirs to change
+const EDIT_KEYS = {
+  inner_dims: ['inner_dims'], material: ['material', 'backing', 'wrap', 'closure', 'board_colour'], insert: ['insert'],
+  print_method: ['print_method', 'print_colours', 'print_sides'],
+  board: ['ply', 'flute', 'strength', 'carton_board', 'carton_gsm', 'greyboard_mm'],
+};
+let who = {};                                             // your name and number, kept on this device
+try { who = JSON.parse(localStorage.getItem('qs-who')) || {}; } catch { /* storage is off */ }
+
+/* ---------- small helpers ---------- */
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+const press = (act, v, on, inner, cls = '', extra = '') => `<button type="button" class="${cls}" data-act="${act}" data-v="${v}" aria-pressed="${!!on}" ${extra}>${inner}</button>`;
+const btn = (act, label, cls = '', v = '', off = false) => `<button type="button" class="btn ${cls}" data-act="${act}" data-v="${v}" ${off ? 'disabled' : ''}>${label}</button>`;
+const say = (text, t = 'bot', name = '') => S.thread.push({ t, text, name });
+function put(t) { S.thread = S.thread.filter(e => e.t !== t); S.thread.push({ t }); }      // a card moves to the latest spot
+const spec = (s = S) => s.rec?.spec || {};
+const val = (k, s = S) => s.f[k] ?? spec(s)[k];                                        // yours, else our recommendation
+const design = (s = S) => designs[val('design', s)] || designs['0427'];
+const dims = () => val('inner_dims') || [120, 100, 90];
+const qty = (s = S) => val('quantity', s) || 1000;
+const material = () => val('material') || 'corrugated';
+const hasDesign = () => !!S.f.design;                                                     // the design is theirs to pick
+const look_ = () => val('print_look') || 'logo';
+const part = key => S.rec?.parts.find(p => p.key === key);
+const plainWhy = w => w.replace(/^Does not make this style.*/, 'Doesn’t make this design').replace(/^Does not /, 'Doesn’t ');
+
+/* ---------- what only the brand can say ---------- */
+const question = key => S.rec?.questions.find(q => q.key === key);
+/* how we know the size: typed, a standard size picked, the maker will measure a sample, or only a typical one */
+function sizeState(s = S) {
+  if (s.f.inner_dims || s.answers.my_dims) return 'typed';
+  if (s.sizeBy === 'sample' || s.sizeBy === 'unsure') return s.sizeBy;
+  return s.answers.variant && !s.rec?.product.generic ? 'picked' : null;
+}
+const sizeOk = () => ['typed', 'picked', 'sample'].includes(sizeState());
+const NEEDS = { size: 'size', quantity: 'quantity', print_look: 'print' };     // travel and count are assumed, shown amber
+function missing() {
+  const has = { size: sizeState(), quantity: S.f.quantity, print_look: S.f.print_look };
+  return Object.keys(NEEDS).filter(k => !has[k]);
+}
+const STEP_MS = 220;
+const STEPS = ['Reading your request', 'Sizing the box', 'Engineering the board', 'Checking factories'];
+const working = () => Math.max(0, UI.workingUntil - Date.now());
+function showRec() {
+  if (S.phase !== 'need') return;
+  S.phase = 'rec';
+  S.thread = S.thread.filter(e => e.t !== 'need');
+  put('rec');
+  UI.workingUntil = Date.now() + STEPS.length * STEP_MS;
+  setTimeout(() => render('rec'), STEPS.length * STEP_MS + 20);       // the steps make way for the answer
+}
+/* a typed size counts once all three sides are in */
+function applyTyped() {
+  const mm = S.typed.map(v => Math.round(Math.min(100, Math.max(1, parseFloat(v))) * 10));
+  if (!mm.every(v => v > 0)) return false;
+  const [to, from] = S.sizeOf === 'box' ? [S.f, S.answers] : [S.answers, S.f];
+  const key = S.sizeOf === 'box' ? 'inner_dims' : 'my_dims';
+  if (String(to[key]) === String(mm)) return false;
+  to[key] = mm; delete from[S.sizeOf === 'box' ? 'my_dims' : 'inner_dims']; S.sizeBy = null;
+  return true;
+}
+function clearSize() { delete S.answers.my_dims; delete S.f.inner_dims; S.sizeBy = null; S.typed = ['', '', '']; }
+/* a different product: its questions and size start again; how many and how it looks still stand */
+function switchProduct(id) {
+  if (S.phase === 'quotes') withdraw();
+  UI.draft = null; UI.picking = false; UI.family = null; S.product = id; S.text = ''; S.answers = {}; clearSize(); delete S.f.design; delete S.f.material;
+  S.thread = S.thread.filter(e => !['need', 'rec', 'results'].includes(e.t));
+  begin();
+}
+
+/* ---------- recommending ---------- */
+let seq = 0, pending = Promise.resolve(), busy = false;
+function refresh(follow = false) {
+  const mine = ++seq; busy = true;
+  pending = recommend(structuredClone({ text: S.text, usecase: S.product, answers: S.answers, fields: S.f })).then(res => {
+    if (mine !== seq) return;
+    S.rec = res; busy = false;
+    S.product = res.product.id;
+    for (const q of res.questions) if (q.own && ['variant', 'count', 'fragility', 'weight'].includes(q.key)) S.answers[q.key] = q.value;
+    if (S.f.design && res.spec.design !== S.f.design) {
+      delete S.f.design; toast(res.design_problem || 'Your design can’t be made in this board. Pick another.');
+    }
+    if (S.phase === 'need') {
+      const m = missing();
+      if (!m.length) { showRec(); follow = 'rec'; }               // nothing left to ask
+      else S.asked = S.asked || m;
+    }
+    render(follow);
+  }).catch(e => { if (mine === seq) { busy = false; toast(e.message); render(); } });
+  return pending;
+}
+const inHand = q => 2 + q.lead_days + transit(S.city);                  // a day each to confirm and proof, then make and ship
+function boardText(q) {
+  if (q.route === 'card') return `${q.carton_gsm} GSM ${(E.carton_board[q.carton_board] || 'card').toLowerCase()}`;
+  if (q.route?.startsWith('rigid')) return `${q.greyboard_mm} mm greyboard`;
+  return `${q.ply}-ply ${q.flute}-flute${q.route === 'litholam' ? ', laminated' : ''}`;
+}
+const printText = q => q.print_method && q.print_method !== 'none' ? `${E.print_method[q.print_method].split(',')[0].toLowerCase()} print` : 'no print';
+/* which factories can take it. Order: how well the quantity suits their run, then delivery date. Never price. */
+const mix = text => [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+function match() {
+  const need = S.weeks && S.cityGiven ? S.weeks * 7 : Infinity, ok = [], out = [];
+  for (const q of S.rec?.makers || []) {
+    if (S.repeat && q.id !== S.repeat.maker) continue;                  // a reorder goes back to the same factory
+    if (S.declined.includes(q.id)) out.push([q, 'Turned this order down']);
+    else if (!q.can) out.push([q, q.why.map(plainWhy).join(', ')]);
+    else if (inHand(q) > need) out.push([q, `Can’t deliver before ${day(inHand(q))}`]);
+    else ok.push(q);
+  }
+  ok.sort((a, b) => a.fit - b.fit || a.lead_days - b.lead_days);
+  const turn = q => mix(`${S.seed}:${q.id}`), ranked = [];
+  while (ok.length) {                                   // within 3 days of each other they're equals, and take turns
+    const n = ok.filter(q => q.fit === ok[0].fit && q.lead_days - ok[0].lead_days <= 3).length;
+    ranked.push(...ok.splice(0, n).sort((a, b) => turn(a) - turn(b)));
+  }
+  ranked.slice(3).forEach(q => out.unshift([q, 'Can do it too. A request goes to 3 at most']));
+  return { shown: ranked.slice(0, 3), ranked, out, can: ranked.length };
+}
+/* one line on each: what sets it apart from the others shown */
+function tags(shown) {
+  const out = {}, years = q => !q.years ? -1 : /More/.test(q.years) ? 10 : /Less/.test(q.years) ? 0 : parseInt(q.years, 10);
+  const usual = spec().print_method;
+  for (const q of shown) if (q.print_method && q.print_method !== 'none' && q.print_method !== usual) out[q.id] = `Prints ${E.print_method[q.print_method].split(/[ ,]/)[0].toLowerCase()}`;
+  if (shown.length < 2) return out;
+  const only = (label, score) => {
+    const best = Math.min(...shown.map(score)), won = shown.filter(q => score(q) === best);
+    if (won.length === 1) out[won[0].id] ||= label;
+  };
+  only('Soonest', q => q.lead_days);
+  only('Takes small runs', q => q.min_qty);
+  only('Longest running', q => -years(q));
+  return out;
+}
+const picked = () => match().shown.filter(q => !S.unpicked.includes(q.id));
+
+/* ---------- changing the box ---------- */
+/* keep what the brand set consistent with the design and what it's made of */
+function normalise(changedKey) {
+  const f = S.f;
+  const dropBoard = () => ADVANCED.filter(k => !CARRIED.includes(k)).forEach(k => delete f[k]);
+  if (changedKey === 'material') {
+    if (f.design && f.material && !makes(f.material, f.design)) delete f.design;
+    dropBoard();
+  }
+  if (changedKey === 'design') {
+    if (f.design && f.material && !makes(f.material, f.design)) { delete f.material; dropBoard(); }
+  }
+  if (changedKey === 'ply') delete f.flute;
+  if (changedKey === 'carton_board') delete f.carton_gsm;
+  if (changedKey === 'backing') { delete f.carton_board; delete f.carton_gsm; }
+  if (changedKey === 'print_look') { delete f.print_colours; if (f.print_look === 'none') delete f.print_method; }
+}
+function setField(k, v) {
+  if (v === undefined) delete S.f[k]; else S.f[k] = v;
+  normalise(k);
+  specChanged();
+}
+function setAnswer(k, v) { S.answers[k] = v; specChanged(); }
+/* anything already asked for is out of date once the box changes */
+function specChanged() {
+  if (S.phase === 'quotes') withdraw();
+  refresh(); render();
+}
+function withdraw() {
+  S.asks = []; S.declined = []; S.view = 'brand';
+  S.thread = S.thread.filter(e => e.t !== 'quotes' && !e.replies);
+  say('That changes the box, so I’ve withdrawn the requests. Check the makers again.');
+  S.phase = 'results'; put('rec'); put('results');
+}
+
+/* ---------- reading a sentence (rules standing in for the model) ---------- */
+function parse(text) {
+  const t = ' ' + text.toLowerCase() + ' ';
+  const got = {};
+  const size = t.match(/(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*[x×*]\s*(\d+(?:\.\d+)?)\s*(mm|cm|inch(?:es)?|in\b)?/);
+  if (size) {
+    const k = size[4] === 'mm' ? 1 : size[4]?.startsWith('in') ? 25.4 : 10;
+    const mm = [1, 2, 3].map(i => Math.min(1000, Math.max(10, Math.round(size[i] * k))));
+    // "jar is 7x7x9" is the item; otherwise it is the inside of the box
+    const before = t.slice(0, size.index), after = t.slice(size.index + size[0].length);
+    const item = /\b(jar|bottle|tin|item|product|piece|tube|tub|each)s?\s*(?:is|are|of|measures?|size|:|,|-)?\s*$/.test(before) || /^\s*(each|jar|bottle|tin|item|tube|tub)s?\b/.test(after);
+    got[item ? 'my_dims' : 'inner_dims'] = mm;
+  }
+  const count = t.match(/\b(?:set|pack) of\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:per|in (?:a|each|one)) box\b/);
+  if (count) got.count = +(count[1] || count[2]);
+  const rest = (size ? t.replace(size[0], ' ') : t).replace(count ? count[0] : '', ' ').replace(/(\d),(\d{3})/g, '$1$2').replace(/\d\s*[- ]?ply/g, ' ');
+  const code = DESIGN_WORDS.find(([r]) => r.test(t)); if (code) got.design = code[1];
+  if (/\brigid\b/.test(t)) got.material = 'rigid'; else if (/mono ?carton|duplex/.test(t)) got.material = 'carton'; else if (/corrugated/.test(t)) got.material = 'corrugated';
+  const qty = rest.match(/\b(\d+(?:\.\d+)?)\s*k\b|\b(\d{2,6})\b(?!\s*(?:ml|gsm|gm?|grams?|kg|mm|cm|weeks?|days?|colou?rs?)\b)/);
+  if (qty) got.quantity = qty[1] ? Math.round(qty[1] * 1000) : +qty[2];
+  const ply = t.match(/([357])\s*[- ]?ply/); if (ply) got.ply = +ply[1];
+  const weeks = t.match(/(\d{1,2})\s*(week|wk|month)/);
+  if (weeks) got.weeks = weeks[2] === 'month' ? +weeks[1] * 4 : +weeks[1];
+  if (/no rush|no hurry|no deadline/.test(t)) got.weeks = 0;
+  const city = CITIES.find(c => t.includes(c.toLowerCase())) || (/bangalore/.test(t) ? 'Bengaluru' : /bombay/.test(t) ? 'Mumbai' : null);
+  if (city) got.city = city;
+  const colour = [[/\bblack\b|\bink\b|\bnavy\b/, '#172036'], [/\bblue\b/, '#2D4F7C'], [/\brust\b|\bred\b|\borange\b/, '#b94508'], [/\bgreen\b/, '#17794F'], [/\bpink\b|\bblush\b/, '#E7A1A1']].find(([r]) => r.test(t));
+  if (colour) { got.colour = colour[1]; got.print_look = 'full'; }
+  if (/\bwhite\b/.test(t)) got.board_colour = 'white'; else if (/\bkraft\b|\bbrown\b/.test(t)) got.board_colour = 'kraft';
+  if (/no print|plain box|plain boxes|unprinted/.test(t)) got.print_look = 'none';
+  else if (/all over|full print|full colou?r|fully printed/.test(t)) got.print_look = 'full';
+  else if (/logo/.test(t)) got.print_look = 'logo';
+  if (/matte/.test(t)) got.finish = 'matte_lam'; else if (/gloss/.test(t)) got.finish = 'gloss_lam'; else if (/varnish/.test(t)) got.finish = 'varnish';
+  const extras = Object.entries({ foil: /\bfoil/, spot_uv: /spot ?uv/ }).filter(([, r]) => r.test(t)).map(([k]) => k);
+  if (extras.length) got.extras = extras;
+  const features = Object.entries({ window: /window(?! carton)/, handle_holes: /handle holes?/, tear_strip: /tear/, vents: /\bvents?\b/ }).filter(([, r]) => r.test(t)).map(([k]) => k);
+  if (features.length) got.features = features;
+  if (/partition/.test(t)) got.insert = 'partition'; else if (/divider/.test(t)) got.insert = 'divider'; else if (/\bfoam\b/.test(t)) got.insert = 'foam';
+  if (/\bshelf\b|\bshop\b|retail|in store/.test(t)) got.usage = 'retail'; else if (/courier|online|e-?commerce/.test(t)) got.usage = 'courier';
+  else if (/\bas (a )?gifts?\b|for gifting|handed over/.test(t)) got.usage = 'gift'; else if (/\bin bulk\b|distributor|wholesale/.test(t)) got.usage = 'bulk';
+  if (/not fragile|unbreakable/.test(t)) got.fragility = 'low'; else if (/fragile|breakable/.test(t)) got.fragility = 'high';
+  return got;
+}
+function apply(got) {
+  const f = S.f;
+  if (got.design) { f.design = got.design; normalise('design'); }
+  if (got.material && got.material !== f.material) { f.material = got.material; normalise('material'); }
+  for (const k of ['inner_dims', 'quantity', 'usage', 'print_look', 'board_colour', 'ply', 'finish', 'extras', 'features', 'insert'])
+    if (got[k] !== undefined) f[k] = got[k];
+  if (got.ply) delete f.flute;
+  if (got.inner_dims) { delete S.answers.my_dims; S.sizeBy = null; }
+  if (got.my_dims) { delete f.inner_dims; S.answers.my_dims = got.my_dims; S.sizeBy = null; }
+  if (got.count) S.answers.count = got.count;
+  if (got.fragility) S.answers.fragility = got.fragility;
+  if (got.city !== undefined) { S.city = got.city; S.cityGiven = true; }
+  for (const k of ['weeks', 'colour']) if (got[k] !== undefined) S[k] = got[k];
+}
+/* ask for what's missing; recommend once we have it */
+function begin() {
+  S.seed ||= 1 + Math.floor(Math.random() * 1e9);       // whose turn it is among equals: fixed for this box
+  S.phase = 'need'; S.asked = null;
+  put('need');
+  refresh(true);
+}
+function start(text) {
+  say(text, 'you');
+  S.text = text;
+  apply(parse(text));
+  begin();
+}
+
+/* ---------- cards ---------- */
+const asChoices = map => Object.entries(map).map(([id, label]) => ({ id, label }));
+const block = (title, body) => `<div class="q-block"><b>${title}</b>${body}</div>`;
+const closeChips = () => S.rec.product.close.length
+  ? `<div class="seg close"><span class="small muted">Or is it</span>${S.rec.product.close.map(c => press('product', c.id, false, esc(c.label))).join('')}</div>` : '';
+/* the size of one item (or of the box), the most important thing only the brand knows */
+function sizeField() {
+  const v = question('variant'), generic = S.rec.product.generic, box = S.sizeOf === 'box', state = sizeState();
+  const picked = id => S.answers.variant === id && state === (generic ? 'unsure' : 'picked');
+  const chips = (act, list) => `<div class="seg">${list.map(o => press(act, o.id, picked(o.id), esc(o.label))).join('')}</div>`;
+  const typed = `<div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input id="q-size${i}" data-typed="${i}" type="number" inputmode="decimal" min="1" max="100" step="0.1" placeholder="${n}" aria-label="${n} in cm" value="${esc(S.typed[i])}" enterkeyhint="done">`).join('')}</div>`;
+  const title = box ? 'Box size inside, cm' : generic ? 'Size of one item, cm' : esc(v.label);
+  return block(title, `${!box && !generic ? `${chips('pickSize', v.options)}<span class="small muted">Or the exact size of one, cm</span>` : ''}
+    ${typed}
+    ${!box && generic && v ? `<span class="small muted">Not sure? Roughly, for a preview</span>${chips('roughSize', v.options)}` : ''}
+    <div class="seg">${press('sizeMode', 'sample', state === 'sample', 'I’ll send a sample')}
+      ${generic || box ? '' : press('sizeMode', 'unsure', state === 'unsure', 'Not sure')}
+      ${press('sizeOf', box ? 'item' : 'box', false, box ? 'Give the item’s size instead' : 'I know the box size', 'link')}</div>`);
+}
+const boxesField = () => `<label class="${S.f.quantity ? '' : 'guess'}"><span>Boxes</span><input id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" value="${qty()}"></label>`;
+/* what every buyer knows, asked right with the makers */
+const orderInputs = () => `<div class="inputs">${boxesField()}
+    <label class="${S.cityGiven ? '' : 'guess'}"><span>Deliver to</span><select id="q-city" data-city>${cityOptions()}</select></label>
+    <label><span>Needed within</span><select id="q-weeks" data-weeks>${[[0, 'No rush'], [3, '3 weeks'], [4, '4 weeks'], [6, '6 weeks']].map(([v, n]) => `<option value="${v}" ${S.weeks === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
+/* the answers it rests on, still editable; amber is our estimate */
+function inputs() {
+  const r = S.rec, state = sizeState(), v = question('variant');
+  const options = (list, current) => list.map(o => `<option value="${o.id}" ${String(current) === String(o.id) ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
+  const select = (id, label, list, current, known) => `<label class="${known ? '' : 'guess'}"><span>${esc(label)}</span><select id="q-${id}" data-q="${id}">${options(list, current)}</select></label>`;
+  const fixed = (label, text) => `<div class="fixed"><span>${label}</span><output>${esc(text)}</output>${press('resize', '', false, 'Change', 'link')}</div>`;
+  const size = state === 'typed' ? (S.f.inner_dims ? '' : fixed('Item size', cm(S.answers.my_dims)))    // box size is the Inside line
+    : state === 'sample' ? ''
+    : v ? select('variant', v.label, v.options, v.value, state === 'picked') : '';
+  const count = question('count');
+  return `<div class="inputs">${size}
+    ${count ? select('count', count.label, count.options, count.value, count.own) : ''}
+    ${select('usage', 'Travels', asChoices(USAGE), val('usage') || r.usage, S.f.usage)}
+    ${select('print_look', 'Print', asChoices(PRINTS), look_(), S.f.print_look)}
+    ${S.phase === 'results' ? '' : boxesField()}
+    ${r.questions.filter(q => q.key === 'fragility' || q.key === 'weight').map(q => select(q.key, q.label, q.options, q.value, q.own)).join('')}
+  </div>`;
+}
+const fluted = () => material() === 'corrugated' || (material() === 'carton' && !!S.rec?.strength);
+function pickList(k, list, label, current = val(k), name = k) {
+  return `<select id="f-${k}" data-field="${k}" aria-label="${name}">${list.map(v => `<option value="${v}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label(v))}</option>`).join('')}</select>`;
+}
+/* the value of each line, changed where you read it */
+function control(key) {
+  const mat = material(), o = options.materials[mat];
+  if (key === 'inner_dims') return `<div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="e-size${i}" data-draft="${i}" type="number" inputmode="decimal" min="1" max="100" step="0.5" value="${esc(UI.draft?.[i] ?? +(dims()[i] / 10).toFixed(1))}" enterkeyhint="done" aria-label="${n} inside, cm">`).join('<span>×</span>')}<span>cm</span></div>`;
+  if (key === 'material') return pickList('material', S.rec.materials.map(m => m.value), v => E.material[v], mat, 'Material')
+    + (mat === 'carton' && o.backing.length > 1 ? pickList('backing', o.backing, v => E.backing[v], val('backing'), 'Backing') : '')
+    + (mat === 'rigid' ? pickList('wrap', o.wrap, v => E.wrap[v], val('wrap'), 'Wrap') + pickList('closure', o.closure, v => E.closure[v], val('closure'), 'Closure')
+      : fluted() ? pickList('board_colour', o.board_colour, v => E.board_colour[v], val('board_colour') || 'kraft', 'Board colour') : '');
+  if (key === 'board') {
+    if (mat === 'rigid') return pickList('greyboard_mm', o.greyboard_mm, v => `${v} mm greyboard`, val('greyboard_mm'), 'Greyboard');
+    if (!fluted()) {
+      const board = val('carton_board') || Object.keys(o.carton_boards)[0];
+      return pickList('carton_board', Object.keys(o.carton_boards), v => E.carton_board[v], board, 'Board')
+        + pickList('carton_gsm', o.carton_boards[board] || [], v => `${v} GSM`, val('carton_gsm'), 'Weight of card');
+    }
+    const ply = +(val('ply') || 3);
+    return pickList('ply', o.ply, v => `${v}-ply`, ply, 'Ply')
+      + pickList('flute', o.flute.filter(x => (x.length === 1 ? 3 : x.length === 2 ? 5 : 7) === ply), v => `${v}-flute`, val('flute'), 'Flute')
+      + pickList('strength', ['standard', 'medium', 'heavy', 'extra_heavy'].filter(x => o.strength.includes(x)), v => `${E.strength[v].split(' (')[0]} paper`, val('strength'), 'Paper');
+  }
+  if (key === 'insert') return pickList('insert', ['none', ...o.inserts.filter(x => x !== 'none')], v => v === 'none' ? 'Nothing' : E.insert[v], val('insert') || 'none', 'Insert');
+  return pickList('print_method', o.prints.filter(x => x !== 'none'), v => E.print_method[v].split(',')[0], val('print_method'), 'Printing method')
+    + (look_() === 'logo' ? pickList('print_colours', [1, 2], v => `${v} colour${v > 1 ? 's' : ''}`, val('print_colours'), 'Colours') : '')
+    + pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides'), 'Sides printed');
+}
+/* how it looks is theirs: never recommended */
+function lookRows() {
+  const chip = (k, v, label) => press('toggle', `${k}:${v}`, (val(k) || []).includes(v), label);
+  const noPrintLine = !S.rec.parts.some(p => p.key === 'print_method');
+  return `<div><dt>Finish</dt><dd>${pickList('finish', options.finishes, v => v === 'none' ? 'No finish' : E.finish[v], val('finish') || 'none', 'Finish')}
+      ${look_() === 'full' ? `<div class="swatches">${COLOURS.map(([c, n]) => press('colour', c, S.colour === c, '', '', `style="background:${c}" aria-label="${n}"`)).join('')}</div>` : ''}${cost('finish', ...(noPrintLine ? ['print_method'] : []))}</dd></div>
+    <div><dt>Add-ons</dt><dd><div class="seg">${options.extras.map(v => chip('extras', v, EXTRAS[v])).join('')}${Object.keys(FEATURES).map(v => chip('features', v, FEATURES[v])).join('')}</div>${cost('extras', 'features')}</dd></div>`;
+}
+const factories = n => n ? `${n} factor${n > 1 ? 'ies' : 'y'}` : 'No factory';
+const made = () => S.rec.makers.filter(q => q.can).length;
+/* a choice of theirs that cuts the factories says so where it was made */
+function cost(...at) {
+  return (S.rec.limits || []).filter(l => at.includes(l.line) && l.line !== 'quantity')
+    .map(l => `<small class="warn">${factories(made())} with ${esc(l.what)}, ${l.can} without</small>`).join('');
+}
+/* one tap to undo whatever is in the way */
+const fixes = () => (S.rec.limits || []).map((l, i) => btn('fixLimit',
+  l.line === 'quantity' ? `Make it ${l.what}: ${factories(l.can)}` : l.line === 'design' ? `Change design: ${factories(l.can)}` : `Without ${l.what}: ${factories(l.can)}`,
+  'ghost sm', i)).join('');
+function lines(editable) {
+  const note = p => p.key !== 'inner_dims' || sizeState() === 'picked' || sizeState() === 'typed' ? null
+    : sizeState() === 'sample' ? 'from your sample' : 'typical size, not confirmed';
+  return `<dl class="picks">${S.rec.parts.map(p => {
+    const tag = note(p) ? `<small class="warn">${note(p)}</small>` : p.yours ? '<small class="yours">your choice</small>' : '';
+    return `<div><dt>${p.label}</dt><dd>${editable ? `<div class="values">${control(p.key)}</div>` : `<b>${esc(p.value)}</b>`}
+      ${p.spec ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
+      ${p.ours ? `<p class="ours">My pick: ${esc(p.ours)}</p>` : ''}${p.warn ? `<small class="warn">${esc(p.warn)}</small>` : ''}${editable ? cost(p.key) : ''}
+      ${p.yours && editable && (p.key !== 'inner_dims' || p.ours) ? press('useOurs', p.key, false, 'Use my pick', 'link') : ''}</dd></div>`;
+  }).join('')}${editable ? lookRows() : ''}</dl>`;
+}
+/* calculated load it takes against load it gets; fluted boards only */
+function strength() {
+  const s = S.rec.strength;
+  if (!s) return '';
+  return `<div class="strength"><div class="sub-h">Will it hold?</div>
+    <dl>${s.rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    ${s.enough ? '' : '<p class="small warn-line">Not enough for this stack. Pick a stronger board.</p>'}
+    <p>${esc(s.test)}</p>
+    <details data-k="basis"><summary>How this is worked out</summary><p>${esc(s.basis)}</p><p>GSM is paper weight per m². BF is burst factor, the paper’s strength.</p></details></div>`;
+}
+function designPick() {
+  // marked only where the design itself is what narrows it
+  const rare = code => { const n = S.rec.scarce?.[code]; return n === undefined || (n === 1 && made() < 2) ? '' : `<small>${factories(n)}</small>`; };
+  if (hasDesign() && !UI.picking) return `<div class="sub-h">Your design</div><div class="chosen"><span class="thumb" data-thumb="${val('design')}"></span><b>${esc(design().name)}</b>${press('redesign', '', false, 'Change', 'link')}</div>${cost('design')}`;
+  const tab = UI.family || 'suits';
+  const all = tab === 'suits' ? S.rec.designs : inFamily(tab).filter(d => !S.rec.undrawable?.includes(d.code));
+  const list = tab === 'suits' && !UI.allDesigns ? all.slice(0, 8) : all;
+  return `<div class="sub-h">Your design: pick one</div>
+    <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${PICK_FAMILIES.map(k => press('family', k, tab === k, familyOf(k).label)).join('')}</div>
+    <div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
+    ${all.length ? '' : `<p class="small muted">None of these can be made at ${cm(dims())}.</p>`}
+    ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}`;
+}
+/* makers show as soon as there's a design and a size, and go if either is lost */
+function settle() {
+  const ready = hasDesign() && sizeOk();
+  if (S.phase === 'rec' && ready) { S.phase = 'results'; S.unpicked = []; put('results'); }
+  else if (S.phase === 'results' && !ready) { S.phase = 'rec'; S.thread = S.thread.filter(e => e.t !== 'results'); }
+}
+const cityOptions = () => `${S.cityGiven ? '' : '<option value="">Choose city</option>'}${CITIES.map(c => `<option ${S.cityGiven && S.city === c ? 'selected' : ''}>${c}</option>`).join('')}`;
+function recTitle() {
+  return S.rec ? `${hasDesign() ? `${design().name} · ` : ''}${part('material')?.value || ''} · ${part('board')?.value || ''}` : 'Your box';
+}
+
+const trace = () => `<ol class="trace">${STEPS.map((t, i) => `<li style="animation-delay:${i * STEP_MS - (STEPS.length * STEP_MS - working())}ms"><b>${t}</b></li>`).join('')}</ol>`;
+const CARDS = {
+  need() {
+    if (!S.rec) return `<div class="card"><p class="thinking">Reading that…</p></div>`;
+    const count = question('count'), miss = missing();
+    const chips = (key, list, current) => `<div class="seg">${list.map(o => press('need', `${key}:${o.id}`, String(current) === String(o.id), esc(o.label))).join('')}</div>`;
+    const ask = {
+      size: sizeField,
+      quantity: () => block('How many boxes?', `<div class="seg">${[300, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`),
+      print_look: () => block('How should it be printed?', chips('print_look', asChoices(PRINTS), S.f.print_look)),
+    };
+    const show = Object.keys(NEEDS).filter(k => S.asked?.includes(k) || miss.includes(k));
+    return `<div class="card need"><div class="card-h"><b>Before I recommend</b></div>
+      ${closeChips()}
+      ${show.map(k => ask[k]()).join('')}</div>`;
+  },
+
+  rec() {
+    if (!['rec', 'results'].includes(S.phase)) return `<details class="done" data-k="rec"><summary>✓ ${esc(recTitle())}</summary><div>${S.rec ? lines(false) : ''}</div></details>`;
+    if (!S.rec) return `<div class="card"><p class="muted">Working out your box…</p></div>`;
+    const r = S.rec;
+    const folded = S.phase === 'results';
+    const head = folded ? `<summary><b>Box details, filled in for you</b><span>${esc(recTitle())} · ${cm(dims())}</span><span>Check or change. Not sure? Leave them as they are.</span></summary>`
+      : '<div class="card-h"><b>My recommendation</b></div>';
+    return `<${folded ? 'details data-k="box"' : 'div'} class="card rec ${busy ? 'busy' : ''}">${head}
+      ${closeChips()}
+      ${hasDesign() ? '' : designPick()}
+      ${inputs()}
+      ${sizeOk() ? '' : `<div class="confirm-size"><p>This is a typical size. Confirm it, or send a sample, before I ask any maker.</p>${sizeField()}</div>`}
+      ${lines(true)}
+      ${r.note ? `<p class="small warn-line">${esc(r.note)}</p>` : ''}
+      ${strength()}
+      ${hasDesign() ? designPick() : ''}</${folded ? 'details' : 'div'}>`;
+  },
+
+  results() {
+    if (S.phase !== 'results') return '';
+    if (!S.rec) return `<div class="card"><p class="muted">Working out your box…</p></div>`;
+    const { shown, out, can } = match();
+    if (!shown.length) return S.repeat ? cantRepeat(out) : nobody(out);
+    const when = orderInputs();
+    const head = S.repeat ? 'Your factory' : `${can} of ${S.rec.makers.length} factories can make it`;
+    const few = !S.repeat && can === 1 && fixes() ? `<div class="acts few">${fixes()}${S.weeks ? btn('fixDate', 'Drop the deadline', 'ghost sm') : ''}</div>` : '';
+    if (!S.cityGiven) return `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b></div>${few}${when}<p class="small muted">Choose a city to see ${can > 1 ? 'them' : 'it'}.</p></div>`;
+    const sameBoard = shown.every(q => boardText(q) === boardText(shown[0])), tag = tags(shown);
+    return `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b>${!S.repeat && can > shown.length ? `<span>${shown.length} shown, by run size and date</span>` : ''}</div>
+      ${few}${when}
+      ${shown.map(q => `<label class="mk"><input type="checkbox" data-pick="${q.id}" ${S.unpicked.includes(q.id) ? '' : 'checked'}>
+        <div><b>${esc(q.name)}</b>${tag[q.id] ? `<em class="best">${esc(tag[q.id])}</em>` : ''}<span class="sub">${esc(q.area || q.city)}${sameBoard ? '' : ` · ${esc(boardText(q))}`}</span></div>
+        <dl><div><dt>In hand, about</dt><dd>${day(inHand(q))}</dd></div><div><dt>Making</dt><dd>${q.lead_days} days</dd></div>${q.years ? `<div><dt>In business</dt><dd>${esc(q.years)}</dd></div>` : ''}</dl></label>`).join('')}
+      ${out.length ? `<details class="why-not" data-k="whynot"><summary>${out.length} not shown</summary><p class="small muted">${out.map(([q, why]) => `<b>${esc(q.name)}</b>: ${esc(why)}`).join('<br>')}</p></details>` : ''}
+      ${sendForm()}</div>`;
+  },
+
+  quotes() {
+    if (S.phase === 'order') return '';
+    const replied = S.asks.filter(a => a.status !== 'asked').length;
+    const spare = match().ranked.find(q => !S.asks.some(a => a.id === q.id));
+    const waiting = replied < S.asks.length, any = S.asks.some(a => a.status === 'confirmed' || a.status === 'changed');
+    return `<div class="card"><div class="card-h"><b>Requests</b><span>${replied} of ${S.asks.length} replied</span></div>
+      <div>${S.asks.map(a => {
+        const [cls, label, next] = a.status === 'asked' ? ['', 'Asked', '']
+          : a.status === 'confirmed' ? ['good', 'Can make it', `In hand about ${day(inHand(a.q))}`]
+          : a.status === 'changed' ? ['warn', 'Suggests a change', 'A heavier paper grade']
+          : ['bad', 'Declined', 'No capacity right now'];
+        const action = a.status === 'confirmed' || a.status === 'changed' ? btn('choose', 'Choose', 'sm', a.id)
+          : a.status === 'declined' && spare ? btn('askSpare', `Ask ${esc(spare.name)} instead`, 'ghost sm', spare.id) : '';
+        return `<div class="qrow"><div><b>${esc(a.q.name)}</b><span class="pill ${cls}">${label}</span></div><span></span>
+          ${next || action ? `<div class="foot"><span class="next">${next}</span>${action}</div>` : ''}</div>`;
+      }).join('')}</div>
+      <p class="small muted">${waiting ? 'A maker silent for 6 hours counts as a no.' : any ? 'Choose one. I’ll tell the others no.' : 'No one can take it. Change something and I’ll ask again.'}</p>
+      ${waiting ? `<div class="demo"><span>Prototype: the makers haven’t replied.</span><span>${btn('simulate', 'Reply for them', 'sm')} ${btn('factory', 'Factory view', 'ghost sm')}</span></div>` : ''}</div>`;
+  },
+
+  order() {
+    const at = AT[S.stage], a = chosenAsk();
+    const done = [S.sampled ? 'Sample approved' : 'Skipped', look_() === 'none' ? 'Not needed' : 'Approved', 'Confirmed', 'Made and dispatched', 'Received'];
+    return `<div class="card"><div class="card-h"><b>Your order</b><span>${fmt(qty())} boxes · ${esc(a.q.name)}</span></div>
+      <ol class="track">${ORDER_STAGES.map((t, i) => `<li class="${i < at ? 'ok' : i === at ? 'now' : 'wait'}" ${i === at ? 'aria-current="step"' : ''}>
+        <b>${t}</b>${i < at ? `<div class="small muted">${done[i]}</div>` : i === at ? `<div class="now-box">${orderStep()}</div>` : ''}</li>`).join('')}</ol></div>`;
+  },
+};
+
+/* who it's from: sending is the one deliberate tap */
+function sendForm() {
+  const n = picked().length;
+  return `<p class="small muted">They get this box and its dieline${S.logo ? ', with your logo' : ''}. Only the one you choose sees your number.${sizeState() === 'sample' && !S.repeat ? ' Send one item to the maker you choose, so they can measure it.' : ''}</p>
+    <div class="two"><div class="field"><label for="name">Your name</label><input id="name" autocomplete="name" value="${esc(S.name || who.name || '')}"></div>
+      <div class="field"><label for="phone">WhatsApp number</label><input id="phone" inputmode="tel" autocomplete="tel" placeholder="+91" value="${esc(S.phone || who.phone || '')}"></div></div>
+    <div class="acts send-bar">${btn('send', n ? `Send to ${n} maker${n > 1 ? 's' : ''}` : 'Pick a maker', '', '', !n || busy)}</div>`;
+}
+function nobody(out) {
+  const tally = {};
+  for (const [q, why] of out) (q.can ? [why] : q.why.map(plainWhy)).forEach(w => { tally[w] = (tally[w] || 0) + 1; });
+  const top = Object.entries(tally).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const extra = [...ADVANCED, 'material'].some(k => S.f[k] !== undefined);
+  return `<div class="card results"><div class="card-h"><b>Nobody can make exactly this</b></div>
+    ${orderInputs()}
+    <p>${top.map(([w, n]) => `${esc(w)} <span class="muted">· ${n} factor${n > 1 ? 'ies' : 'y'}</span>`).join('<br>') || 'No factory is available for this box.'}</p>
+    <div class="acts">${fixes() || (extra ? btn('fixPicks', 'Use our recommendation', 'ghost') : '')}${S.weeks ? btn('fixDate', 'Drop the deadline', 'ghost') : ''}</div></div>`;
+}
+function cantRepeat(out) {
+  return `<div class="card results"><div class="card-h"><b>Your factory can’t make this change</b></div>
+    ${orderInputs()}
+    <p>${out.map(([q, why]) => `${esc(q.name)}: ${esc(why)}`).join('<br>')}</p>
+    <div class="acts">${btn('findOthers', 'See other factories')}</div></div>`;
+}
+const chosenAsk = () => S.asks.find(a => a.id === S.makerId);
+function recap(a) {
+  const rows = [['In hand, about', day(inHand(a.q))], ['Change', a.status === 'changed' ? 'Heavier paper grade' : '']];
+  return `<div class="receipt">${rows.filter(([, v]) => v).map(([k, v]) => `<div><span>${k}</span><span>${esc(v)}</span></div>`).join('')}</div>
+    <p class="small muted">${esc(a.q.name)} sends their quote and payment terms to you directly. Confirm once you’re happy with them.</p>`;
+}
+
+function orderStep() {
+  const a = chosenAsk(), q = a.q;
+  const you = '<span class="pill you">Your turn</span>', them = `<span class="pill them">With ${esc(q.name)}</span>`;
+  const demo = what => `<div class="demo"><span>Prototype: the factory has to ${what}.</span>${btn('factory', 'Factory view', 'ghost sm')}</div>`;
+  const note = hint => `<textarea class="note" id="note" aria-label="Note to the maker" placeholder="${hint}">${esc(S.note)}</textarea>`;
+  const sampleBy = day(4 + transit(S.city));
+  switch (S.stage) {
+    case 'sample': return `${you}<p>${sizeState() === 'sample' ? `Send ${esc(q.name)} one item. Their sample box is made to fit it, about ${sampleBy}.` : `Hold one before you order ${fmt(qty())}. A sample arrives about ${sampleBy}.`}</p>
+      <div class="acts">${sizeState() === 'sample' ? '' : btn('sample', 'Skip it', 'ghost', 'no')}${btn('sample', 'Order a sample', '', 'yes')}</div>`;
+    case 'sampling': return `${them}<p>${S.round > 1 ? 'Making a new sample with your change.' : 'Making one box to your spec.'} Expected about ${sampleBy}.</p>${demo('send the sample')}`;
+    case 'check': {
+      const wrong = S.checks.wrong;
+      return `${you}<p>Your sample is here. Put the product in and shake it. Check the fit, the colour and print, and the strength.</p>
+        ${wrong ? note('What should change? e.g. 5 mm more height') : ''}
+        <div class="acts">${wrong ? btn('approveSample', 'Approve anyway', 'ghost') + btn('resample', 'Ask for a new sample') : btn('check', 'Something’s wrong', 'ghost') + btn('approveSample', 'All good, approve')}</div>`;
+    }
+    case 'proofwait': return `${them}<p>Laying your artwork on the dieline. Nothing prints until you approve it.</p>${demo('send the proof')}`;
+    case 'proof': return `${you}<p>Check the box and its dieline, and read every word. Screen colour differs from print.</p>${note('Anything to change?')}
+      <div class="acts">${btn('reproof', 'Ask for a new one', 'ghost')}${btn('approveProof', 'Approve proof')}</div>`;
+    case 'confirm': return `${you}${recap(a)}<div class="acts">${btn('confirm', 'Confirm order')}</div>`;
+    case 'production': return `${them}<p>In hand about <b>${day(q.lead_days + transit(S.city))}</b>.</p>
+      <div class="sub-steps">${PRODUCTION.map((n, i) => `<span class="${i < S.step ? 'ok' : i === S.step ? 'now' : ''}">${n}</span>`).join('')}</div>${demo('update each step')}`;
+    case 'delivered': return `${you}<p>Count them and open a few cartons.</p>
+      ${note('Something wrong? Describe it here')}<div class="acts">${btn('problem', 'Report a problem', 'ghost')}${btn('allgood', 'All good')}</div>`;
+    case 'done': {
+      const days = S.monthly ? Math.round(qty() / S.monthly * 30) : 0, lead = q.lead_days + transit(S.city), by = days - (lead + 3);
+      return `${you}<p>How many boxes do you ship a month?</p><div class="seg">${[100, 250, 500, 1000].map(v => press('monthly', v, S.monthly === v, fmt(v))).join('')}</div>
+        ${S.monthly ? `<div class="sheet"><b>${by > 0 ? `Reorder by ${day(by)}.` : 'Reorder now.'}</b> ${fmt(qty())} boxes last about ${days} days; new ones take ${lead}.</div>` : ''}
+        <div class="acts">${btn('reorder', 'Order the same box')}</div>`;
+    }
+    default: return '';
+  }
+}
+
+/* ---------- the factory's side of the same order ---------- */
+function factoryPage() {
+  if (!S.asks.some(a => a.id === S.factoryId)) S.factoryId = S.makerId || S.asks[0].id;
+  const ask = S.asks.find(a => a.id === S.factoryId), m = ask.q, chosen = S.phase === 'order' && S.makerId === m.id;
+  let head = 'Nothing to do', sub = ask.status === 'declined' ? 'You declined this one.' : ask.status === 'asked' ? 'Waiting on the brand.' : 'You’ve replied. Waiting on the brand.', acts = '';
+  if (S.phase === 'quotes' && ask.status === 'asked') {
+    head = 'New request'; sub = 'It fits what your factory makes. Send your quote to the brand once you say yes.';
+    acts = btn('mDecline', 'Decline', 'ghost') + btn('mChange', 'Suggest heavier board', 'ghost') + btn('mConfirm', 'Can make it');
+  } else if (S.phase === 'order' && !chosen) { sub = 'The brand went with another maker.'; }
+  else if (chosen && S.stage === 'sampling') { head = 'Send a sample'; sub = S.note ? `Change asked: ${esc(S.note)}` : 'One box, to the spec below.'; acts = btn('mSample', 'Sample sent'); }
+  else if (chosen && S.stage === 'proofwait') { head = 'Send the proof'; sub = S.note ? `Change asked: ${esc(S.note)}` : 'The brand approves before you print.'; acts = btn('mProof', 'Send proof'); }
+  else if (chosen && S.stage === 'production') {
+    head = 'On the floor'; sub = 'One tap a step. The brand sees it at once.';
+    acts = S.step < PRODUCTION.length ? btn('mStep', `${PRODUCTION[S.step]}: done`) : btn('mDeliver', 'Delivered');
+  }
+  const talk = S.thread.filter(e => (e.t === 'maker' || e.t === 'you') && e.name === m.name);
+  const touches = [...(val('extras') || []).map(k => EXTRAS[k]), ...(val('features') || []).map(k => FEATURES[k])];
+  const rows = [['Design', `${design().name} (${val('design')})`], ['Inside', sizeState() === 'sample' ? `About ${cm(dims())}, measure their sample` : cm(dims())], ['Quantity', fmt(qty())],
+    ['Made of', part('material')?.value], ['Board', boardText(m)], ['Print', `${PRINTS[look_()]} (${printText(m)})`],
+    ['Finish', E.finish[val('finish') || 'none']], ['Extras', touches.join(', ') || 'None'],
+    ['Deliver to', S.city], ['Needed', S.weeks ? day(S.weeks * 7) : 'No rush']];
+  return `<div class="col">
+    <div class="seg">${S.asks.map(a => press('asMaker', a.id, a.id === m.id, esc(a.q.name))).join('')}</div>
+    <div class="card"><div class="card-h"><b>${head}</b><span>factory view</span></div><p>${sub}</p>
+      <div class="spec">${rows.map(([k, v]) => `<div>${k}<b>${esc(v)}</b></div>`).join('')}</div>
+      <div class="acts">${btn('showDie', 'Show dieline', 'ghost')}${acts || btn('brand', 'Back to the brand', 'ghost')}</div></div>
+    ${chosen ? `<div class="card"><div class="card-h"><b>Messages</b></div>${talk.length ? talk.map(e => `<p><b>${e.t === 'you' ? 'Brand' : 'You'}:</b> ${esc(e.text)}</p>`).join('') : '<p class="muted">No messages yet.</p>'}
+      <div class="reply"><input id="reply" aria-label="Reply to the brand" placeholder="Reply to the brand">${btn('mReply', 'Send', 'sm')}</div></div>` : ''}
+    <p class="small muted">Snaplogo’s own factory is not in this marketplace, so it never competes for your requests.</p></div>`;
+}
+
+/* ---------- the box: 3D, dieline and every variable ---------- */
+function look() {
+  const print = look_(), board = val('board_colour') === 'white' ? 'white' : 'kraft';
+  const colour = print === 'full' ? S.colour : material() === 'rigid' ? (val('wrap') === 'kraft' ? 'kraft' : 'white') : board;
+  return { colour, logo: print === 'none' ? null : S.logo, logoText: print !== 'none' && !S.logo ? 'YOUR LOGO' : null,
+    finish: val('finish') || 'none', title: design().name, sw: 0.7 };
+}
+const art = () => ({ ...design().art_recipe, ...(UI.closed ? { closed: true } : {}) });
+let viewer = null;
+function draw3d() {
+  if (!viewer) viewer = boxArtViewer($('art'), art(), dims(), look());
+  else viewer.set(art(), dims(), look());
+}
+
+const dieCache = new Map();
+let geo = null, dieShown = '';
+async function drawDie() {
+  const s = spec();
+  if (busy || !s.design) { $('die').innerHTML = '<p class="muted pad">Drawing the dieline…</p>'; dieShown = ''; return; }
+  const key = JSON.stringify([s.design, s.inner_dims, s.ply, s.flute, s.features, s.insert, s.material, s.greyboard_mm, s.closure]);
+  if (!dieCache.has(key)) dieCache.set(key, dielineFor(s).catch(e => ({ error: e.message })));
+  const g = await dieCache.get(key);
+  if (UI.show !== 'die' || spec().design !== s.design) return;
+  if (g.error) { $('die').innerHTML = `<p class="muted pad">${esc(g.error)}</p>`; dieShown = ''; return; }
+  geo = g;
+  const shownKey = key + UI.rigidTab;
+  if (shownKey === dieShown) return;
+  dieShown = shownKey;
+  const two = g.rigid?.board, part = two && UI.rigidTab === 'board' ? g.rigid.board : g;
+  $('die').innerHTML = `${two ? `<div class="seg">${press('rigidTab', 'wrap', UI.rigidTab === 'wrap', 'Wrap paper')}${press('rigidTab', 'board', UI.rigidTab === 'board', 'Greyboard')}</div>` : ''}
+    <div class="die-draw" id="diedraw"></div>${two ? '<div id="dieparts"></div>' : ''}
+    <div class="die-foot"><span class="muted small">${g.exact === false ? 'Indicative drawing. ' : ''}The maker confirms the die.</span>${btn('download', 'Download SVG', 'ghost sm')}</div>`;
+  renderBrandDieline($('diedraw'), part, { zoom: true });
+  if (two) { const p = rigidParts(g.rigid, UI.rigidTab); if (p) $('dieparts').append(p); }
+}
+function dielineSVG(g) {
+  const [w, h] = g.blank_mm, ink = { cut: '#101217', crease: '#C2410C', perf: '#2D6CDF' }, dash = { crease: '4 3', perf: '1.5 2' };
+  const lines = g.segments.map(([x1, y1, x2, y2, k]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${ink[k] || ink.cut}"${dash[k] ? ` stroke-dasharray="${dash[k]}"` : ''}/>`).join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${w + 4}mm" height="${h + 4}mm" viewBox="-2 -2 ${w + 4} ${h + 4}" stroke-width="0.35" fill="none">\n${lines}\n</svg>\n`;
+}
+
+/* design thumbnails are drawn once and copied */
+const thumbs = new Map();
+function thumb(code) {
+  if (!thumbs.has(code)) { const d = designs[code]; thumbs.set(code, drawBox(d.art_recipe, d.art_dims, { colour: 'kraft', sw: 1.3 })); }
+  return thumbs.get(code).cloneNode(true);
+}
+const fillThumbs = () => document.querySelectorAll('[data-thumb]:empty').forEach(el => el.append(thumb(el.dataset.thumb)));
+
+function renderStage() {
+  if (S.phase === 'ask' || S.phase === 'need' || !hasDesign()) return;
+  $('viewbar').innerHTML = `<div class="seg">${press('show', '3d', UI.show === '3d', '3D')}${press('show', 'die', UI.show === 'die', 'Dieline')}</div>
+    ${UI.show === '3d' ? press('closed', '', UI.closed, UI.closed ? 'Closed' : 'Open', 'lid') : ''}`;
+  $('art').hidden = UI.show !== '3d'; $('die').hidden = UI.show !== 'die';
+  $('stage').classList.toggle('dieline-on', UI.show === 'die');
+  if (UI.show === '3d') draw3d(); else drawDie();
+}
+
+/* ---------- render ---------- */
+function yourTurn(s) {
+  if (['need', 'rec', 'results'].includes(s.phase)) return true;
+  if (s.phase === 'quotes') return s.asks.every(a => a.status !== 'asked') || s.asks.some(a => a.status === 'confirmed' || a.status === 'changed');
+  return s.phase === 'order' && ['sample', 'check', 'proof', 'confirm', 'delivered', 'done'].includes(s.stage);
+}
+const STATUS = { ask: 'Not started', need: 'A few questions', rec: 'Board recommended', results: 'Ready to send', quotes: 'Waiting for makers' };
+const ORDER_STATUS = { sample: 'Maker chosen', sampling: 'Sample being made', check: 'Check your sample', proofwait: 'Proof coming', proof: 'Approve the proof', confirm: 'Ready to order', production: 'Being made', delivered: 'Arrived', done: 'Complete' };
+function statusOf(s) {
+  if (s.phase === 'order') return ORDER_STATUS[s.stage];
+  const prices = s.asks.filter(a => a.status === 'confirmed' || a.status === 'changed').length;
+  if (s.phase === 'quotes' && s.asks.every(a => a.status === 'declined')) return 'Everyone declined';
+  if (s.phase === 'results' && !s.cityGiven) return 'Pick a city';
+  return s.phase === 'quotes' && prices ? `${prices} can make it` : STATUS[s.phase];
+}
+const titleOf = s => s.phase === 'ask' ? 'New box' : s.rec && !s.rec.product.generic ? s.rec.product.label
+  : s.f.design ? design(s).name : 'New box';
+
+function renderRail() {
+  const list = orders.map(o => ({ id: o.id, s: o.id === current ? S : o.state })).filter(o => o.s && o.s.phase !== 'ask').reverse();
+  $('rail').innerHTML = `<span class="brand">snaplogo<i></i></span><button type="button" class="new" data-act="newBox">+ New box</button><h4>Your boxes</h4>
+    ${list.length ? list.map(o => `<button type="button" class="order" data-act="open" data-v="${o.id}" aria-current="${o.id === current}">
+      <b>${esc(titleOf(o.s))}</b><span>${statusOf(o.s)}</span>${yourTurn(o.s) ? '<i title="Your turn"></i>' : ''}</button>`).join('') : '<p class="small muted" style="padding:0 8px">Nothing yet.</p>'}`;
+}
+function renderTop() {
+  const asking = S.phase === 'ask';
+  if (asking) {
+    $('top').innerHTML = `<span class="brand">snaplogo<i></i></span>
+      <button type="button" class="icon-btn menu" data-act="rail">Your boxes</button>`;
+    return;
+  }
+  $('top').innerHTML = `<button type="button" class="icon-btn menu" data-act="rail">☰ Boxes</button>
+    <span class="title">${asking ? '' : esc(titleOf(S))}</span>
+    ${S.asks.length ? `<div class="role">${press('brand', '', S.view !== 'maker', 'Brand')}${press('factory', '', S.view === 'maker', 'Factory')}</div>` : ''}`;
+}
+function threadHTML() {
+  if (S.phase === 'ask') return `<div class="hero"><span class="eyebrow">✦ AI sourcing agent for packaging</span><h1>What are you packing?</h1><p>I engineer the board and find factories that can make it. You pick the design.</p></div>`;
+  if (S.view === 'maker' && S.asks.length) return factoryPage();
+  const stop = working() ? S.thread.findIndex(e => e.t === 'rec') : -1;           // the answer follows the work
+  const list = stop < 0 ? [...S.thread] : S.thread.slice(0, stop);
+  const at = list.findIndex(e => e.t === 'rec'), found = list.findIndex(e => e.t === 'results');
+  if (at >= 0 && found > at) list.splice(at, 0, ...list.splice(found, 1));
+  return `<div class="col">${list.map((e, i) => {
+    const inner = CARDS[e.t] ? CARDS[e.t]() : e.t === 'maker' ? `<b>${esc(e.name)}</b>${esc(e.text)}` : e.t === 'you' && e.name ? `<span class="small muted">To ${esc(e.name)}</span><br>${esc(e.text)}` : esc(e.text);
+    return inner ? `<div data-i="${i}" ${CARDS[e.t] ? '' : `class="msg ${e.t}"`}>${inner}</div>` : '';
+  }).join('')}${stop < 0 ? '' : trace()}</div>`;
+}
+function placeholder() {
+  if (S.phase === 'ask') return 'What goes inside, how many, and which city';
+  if (S.phase === 'order') return `Message ${chosenAsk().q.name}`;
+  if (S.phase === 'need') return 'Or type it: “set of 4, by courier, logo”';
+  if (S.phase === 'quotes') return 'Change something to ask again';
+  return 'Try “very fragile”, “set of 4” or “matte”';
+}
+let startDrawn = false;
+function renderStart() {
+  if (S.phase !== 'ask') { $('examples').innerHTML = ''; startDrawn = false; return; }
+  if (startDrawn) return;
+  startDrawn = true;
+  $('examples').innerHTML = `${EXAMPLES.map(([code, text], i) => `<button type="button" class="ex" data-act="example" data-v="${i}"><span class="thumb" data-thumb="${code}"></span><span>${text}</span></button>`).join('')}
+    <h2>Or start from a design</h2>
+    ${PICK_FAMILIES.map(k => `<button type="button" class="fam" data-act="startFamily" data-v="${k}"><span class="thumb" data-thumb="${familyOf(k).hero}"></span><b>${familyOf(k).label}</b><span>${inFamily(k).length} designs</span></button>`).join('')}`;
+  fillThumbs();
+}
+
+let rendering = false;
+function render(follow = false) {
+  const before = S.phase;
+  settle();
+  if (before !== 'results' && S.phase === 'results') follow ||= true;           // show the makers from the top
+  const open = [...document.querySelectorAll('details[open]')].map(d => d.dataset.k);
+  const asking = S.phase === 'ask';
+  $('app').classList.toggle('asking', asking);
+  $('app').classList.toggle('no-stage', S.phase === 'need' || (S.phase === 'rec' && !hasDesign()));
+  // keep what's being typed in the thread when the recommendation arrives
+  const active = document.activeElement, typing = active && $('thread').contains(active) && active.matches('input:not([type=checkbox]), textarea, select') && !follow ? active.id : null;
+  const caret = typing ? active.selectionStart : null;
+  rendering = true; $('thread').innerHTML = threadHTML(); rendering = false;
+  open.forEach(k => { const d = document.querySelector(`details[data-k="${k}"]`); if (d) d.open = true; });
+  if (typing && $(typing)) { $(typing).focus(); if (caret != null && $(typing).type !== 'number') $(typing).setSelectionRange?.(caret, caret); }
+  $('composer').hidden = S.view === 'maker' && !asking;
+  $('ask').placeholder = placeholder();
+  fillThumbs(); renderStart(); renderRail(); renderTop(); renderStage();
+  if (follow) requestAnimationFrame(() => {
+    const found = document.querySelector('.col .card.results');
+    const last = follow === 'rec' ? document.querySelector('.trace, .card.results, .card.rec') : found || [...document.querySelectorAll('.col > *')].pop();
+    const row = last?.closest('.col > *') || last;                     // its row clears the sticky preview
+    if (row) row.scrollIntoView({ block: row.offsetHeight > 360 ? 'start' : 'nearest', behavior: 'auto' });
+  });
+}
+
+/* ---------- orders in the rail ---------- */
+function load(state) {
+  seq += 1; busy = false; geo = null; dieShown = ''; UI.draft = null; UI.picking = false; UI.family = null; UI.workingUntil = 0;
+  for (const k of Object.keys(S)) delete S[k];
+  Object.assign(S, structuredClone(state));
+  UI.show = '3d';
+  if (['need', 'rec', 'results'].includes(S.phase)) refresh();
+}
+const stash = () => { orders.find(o => o.id === current).state = structuredClone(S); };
+function openOrder(id) { stash(); current = id; load(orders.find(o => o.id === id).state); }
+function addOrder(state) { stash(); current = nextId++; orders.push({ id: current, state: null }); load(state); }
+
+/* ---------- what you type ---------- */
+async function submit(text) {
+  text = text.trim();
+  if (!text) return;
+  $('ask').value = ''; grow();
+  if (S.phase === 'ask') { start(text); return render(true); }
+  if (S.phase === 'order') { say(text, 'you', chosenAsk().q.name); put('order'); return render(true); }
+  const got = parse(text);
+  say(text, 'you');
+  // a new product? ask the server what these words name
+  let product = null;
+  if (!Object.keys(got).length) {
+    const r = await recommend({ text, fields: {} }).catch(() => null);
+    if (r && !r.product.generic) product = r.product.id;
+    if (!product && !/set of|per box|\d+\s*(ml|g|kg)\b/i.test(text)) {
+      say('Tell me what goes inside, or try “very fragile”, “set of 4”, “matte” or “drawer box”.');
+      return render(true);
+    }
+  }
+  if (product && product !== S.product) { switchProduct(product); S.text = text; apply(got); refresh(true); return render(true); }
+  S.text = text;
+  if (/\d+\s*(ml|g|kg)\b/i.test(text)) { delete S.answers.variant; clearSize(); }     // a standard size named: read it again
+  apply(got);
+  if (S.phase === 'quotes') withdraw();
+  else if (S.phase === 'need') put('need');
+  else if (S.phase === 'rec') put('rec');
+  else { put('rec'); put('results'); }
+  refresh(); render(['rec', 'results'].includes(S.phase) ? 'rec' : true);
+}
+
+/* ---------- actions ---------- */
+const afterSample = () => look_() === 'none' ? 'confirm' : 'proofwait';
+const step = stage => { S.stage = stage; put('order'); render(true); };
+function reply(id, status) {
+  const a = S.asks.find(x => x.id === id);
+  a.status = status;
+  if (status === 'declined') S.declined.push(id);
+}
+function afterReplies() { put('quotes'); }
+const makerName = () => chosenAsk().q.name;
+
+const ACT = {
+  rail: () => $('app').classList.toggle('open'),
+  newBox: () => { $('app').classList.remove('open'); if (S.phase !== 'ask') addOrder(FRESH); UI.family = null; UI.picking = false; render(); window.scrollTo(0, 0); },
+  open: v => { $('app').classList.remove('open'); if (+v !== current) openOrder(+v); render(true); },
+  example: v => submit(EXAMPLES[v][1]),
+  startFamily: k => {                                     // start from a drawing instead of a sentence
+    say(`A ${familyOf(k).label.toLowerCase()}, please.`, 'you');
+    S.f.design = familyOf(k).hero;
+    begin(); render(true);
+  },
+  product: id => { switchProduct(id); render(true); },
+  need: v => {
+    const [k, x] = v.split(':');
+    if (k === 'count') setAnswer(k, x); else setField(k, k === 'quantity' ? +x : x);
+  },
+  pickSize: id => { clearSize(); S.answers.variant = id; specChanged(); },
+  roughSize: id => { clearSize(); S.answers.variant = id; S.sizeBy = 'unsure'; specChanged(); },
+  sizeMode: mode => { clearSize(); if (!S.rec.product.generic) delete S.answers.variant; S.sizeBy = mode; specChanged(); },
+  resize: () => { clearSize(); delete S.answers.variant; specChanged(); },
+  sizeOf: v => { S.sizeOf = v; S.typed = ['', '', '']; render(); },
+
+  /* the preview */
+  show: v => { UI.show = v; dieShown = ''; renderStage(); },
+  showDie: () => { UI.show = 'die'; dieShown = ''; renderStage(); window.scrollTo(0, 0); },
+  closed: () => { UI.closed = !UI.closed; renderStage(); },
+  rigidTab: v => { UI.rigidTab = v; drawDie(); },
+  family: v => { UI.family = v; render(); },
+  design: v => { UI.picking = false; if (v !== S.f.design) setField('design', v); else render(); },
+  redesign: () => { UI.picking = true; render(); },
+  useOurs: k => {                                        // a new material brings its own board
+    [...EDIT_KEYS[k], ...(k === 'material' ? EDIT_KEYS.board : [])].forEach(x => delete S.f[x]);
+    UI.draft = null; specChanged();
+  },
+  allDesigns: () => { UI.allDesigns = !UI.allDesigns; render(); },
+  toggle: v => { const [k, x] = v.split(':'); const now = val(k) || []; setField(k, now.includes(x) ? now.filter(y => y !== x) : [...now, x]); },
+  colour: v => { S.colour = v; render(); },
+  download: () => {
+    if (!geo) return;
+    const a = document.createElement('a');
+    const sheet = geo.rigid?.board && UI.rigidTab === 'board' ? geo.rigid.board : geo;   // a rigid box has two sheets
+    a.href = URL.createObjectURL(new Blob([dielineSVG(sheet)], { type: 'image/svg+xml' }));
+    a.download = `dieline-${val('design')}-${dims().join('x')}${geo.rigid?.board ? `-${UI.rigidTab === 'board' ? 'greyboard' : 'wrap'}` : ''}.svg`;
+    a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast('Dieline saved, full size in mm');
+  },
+
+  fixLimit: i => {
+    const limit = S.rec.limits[i];
+    if (limit.line === 'design') { UI.picking = true; render(); const d = document.querySelector('details.rec'); if (d) d.open = true; return document.querySelector('.alts')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    for (const [k, v] of Object.entries(limit.set)) { if (v === null) delete S.f[k]; else S.f[k] = v; }
+    UI.draft = null; specChanged();
+  },
+  findOthers: () => { S.repeat = null; S.unpicked = []; render(true); },
+  fixDate: () => { S.weeks = 0; render(true); },
+  fixPicks: () => { [...ADVANCED, 'material'].forEach(k => delete S.f[k]); specChanged(); },
+  send: () => {
+    if (!hasDesign() || !sizeOk() || !picked().length) return;
+    if (!S.cityGiven) { toast('Choose the delivery city'); return $('q-city')?.focus(); }
+    S.name = $('name').value.trim(); S.phone = $('phone').value.trim();
+    if (!S.name || S.phone.replace(/\D/g, '').length < 10) { $(S.name ? 'phone' : 'name').focus(); return toast('Add your name and a 10-digit number'); }
+    S.asks = picked().map(q => ({ id: q.id, status: 'asked', q }));
+    who = { name: S.name, phone: S.phone };
+    try { localStorage.setItem('qs-who', JSON.stringify(who)); } catch { /* storage is off */ }
+    S.phase = 'quotes'; S.thread = S.thread.filter(e => e.t !== 'results');
+    put('quotes'); render(true);
+  },
+  simulate: () => {
+    const plan = ['confirmed', 'changed', 'declined'];
+    S.asks.filter(a => a.status === 'asked').forEach((a, i) => reply(a.id, plan[i % 3]));
+    afterReplies(); render(true);
+  },
+  askSpare: id => { const q = match().ranked.find(x => x.id === id); S.asks.push({ id, status: 'asked', q }); put('quotes'); render(true); },
+  choose: id => {
+    S.makerId = id; S.phase = 'order'; S.sampled = false; S.round = 1; S.checks = {}; S.note = ''; S.step = 0; S.problem = '';
+    step('sample');
+  },
+  sample: v => { S.sampled = v === 'yes'; step(S.sampled ? 'sampling' : afterSample()); },
+  check: () => { S.checks = { wrong: true }; render(); },
+  resample: () => { if (!S.note.trim()) return toast('Say what should change'); S.round += 1; S.checks = {}; step('sampling'); },
+  approveSample: () => { S.note = ''; step(afterSample()); },
+  reproof: () => { if (!S.note.trim()) return toast('Say what should change'); step('proofwait'); },
+  approveProof: () => { S.note = ''; step('confirm'); },
+  confirm: () => { S.step = 0; step('production'); },
+  problem: () => { if (!S.note.trim()) return toast('Describe the problem first'); S.problem = S.note; S.note = ''; say(S.problem, 'you', makerName()); put('order'); render(true); },
+  allgood: () => { S.note = ''; step('done'); },
+  monthly: v => { S.monthly = +v; render(); },
+  reorder: () => {
+    const from = structuredClone(S), a = from.asks.find(x => x.id === from.makerId);
+    addOrder({ ...structuredClone(FRESH), text: from.text, product: from.product, answers: from.answers, f: from.f, rec: from.rec, sizeBy: from.sizeBy,
+      city: from.city, cityGiven: from.cityGiven, colour: from.colour, logo: from.logo, logoName: from.logoName,
+      name: from.name, phone: from.phone, repeat: { maker: a.id },
+      phase: 'results', thread: [] });
+    say(`Same box, same maker. ${a.q.name} already has your die and plates.`);
+    put('results'); render(true);
+  },
+
+  brand: () => { S.view = 'brand'; UI.show = '3d'; render(true); },
+  factory: () => {                                        // open on whoever has something to do
+    S.view = 'maker'; S.factoryId = S.phase === 'order' ? S.makerId : (S.asks.find(a => a.status === 'asked') || S.asks[0]).id;
+    render(); $('thread').scrollTop = 0;
+  },
+  asMaker: id => { S.factoryId = id; render(); },
+  mConfirm: () => { reply(S.factoryId, 'confirmed'); afterReplies(); S.view = 'brand'; render(true); toast(`${S.asks.find(a => a.id === S.factoryId).q.name} can make it`); },
+  mChange: () => { reply(S.factoryId, 'changed'); afterReplies(); S.view = 'brand'; render(true); toast('A maker suggested a change'); },
+  mDecline: () => { reply(S.factoryId, 'declined'); afterReplies(); S.view = 'brand'; render(true); toast('A maker declined'); },
+  mSample: () => { S.view = 'brand'; S.checks = {}; step('check'); },
+  mProof: () => { S.view = 'brand'; S.note = ''; UI.show = 'die'; dieShown = ''; step('proof'); },
+  mStep: () => { S.view = 'brand'; S.step += 1; step('production'); },
+  mDeliver: () => { S.view = 'brand'; S.note = ''; step('delivered'); },
+  mReply: () => { const v = $('reply').value.trim(); if (!v) return; say(v, 'maker', makerName()); put('order'); render(); },
+};
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (!t || t.disabled) return;
+  if (document.activeElement?.matches(HALF_TYPED)) document.activeElement.blur();   // read it first
+  ACT[t.dataset.act]?.(t.dataset.v);
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'ask') grow();
+  if (t.id === 'note') S.note = t.value;
+  if (t.id === 'name') S.name = t.value;
+  if (t.id === 'phone') S.phone = t.value;
+  if (t.dataset.typed !== undefined) S.typed[+t.dataset.typed] = t.value;
+  if (t.dataset.draft !== undefined) { UI.draft = UI.draft || []; UI.draft[+t.dataset.draft] = t.value; }
+});
+// a press must not blur a half-typed field first: that redraws the card and the press is lost
+const HALF_TYPED = 'input[data-typed], input[data-draft], input[data-num="quantity"]';
+// an edited size applies when the three boxes are left, or on Enter
+document.addEventListener('focusout', e => {
+  if (rendering || !UI.draft || e.target.dataset?.draft === undefined || e.relatedTarget?.dataset?.draft !== undefined) return;
+  const mm = [0, 1, 2].map(i => Math.round(Math.min(100, Math.max(1, parseFloat(UI.draft[i] ?? dims()[i] / 10))) * 10));
+  UI.draft = null;
+  if (mm.every(v => v > 0) && String(mm) !== String(dims())) setField('inner_dims', mm); else render();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.draft !== undefined) e.target.blur(); });
+document.addEventListener('mousedown', e => { if (e.target.closest('[data-act]') && document.activeElement?.matches(HALF_TYPED)) e.preventDefault(); });
+document.addEventListener('change', async e => {
+  const t = e.target;
+  if (t.dataset.pick) { S.unpicked = t.checked ? S.unpicked.filter(id => id !== t.dataset.pick) : [...S.unpicked, t.dataset.pick]; return render(); }
+  if (t.dataset.q) {
+    const k = t.dataset.q; t.blur();
+    if (k === 'usage' || k === 'print_look') return setField(k, t.value);
+    if (k === 'variant') S.sizeBy = S.rec.product.generic ? 'unsure' : null;
+    return setAnswer(k, t.value);
+  }
+  if (t.dataset.typed !== undefined) { S.typed[+t.dataset.typed] = t.value; if (applyTyped()) specChanged(); return; }
+  if (t.dataset.field) {
+    const v = /^-?\d+(\.\d+)?$/.test(t.value) ? +t.value : t.value;
+    t.blur(); return setField(t.dataset.field, v);
+  }
+  if (t.dataset.num === 'quantity') { const v = Math.round(+t.value); if (v > 0) setField('quantity', Math.min(1000000, v)); return; }
+  if (t.dataset.city !== undefined) { if (!t.value) return; S.city = t.value; S.cityGiven = true; t.blur(); return render(); }
+  if (t.dataset.weeks !== undefined) { S.weeks = +t.value; t.blur(); return render(); }
+  if (t.id !== 'logo' || !t.files[0]) return;
+  try {
+    const img = await readImage(t.files[0], 800);
+    S.logo = img.data_url; S.logoName = img.name; t.value = '';
+    if (S.phase === 'ask') return toast('Logo added. Now say what you are packing.');
+    UI.show = '3d';
+    if (look_() === 'none' && S.phase !== 'order') setField('print_look', 'logo'); else render();
+    toast('Logo added to the box');
+  } catch (err) { toast(err.message); }
+});
+function grow() { const a = $('ask'); a.style.height = 'auto'; a.style.height = `${Math.min(120, a.scrollHeight)}px`; }
+$('composer').addEventListener('submit', e => { e.preventDefault(); submit($('ask').value); });
+$('ask').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(e.target.value); } });
+
+render();

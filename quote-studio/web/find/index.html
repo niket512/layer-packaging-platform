@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Snaplogo · Source your box</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app asking" id="app">
+  <aside class="rail" id="rail" aria-label="Your boxes"></aside>
+  <header class="top" id="top"></header>
+  <section class="stage" id="stage" aria-label="Your box">
+    <div class="viewbar" id="viewbar"></div>
+    <div class="view" id="view"><div class="art" id="art"></div><div class="die" id="die" hidden></div></div>
+  </section>
+  <main class="thread" id="thread" aria-live="polite"></main>
+  <form class="composer" id="composer" autocomplete="off">
+    <textarea id="ask" rows="1" aria-label="Message"></textarea>
+    <div class="composer-row">
+      <label class="attach">+ Logo<input class="sr" id="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+      <span class="proto">Prototype · demo factories · nothing is sent</span>
+      <button class="send" type="submit" aria-label="Send">↑</button>
+    </div>
+  </form>
+  <div class="examples" id="examples"></div>
+  <div class="scrim" id="scrim" data-act="rail"></div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

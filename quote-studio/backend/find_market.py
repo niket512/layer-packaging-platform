@@ -1,0 +1,634 @@
+"""Box marketplace (web/marketplace/v3): recommend a box and its material from what the brand packs, and say which
+DEMO factories can make it. No prices leave this module.
+
+GET  /api/find/options    the designs, boards, prints and finishes at least one demo factory runs
+POST /api/find/recommend  {text?, usecase?, answers?, fields?} → the size, material, board, insert and print
+                            method we recommend with the working behind each, the designs that suit them (the brand
+                            picks: design is never recommended), the inputs it rests on, who can make it (by any
+                            process that gives the print look asked for), which choices cost factories (`limits`)
+                            and which designs one factory or none can make (`scarce`)
+
+The rules are the studio's own (usecases.py, spec.py) and the strength figures are the engine's
+(pricing.board_metrics: edge crush, McKee box compression, burst): no AI. `fields` is what the brand set itself and
+is never overridden. Only factories marked demo are listed.
+
+Loaded by server.py (ROUTES); never imports server. Uses H.db, H.pricing, H.spec, H.designs, H.ApiError,
+H.test_brief, H.test_options, H.design_in_material, H.maker_meta.
+"""
+import re
+
+import level_product
+import reasons
+import usecases
+
+ROUTES = []
+MATERIALS = ("corrugated", "carton", "rigid")
+MATERIAL_WHY = {"corrugated": "Fluted board that ships safe", "carton": "Light printed card for shelves",
+                "rigid": "Hard box for premium gifts"}
+FRAGILITY = (("low", "Not fragile"), ("medium", "A little"), ("high", "Very fragile"))
+SAFETY = 5                  # box compression ÷ this is the load we count on (the same factor as board_metrics)
+CARD_NOTE = {"gd2": "Grey back costs less; the print face is white.", "wb": "White inside as well as out.",
+             "fbb": "A bulkier core, so stiffer at the same weight.", "sbs": "The smoothest face for fine print.",
+             "kraft": "Unbleached fibre, natural brown."}
+# what a brand may change on any recommended line; each change is compared with what we would have picked
+ENGINEERING = ("material", "backing", "ply", "flute", "strength", "carton_board", "carton_gsm", "greyboard_mm",
+               "insert", "print_method", "inner_dims")
+PRINT_WHY = {
+    "flexo": "Rubber plates print straight on the liner: the usual way to put 1–2 colours on corrugated.",
+    "digital": "No plates to make, so it suits short runs and artwork that changes.",
+    "screen": "One colour at a time through a mesh: suits short runs of a bold logo.",
+}
+# processes that give the look asked for: a factory may use any of them, unless the brand named one
+PRINTS_FOR = {"logo": ("offset", "flexo", "digital", "screen"), "full": ("offset", "digital")}
+# the settings behind each recommended line, as the page groups them
+LINES = {"inner_dims": ("inner_dims",), "material": ("material", "backing", "wrap", "closure", "board_colour"),
+         "board": ("ply", "flute", "strength", "carton_board", "carton_gsm", "greyboard_mm"), "insert": ("insert",),
+         "print_method": ("print_method", "print_sides")}
+LINE_WORDS = {"inner_dims": "your size", "material": "your material", "board": "your board", "insert": "your insert",
+              "print_method": "your print process"}
+# tried in order when no factory can make the recommendation: simpler print, then no insert (never the brand's own)
+RELAX = (("print_look", "logo"), ("insert", "none"), ("print_look", "none"))
+
+
+def _route(method, rx):
+    def deco(fn):
+        ROUTES.append((method, rx, fn))
+        return fn
+    return deco
+
+
+def _demo(H):
+    for r in H.db.makers():
+        if r.get("active") and H.maker_meta(r).get("demo"):
+            yield r, H.pricing.full_rate_card(r["data"])
+
+
+def _options(H, factories):
+    out = {"materials": {}, "finishes": set(), "extras": set()}
+
+    def have(mat):
+        return out["materials"].setdefault(mat, {k: set() for k in (
+            "designs", "prints", "inserts", "ply", "flute", "strength", "board_colour", "backing", "greyboard_mm",
+            "wrap", "closure")} | {"carton_boards": {}})
+
+    for _r, rc in factories:
+        t = H.test_options(rc)
+        out["finishes"].update(t["finishes"])
+        out["extras"].update(t["extras"])
+        for mat in t["types"]:
+            d, m = t[mat], have(mat)
+            m["designs"].update(x["code"] for x in d["designs"])
+            m["inserts"].update(d.get("inserts") or [])
+            m["prints"].update(d.get("prints") or [])
+            for ps in (d.get("prints_by_backing") or {}).values():
+                m["prints"].update(ps)
+            for b in (d["boards"] if isinstance(d.get("boards"), dict) else {}).values():     # rigid lists its greyboards here
+                m["ply"].update(b["plies"])
+                for fl in b["flutes"].values():
+                    m["flute"].update(fl)
+            m["strength"].update(g["key"] for g in d.get("grades") or [])
+            m["board_colour"].update(d.get("colours") or [])
+            m["backing"].update(d.get("backings") or [])
+            m["greyboard_mm"].update(d.get("greyboards") or [])
+            m["wrap"].update(d.get("wraps") or [])
+            m["closure"].update(d.get("closures") or [])
+            for b in d.get("carton_boards") or []:
+                m["carton_boards"].setdefault(b["key"], set()).update(b["gsm"])
+
+    def plain(v):
+        if isinstance(v, set):
+            return sorted(v, key=lambda x: (str(type(x)), x))
+        return {k: plain(x) for k, x in v.items()} if isinstance(v, dict) else v
+
+    return plain(out)
+
+
+@_route("GET", r"/api/find/options")
+def options(_, __, H):
+    return _options(H, list(_demo(H)))
+
+
+def _why(H, rc, sp, q):
+    """Why this factory can't take the box, in words a brand can read."""
+    why = list(q.get("cannot") or [])
+    code, mat = sp.get("design"), sp.get("material") or "corrugated"
+    if code and not any("this style" in w for w in why):
+        if code not in H.pricing.maker_designs(rc) or not H.design_in_material(code, rc, mat):
+            why.append("Doesn't make this design")
+    cap = rc["capability"]            # the engine only flags add-ons for review: check the factory really runs them
+    why += [f"No {x.replace('_', ' ').replace('uv', 'UV')}" for x in sp.get("extras") or []
+            if x not in (cap.get("extras") or []) and not any(x.split('_')[0] in w.lower() for w in why)]
+    for note in q.get("review") or []:
+        moq = re.match(r"Below your (?:carton |rigid )?MOQ of ([\d,]+)", note)
+        missing = re.match(r"(.+) not in your finishes", note)
+        if moq:
+            why.append(f"Starts at {moq[1]} pieces")
+        elif missing:
+            why.append(f"No {missing[1]}")
+        elif note == "Insert requested" and not cap.get("inserts") and sp.get("material") != "rigid":
+            why.append("No inserts")
+    if not q.get("can_make") and not why:
+        why = ["Needs a manual check"]
+    return why
+
+
+def _run_fit(rc, sp, method):
+    """How well this order suits the factory's run size: 0 well, 1 near their minimum, 2 wrong kind of press."""
+    qty = sp["quantity"]
+    if method == "digital" and qty > 1000:                    # digital is for short runs
+        return 2
+    moq = (rc.get("rigid") or {}).get("min_qty") if sp.get("material") == "rigid" else rc["capability"].get("min_qty")
+    return 1 if qty < 2 * (moq or 0) else 0
+
+
+def _one(H, r, rc, sp):
+    """(this factory's answer for this exact spec, the engine's filled-in spec)."""
+    meta = H.maker_meta(r)
+    try:
+        q = H.pricing.quote(sp, rc, meta, breaks=[sp["quantity"]])
+    except (ValueError, KeyError, TypeError) as e:
+        raise H.ApiError(400, f"Cannot check this box: {e}")
+    why = _why(H, rc, sp, q)
+    ns = q.get("spec") or {}
+    m = {k: meta.get(k) for k in ("id", "name", "area", "city", "years")}
+    m.update(can=not why, why=why)
+    if not why:                                  # capability and lead time only: nothing with money in it
+        m.update(lead_days=q["terms"]["lead_days"], route=ns.get("route"), flute=ns.get("flute"),
+                 ply=ns.get("ply"), carton_board=ns.get("carton_board"), carton_gsm=ns.get("carton_gsm"),
+                 greyboard_mm=ns.get("greyboard_mm"), print_method=ns.get("print_method"),
+                 fit=_run_fit(rc, sp, ns.get("print_method")),
+                 min_qty=(rc.get("rigid") or {}).get("min_qty") if sp.get("material") == "rigid"
+                 else rc["capability"].get("min_qty"))
+    return m, ns
+
+
+def _any_process(H, r, rc, sp, methods):
+    """This factory's answer for the look asked for, by whichever of its processes can do it. When none can,
+    the reasons of the one that comes closest: "Starts at 300", not "No digital printing"."""
+    m, ns = _one(H, r, rc, sp)
+    if not m["can"] and any(re.search(r"print|colour|laminat|made as", w, re.I) for w in m["why"]):
+        for method in methods:
+            if method != sp.get("print_method"):
+                other, spec = _one(H, r, rc, {**sp, "print_method": method})
+                if other["can"]:
+                    return other, spec
+                if len(other["why"]) < len(m["why"]):
+                    m, ns = other, spec
+    return m, ns
+
+
+def _check(H, factories, sp):
+    """(each factory's answer for this exact spec, the engine's filled-in spec from one that can make it)."""
+    makers, built = [], None
+    for r, rc in factories:
+        m, ns = _one(H, r, rc, sp)
+        if built is None or (m["can"] and not any(x["can"] for x in makers)):
+            built = ns
+        makers.append(m)
+    return makers, built or {}
+
+
+def _product(body):
+    """(entry, what the words answered, close matches). A product named in the words wins over the one before."""
+    text = str(body.get("text") or "")[:300]
+    cur = usecases.get(body.get("usecase")) if body.get("usecase") else None
+    hit, close = level_product.match(text) if text else (None, [])
+    if not hit and close and not cur:        # unsure between a few: take the likeliest and offer the rest
+        hit = close[0]
+    if hit and (not cur or cur.get("generic") or level_product.strong(text, hit)):
+        cur = hit
+    e = cur or usecases.get(level_product.GENERIC_ID)
+    return e, level_product.answers_from_text(e, text), [x for x in close if x["id"] != e["id"]]
+
+
+def _allowed(H, factories, material=None):
+    mats = (material,) if material else MATERIALS
+    codes = set()
+    for _r, rc in factories:
+        codes.update(c for c in H.pricing.maker_designs(rc) if any(H.design_in_material(c, rc, m) for m in mats))
+    return codes
+
+
+def _ranked(H, e, fx, codes):
+    """Designs for this product, best first: the product's own picks, their rigid twins, then the best fits."""
+    listed = [d["code"] for d in e.get("designs") or []]
+    twins = [H.designs.rigid_twin(c) for c in listed]
+    best = sorted((H.designs.get(c) for c in codes), key=lambda d: (-H.designs.fit(
+        d, fx["usage"], e["shape"], fx["weight_band"], fx["inner_dims"])[0], d["code"]))
+    return [c for c in dict.fromkeys(listed + twins + [d["code"] for d in best]) if c in codes]
+
+
+@_route("POST", r"/api/find/recommend")
+def recommend(_, body, H):
+    body = body or {}
+    out = _recommend(body, H)
+    own = body.get("fields") or {}
+    changed = [k for k in ENGINEERING if own.get(k) not in (None, "")]
+    if changed:
+        rest = {k: v for k, v in own.items() if k not in ENGINEERING}
+        _compare(H, out, _recommend({**body, "fields": rest}, H), body.get("answers") or {})
+    out["limits"] = _limits(H, body, out)
+    out["scarce"] = _scarce(H, out, own)
+    return out
+
+
+def _can(out):
+    return sum(m["can"] for m in out["makers"])
+
+
+def _limits(H, body, out):
+    """Which of the brand's choices cost them factories: [{line, what, set, can}], `can` being the count without it."""
+    own = {k: v for k, v in (body.get("fields") or {}).items() if v is not None and v != ""}
+    known_item = any(q["key"] == "variant" and q["own"] for q in out["questions"]) or "my_dims" in (body.get("answers") or {})
+    trials = [(line, LINE_WORDS[line], {k: None for k in keys if k in own}) for line, keys in LINES.items()
+              if any(k in own for k in keys) and (line != "inner_dims" or known_item)]
+    if own.get("finish") not in (None, "none"):
+        trials.append(("finish", H.spec.ENUMS["finish"][own["finish"]].lower(), {"finish": None}))
+    for key in ("extras", "features"):
+        for x in own.get(key) or []:
+            rest = [y for y in own[key] if y != x]
+            trials.append((key, {"spot_uv": "spot UV", "vents": "air vents"}.get(x, x.replace("_", " ")),
+                           {key: rest or None}))
+    if own.get("print_look") == "full":
+        trials.append(("print_method", "full colour", {"print_look": "logo", "print_colours": None, "print_method": None}))
+    if own.get("design"):
+        trials.append(("design", "this design", {"design": None}))
+
+    now, found = _can(out), []
+    for line, what, change in trials:
+        fields = {k: v for k, v in {**own, **change}.items() if v is not None}
+        n = _can(_recommend({**body, "fields": fields}, H))
+        if n > now:
+            found.append({"line": line, "what": what, "set": change, "can": n})
+
+    # a factory whose only objection is the quantity can be won over by ordering more
+    moqs = [int(m["why"][0].split()[2].replace(",", "")) for m in out["makers"]
+            if m["why"] and all(w.startswith("Starts at") for w in m["why"])]
+    if moqs:
+        n = min(moqs)
+        more = _can(_recommend({**body, "fields": {**own, "quantity": n}}, H))
+        if more > now:
+            found.append({"line": "quantity", "what": f"{n:,}", "set": {"quantity": n}, "can": more})
+    return sorted(found, key=lambda x: -x["can"])
+
+
+def _scarce(H, out, own):
+    """{design code: 0 or 1} for designs that no factory, or only one, can make as the box now stands."""
+    sp, factories = out["spec"], list(_demo(H))
+    mat = sp.get("material") or "corrugated"
+    methods = () if "print_method" in own else PRINTS_FOR.get(sp.get("print_look") or own.get("print_look") or "logo", ())
+    codes = _allowed(H, factories, mat) - set(out["undrawable"])
+    # a factory that fails this box for something no design would change (quantity, add-on) is not asked again
+    factories = [f for m, f in zip(out["makers"], factories)
+                 if m["can"] or all(re.search(r"design|style|glu|cut|made as|print", w, re.I) for w in m["why"])]
+    scarce = {}
+    for code in codes:
+        if H.designs.get(code)["family"] == "insert":
+            continue
+        n = 0
+        for r, rc in factories:
+            try:
+                n += _any_process(H, r, rc, {**sp, "design": code}, methods)[0]["can"]
+            except H.ApiError:
+                pass
+            if n > 1:
+                break
+        if n < 2:
+            scarce[code] = n
+    return scarce
+
+
+def _compare(H, out, ours, answers):
+    """On each line the brand changed: what we would have picked, and a warning when theirs does less."""
+    pick = {p["key"]: p for p in ours["parts"]}
+    q = {x["key"]: x for x in out["questions"]}
+    fragile = q["fragility"]["value"] == "high"
+    known_item = "my_dims" in answers or bool(q.get("variant", {}).get("own"))
+    mine, base = out["strength"], ours["strength"]
+    for p in out["parts"]:
+        o = pick.get(p["key"])
+        if not p["yours"] or not o or (p["key"] == "inner_dims" and not known_item):
+            continue
+        if (o["value"], o["spec"]) != (p["value"], p["spec"]):
+            p["ours"] = o["value"] + (f" · {o['spec']}" if o["spec"] else "")
+        if p["key"] == "inner_dims":
+            e = usecases.get(out["product"]["id"])
+            gap = H.spec.CLEARANCE[e.get("clearance") or "medium"]
+            need = sorted(x - 2 * gap for x in ours["spec"]["inner_dims"])
+            if any(got < want for got, want in zip(sorted(out["spec"]["inner_dims"]), need)):
+                p["warn"] = "Smaller than your item, so it won't fit."
+        if p["key"] == "board" and fragile and mine and base and mine["caliper"] < base["caliper"]:
+            p["warn"] = "Thinner than my pick: less cushion for a fragile item."
+        if p["key"] == "insert" and fragile and out["spec"].get("insert") in (None, "none") and o["value"] != p["value"]:
+            p["warn"] = "A fragile item can hit the wall without a holder."
+    if mine and base and mine["top"] != base["top"]:
+        mine["rows"].insert(1, ["My pick would carry", f"{base['top']} kg"])
+
+
+def _recommend(body, H):
+    own, answers = body.get("fields") or {}, body.get("answers") or {}
+    if not isinstance(own, dict) or not isinstance(answers, dict):
+        raise H.ApiError(400, "fields and answers must be objects")
+    own = {k: v for k, v in own.items() if v is not None and v != ""}
+    factories = list(_demo(H))
+    if not factories:
+        raise H.ApiError(503, "No demo factories to check against")
+    H.test_brief(own, factories[0][1])                        # rejects a value the studio doesn't know
+    offered = _options(H, factories)
+
+    e, said, close = _product(body)
+    answers = {**said, **{k: v for k, v in answers.items() if v is not None}}
+    a = usecases.resolve(e, answers)
+    entry = {**e, "usage": own["usage"]} if own.get("usage") else e
+    mat = own.get("material")
+    codes = _allowed(H, factories, mat)
+    any_code = _allowed(H, factories)
+    if own.get("backing") == "card":                      # plain card: only designs that fold from one sheet
+        codes, any_code = ({c for c in x if "card" in H.designs.materials_of(H.designs.get(c))} for x in (codes, any_code))
+    pin = own.get("design") if own.get("design") in any_code else None
+    if not pin:                                           # their design can't be made in this board
+        own = {k: v for k, v in own.items() if k != "design"}
+    fx = usecases.fields(entry, a, allowed=codes)
+    ranked = _ranked(H, entry, fx, codes)
+    code = pin or (ranked[0] if ranked else None)
+    if mat == "rigid" and not pin:                            # the product's own boxes, as their rigid twins
+        twins = (H.designs.rigid_twin(d["code"]) for d in e.get("designs") or [])
+        code = next((t for t in twins if t in codes), code)
+    d = H.designs.get(code)
+    if not d:
+        raise H.ApiError(400, "No factory here makes a box in that material")
+    fx["design"], fx["family"] = code, d["family"]
+    kg = usecases.total_weight_g(entry, a) / 1000
+    fx["ply"], fx["flute"], fx["strength"] = usecases.board(entry, code, kg, fx["fragility"])
+    if H.designs.rigid_only(d):
+        fx["material"] = "rigid"
+
+    b = {"fields": {},
+         "maker_prints": sorted({m for _r, rc in factories for m in rc["capability"]["print_methods"] if m != "none"}),
+         "maker_routes": sorted({x for _r, rc in factories for x in H.pricing.routes_offered(rc)})}
+    H.spec.set_fields(b, fx, "preset")
+    H.spec.set_fields(b, own, "user")
+    usecase = {"id": e["id"], "answers": a}
+
+    def build(relaxed):
+        trial = {"fields": {**b["fields"], **{k: {"value": v, "source": "preset"} for k, v in relaxed.items()}},
+                 "maker_prints": b["maker_prints"], "maker_routes": b["maker_routes"]}
+        eff, _ = H.spec.effective(trial)
+        if eff.get("material") == "rigid" or H.designs.rigid_only(d):
+            r = offered["materials"].get("rigid") or {}
+            picks = reasons.rigid_picks({**eff, "design": code}, trial["fields"], {
+                "greyboard": r.get("greyboard_mm"), "wraps": r.get("wrap"), "closures": r.get("closure"),
+                "inserts": r.get("inserts")})
+            eff.update({k: v for k, (v, _reason) in picks.items() if k not in own})
+        sp = H.spec.pricing_spec(eff)
+        makers, built = _check(H, factories, sp)
+        return eff, sp, makers, built, trial["fields"]
+
+    eff, sp, makers, built, fields = build({})
+    note = None
+    if not any(m["can"] for m in makers) and eff.get("print_look") in ("logo", "full") and "print_method" not in own:
+        for method in PRINTS_FOR[eff["print_look"]]:                # same look, a process a maker here runs
+            trial = build({"print_method": method})
+            if any(m["can"] for m in trial[2]):
+                eff, sp, makers, built, fields = trial
+                break
+    if not any(m["can"] for m in makers):                     # would a simpler box find a maker?
+        relaxed = {}
+        for k, v in RELAX:
+            if k in own or eff.get(k) in (None, "none", v):
+                continue
+            relaxed[k] = v
+            trial = build(relaxed)
+            if any(m["can"] for m in trial[2]):
+                eff, sp, makers, built, fields = trial
+                words = " and ".join({"print_look": "simpler print", "insert": "no insert"}[x] for x in relaxed)
+                note = f"I used {words}, as no maker here does the first choice."
+                break
+    picks = ("carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure", "material", "backing")
+    sp = {**sp, **{k: built[k] for k in picks if built.get(k) is not None and k not in own}}
+    eff = {**eff, **sp}
+    mat = eff.get("material") or "corrugated"
+    undrawable = [c for c in sorted(any_code) if _cannot_draw(H, sp, c)]
+    if pin in undrawable:                                     # no dieline at this size: hand the design back
+        rest = {k: v for k, v in (body.get("fields") or {}).items() if k != "design"}
+        return {**_recommend({**body, "fields": rest}, H),
+                "design_problem": f"{H.designs.get(pin)['name']} can’t be made at this size. Pick another."}
+    methods = () if "print_method" in own else PRINTS_FOR.get(eff.get("print_look"), ())
+    if methods:                                               # others may get the same look another way
+        makers = [m if m["can"] else _any_process(H, r, rc, sp, methods)[0] for m, (r, rc) in zip(makers, factories)]
+    kg = usecases.total_weight_g(entry, a) / 1000
+    strength = _strength(H, eff, sp, kg)
+    return {"product": {"id": e["id"], "label": e["label"], "generic": bool(e.get("generic")),
+                        "close": [{"id": x["id"], "label": x["label"]} for x in close]},
+            "questions": _questions(e, a, eff, answers),
+            "spec": sp, "usage": eff.get("usage"),
+            "parts": _parts(H, e, eff, sp, a, own, kg), "strength": strength,
+            "undrawable": undrawable,
+            "designs": _designs(H, e, eff, _allowed(H, factories, mat) - set(undrawable),
+                                card=mat == "carton" and not _fluted(H, eff, sp)),
+            "materials": [{"value": m, "label": H.pricing.MATERIAL_LABEL[m], "why": MATERIAL_WHY[m]}
+                          for m in MATERIALS if m in offered["materials"]],
+            "note": note, "makers": makers}
+
+def _questions(e, a, eff, answers):
+    """The inputs the recommendation rests on, each with whether the brand gave it."""
+    out = []
+    for q in e.get("questions", []):
+        if q["key"] == "variant":
+            out.append({"key": "variant", "label": q["label"], "value": str(a["variant"]), "own": "variant" in answers,
+                        "options": [{"id": str(o["id"]), "label": o["label"]} for o in q["options"]]})
+        elif q["key"] == "count":
+            ns = sorted({int(o) for o in q["options"]} | {a["count"]})
+            out.append({"key": "count", "label": "In each box", "value": str(a["count"]), "own": "count" in answers,
+                        "options": [{"id": str(n), "label": usecases.count_label(e, n)} for n in ns]})
+    out.append({"key": "fragility", "label": "Fragile?", "value": eff.get("fragility"), "own": "fragility" in answers,
+                "options": [{"id": k, "label": v} for k, v in FRAGILITY]})
+    g = usecases.total_weight_g(e, a)
+    out.append({"key": "weight", "label": "Packed weight", "value": a.get("weight") or usecases.band_of(g),
+                "own": "weight" in answers,
+                "options": [{"id": k, "label": v} for k, v, _g in usecases.WEIGHT_BANDS]})
+    return out
+
+
+def _size_of(d):
+    return " × ".join(f"{x / 10:g}" for x in d) + " cm"
+
+
+def _weight(kg):
+    return f"{max(10, round(kg * 100) * 10)} g" if kg < 1 else f"{kg:.1f} kg"
+
+
+def _build(H, sp):
+    """The box on the studio's standard paper grades, not any one factory's: (spec, board, dieline)."""
+    rc = H.pricing.DEFAULT_RATE_CARD
+    s = H.pricing.norm_spec(sp)
+    return s, H.pricing.board_build(s, rc), H.pricing.geometry_for(s, rc)
+
+
+def _fluted(H, eff, sp):
+    """Built with a flute (corrugated, or card pasted on flute), going by the route the engine takes."""
+    if eff.get("material") == "rigid":
+        return False
+    return H.pricing.norm_spec(dict(sp)).get("route") != "card"
+
+
+def _cannot_draw(H, sp, code):
+    """True when this box has no dieline at this size. Only rigid boxes have size limits; folded ones always draw."""
+    if not H.designs.rigid_only(H.designs.get(code)):
+        return False
+    try:
+        H.pricing.rigid_dieline(H.pricing.norm_spec({**sp, "design": code, "material": "rigid"}),
+                                H.pricing.DEFAULT_RATE_CARD)
+    except ValueError:
+        return True
+    return False
+
+
+def _strength(H, eff, sp, kg):
+    """Load it can take against load it will see, for a fluted box. Calculated from paper grade, never tested."""
+    if not _fluted(H, eff, sp):
+        return None
+    _s, board, geo = _build(H, sp)
+    m = H.pricing.board_metrics(board, geo, kg)
+    high = H.pricing.STACK_NEED.get(eff.get("stacking") or "none", 3)
+    packed = m["packed_kg"]
+    top, need = m["bct_kg"] / SAFETY, (high - 1) * packed
+    rows = [["Load it can carry on top", f"{top:.0f} kg"],
+            [f"Load on it, stacked {high} high", _weight(need)],
+            ["Burst strength", f"{m['burst']:g} kg/cm²"]]
+    basis = (f"Calculated, not tested. Box compression {m['bct_kg']} kg by McKee's formula (5.87 × edge crush "
+             f"{m['ect']:g} kN/m × √(thickness × perimeter)), divided by {SAFETY} for damp, time and handling. "
+             "The formula is made for plain cartons, so for other styles it is a guide.")
+    test = ("Ask your maker for a drop test on the sample: ISTA 1A drops packs under 9.5 kg from 76 cm."
+            if eff.get("usage") == "courier" and packed < 9.5 else
+            "Ask your maker for a box compression test on the sample.")
+    return {"rows": rows, "enough": top >= need, "basis": basis, "test": test,
+            "top": round(top), "caliper": m["caliper_mm"]}
+
+
+def _inside(H, e, eff, a, own):
+    if own.get("inner_dims") or a.get("box_inner"):
+        return "Your box size."
+    size = usecases.variant(e, a)["product_dims_mm"]
+    n = usecases.count(e, a)
+    gap = H.spec.CLEARANCE[e.get("clearance") or "medium"]
+    room = "for the holder and to cushion knocks" if (eff.get("insert") or "none") != "none" else "as packing room"
+    if n == 1:
+        return f"Your item is {_size_of(size)}. We add {gap} mm on every side {room}."
+    cols, rows, layers = usecases.layout(e, n)
+    grid = f"{cols} × {rows}" + (f", {layers} layers" if layers > 1 else "")
+    return f"{n} items of {_size_of(size)} laid {grid}, plus {gap} mm on every side {room}."
+
+
+def _parts(H, e, eff, sp, a, own, kg):
+    """What we recommend, line by line: [{key, label, value, spec, why, yours}]. Engineering only: the design
+    and the look are the brand's."""
+    enums, P = H.spec.ENUMS, H.pricing
+    mat = eff.get("material") or "corrugated"
+    out = []
+
+    def part(key, label, value, why, keys, spec=None):
+        out.append({"key": key, "label": label, "value": value, "spec": spec, "why": why,
+                    "yours": any(k in own for k in keys)})
+
+    part("inner_dims", "Inside", _size_of(eff["inner_dims"]), _inside(H, e, eff, a, own), ["inner_dims"])
+
+    if mat == "rigid":
+        mm = float(eff.get("greyboard_mm") or 2)
+        card = P.carton_caliper({"carton_gsm": 300, "carton_board": "gd2"}, P.DEFAULT_RATE_CARD)
+        part("material", "Material", "Rigid",
+             f"Solid greyboard, about {mm / card:.0f}× as thick as 300 GSM carton card. Stiffness rises with "
+             "thickness cubed, so it keeps its shape.", ["material"])
+        gsm = (P.DEFAULT_RATE_CARD["rigid"]["greyboard"].get(f"{mm:.1f}") or {}).get("gsm")
+        part("board", "Board", f"{mm:g} mm greyboard", "Thickness goes up with box size, so long walls don't bow.",
+             ["greyboard_mm"], f"{gsm} GSM" if gsm else None)
+    elif not _fluted(H, eff, sp):
+        _s, board, _geo = _build(H, sp)
+        gsm, cal = int(board["carton_gsm"]), board["caliper_mm"]
+        use = ("It has no cushion of its own, so courier it inside a corrugated outer."
+               if eff.get("usage") == "courier" else "At this weight it needs no cushion.")
+        part("material", "Material", "Mono carton", f"One {cal:g} mm sheet: prints sharp and folds tight. {use}",
+             ["material", "backing"])
+        stiff = (f"Stiffness rises with thickness cubed: about {(gsm / 250) ** 3:.1f}× stiffer than 250 GSM."
+                 if gsm >= 300 else
+                 f"If the walls bow in your hand, 300 GSM is {(300 / gsm) ** 3:.1f}× stiffer.")
+        kind = str(enums["carton_board"].get(eff.get("carton_board"), "card"))
+        if kind[1:2].islower():                              # "Grey-back duplex" → "grey-back"; "FBB" stays
+            kind = kind[:1].lower() + kind[1:]
+        part("board", "Board", f"{gsm} GSM {kind}",
+             f"{stiff} {CARD_NOTE.get(eff.get('carton_board'), '')}".strip(), ["carton_board", "carton_gsm"],
+             f"{cal:g} mm thick")
+    else:
+        s, board, geo = _build(H, sp)
+        ply, flute = int(s["ply"]), s["flute"]
+        cal = P.board_metrics(board, geo, kg)["caliper_mm"]
+        if mat == "corrugated":
+            part("material", "Material", "Corrugated",
+                 f"Paper liners held apart by a wave. The gap makes the wall stiff and the wave "
+                 "crushes to soak up knocks. A flat card does neither.", ["material", "backing"])
+        else:
+            part("material", "Material", "Mono carton on flute",
+                 f"Printed card pasted on {flute}-flute: the card carries full colour, the wave underneath soaks up "
+                 "knocks.", ["material", "backing"])
+        if ply > 3:
+            flute_why = f"{'Two' if ply == 5 else 'Three'} waves, {cal:g} mm: for heavy loads, or fragile ones over 2 kg."
+        elif flute == "E":
+            flute_why = "1.5 mm E-flute: thin walls and a flat face that prints finer. For things that won't break."
+        else:
+            _es, eb, eg = _build(H, {**sp, "flute": "E"})
+            ratio = P.board_metrics(board, geo, kg)["bct_kg"] / max(1, P.board_metrics(eb, eg, kg)["bct_kg"])
+            flute_why = (f"{cal:g} mm {flute}-flute, not 1.5 mm E: about {ratio:.1f}× the compression strength and "
+                         "more give against knocks. E prints finer.")
+        layers = [x for x in board["layers"] if x["role"] != "Starch"]
+        gsms = " / ".join(f"{x.get('flat_gsm', x['gsm']):g}" for x in layers)
+        if layers[0]["role"] == "Printed top sheet":
+            gsms = f"{layers[0]['gsm']:g} printed sheet + " + " / ".join(f"{x.get('flat_gsm', x['gsm']):g}" for x in layers[1:])
+        bfs = list(dict.fromkeys(x["bf"] for x in layers if x.get("bf")))
+        grade = str(enums["strength"].get(s["strength"], "standard")).split(" (")[0].capitalize()
+        load = "is enough" if s["strength"] == "standard" else "is heavier, to suit"
+        paper = (f"{grade} paper, your choice." if "strength" in own else
+                 f"{grade} paper {load} for this weight.")
+        part("board", "Board", f"{ply}-ply {flute}-flute", f"{flute_why} {paper}", ["ply", "flute", "strength"],
+             f"{gsms} GSM · {'/'.join(str(b) for b in bfs)} BF")
+
+    ins = eff.get("insert") or "none"
+    if ins == "none" and "insert" in own:
+        part("insert", "Insert", "Nothing", "No holder: the item can move inside the box.", ["insert"])
+    elif ins != "none":
+        many = (eff.get("items_per_box") or 1) > 1
+        why = (f"Holds {'each one' if many else 'it'} still, so it can't build up speed and hit the wall"
+               f"{' or each other' if many else ''}.")
+        if eff.get("fragility") == "high":
+            why += " Breakages come from that hit."
+        part("insert", "Insert", enums["insert"].get(ins, ins), why, ["insert"])
+
+    method = eff.get("print_method") or "none"
+    if (eff.get("print_look") or "none") != "none" and method != "none" and mat != "rigid":
+        if method == "offset":
+            why = ("Printed on smooth card first, then pasted on: full colour with no flute ridges showing."
+                   if _fluted(H, eff, sp) else "The sharpest full colour on card, from plates made once.")
+        else:
+            why = PRINT_WHY.get(method)
+        part("print_method", "Printing", enums["print_method"][method].split(",")[0], why, ["print_method"])
+    return out
+
+def _designs(H, e, eff, codes, card=False):
+    """Every design that suits this product in this material, in catalogue order. The brand picks: we don't rank."""
+    listed = {d["code"] for d in e.get("designs") or []}
+    listed |= {H.designs.rigid_twin(c) for c in listed}
+    usage, shape, band = eff.get("usage"), e["shape"], eff.get("weight_band")
+
+    def suits(c):
+        d = H.designs.get(c)
+        if card and "card" not in H.designs.materials_of(d):     # would need flute backing: a different board
+            return False
+        return c in listed or (d["use"].get(usage, 2) >= 2 and d["shape"].get(shape, 2) >= 2
+                               and not H.designs.fit(d, usage, shape, band, eff.get("inner_dims"))[1])
+
+    order = list(H.designs.FAMILIES)
+    boxes = [c for c in codes if H.designs.get(c)["family"] != "insert"]
+    # nothing made for this use in the material they chose: fall back to the right shape, then everything it makes
+    shaped = [c for c in boxes if H.designs.get(c)["shape"].get(shape, 2) >= 2]
+    picks = sorted([c for c in boxes if suits(c)] or shaped or boxes,
+                   key=lambda c: (order.index(H.designs.get(c)["family"]), c))
+    return [{"code": c, "name": H.designs.get(c)["name"]} for c in picks]
