@@ -65,23 +65,33 @@ class FindMarket(unittest.TestCase):
         for word in (b'"per_box"', b'price', b'_inr', "₹".encode()):
             self.assertNotIn(word, raw)
 
-    def test_an_instant_estimate_is_a_range_with_no_breakdown(self):
+    def test_each_listed_maker_quotes_from_its_own_rate_card_and_there_is_no_general_figure(self):
         spec = {"design": "0427", "style": "mailer", "material": "corrugated", "ply": 3, "flute": "E",
                 "inner_dims": [200, 150, 60], "print_method": "offset", "finish": "matte_lam"}
-        out = json.loads(self.call("/api/find/estimate", {"spec": spec, "quantity": 1000})[1])["estimate"]
-        self.assertEqual(set(out), {"per_box", "order", "one_time", "gst_pct"})   # no rates, no cost lines
-        low, high = out["per_box"]
-        self.assertTrue(0 < low < high)
-        fewer = json.loads(self.call("/api/find/estimate", {"spec": spec, "quantity": 200})[1])["estimate"]
-        self.assertGreaterEqual(fewer["per_box"][0], low)
-        for spec_ in ({"design": "TUCK", "style": "tuck_end", "material": "carton", "backing": "card", "carton_board": "sbs",
-                       "carton_gsm": 300, "inner_dims": [60, 60, 120], "print_method": "offset"},
-                      {"design": "R-LID", "material": "rigid", "greyboard_mm": "2.0", "wrap": "art",
-                       "inner_dims": [200, 150, 60], "print_method": "offset"}):
-            self.assertIsNotNone(json.loads(self.call("/api/find/estimate", {"spec": spec_, "quantity": 500})[1])["estimate"])
+        ask = lambda body: json.loads(self.call("/api/find/quotes", body)[1])
+        card = {**next(r for r in db.makers() if r["slug"] == "kaveri")["data"]}
+        card.pop("_demo_version", None)
+        real = {"id": "MK-TESTSVT", "slug": "svt-prints", "active": 1, "rates_set_at": 1, "updated": 1,
+                "data": {**card, "profile": {**card["profile"], "name": "SVT Prints", "demo": False}}}
+        with mock.patch.object(server.market, "published", lambda _db: []):
+            self.assertEqual(ask({"spec": spec, "quantity": 1000}), {"quotes": []})     # nobody's card: no price at all
+        other = {**real, "slug": "someone-else"}
+        with mock.patch.object(server.market, "published", lambda _db: [real, other]):
+            out = ask({"spec": spec, "quantity": 1000})["quotes"]
+        self.assertEqual([q["maker"] for q in out], [find_market.QUOTING["svt-prints"]])
+        self.assertEqual(set(out[0]), {"maker", "per_box", "order", "one_time", "gst_pct", "lead_days", "min_qty",
+                                       "below_min", "basis"})                            # no rates, no cost lines
+        want = server.pricing.quote({**spec, "quantity": 1000}, real["data"], breaks=[1000])["selected"]["landed_per_box"]
+        self.assertEqual(out[0]["per_box"], want)
         for bad in ({"spec": spec, "quantity": 0}, {"spec": {**spec, "inner_dims": [1, 1]}, "quantity": 500}, {"quantity": 500}):
             with self.assertRaises(urllib.error.HTTPError):
-                self.call("/api/find/estimate", bad)
+                self.call("/api/find/quotes", bad)
+
+    def test_the_makers_who_can_quote_are_on_the_list(self):
+        listed = json.loads((Path(__file__).resolve().parents[2] / "web/find/makers.json").read_text())["makers"]
+        names = {m["id"]: m["name"] for m in listed}
+        self.assertTrue(names[find_market.QUOTING["svt-prints"]].startswith("SVT Prints"))
+        self.assertTrue(names[find_market.QUOTING["ascella"]].startswith("Ascella"))
 
     def test_real_makers_can_be_asked_for_anything_the_studio_knows(self):
         cat = json.loads(self.call("/api/find/catalogue")[1])
