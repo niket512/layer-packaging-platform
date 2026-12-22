@@ -12,7 +12,8 @@ async function call(path, body) {
   if (!r.ok) throw new Error(d.error || `The server said ${r.status}`);
   return d;
 }
-export const loadCatalog = () => Promise.all([call('/api/catalog'), call('/api/designs'), call('/api/find/options')]);
+/* real makers can be asked for anything the studio knows; the sample factories only for what they run */
+export const loadCatalog = demo => Promise.all([call('/api/catalog'), call('/api/designs'), call(demo ? '/api/find/options' : '/api/find/catalogue')]);
 export const recommend = body => call('/api/find/recommend', body);
 export const dielineFor = spec => call('/api/dieline', { spec });
 
@@ -24,7 +25,6 @@ export const DESIGN_WORDS = [[/pizza/, '0462'], [/cake box/, 'CAKE'], [/mithai b
 export const CITIES = ['Mumbai', 'Delhi', 'Bengaluru', 'Pune', 'Chennai', 'Hyderabad'];
 const TRANSIT = { Bengaluru: 1, Chennai: 2, Hyderabad: 2, Mumbai: 3, Pune: 3, Delhi: 5 };      // every demo maker is near Bengaluru
 export const transit = city => TRANSIT[city] ?? 4;
-export const COLOURS = [['#C9A06C', 'Kraft'], ['#F2F0EA', 'White'], ['#172036', 'Ink'], ['#2D4F7C', 'Blue'], ['#b94508', 'Rust'], ['#17794F', 'Green'], ['#E7A1A1', 'Blush']];
 export const PRINTS = { none: 'No print', logo: 'Logo', full: 'Full colour' };
 export const USAGE = { courier: 'By courier', retail: 'On a shelf', gift: 'As a gift', bulk: 'In bulk' };
 export const EXTRAS = { foil: 'Foil', spot_uv: 'Spot UV', cold_foil: 'Cold foil', emboss: 'Emboss', deboss: 'Deboss', metallic_ink: 'Metallic ink', metallic_paper: 'Metallic paper', raised_uv: 'Raised UV', textured: 'Textured' };

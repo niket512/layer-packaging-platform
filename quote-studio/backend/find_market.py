@@ -2,6 +2,7 @@
 DEMO factories can make it. No prices leave this module.
 
 GET  /api/find/options    the designs, boards, prints and finishes at least one demo factory runs
+GET  /api/find/catalogue  every value the studio knows: what a brand can ask a real maker for
 POST /api/find/recommend  {text?, usecase?, answers?, fields?} → the size, material, board, insert and print
                             method we recommend with the working behind each, the designs that suit them (the brand
                             picks: design is never recommended), the inputs it rests on, who can make it (by any
@@ -11,6 +12,8 @@ POST /api/find/recommend  {text?, usecase?, answers?, fields?} → the size, mat
 The rules are the studio's own (usecases.py, spec.py) and the strength figures are the engine's
 (pricing.board_metrics: edge crush, McKee box compression, burst): no AI. `fields` is what the brand set itself and
 is never overridden. Only factories marked demo are listed.
+`any_maker: true` is the page that matches real makers itself: no factory is checked, no design or value is
+limited to what a demo factory runs, and `makers`, `limits` and `scarce` come back empty.
 
 Loaded by server.py (ROUTES); never imports server. Uses H.db, H.pricing, H.spec, H.designs, H.ApiError,
 H.test_brief, H.test_options, H.design_in_material, H.maker_meta.
@@ -106,6 +109,38 @@ def _options(H, factories):
 @_route("GET", r"/api/find/options")
 def options(_, __, H):
     return _options(H, list(_demo(H)))
+
+
+def _catalogue(H):
+    """Every value the studio itself knows, per material, in the shape of _options: no factory's ticks."""
+    E, P = H.spec.ENUMS, H.pricing
+    boards = P.DEFAULT_RATE_CARD["carton"]["boards"]
+    out = {"materials": {}, "finishes": list(E["finish"]), "extras": list(P.EXTRAS)}
+    for mat in MATERIALS:
+        m = {k: [] for k in ("inserts", "ply", "flute", "strength", "board_colour", "backing", "greyboard_mm", "wrap", "closure")}
+        m["carton_boards"] = {}
+        m["designs"] = sorted(c for c, d in H.designs.DESIGNS.items()      # a mono carton is a design with a card route
+                              if any(P.design_material(r) == mat for r in H.designs.materials_of(d))
+                              and (mat != "carton" or "card" in H.designs.materials_of(d)))
+        m["prints"] = ["none", "offset", "digital", "screen"] + (["flexo"] if mat == "corrugated" else [])
+        if mat == "rigid":
+            m.update(greyboard_mm=[float(g) for g in P.DEFAULT_RATE_CARD["rigid"]["greyboard"]], wrap=list(E["wrap"]),
+                     closure=list(E["closure"]), inserts=["none", *P.RIGID_INSERTS])
+        else:
+            m.update(inserts=[k for k in E["insert"] if k not in ("satin", "velvet")],
+                     strength=["standard", "medium", "heavy", "extra_heavy"], board_colour=list(E["board_colour"]))
+            if mat == "corrugated":
+                m.update(ply=[3, 5, 7], flute=list(E["flute"]))           # no flute is listed for 9 ply
+            else:
+                m.update(backing=list(E["backing"]),
+                         carton_boards={k: boards[k]["gsm"] for k in E["carton_board"] if k in boards})
+        out["materials"][mat] = m
+    return out
+
+
+@_route("GET", r"/api/find/catalogue")
+def catalogue(_, __, H):
+    return _catalogue(H)
 
 
 def _why(H, rc, sp, q):
@@ -227,8 +262,9 @@ def recommend(_, body, H):
     if changed:
         rest = {k: v for k, v in own.items() if k not in ENGINEERING}
         _compare(H, out, _recommend({**body, "fields": rest}, H), body.get("answers") or {})
-    out["limits"] = _limits(H, body, out)
-    out["scarce"] = _scarce(H, out, own)
+    real = bool(body.get("any_maker"))
+    out["limits"] = [] if real else _limits(H, body, out)
+    out["scarce"] = {} if real else _scarce(H, out, own)
     return out
 
 
@@ -343,6 +379,11 @@ def _recommend(body, H):
     mat = own.get("material")
     codes = _allowed(H, factories, mat)
     any_code = _allowed(H, factories)
+    real = bool(body.get("any_maker"))                    # real makers: any design the studio knows
+    if real:
+        every = _catalogue(H)["materials"]
+        any_code = {c for m in every.values() for c in m["designs"]}
+        codes = set(every[mat]["designs"]) if mat in every else set(any_code)
     if own.get("backing") == "card":                      # plain card: only designs that fold from one sheet
         codes, any_code = ({c for c in x if "card" in H.designs.materials_of(H.designs.get(c))} for x in (codes, any_code))
     pin = own.get("design") if own.get("design") in any_code else None
@@ -381,18 +422,24 @@ def _recommend(body, H):
                 "inserts": r.get("inserts")})
             eff.update({k: v for k, (v, _reason) in picks.items() if k not in own})
         sp = H.spec.pricing_spec(eff)
-        makers, built = _check(H, factories, sp)
+        makers, built = ([], _build(H, sp)[0]) if real else _check(H, factories, sp)
         return eff, sp, makers, built, trial["fields"]
 
     eff, sp, makers, built, fields = build({})
     note = None
-    if not any(m["can"] for m in makers) and eff.get("print_look") in ("logo", "full") and "print_method" not in own:
+    if real and "print_method" not in own:                    # never a process that box type doesn't use
+        runs = every[eff.get("material") or "corrugated"]["prints"]
+        if sp.get("print_method") not in (None, "none", *runs):
+            method = next((m for m in PRINTS_FOR.get(eff.get("print_look"), ()) if m in runs), None)
+            if method:
+                eff, sp, makers, built, fields = build({"print_method": method})
+    if not real and not any(m["can"] for m in makers) and eff.get("print_look") in ("logo", "full") and "print_method" not in own:
         for method in PRINTS_FOR[eff["print_look"]]:                # same look, a process a maker here runs
             trial = build({"print_method": method})
             if any(m["can"] for m in trial[2]):
                 eff, sp, makers, built, fields = trial
                 break
-    if not any(m["can"] for m in makers):                     # would a simpler box find a maker?
+    if not real and not any(m["can"] for m in makers):        # would a simpler box find a maker?
         relaxed = {}
         for k, v in RELAX:
             if k in own or eff.get(k) in (None, "none", v):
@@ -414,7 +461,7 @@ def _recommend(body, H):
         return {**_recommend({**body, "fields": rest}, H),
                 "design_problem": f"{H.designs.get(pin)['name']} can’t be made at this size. Pick another."}
     methods = () if "print_method" in own else PRINTS_FOR.get(eff.get("print_look"), ())
-    if methods:                                               # others may get the same look another way
+    if methods and not real:                                  # others may get the same look another way
         makers = [m if m["can"] else _any_process(H, r, rc, sp, methods)[0] for m, (r, rc) in zip(makers, factories)]
     kg = usecases.total_weight_g(entry, a) / 1000
     strength = _strength(H, eff, sp, kg)
@@ -424,7 +471,7 @@ def _recommend(body, H):
             "spec": sp, "usage": eff.get("usage"),
             "parts": _parts(H, e, eff, sp, a, own, kg), "strength": strength,
             "undrawable": undrawable,
-            "designs": _designs(H, e, eff, _allowed(H, factories, mat) - set(undrawable),
+            "designs": _designs(H, e, eff, (set(every[mat]["designs"]) if real else _allowed(H, factories, mat)) - set(undrawable),
                                 card=mat == "carton" and not _fluted(H, eff, sp)),
             "materials": [{"value": m, "label": H.pricing.MATERIAL_LABEL[m], "why": MATERIAL_WHY[m]}
                           for m in MATERIALS if m in offered["materials"]],

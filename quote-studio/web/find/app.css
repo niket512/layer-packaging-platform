@@ -89,9 +89,6 @@ input.qty { width: 88px; }
 .thumb { display: block; }
 .thumb .boxart { width: 100%; height: 100%; display: block; }
 .nowrap { white-space: nowrap; }
-.swatches { display: flex; flex-wrap: wrap; gap: 9px; }
-.swatches button { width: 26px; height: 26px; border-radius: 50%; border: 0; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .16); }
-.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
 
 /* ---------- thread ---------- */
 .col { max-width: 680px; margin: 0 auto; display: grid; gap: 14px; }
@@ -344,7 +341,6 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .picks .size input { width: 68px; min-width: 0; }
 .best { font-style: normal; font-size: 11.5px; font-weight: 700; color: var(--accent); background: var(--tint); border-radius: 6px; padding: 1px 7px; margin-left: 8px; }
 .alts button[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: #fbfbff; }
-.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--ink); }
 .trace { grid-template-columns: minmax(0, 1fr); }
 .ex > span:last-child { font-size: 13px; font-weight: 600; line-height: 1.4; }
 @media (min-width: 1000px) { .stage:not(.dieline-on) .view { flex: 0 1 460px; margin-block: auto; } }
@@ -356,3 +352,12 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .chosen + small.warn { font-size: 12px; color: var(--warn); background: var(--warn-soft); border-radius: 6px; padding: 1px 8px; }
 .alts small { font-size: 11px; color: var(--warn); }
 .acts.few { justify-content: flex-start; flex-wrap: wrap; }
+
+/* the real makers, as a list: what they state, what to ask, and the way to reach them */
+.card.results .list { list-style: none; margin: 0; padding: 0; display: grid; }
+.list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: start; padding: 11px 0; border-top: 1px solid var(--line); }
+.list b { font-size: 14.5px; }
+.list .sub, .list .ask, .list .warn { display: block; font-size: 12.5px; color: var(--mid); overflow-wrap: anywhere; }
+.list .warn { color: var(--warn); }
+.list a.btn { text-decoration: none; }
+.results a.link { color: var(--accent); font-weight: 700; text-decoration: none; }

@@ -6,11 +6,14 @@ import { boxArtViewer, drawBox } from '/shared/boxart.js';
 import { renderBrandDieline, rigidParts } from '/shared/dieline.js';
 import { esc, readImage } from '/shared/util.js';
 import { $, fmt, day, cm, loadCatalog, recommend, dielineFor, DESIGN_WORDS, CITIES, transit,
-  COLOURS, PRINTS, USAGE, EXTRAS, FEATURES, PRODUCTION } from './model.js';
+  PRINTS, USAGE, EXTRAS, FEATURES, PRODUCTION } from './model.js';
+import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count } from './directory.js';
+const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
 
 let catalog, designs, families, options;
 try {
-  const [c, d, o] = await loadCatalog();
+  const [c, d, o] = await loadCatalog(DEMO);
+  if (!DEMO) await loadMakers();
   catalog = c; options = o; families = d.families; designs = Object.fromEntries(d.designs.map(x => [x.code, x]));
 } catch (e) {
   $('thread').innerHTML = `<div class="hero"><h1>Can’t reach the server</h1><p>Start the server (python3 backend/server.py) and reload. ${esc(e.message)}</p></div>`;
@@ -22,7 +25,7 @@ const familyOf = k => familyList.find(f => f.key === k);
 const PICK_FAMILIES = familyList.map(f => f.key).filter(k => k !== 'insert');    // inserts are chosen under Print, not as the box
 const MATERIALS = ['corrugated', 'carton', 'rigid'].filter(m => options.materials[m]);
 const makes = (mat, code) => options.materials[mat]?.designs.includes(code);
-const ADVANCED = ['ply', 'flute', 'strength', 'board_colour', 'backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure',
+const ADVANCED = ['ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'inside_wrap', 'lam_sides', 'backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure',
   'print_method', 'print_colours', 'print_sides', 'finish', 'extras', 'features', 'insert'];
 const CARRIED = ['finish', 'extras', 'features', 'print_sides'];                  // survive a change of material
 const inFamily = k => Object.values(designs).filter(d => d.family === k && MATERIALS.some(m => makes(m, d.code)));
@@ -40,7 +43,7 @@ const EXAMPLES = [
 const FRESH = {
   phase: 'ask', view: 'brand', thread: [], text: '', product: null, answers: {}, f: {}, rec: null,
   sizeBy: null, sizeOf: 'item', typed: ['', '', ''], asked: null,
-  city: 'Mumbai', cityGiven: false, weeks: 0, colour: '#2D4F7C', logo: null, logoName: '',
+  city: 'Mumbai', cityGiven: false, days: 0, colour: '#2D4F7C', logo: null, logoName: '',
   unpicked: [], declined: [], asks: [], repeat: null, name: '', phone: '', seed: 0,
   makerId: null, stage: null, sampled: false, round: 1, checks: {}, note: '', step: 0, problem: '', monthly: null, factoryId: null,
 };
@@ -51,7 +54,7 @@ let orders = [{ id: 1, state: null }], current = 1, nextId = 2;
 const UI = { family: null, picking: false, show: '3d', closed: false, rigidTab: 'wrap', allDesigns: false, draft: null, workingUntil: 0 };
 // the settings behind each recommended line, all theirs to change
 const EDIT_KEYS = {
-  inner_dims: ['inner_dims'], material: ['material', 'backing', 'wrap', 'closure', 'board_colour'], insert: ['insert'],
+  inner_dims: ['inner_dims'], material: ['material', 'backing', 'wrap', 'closure', 'inside_wrap', 'board_colour', 'kraft_shade'], insert: ['insert'],
   print_method: ['print_method', 'print_colours', 'print_sides'],
   board: ['ply', 'flute', 'strength', 'carton_board', 'carton_gsm', 'greyboard_mm'],
 };
@@ -126,7 +129,7 @@ function switchProduct(id) {
 let seq = 0, pending = Promise.resolve(), busy = false;
 function refresh(follow = false) {
   const mine = ++seq; busy = true;
-  pending = recommend(structuredClone({ text: S.text, usecase: S.product, answers: S.answers, fields: S.f })).then(res => {
+  pending = recommend(structuredClone({ text: S.text, usecase: S.product, answers: S.answers, fields: S.f, any_maker: !DEMO })).then(res => {
     if (mine !== seq) return;
     S.rec = res; busy = false;
     S.product = res.product.id;
@@ -153,7 +156,7 @@ const printText = q => q.print_method && q.print_method !== 'none' ? `${E.print_
 /* which factories can take it. Order: how well the quantity suits their run, then delivery date. Never price. */
 const mix = text => [...text].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 function match() {
-  const need = S.weeks && S.cityGiven ? S.weeks * 7 : Infinity, ok = [], out = [];
+  const need = S.days && S.cityGiven ? S.days : Infinity, ok = [], out = [];
   for (const q of S.rec?.makers || []) {
     if (S.repeat && q.id !== S.repeat.maker) continue;                  // a reorder goes back to the same factory
     if (S.declined.includes(q.id)) out.push([q, 'Turned this order down']);
@@ -243,9 +246,9 @@ function parse(text) {
   const qty = rest.match(/\b(\d+(?:\.\d+)?)\s*k\b|\b(\d{2,6})\b(?!\s*(?:ml|gsm|gm?|grams?|kg|mm|cm|weeks?|days?|colou?rs?)\b)/);
   if (qty) got.quantity = qty[1] ? Math.round(qty[1] * 1000) : +qty[2];
   const ply = t.match(/([357])\s*[- ]?ply/); if (ply) got.ply = +ply[1];
-  const weeks = t.match(/(\d{1,2})\s*(week|wk|month)/);
-  if (weeks) got.weeks = weeks[2] === 'month' ? +weeks[1] * 4 : +weeks[1];
-  if (/no rush|no hurry|no deadline/.test(t)) got.weeks = 0;
+  const soon = t.match(/(\d{1,3})\s*(day|week|wk|month)/);
+  if (soon) got.days = +soon[1] * ({ day: 1, month: 30 }[soon[2]] || 7);
+  if (/no rush|no hurry|no deadline|flexible/.test(t)) got.days = 0;
   const city = CITIES.find(c => t.includes(c.toLowerCase())) || (/bangalore/.test(t) ? 'Bengaluru' : /bombay/.test(t) ? 'Mumbai' : null);
   if (city) got.city = city;
   const colour = [[/\bblack\b|\bink\b|\bnavy\b/, '#172036'], [/\bblue\b/, '#2D4F7C'], [/\brust\b|\bred\b|\borange\b/, '#b94508'], [/\bgreen\b/, '#17794F'], [/\bpink\b|\bblush\b/, '#E7A1A1']].find(([r]) => r.test(t));
@@ -277,7 +280,7 @@ function apply(got) {
   if (got.count) S.answers.count = got.count;
   if (got.fragility) S.answers.fragility = got.fragility;
   if (got.city !== undefined) { S.city = got.city; S.cityGiven = true; }
-  for (const k of ['weeks', 'colour']) if (got[k] !== undefined) S[k] = got[k];
+  for (const k of ['days', 'colour']) if (got[k] !== undefined) S[k] = got[k];
 }
 /* ask for what's missing; recommend once we have it */
 function begin() {
@@ -316,7 +319,7 @@ const boxesField = () => `<label class="${S.f.quantity ? '' : 'guess'}"><span>Bo
 /* what every buyer knows, asked right with the makers */
 const orderInputs = () => `<div class="inputs">${boxesField()}
     <label class="${S.cityGiven ? '' : 'guess'}"><span>Deliver to</span><select id="q-city" data-city>${cityOptions()}</select></label>
-    <label><span>Needed within</span><select id="q-weeks" data-weeks>${[[0, 'No rush'], [3, '3 weeks'], [4, '4 weeks'], [6, '6 weeks']].map(([v, n]) => `<option value="${v}" ${S.weeks === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>`;
+    <label><span>Needed within</span><select id="q-days" data-days>${[...new Set([0, 10, 15, 30, S.days])].sort((a, b) => a - b).map(v => `<option value="${v}" ${S.days === v ? 'selected' : ''}>${v ? `${v} days` : 'Flexible'}</option>`).join('')}</select></label></div>`;
 /* the answers it rests on, still editable; amber is our estimate */
 function inputs() {
   const r = S.rec, state = sizeState(), v = question('variant');
@@ -339,14 +342,17 @@ const fluted = () => material() === 'corrugated' || (material() === 'carton' && 
 function pickList(k, list, label, current = val(k), name = k) {
   return `<select id="f-${k}" data-field="${k}" aria-label="${name}">${list.map(v => `<option value="${v}" ${String(current) === String(v) ? 'selected' : ''}>${esc(label(v))}</option>`).join('')}</select>`;
 }
+const choose = (k, unset, name) => pickList(k, Object.keys(E[k]), v => E[k][v], val(k) || unset, name);
+const LAMINATED = ['matte_lam', 'gloss_lam', 'soft_touch', 'thermal', 'pet_lam'];
 /* the value of each line, changed where you read it */
 function control(key) {
   const mat = material(), o = options.materials[mat];
   if (key === 'inner_dims') return `<div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="e-size${i}" data-draft="${i}" type="number" inputmode="decimal" min="1" max="100" step="0.5" value="${esc(UI.draft?.[i] ?? +(dims()[i] / 10).toFixed(1))}" enterkeyhint="done" aria-label="${n} inside, cm">`).join('<span>×</span>')}<span>cm</span></div>`;
   if (key === 'material') return pickList('material', S.rec.materials.map(m => m.value), v => E.material[v], mat, 'Material')
     + (mat === 'carton' && o.backing.length > 1 ? pickList('backing', o.backing, v => E.backing[v], val('backing'), 'Backing') : '')
-    + (mat === 'rigid' ? pickList('wrap', o.wrap, v => E.wrap[v], val('wrap'), 'Wrap') + pickList('closure', o.closure, v => E.closure[v], val('closure'), 'Closure')
-      : fluted() ? pickList('board_colour', o.board_colour, v => E.board_colour[v], val('board_colour') || 'kraft', 'Board colour') : '');
+    + (mat === 'rigid' ? pickList('wrap', o.wrap, v => E.wrap[v], val('wrap'), 'Wrap') + pickList('closure', o.closure, v => E.closure[v], val('closure'), 'Closure') + (DEMO ? '' : choose('inside_wrap', 'none', 'Inside'))
+      : fluted() ? pickList('board_colour', o.board_colour, v => E.board_colour[v], val('board_colour') || 'kraft', 'Board colour')
+        + (!DEMO && (val('board_colour') || 'kraft') === 'kraft' ? choose('kraft_shade', 'natural', 'Kraft shade') : '') : '');
   if (key === 'board') {
     if (mat === 'rigid') return pickList('greyboard_mm', o.greyboard_mm, v => `${v} mm greyboard`, val('greyboard_mm'), 'Greyboard');
     if (!fluted()) {
@@ -368,8 +374,8 @@ function control(key) {
 function lookRows() {
   const chip = (k, v, label) => press('toggle', `${k}:${v}`, (val(k) || []).includes(v), label);
   const noPrintLine = !S.rec.parts.some(p => p.key === 'print_method');
-  return `<div><dt>Finish</dt><dd>${pickList('finish', options.finishes, v => v === 'none' ? 'No finish' : E.finish[v], val('finish') || 'none', 'Finish')}
-      ${look_() === 'full' ? `<div class="swatches">${COLOURS.map(([c, n]) => press('colour', c, S.colour === c, '', '', `style="background:${c}" aria-label="${n}"`)).join('')}</div>` : ''}${cost('finish', ...(noPrintLine ? ['print_method'] : []))}</dd></div>
+  return `<div><dt>Finish</dt><dd>${pickList('finish', options.finishes, v => v === 'none' ? 'No finish' : E.finish[v], val('finish') || 'none', 'Finish')}${!DEMO && material() === 'carton' && LAMINATED.includes(val('finish')) ? choose('lam_sides', 'outside', 'Lamination sides') : ''}
+      ${cost('finish', ...(noPrintLine ? ['print_method'] : []))}</dd></div>
     <div><dt>Add-ons</dt><dd><div class="seg">${options.extras.map(v => chip('extras', v, EXTRAS[v])).join('')}${Object.keys(FEATURES).map(v => chip('features', v, FEATURES[v])).join('')}</div>${cost('extras', 'features')}</dd></div>`;
 }
 const factories = n => n ? `${n} factor${n > 1 ? 'ies' : 'y'}` : 'No factory';
@@ -436,7 +442,7 @@ const CARDS = {
     const chips = (key, list, current) => `<div class="seg">${list.map(o => press('need', `${key}:${o.id}`, String(current) === String(o.id), esc(o.label))).join('')}</div>`;
     const ask = {
       size: sizeField,
-      quantity: () => block('How many boxes?', `<div class="seg">${[300, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`),
+      quantity: () => block('How many boxes?', `<div class="seg">${[250, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`),
       print_look: () => block('How should it be printed?', chips('print_look', asChoices(PRINTS), S.f.print_look)),
     };
     const show = Object.keys(NEEDS).filter(k => S.asked?.includes(k) || miss.includes(k));
@@ -466,11 +472,12 @@ const CARDS = {
   results() {
     if (S.phase !== 'results') return '';
     if (!S.rec) return `<div class="card"><p class="muted">Working out your box…</p></div>`;
+    if (!DEMO) return realMakers();
     const { shown, out, can } = match();
     if (!shown.length) return S.repeat ? cantRepeat(out) : nobody(out);
     const when = orderInputs();
     const head = S.repeat ? 'Your factory' : `${can} of ${S.rec.makers.length} factories can make it`;
-    const few = !S.repeat && can === 1 && fixes() ? `<div class="acts few">${fixes()}${S.weeks ? btn('fixDate', 'Drop the deadline', 'ghost sm') : ''}</div>` : '';
+    const few = !S.repeat && can === 1 && fixes() ? `<div class="acts few">${fixes()}${S.days ? btn('fixDate', 'Drop the deadline', 'ghost sm') : ''}</div>` : '';
     if (!S.cityGiven) return `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b></div>${few}${when}<p class="small muted">Choose a city to see ${can > 1 ? 'them' : 'it'}.</p></div>`;
     const sameBoard = shown.every(q => boardText(q) === boardText(shown[0])), tag = tags(shown);
     return `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b>${!S.repeat && can > shown.length ? `<span>${shown.length} shown, by run size and date</span>` : ''}</div>
@@ -511,6 +518,63 @@ const CARDS = {
   },
 };
 
+/* the real makers: nothing is sent from here, each message goes from their own WhatsApp */
+function search() {
+  const sp = spec(), extras = [...(val('extras') || []), ...(val('features') || [])], fluted = !!S.rec.strength;   // only fluted boxes have a strength figure
+  const types = typesFor({ family: design().family, code: val('design'), material: val('material') || sp.material, fluted });
+  return { types, qty: qty(), print: look_() === 'none' ? null : val('print_method') || sp.print_method,
+    finishes: [val('finish'), ...extras].filter(f => f && f !== 'none'), ply: fluted ? +(val('ply') || sp.ply) : 0,
+    need: S.days || Infinity, travel: transit(S.city) };
+}
+function message(m, q) {
+  const sp = spec(), [one] = TYPE_WORDS[q.types[0]];
+  const rigid = (val('material') || sp.material) === 'rigid';
+  const chosen = ['material', 'board', 'insert'].map(part).filter(p => p && p.value)
+    .map(p => `• ${p.label}: ${p.value}${p.spec ? ` · ${p.spec}` : ''}`);
+  const also = [rigid && val('wrap') ? `• Wrap: ${E.wrap[val('wrap')]}` : '', rigid && val('closure') && val('closure') !== 'none' ? `• Closure: ${E.closure[val('closure')]}` : '',
+    rigid && val('inside_wrap') && val('inside_wrap') !== 'none' ? `• Inside: ${E.inside_wrap[val('inside_wrap')]}` : '',
+    !rigid && val('kraft_shade') && val('kraft_shade') !== 'natural' ? `• Kraft shade: ${E.kraft_shade[val('kraft_shade')]}` : '',
+    val('lam_sides') === 'both' ? '• Lamination: both sides' : ''].filter(Boolean);
+  return [`Hi ${m.name} team, I found you on ${PAGE}`, 'I’d like a quote for custom boxes:',
+    `• Box: ${design().name} (${one})`, `• Quantity: ${fmt(q.qty)}`,
+    `• Inside size: ${cm(dims())}${sizeState() === 'sample' ? ' (I’ll send one item to measure)' : ''}`,
+    ...chosen, ...also, `• Printing: ${q.print ? `${E.print_method[q.print].split(',')[0]}` : 'none'}`,
+    ...(q.finishes.length ? [`• Finish: ${q.finishes.map(f => E.finish[f] || EXTRAS[f] || FEATURES[f] || f).join(', ')}`] : []),
+    `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
+    'Please share your rate per box, any die charge, your minimum order and lead time.'].join('\n');
+}
+const about = f => f.stated ? fmt(f.v) : `~${fmt(f.v)} est.`;
+const days = l => {
+  const a = l?.lo ?? l?.hi, b = l?.hi ?? l?.lo;
+  return a == null ? 'Ask' : `${a === b ? a : `${a}–${b}`} days${l.stated ? '' : ' est.'}`;
+};
+function makerRow({ m, moq, ask, confirmed }, q) {
+  const contact = m.whatsapp ? `<a class="btn sm" target="_blank" rel="noopener" href="https://wa.me/91${m.whatsapp}?text=${encodeURIComponent(message(m, q))}">WhatsApp</a>`
+    : m.phone ? `<a class="btn sm" href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
+  const facts = [esc(m.area), moq ? `min ${about(moq)}` : '', m.lead && days(m.lead) !== 'Ask' ? days(m.lead) : '', m.rating ? `${m.rating} ★ (${m.reviews})` : '',
+    m.website ? `<a class="link" target="_blank" rel="noopener" href="${esc(m.website)}">Website</a>` : ''].filter(Boolean).join(' · ');
+  return `<li><div><b>${esc(m.name)}</b>${confirmed ? '<em class="best">Fits all they state</em>' : ''}<span class="sub">${facts}</span>
+    ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
+    ${ask.length ? `<span class="ask">Ask: ${esc(ask.join(', '))}</span>` : ''}</div>${contact}</li>`;
+}
+const LIST = 20;
+function realMakers() {
+  const q = search(), { fits, hidden } = findMakers(q), [, many] = TYPE_WORDS[q.types[0]];
+  const why = [[hidden.type, `don’t list ${many}`], [hidden.moq.length, `need more than ${fmt(q.qty)}`], [hidden.late, 'state a longer lead time']]
+    .filter(([n]) => n).map(([n, text]) => `${n} ${text}`).join(' · ');
+  const least = hidden.moq.length ? Math.min(...hidden.moq) : 0;
+  const fix = fits.length > 2 ? '' : `<div class="acts few">${least ? btn('need', `Make it ${fmt(least)}`, 'ghost sm', `quantity:${least}`) : ''}${S.days ? btn('fixDate', 'Drop the deadline', 'ghost sm') : ''}</div>`;
+  const head = fits.length ? `${fits.length} of ${count()} box makers may fit` : 'No maker on the list fits this';
+  const open = `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>${fix}${orderInputs()}`;
+  if (!S.cityGiven) return `${open}<p class="small muted">${fits.length ? 'Choose a city to see them.' : why}</p></div>`;
+  return `${open}
+    ${S.city === 'Bengaluru' || !fits.length ? '' : `<p class="small warn-line">These makers are around Bengaluru. Ask about freight to ${esc(S.city)}.</p>`}
+    ${fits.length ? `<p class="small muted">WhatsApp opens with your box written out; you press send.</p>
+      <ol class="list">${fits.slice(0, LIST).map(f => makerRow(f, q)).join('')}</ol>
+      <div class="acts">${btn('download', 'Download the dieline to attach', 'ghost sm')}</div>` : ''}
+    <p class="small muted">${why ? `Not shown: ${why}. ` : ''}<a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}&qty=${q.qty}">See the full list</a></p></div>`;
+}
+
 /* who it's from: sending is the one deliberate tap */
 function sendForm() {
   const n = picked().length;
@@ -527,7 +591,7 @@ function nobody(out) {
   return `<div class="card results"><div class="card-h"><b>Nobody can make exactly this</b></div>
     ${orderInputs()}
     <p>${top.map(([w, n]) => `${esc(w)} <span class="muted">· ${n} factor${n > 1 ? 'ies' : 'y'}</span>`).join('<br>') || 'No factory is available for this box.'}</p>
-    <div class="acts">${fixes() || (extra ? btn('fixPicks', 'Use our recommendation', 'ghost') : '')}${S.weeks ? btn('fixDate', 'Drop the deadline', 'ghost') : ''}</div></div>`;
+    <div class="acts">${fixes() || (extra ? btn('fixPicks', 'Use our recommendation', 'ghost') : '')}${S.days ? btn('fixDate', 'Drop the deadline', 'ghost') : ''}</div></div>`;
 }
 function cantRepeat(out) {
   return `<div class="card results"><div class="card-h"><b>Your factory can’t make this change</b></div>
@@ -596,7 +660,7 @@ function factoryPage() {
   const rows = [['Design', `${design().name} (${val('design')})`], ['Inside', sizeState() === 'sample' ? `About ${cm(dims())}, measure their sample` : cm(dims())], ['Quantity', fmt(qty())],
     ['Made of', part('material')?.value], ['Board', boardText(m)], ['Print', `${PRINTS[look_()]} (${printText(m)})`],
     ['Finish', E.finish[val('finish') || 'none']], ['Extras', touches.join(', ') || 'None'],
-    ['Deliver to', S.city], ['Needed', S.weeks ? day(S.weeks * 7) : 'No rush']];
+    ['Deliver to', S.city], ['Needed', S.days ? day(S.days) : 'Flexible']];
   return `<div class="col">
     <div class="seg">${S.asks.map(a => press('asMaker', a.id, a.id === m.id, esc(a.q.name))).join('')}</div>
     <div class="card"><div class="card-h"><b>${head}</b><span>factory view</span></div><p>${sub}</p>
@@ -609,7 +673,7 @@ function factoryPage() {
 
 /* ---------- the box: 3D, dieline and every variable ---------- */
 function look() {
-  const print = look_(), board = val('board_colour') === 'white' ? 'white' : 'kraft';
+  const print = look_(), board = val('board_colour') === 'white' ? 'white' : ({ golden: 'golden', black: '#2B2B2B', coloured: '#A8433A' })[val('kraft_shade')] || 'kraft';
   const colour = print === 'full' ? S.colour : material() === 'rigid' ? (val('wrap') === 'kraft' ? 'kraft' : 'white') : board;
   return { colour, logo: print === 'none' ? null : S.logo, logoText: print !== 'none' && !S.logo ? 'YOUR LOGO' : null,
     finish: val('finish') || 'none', title: design().name, sw: 0.7 };
@@ -678,6 +742,7 @@ function statusOf(s) {
   const prices = s.asks.filter(a => a.status === 'confirmed' || a.status === 'changed').length;
   if (s.phase === 'quotes' && s.asks.every(a => a.status === 'declined')) return 'Everyone declined';
   if (s.phase === 'results' && !s.cityGiven) return 'Pick a city';
+  if (s.phase === 'results' && !DEMO) return 'Makers found';
   return s.phase === 'quotes' && prices ? `${prices} can make it` : STATUS[s.phase];
 }
 const titleOf = s => s.phase === 'ask' ? 'New box' : s.rec && !s.rec.product.generic ? s.rec.product.label
@@ -844,7 +909,6 @@ const ACT = {
   },
   allDesigns: () => { UI.allDesigns = !UI.allDesigns; render(); },
   toggle: v => { const [k, x] = v.split(':'); const now = val(k) || []; setField(k, now.includes(x) ? now.filter(y => y !== x) : [...now, x]); },
-  colour: v => { S.colour = v; render(); },
   download: () => {
     if (!geo) return;
     const a = document.createElement('a');
@@ -862,7 +926,7 @@ const ACT = {
     UI.draft = null; specChanged();
   },
   findOthers: () => { S.repeat = null; S.unpicked = []; render(true); },
-  fixDate: () => { S.weeks = 0; render(true); },
+  fixDate: () => { S.days = 0; render(true); },
   fixPicks: () => { [...ADVANCED, 'material'].forEach(k => delete S.f[k]); specChanged(); },
   send: () => {
     if (!hasDesign() || !sizeOk() || !picked().length) return;
@@ -964,7 +1028,7 @@ document.addEventListener('change', async e => {
   }
   if (t.dataset.num === 'quantity') { const v = Math.round(+t.value); if (v > 0) setField('quantity', Math.min(1000000, v)); return; }
   if (t.dataset.city !== undefined) { if (!t.value) return; S.city = t.value; S.cityGiven = true; t.blur(); return render(); }
-  if (t.dataset.weeks !== undefined) { S.weeks = +t.value; t.blur(); return render(); }
+  if (t.dataset.days !== undefined) { S.days = +t.value; t.blur(); return render(); }
   if (t.id !== 'logo' || !t.files[0]) return;
   try {
     const img = await readImage(t.files[0], 800);

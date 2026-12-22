@@ -59,6 +59,19 @@ class FindMarket(unittest.TestCase):
         for word in (b'"per_box"', b'price', b'_inr', "₹".encode()):
             self.assertNotIn(word, raw)
 
+    def test_real_makers_can_be_asked_for_anything_the_studio_knows(self):
+        cat = json.loads(self.call("/api/find/catalogue")[1])
+        self.assertIn("soft_touch", cat["finishes"])
+        self.assertIn("magnet_ribbon", cat["materials"]["rigid"]["closure"])
+        raw = self.call("/api/find/recommend",
+                        {"text": "300 rigid gift hamper boxes", "any_maker": True,
+                         "fields": {"material": "rigid", "closure": "magnet_ribbon", "finish": "soft_touch"}})[1]
+        out = json.loads(raw)
+        self.assertEqual((out["spec"]["closure"], out["spec"]["finish"]), ("magnet_ribbon", "soft_touch"))
+        self.assertEqual((out["makers"], out["limits"], out["scarce"]), ([], [], {}))     # the page matches them
+        self.assertIn(out["spec"]["print_method"], cat["materials"]["rigid"]["prints"])
+        for word in (b'"per_box"', b'price', b'_inr', "₹".encode()):
+            self.assertNotIn(word, raw)
 
 if __name__ == "__main__":
     unittest.main()
