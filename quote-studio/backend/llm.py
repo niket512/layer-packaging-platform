@@ -3,6 +3,7 @@
 Config (quote-studio/.env or environment):
   OPENAI_API_KEY   required for the LLM; without it the chat runs on rules only
   OPENAI_MODEL     default gpt-4.1-mini (must support images and JSON mode)
+  OPENAI_READ_MODEL default gpt-4.1: reads a brand's own files at /find/ (the smaller model picks wrong designs)
   OPENAI_BASE_URL  default https://api.openai.com/v1
   SSL_CERT_FILE    CA bundle; on macOS one is built from the keychain (office TLS interception)
 
@@ -108,7 +109,7 @@ class LLMError(Exception):
 LAST = {}                                          # the last call's model and token usage (vision.py logs it)
 
 
-def chat_json(messages, max_tokens=600, timeout=60, temperature=None):
+def chat_json(messages, max_tokens=600, timeout=60, temperature=None, use=None):
     """Send messages, return the parsed JSON object the model replies with. temperature: None = the model's default."""
     if not key():
         raise LLMError("no OPENAI_API_KEY")
@@ -123,7 +124,7 @@ def chat_json(messages, max_tokens=600, timeout=60, temperature=None):
     t0 = time.time()
     base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     tried, last = [], ""
-    for m in [model(), os.environ.get("OPENAI_FALLBACK_MODEL", "gpt-4o-mini")]:
+    for m in [use or model(), os.environ.get("OPENAI_FALLBACK_MODEL", "gpt-4o-mini")]:
         if m in tried:
             continue
         tried.append(m)

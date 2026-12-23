@@ -155,7 +155,7 @@ Tests: `QS_QUIET=1 python3 -m unittest discover -s backend/tests -v`
 - `FRAME_ANCESTORS`: who may put the brand studio in an iframe (default `'self' https://snaplogo.in https://www.snaplogo.in https://*.lovable.app https://*.lovableproject.com`). It is sent as `Content-Security-Policy: frame-ancestors …` on `/b/<slug>` and `/brand/`; the workspace and console allow only `'self'`. No `X-Frame-Options` is sent.
 - `AI_CAP_VISITOR_DAY` (40), `AI_CAP_VISITOR_PHOTOS_DAY` (10), `AI_CAP_GLOBAL_DAY` (1500): daily AI calls (India time) per visitor, of which with photos, and for everyone. Over a cap the chat answers on rules only, a photo on its own gets "We've read a lot of photos today. Type what you ship and we'll carry on.", and an `ai_capped` event is logged. `0` switches a cap off. Counted in `ai_usage`.
 - Review asks for no contact details: Send opens WhatsApp, so the factory gets the brand's number there (`REQUIRE_CONTACT` is no longer read). `SEED_ONLY_DEMO=1`: see below.
-- `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_FALLBACK_MODEL`, `OPENAI_BASE_URL`: the AI (see above).
+- `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_READ_MODEL` (files sent at `/find/`; default `gpt-4.1`), `OPENAI_FALLBACK_MODEL`, `OPENAI_BASE_URL`: the AI (see above).
 
 **Admin key.** Send it as the `X-Admin-Key` header (or `Authorization: Bearer …`, or `?key=` for a quick look). The factory workspace and the console ask for it once (`web/shared/admin.js`) and keep it in this browser's localStorage; opening `/maker/?key=…` saves it and removes it from the address bar. Brand routes (briefs, ask, product, board, look, review, catalog, designs, the factory list, events) stay public. `/api/health` is public but shows only `ok`, `llm` and `model` without the key.
 

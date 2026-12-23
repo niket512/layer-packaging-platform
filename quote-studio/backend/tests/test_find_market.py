@@ -11,14 +11,17 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from unittest import mock
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import analytics  # noqa: E402
 import db  # noqa: E402
+import designs  # noqa: E402
 import find_market  # noqa: E402
 import llm  # noqa: E402
+import pricing  # noqa: E402
 import server  # noqa: E402
 
 
@@ -220,6 +223,12 @@ class FindMarket(unittest.TestCase):
         self.assertEqual((guessed["type"], guessed["size_mm"]), (None, None))
         sketch = {"size_mm": [140, 115, 55], "size_printed": True}          # no PDF: the brand types the size
         self.assertIsNone(find_market._clean_read(sketch, False)["size_mm"])
+        # a design and material are kept only where the studio's own lists agree on them
+        for said, kept in ((("R-LID", "corrugated"), ("R-LID", "rigid")), (("0217", "carton"), ("0217", "carton")),
+                           (("0217", None), ("0217", None)), (("castle", "carton"), (None, "carton")),
+                           (("0930", "wood"), (None, None))):
+            out = find_market._read_design(SimpleNamespace(designs=designs, pricing=pricing), *said)
+            self.assertEqual(out, kept, said)
         with mock.patch.object(llm, "available", return_value=False):
             off = self.call("/api/find/read", {"files": [{"data_url": pdf}]})[1]
             self.assertEqual(json.loads(off), {"read": None, "why": "off"})
