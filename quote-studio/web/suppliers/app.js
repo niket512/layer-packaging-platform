@@ -8,7 +8,7 @@ import { $, fmt, loadCatalog, readFiles, PRINTS, USED, UNITS, EXTRAS, FEATURES }
 import { typesFor, loadMakers, findMakers, maker, recordContact } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
-import { track, trackVisit } from '/find/track.js';
+import { track, trackVisit, sendNow } from '/find/track.js';
 import { WA_ICON, contactTag, portfolioLink, shotsOf, facts, whoHead, typesOf, cardBody, profileRows } from '/find/card.js';
 
 const HERE = 'https://studio.snaplogo.in/suppliers/';
@@ -30,7 +30,7 @@ const asked = new URLSearchParams(location.search).get('made');
 let filter = 'all', find = '';
 const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '' };
 const need = structuredClone(BLANK);
-let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false;
+let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
@@ -227,7 +227,7 @@ function seen(id) {
   store('suppliers.contacted', contacted);
   drawSide();
 }
-const reached = (how, id) => { recordContact(how, id, { box: how === 'whatsapp' ? need.made : filter === 'all' ? null : filter, qty: how === 'whatsapp' ? +need.qty || null : null, city: null }); seen(id); };
+const reached = (how, id) => { if (how === 'whatsapp') went = true; recordContact(how, id, { box: how === 'whatsapp' ? need.made : filter === 'all' ? null : filter, qty: how === 'whatsapp' ? +need.qty || null : null, city: null }); seen(id); };
 
 const askFor = kind => `Show ${kind === 'all' ? 'all ' : ''}${wordFor(kind)} manufacturers in Bengaluru`;
 
@@ -336,7 +336,7 @@ function redraw() {
 const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
 
 function ask(id) {
-  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false;
+  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
   if (filter in KINDS && need.made !== filter) { need.made = filter; need.design = null; }      // the list they came from
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
@@ -344,6 +344,14 @@ function ask(id) {
     const body = $('need').querySelector('.ask-body');
     if (body) body.innerHTML = '<p>Couldn’t load the box options. Close this and try again.</p>';
   });
+}
+
+/* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
+const unanswered = () => missing().map(([k]) => k).join(' ');
+function leftPanel() {
+  if (went || sending) return;                               // they reached WhatsApp, or are on their way
+  went = true;                                               // once for each time the panel is opened
+  track('find_click', { act: 'left', v: unanswered() });
 }
 
 /* ---------- the message ---------- */
@@ -358,6 +366,7 @@ function rows() {
 function send() {
   if (sending) return;
   if (stillNeeded().length) {
+    track('find_click', { act: 'blocked', v: unanswered() });
     pointing = true; point();
     $('need').querySelector('.ask-q.left')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return toast(`Still needed: ${stillNeeded().join(', ')}`);
@@ -464,7 +473,8 @@ $('composer').addEventListener('submit', e => {
 });
 $('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } });
 $('need').addEventListener('toggle', e => { if (e.target.classList?.contains('more')) moreOpen = e.target.open; }, true);
-$('need').addEventListener('close', () => { if (turns.length && !reading) draw(); });
+$('need').addEventListener('close', () => { leftPanel(); if (turns.length && !reading) draw(); });
+addEventListener('pagehide', () => { if ($('need').open) { leftPanel(); sendNow(); } });     // or the page is closed on it
 for (const id of ['need', 'profile']) $(id).addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
 

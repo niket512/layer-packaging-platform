@@ -261,6 +261,27 @@ class FindMarket(unittest.TestCase):
         self.assertEqual(totals(page="suppliers")["clicks"] - mine["clicks"], 1)
         self.assertEqual(totals()["clicks"], theirs["clicks"])
 
+    def test_the_admin_page_says_which_question_stops_people_in_the_whatsapp_panel(self):
+        def send(who, *events):
+            self.call("/api/events", {"anon_id": f"a-panel-{who}", "session_id": f"f-panel-{who}", "events": [
+                {"event_id": f"panel-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
+                for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0"})
+        ask = ("find_click", {"act": "ask", "v": "2"})
+        clicks = find_report.report({"days": "0", "page": "suppliers"})["totals"]["clicks"]
+        send("gives-up", ask, ("find_click", {"act": "blocked", "v": "size print"}), ("find_click", {"act": "left", "v": "size"}))
+        send("gets-there", ask, ("find_click", {"act": "blocked", "v": "size"}),
+             ("maker_contact", {"maker_id": 2, "how": "whatsapp"}))
+        send("changes-mind", ask, ("find_click", {"act": "left", "v": ""}))
+        d = find_report.report({"days": "0", "page": "suppliers"})
+        rows = {s["what"]: (s["tapped"], s["closed"], s["stopped"]) for s in d["stops"]}
+        self.assertEqual(rows, {"Size": (2, 1, 1), "Print": (1, 0, 1), "All answered, not sent": (0, 1, 1)})
+        self.assertEqual(d["stops"][0]["what"], "Size")
+        self.assertEqual(d["totals"]["clicks"] - clicks, 3)                    # only the three that opened the panel
+        steps = [s["text"] for j in d["journeys"] for s in j["steps"]]
+        self.assertIn("Tapped Open WhatsApp, still needed: size, print", steps)
+        self.assertIn("Closed the WhatsApp panel with everything filled", steps)
+        self.assertEqual(find_report.report({"days": "0"})["stops"], [])         # /find/ has no such panel
+
     def test_a_tap_with_no_visit_is_a_tap_but_not_a_visit(self):
         before = find_report.report({"days": "0"})["totals"]
         self.call("/api/events", {"anon_id": "a-before-visits", "events": [

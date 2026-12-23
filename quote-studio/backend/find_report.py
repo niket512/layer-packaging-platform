@@ -1,5 +1,6 @@
 """GET /api/admin/find: the box marketplace (/find/, or /suppliers/ with page=suppliers) for /admin/marketplace/: visits, taps, suppliers listed and
 contacted. Built from the events web/find/track.js sends (path "find"). Behind the admin key (server.py).
+On /suppliers/ also the questions left unanswered in the WhatsApp panel ("stops").
 
 A WhatsApp, call or website tap saved before visits were counted (no session) is in the tap and supplier numbers,
 not in the visit ones.
@@ -31,6 +32,9 @@ CLICKS = {
     "link": "See the full list", "rigidTab": "Rigid dieline sheet", "pantone": "Pantone colour", "homeCity": "Use Bengaluru",
 }
 HOW = {"whatsapp": "WhatsApp", "call": "Call", "website": "Website"}
+# the WhatsApp panel's questions; "blocked" = tapped Open WhatsApp with some unanswered, "left" = closed it without sending
+QUESTIONS = {"made": "Material", "design": "Box type", "size": "Size", "qty": "How many boxes", "print": "Print"}
+STOPPED = {"blocked": ("tapped", "Tapped Open WhatsApp"), "left": ("closed", "Closed the WhatsApp panel")}
 JOURNEYS = 40
 
 
@@ -90,6 +94,7 @@ def report(query):
     visitors, visits, clicks, sup, daily, looked, sources, devices = set(), {}, {}, {}, {}, {}, {}, {}
     totals = {"clicks": 0, "lists": 0, "shown": 0, "profiles": 0, "whatsapp": 0, "call": 0, "website": 0}
     lists = set()
+    stops, opened, reached = {}, set(), set()
 
     def supplier(mid):
         return sup.setdefault(mid, {"id": mid, "name": makers.get(mid, f"#{mid}"), "shown": 0, "instant": 0, "profile": 0,
@@ -107,7 +112,7 @@ def report(query):
         d = daily.setdefault(day, {"day": day, "visitors": set(), "suppliers": set(), "whatsapp": 0})
         key = r["session_id"]
         v = {"visitor": vid, "start": ts, "end": ts, "device": None, "source": None,
-             "started": False, "saw": False, "contacted": False, "steps": []}
+             "started": False, "saw": False, "contacted": False, "whatsapp": False, "steps": []}
         if key:                                           # taps from before visits were counted have none
             v = visits.setdefault(key, v)
         v["end"] = ts
@@ -120,6 +125,14 @@ def report(query):
             v["source"] = v["source"] or src
             v["device"] = v["device"] or p.get("device")
             step = "Arrived"
+        elif name == "find_click" and str(p.get("act") or "") in STOPPED:     # not counted as a tap
+            column, step = STOPPED[str(p["act"])]
+            left = [QUESTIONS[k] for k in str(p.get("v") or "").split() if k in QUESTIONS]
+            for q in left or ["All answered, not sent"]:
+                w = stops.setdefault(q, {"tapped": set(), "closed": set(), "visits": []})
+                w[column].add(vid)
+                w["visits"].append((vid, v))
+            step += f", still needed: {', '.join(left).lower()}" if left else " with everything filled"
         elif name == "find_click":
             totals["clicks"] += 1
             act = str(p.get("act") or "")
@@ -128,6 +141,8 @@ def report(query):
             c = clicks.setdefault(step, {"what": step, "taps": 0, "visitors": set()})
             c["taps"] += 1
             c["visitors"].add(vid)
+            if act == "ask":
+                opened.add(vid)
             if act == "profile" and str(p.get("v") or "").isdigit():
                 totals["profiles"] += 1
                 supplier(int(p["v"]))["profile"] += 1
@@ -160,6 +175,8 @@ def report(query):
             totals[how] += 1
             if how == "whatsapp":
                 d["whatsapp"] += 1
+                v["whatsapp"] = True
+                reached.add(vid)
             if mid is not None:
                 s = supplier(mid)
                 s[how] += 1
@@ -190,6 +207,11 @@ def report(query):
                              key=lambda w: (-w["lists"], w["what"])),
         "sources": sorted(({"name": k, "visits": n} for k, n in sources.items()), key=lambda x: -x["visits"]),
         "devices": sorted(({"name": k, "visits": n} for k, n in devices.items()), key=lambda x: -x["visits"]),
+        "panel": {"opened": len(opened), "reached": len(opened & reached)},
+        # "stopped": of those people, the ones whose visit never got to WhatsApp
+        "stops": sorted(({"what": q, "tapped": len(w["tapped"]), "closed": len(w["closed"]),
+                          "stopped": len({vid for vid, v in w["visits"] if not v["whatsapp"]})} for q, w in stops.items()),
+                        key=lambda w: (-w["stopped"], -(w["tapped"] + w["closed"]), w["what"])),
         "journeys": [{"start": v["start"], "seconds": int(v["end"] - v["start"]), "device": v["device"], "source": v["source"],
                       "contacted": v["contacted"], "saw": v["saw"], "steps": v["steps"][:60]} for v in latest],
     }

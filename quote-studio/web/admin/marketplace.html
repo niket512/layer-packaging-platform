@@ -149,6 +149,10 @@ async function load() {
   $('out').replaceChildren(
     stats(d.totals),
     section('Visit to contact', funnel(d.totals)),
+    page === 'suppliers' ? section('Where people stop in the WhatsApp panel', el('div', {},
+      el('p', { class: 'sub' }, `People who opened it: ${fmtN(d.panel.opened)}. Reached WhatsApp: ${fmtN(d.panel.reached)}.`),
+      table([['Left unanswered', r => r.what], ['Tapped Open WhatsApp', r => r.tapped, true], ['Closed the panel', r => r.closed, true],
+        ['Never reached WhatsApp', r => r.stopped, true]], d.stops, 'Nobody has stopped here yet.'))) : null,
     section('Suppliers', table([
       ['Supplier', r => r.name], ['Listed', r => r.shown, true], ['With instant quote', r => r.instant, true],
       ['Profile', r => r.profile, true], ['WhatsApp', r => r.whatsapp, true], ['Call', r => r.call, true],
