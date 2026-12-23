@@ -978,9 +978,8 @@ function realMakers() {
   const q = search(), price = pricing(), made = KINDS[material()] || KINDS.corrugated;
   shown = new Map(price.list.map(p => [p.maker, p]));
   const all = findMakers(made.types, shown, turnOf);
-  // one who quotes it instantly is never left off the screen; where they land is still chance
-  const fits = [...all.filter(f => shown.has(f.m.id)), ...all.filter(f => !shown.has(f.m.id))].slice(0, LIST)
-    .sort((a, b) => turnOf(a.m.id) - turnOf(b.m.id));
+  // those who quote it instantly come first, cheapest first as the quotes arrive; everyone else stays in the order of chance
+  const fits = [...price.list.map(p => all.find(f => f.m.id === p.maker)).filter(Boolean), ...all.filter(f => !shown.has(f.m.id))].slice(0, LIST);
   return `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${all.length ? `AI matched ${all.length} of ${count()} box makers` : 'No maker on the list makes this'}</b>${all.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
     ${fits.length ? `${elsewhere()}
       ${price.line ? `<p class="quoting">${price.line}</p>` : ''}

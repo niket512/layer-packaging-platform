@@ -1,6 +1,6 @@
 /* The real Bengaluru box makers (makers.json, taken from snaplogo.in/lp/box-makers). A maker is listed for what
    the box is made of, and for nothing else: quantity, print, finish and dates are for the maker to answer.
-   The order is chance: no rank, paid or otherwise. */
+   The order here is chance, never paid; the page puts those with an instant quote above it. */
 
 export const PAGE = 'https://snaplogo.in/lp/box-makers';
 let makers = [];
