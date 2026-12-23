@@ -1579,4 +1579,9 @@ function grow() { const a = $('ask'); a.style.height = 'auto'; a.style.height = 
 $('composer').addEventListener('submit', e => { e.preventDefault(); submit($('ask').value); });
 $('ask').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(e.target.value); } });
 
+// what was done on the first screen while the app was still coming: read it before the screen is drawn again
+const early = { tap: document.querySelector('#examples [data-tapped]')?.dataset.v, sent: $('composer').dataset.sent, files: [...$('own').files] };
 render();
+if (early.files.length) { $('own').value = ''; readOwn(early.files); }
+else if (early.sent) submit($('ask').value);
+else if (early.tap) document.querySelector(`#examples [data-act="browse"][data-v="${early.tap}"]`)?.click();

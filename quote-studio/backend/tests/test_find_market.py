@@ -61,7 +61,10 @@ class FindMarket(unittest.TestCase):
         self.assertLess(page.index('type="importmap"'), page.index('rel="modulepreload"'))
         src = page.split('<script type="module" src="')[1].split('"')[0]
         self.assertIn("immutable", self.call(src)[0]["Cache-Control"])
-        self.assertIn("What are you packing?", page)                 # something to read while the app loads
+        for kind in ("rigid", "corrugated", "carton"):               # the first screen is there before the app is
+            self.assertRegex(page, f'data-act="browse"[^>]* data-v="{kind}"')
+        self.assertEqual(page.count('class="boxart"'), 3)
+        self.assertIn("What are you packing?", page)
 
     def test_options(self):
         materials = json.loads(self.call("/api/find/options")[1])["materials"]
