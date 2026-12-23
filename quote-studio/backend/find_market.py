@@ -56,6 +56,7 @@ LINES = {"inner_dims": ("inner_dims",), "material": ("material", "backing", "wra
          "print_method": ("print_method", "print_sides")}
 LINE_WORDS = {"inner_dims": "your size", "material": "your material", "board": "your board", "insert": "your insert",
               "print_method": "your print process"}
+CARTON_GAP = 2       # mm a side in a plain card carton: the item slides in, with nothing to hold or cushion it
 # tried in order when no factory can make the recommendation: simpler print, then no insert (never the brand's own)
 RELAX = (("print_look", "logo"), ("insert", "none"), ("print_look", "none"))
 
@@ -83,6 +84,10 @@ INPUTS = ("design", "material", "backing", "carton_board", "carton_gsm", "greybo
           "print_look", "print_method", "print_colours", "pantone", "print_sides", "lam_sides", "finish", "extras", "features")
 
 
+# what we recommend and the brand left to us: a maker quotes it where their card can
+PREFER = ("ply", "flute", "strength", "carton_board", "carton_gsm", "greyboard_mm", "print_method")
+
+
 def _priced(eff, qd):
     """What the factory priced, where the brand left it to them: its board and print."""
     pm = eff.get("print_method")
@@ -100,24 +105,35 @@ def quotes(_, body, H):
         raise H.ApiError(400, "Give the size in mm, how many boxes (50 or more) and how it is printed")
     qty = int(qty)
     fields = {k: given[k] for k in INPUTS if given.get(k) is not None}
+    prefer = body.get("prefer") if isinstance(body.get("prefer"), dict) else {}
+    prefer = {k: prefer[k] for k in PREFER if prefer.get(k) not in (None, "") and k not in fields}
+    # our board and process, then our board alone, then whatever their card does: the first they can price
+    tries = []
+    for extra in (prefer, {k: v for k, v in prefer.items() if k != "print_method"}, {}):
+        if {**fields, **extra} not in tries:
+            tries.append({**fields, **extra})
     out = []
     for r in H.market.published(H.db):
         if r.get("slug") not in QUOTING:
             continue
-        try:
-            brief = {"fields": {}, "assets": {}}
-            H.set_scope(brief, r["id"])                     # their presses, flutes and box types fill what is left open
-            H.spec.set_fields(brief, fields, "user")
-            eff, _sug = H.spec.effective(brief)
-            if H.spec.missing_for_quote(eff):
-                continue
-            qd = H.pricing.quote(H.spec.pricing_spec(eff), r["data"], H.maker_meta(r), breaks=[qty])
-            if not qd["can_make"]:
-                continue
-            c = H.market._card(r, qd, True, [], qty, None, H)
-            priced = _priced(eff, qd)
-        except Exception as e:  # noqa: BLE001 - a box their card can't price gets no quote from them
-            print(f"find quotes {r['slug']}: {type(e).__name__}: {e}", file=sys.stderr)
+        priced = None
+        for said in tries:
+            try:
+                brief = {"fields": {}, "assets": {}}
+                H.set_scope(brief, r["id"])                 # their presses, flutes and box types fill what is left open
+                H.spec.set_fields(brief, said, "user")
+                eff, _sug = H.spec.effective(brief)
+                if H.spec.missing_for_quote(eff):
+                    continue
+                qd = H.pricing.quote(H.spec.pricing_spec(eff), r["data"], H.maker_meta(r), breaks=[qty])
+                if not qd["can_make"]:
+                    continue
+                c = H.market._card(r, qd, True, [], qty, None, H)
+                priced = _priced(eff, qd)
+                break
+            except Exception as e:  # noqa: BLE001 - a box their card can't price gets no quote from them
+                print(f"find quotes {r['slug']}: {type(e).__name__}: {e}", file=sys.stderr)
+        if not priced:
             continue
         out.append({"maker": QUOTING[r["slug"]], "per_box": c["landed_per_box"], "order": c["order_total"],
                     "one_time": c["one_time_total"], "priced": priced,
@@ -507,7 +523,7 @@ def _compare(H, out, ours, answers):
             p["ours"] = o["value"] + (f" · {o['spec']}" if o["spec"] else "")
         if p["key"] == "inner_dims":
             e = usecases.get(out["product"]["id"])
-            gap = H.spec.CLEARANCE[e.get("clearance") or "medium"]
+            gap = ours.get("gap_mm") or H.spec.CLEARANCE[e.get("clearance") or "medium"]
             need = sorted(x - 2 * gap for x in ours["spec"]["inner_dims"])
             if any(got < want for got, want in zip(sorted(out["spec"]["inner_dims"]), need)):
                 p["warn"] = "Smaller than your item, so it won't fit."
@@ -584,6 +600,14 @@ def _recommend(body, H):
         return eff, sp, makers, built, trial["fields"]
 
     eff, sp, makers, built, fields = build({})
+    # the real makers' page asks for no holder, so a plain card carton is sized to its item, not to one
+    gap = None
+    if (real and eff.get("material") == "carton" and not _fluted(H, eff, sp) and "insert" not in own
+            and not own.get("inner_dims") and not a.get("box_inner")):
+        gap = CARTON_GAP
+        e, entry = {**e, "gap_mm": gap}, {**entry, "gap_mm": gap}
+        H.spec.set_fields(b, {"inner_dims": usecases.inner_dims(entry, a), "insert": "none"}, "preset")
+        eff, sp, makers, built, fields = build({})
     note = None
     if real and "print_method" not in own:                    # never a process that box type doesn't use
         runs = every[eff.get("material") or "corrugated"]["prints"]
@@ -625,7 +649,7 @@ def _recommend(body, H):
     strength = _strength(H, eff, sp, kg)
     return {"product": {"id": e["id"], "label": e["label"], "generic": bool(e.get("generic")),
                         "close": [{"id": x["id"], "label": x["label"]} for x in close]},
-            "questions": _questions(e, a, eff, answers),
+            "questions": _questions(e, a, eff, answers), "gap_mm": gap,
             "spec": sp, "usage": eff.get("usage"),
             "parts": _parts(H, e, eff, sp, a, own, kg), "strength": strength,
             "undrawable": undrawable,
@@ -716,8 +740,9 @@ def _inside(H, e, eff, a, own):
         return "Your box size."
     size = usecases.variant(e, a)["product_dims_mm"]
     n = usecases.count(e, a)
-    gap = H.spec.CLEARANCE[e.get("clearance") or "medium"]
-    room = "for the holder and to cushion knocks" if (eff.get("insert") or "none") != "none" else "as packing room"
+    gap = e.get("gap_mm") or H.spec.CLEARANCE[e.get("clearance") or "medium"]
+    room = ("so it slides in" if e.get("gap_mm") else
+            "for the holder and to cushion knocks" if (eff.get("insert") or "none") != "none" else "as packing room")
     if n == 1:
         return f"Your item is {_size_of(size)}. We add {gap} mm on every side {room}."
     cols, rows, layers = usecases.layout(e, n)

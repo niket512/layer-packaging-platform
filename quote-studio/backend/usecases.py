@@ -144,7 +144,7 @@ def inner_dims(entry, answers=None):
     if entry.get("shape") == "tall" and max(L, W) > H:     # bottles, tubes, incense packs stand upright
         L, W, H = sorted((L, W, H))[1], sorted((L, W, H))[0], max(L, W, H)
     cols, rows, layers = layout(entry, count(entry, answers))
-    c = spec.CLEARANCE[entry.get("clearance") or "medium"]
+    c = entry.get("gap_mm") or spec.CLEARANCE[entry.get("clearance") or "medium"]
     dims = [L * cols + 2 * c, W * rows + 2 * c, H * layers + 2 * c]
     return [round(x) for x in sorted(dims[:2], reverse=True)] + [round(dims[2])]
 
@@ -153,7 +153,7 @@ def fit_dims(entry, answers=None):
     """The smallest inside that still clears the items: as inner_dims, with half the clearance on every side.
     A courier trim hint never goes below it."""
     a = {k: v for k, v in resolve(entry, answers).items() if k != "box_inner"}
-    c = spec.CLEARANCE[entry.get("clearance") or "medium"]
+    c = entry.get("gap_mm") or spec.CLEARANCE[entry.get("clearance") or "medium"]
     return [x - c for x in inner_dims(entry, a)]
 
 

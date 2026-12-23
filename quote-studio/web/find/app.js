@@ -10,6 +10,8 @@ import { $, fmt, day, cm, loadCatalog, recommend, readFiles, quotesFor, dielineF
 import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, maker, recordContact } from './directory.js';
 import { share, shared } from './share.js';
 const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
+// other places a brand may name for delivery: kept as said (the real makers are all in Bengaluru)
+const TOWNS = ['Ahmedabad', 'Chandigarh', 'Coimbatore', 'Gurgaon', 'Gurugram', 'Hosur', 'Indore', 'Jaipur', 'Kochi', 'Kolkata', 'Lucknow', 'Mysuru', 'Nagpur', 'Noida', 'Surat'];
 
 let catalog, designs, families, options;
 try {
@@ -253,9 +255,9 @@ function parse(text) {
   const soon = t.match(/(\d{1,3})\s*(day|week|wk|month)/);
   if (soon) got.days = +soon[1] * ({ day: 1, month: 30 }[soon[2]] || 7);
   if (/no rush|no hurry|no deadline|flexible/.test(t)) got.days = 0;
-  const city = CITIES.find(c => t.includes(c.toLowerCase())) || (/bangalore/.test(t) ? 'Bengaluru' : /bombay/.test(t) ? 'Mumbai' : null);
+  const city = [...CITIES, ...(DEMO ? [] : TOWNS)].find(c => new RegExp(`\\b${c.toLowerCase()}\\b`).test(t)) || (/bangalore/.test(t) ? 'Bengaluru' : /bombay/.test(t) ? 'Mumbai' : null);
   if (city) got.city = city;
-  if (!DEMO && got.city && got.city !== 'Bengaluru') { got.city = 'Bengaluru'; toast('We serve Bengaluru only for now'); }
+  if (!DEMO && got.city && got.city !== 'Bengaluru') toast('Our makers are in Bengaluru');
   const colour = [[/\bblack\b|\bink\b|\bnavy\b/, '#172036'], [/\bblue\b/, '#2D4F7C'], [/\brust\b|\bred\b|\borange\b/, '#b94508'], [/\bgreen\b/, '#17794F'], [/\bpink\b|\bblush\b/, '#E7A1A1']].find(([r]) => r.test(t));
   if (colour) { got.colour = colour[1]; got.print_look = 'full'; }
   if (/\bwhite\b/.test(t)) got.board_colour = 'white'; else if (/\bkraft\b|\bbrown\b/.test(t)) got.board_colour = 'kraft';
@@ -448,7 +450,7 @@ const rupees = v => v < 100 ? `₹${v.toFixed(2)}` : `₹${fmt(v)}`;
 const quoteTag = (p, n) => `<div class="quote"><span class="cap">Instant quote</span><b>${rupees(p.per_box)} <small>a box, all-in</small></b>
   <p>₹${fmt(p.order)} for ${fmt(n)} boxes + ${p.gst_pct}% GST</p>
   <p class="small muted">${esc(p.priced)}<br>${p.below_min ? `Below their minimum: they check it · ` : ''}${BASIS[p.basis] || BASIS.snaplogo}</p></div>`;
-const quoteLine = (m, q) => shown.has(m.id) ? `\nYour instant quote showed ${rupees(shown.get(m.id).per_box)} a box, all-in, for ${fmt(q.qty)}. Can you confirm it?` : '';
+const quoteLine = (m, q) => shown.has(m.id) ? `\nYour instant quote showed ${rupees(shown.get(m.id).per_box)} a box, all-in, for ${fmt(q.qty)}, priced as ${shown.get(m.id).priced}. Please confirm it, or give your rate for the spec above.` : '';
 /* a brand's own design: its board and print where the files say, ours where they don't */
 const OWN_SPEC = {
   mailer: { design: '0427', material: 'corrugated' }, shipping: { design: '0201', material: 'corrugated' },
@@ -473,24 +475,27 @@ function ownAsk() {
 /* the box they have made up so far, as the factory's page would hold it */
 const SAID = ['backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure', 'inside_wrap', 'ply', 'flute', 'strength', 'board_colour',
   'kraft_shade', 'print_method', 'print_colours', 'pantone', 'print_sides', 'lam_sides', 'finish', 'extras', 'features'];
+const PREFER = ['ply', 'flute', 'strength', 'carton_board', 'carton_gsm', 'greyboard_mm', 'print_method'];
 function recAsk() {
   const fields = { design: val('design'), material: val('material') || 'corrugated', inner_dims: dims(), quantity: qty(), print_look: look_(),
     usage: val('usage') || S.rec.usage, weight_band: S.answers.weight || question('weight')?.value };
   for (const k of SAID) if (S.f[k] !== undefined) fields[k] = S.f[k];
-  return { fields, note: '' };
+  // our recommended board and process, where they left them to us: a maker who can price those, does
+  const prefer = Object.fromEntries(PREFER.filter(k => fields[k] === undefined && spec()[k] !== undefined).map(k => [k, spec()[k]]));
+  return { fields, prefer, note: '' };
 }
 /* what to price now, or why not yet; then the quotes that came back */
 function pricing() {
   const a = S.phase === 'own' ? ownAsk() : recAsk();
   if (a.why) return { line: a.why, list: [] };
   if ((a.fields.inner_dims || []).length !== 3 || !(qty() >= 50)) return { line: '', list: [] };
-  const list = quotesOf({ fields: a.fields });
+  const list = quotesOf({ fields: a.fields, prefer: a.prefer });
   if (list === undefined) return { line: 'Getting instant quotes…', list: [] };
   if (!list?.length) return { line: list ? 'No maker here quotes this box instantly. Ask them on WhatsApp.' : 'Couldn’t get instant quotes just now.', list: [] };
   return { line: `${list.length} maker${list.length > 1 ? 's quote' : ' quotes'} this instantly, first below. ${a.note}`, list };
 }
 
-const served = () => `We serve Bengaluru for now.${S.days ? ` Needed within ${S.days} days ${press('fixDate', '', false, 'Drop', 'link')}` : ''}`;
+const served = () => `${S.city === 'Bengaluru' || DEMO ? 'We serve Bengaluru for now.' : `Our makers are in Bengaluru. Your message asks for delivery to ${S.city}. ${press('homeCity', '', false, 'Use Bengaluru', 'link')}.`}${S.days ? ` Needed within ${S.days} days ${press('fixDate', '', false, 'Drop', 'link')}` : ''}`;
 
 /* ---------- cards ---------- */
 const asChoices = map => Object.entries(map).map(([id, label]) => ({ id, label }));
@@ -644,11 +649,12 @@ function designPick(between = '') {
   const tab = UI.family || 'suits';
   const all = tab === 'suits' ? S.rec.designs : inFamily(tab).filter(d => !S.rec.undrawable?.includes(d.code));
   const list = tab === 'suits' && !UI.allDesigns ? all.slice(0, 8) : all;
-  return `<div class="sub-h">Your design: pick one</div>
-    <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${PICK_FAMILIES.map(k => press('family', k, tab === k, familyOf(k).label)).join('')}</div>
-    ${between}<div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
+  const cards = `<div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
     ${all.length ? '' : `<p class="small muted">None of these can be made at ${sized(dims())}.</p>`}
     ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}`;
+  return `<div class="sub-h">${hasDesign() ? 'Your design' : 'Your design: pick one'}</div>
+    <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${PICK_FAMILIES.map(k => press('family', k, tab === k, familyOf(k).label)).join('')}</div>
+    ${tab === 'suits' ? between + cards : cards + between}`;
 }
 /* the recommendation card, top to bottom in the order Quote Studio's brand page asks */
 function ordered(confirmSize) {
@@ -792,7 +798,7 @@ function message(m, q, linked) {
     ...(S.answers.weight ? [`• Packed weight: ${E.weight_band[S.answers.weight]}`] : []),
     ...(S.answers.my_dims ? [`• Product size: ${sized(S.answers.my_dims)}`] : []),
     `• Inside size: ${sized(dims())}${sizeState() === 'sample' ? ' (I’ll send one item to measure)' : ''}`,
-    ...chosen, ...also, `• Printing: ${q.print ? `${E.print_method[q.print].split(',')[0]}` : 'none'}`,
+    ...chosen, ...also, `• Printing: ${S.f.print_look ? PRINTS[S.f.print_look] : q.print ? E.print_method[q.print].split(',')[0] : 'none'}${S.f.print_look && q.print ? ` (${E.print_method[q.print].split(',')[0].toLowerCase()}${S.f.print_method ? '' : ' suggested'})` : ''}`,
     ...(q.finishes.length ? [`• Finish: ${q.finishes.map(f => E.finish[f] || EXTRAS[f] || FEATURES[f] || f).join(', ')}`] : []),
     `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
     'Please share your rate per box, any die charge, your minimum order and lead time.'].join('\n');
@@ -1295,7 +1301,16 @@ const ACT = {
   rigidTab: v => { UI.rigidTab = v; drawDie(); },
   profile: v => showProfile(+v),
   closeProfile: () => $('profile').close(),
-  family: v => { UI.family = v; render(); },
+  homeCity: () => { S.city = 'Bengaluru'; render(); },
+  family: v => {
+    UI.family = v;
+    const list = v === 'suits' ? [] : inFamily(v).filter(d => !S.rec.undrawable?.includes(d.code));
+    // a family with one box, or one of that very name, is picked by its name; the others stay below to switch to
+    const named = list.length === 1 ? list[0] : list.find(d => d.name === familyOf(v).label);
+    if (!named || named.code === S.f.design) return render();
+    UI.picking = true;
+    setField('design', named.code);
+  },
   design: v => { UI.picking = false; if (v !== S.f.design) setField('design', v); else render(); },
   redesign: () => { UI.picking = true; render(); },
   useOurs: k => {                                        // a new material brings its own board

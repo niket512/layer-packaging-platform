@@ -91,6 +91,15 @@ class FindMarket(unittest.TestCase):
         want = server.pricing.quote(server.spec.pricing_spec(eff), real["data"], breaks=[1000])["selected"]["landed_per_box"]
         self.assertEqual(out[0]["per_box"], want)
         self.assertIn(f"{eff['print_method']} print", out[0]["priced"])      # no method asked: theirs, and it says which
+        # our recommended board is priced where their card can, and left out where it can't
+        with mock.patch.object(server.market, "published", lambda _db: [real]), \
+                mock.patch.object(server.db, "maker_get", lambda _id: real):
+            plain = ask({"fields": said})["quotes"][0]
+            thick = ask({"fields": said, "prefer": {"ply": 5}})["quotes"][0]
+            unknown = ask({"fields": said, "prefer": {"print_method": "no_such_press"}})["quotes"][0]
+        self.assertIn("5-ply", thick["priced"])
+        self.assertGreater(thick["per_box"], plain["per_box"])
+        self.assertEqual(unknown, plain)
         for bad in ({"fields": {**said, "quantity": 0}}, {"fields": {**said, "inner_dims": [1, 1]}},
                     {"fields": {k: v for k, v in said.items() if k != "print_look"}}, {"spec": said}):
             with self.assertRaises(urllib.error.HTTPError):
@@ -115,6 +124,18 @@ class FindMarket(unittest.TestCase):
         self.assertIn(out["spec"]["print_method"], cat["materials"]["rigid"]["prints"])
         for word in (b'"per_box"', b'price', b'_inr', "₹".encode()):
             self.assertNotIn(word, raw)
+    def test_a_plain_card_carton_is_sized_to_its_item_and_a_cushioned_box_keeps_its_room(self):
+        ask = lambda f: json.loads(self.call("/api/find/recommend", {
+            "text": "2000 boxes for a 30 ml serum bottle", "any_maker": True, "fields": f,
+            "answers": {"my_dims": [38, 38, 114]}})[1])
+        why = lambda o: next(p["why"] for p in o["parts"] if p["key"] == "inner_dims")
+        carton = ask({"material": "carton"})
+        self.assertEqual(carton["spec"]["inner_dims"], [42, 42, 118])          # 2 mm a side, no holder to leave room for
+        self.assertIn("2 mm on every side so it slides in", why(carton))
+        boxed = ask({"material": "corrugated"})
+        self.assertGreater(boxed["spec"]["inner_dims"][0], 60)
+        self.assertIn("cushion", why(boxed))
+
     def test_a_tap_on_a_maker_is_counted_and_our_own_is_not(self):
         def tap(n, how, internal=False):
             self.call("/api/events", {"anon_id": f"a-brand000{n}", "internal": internal, "events": [
