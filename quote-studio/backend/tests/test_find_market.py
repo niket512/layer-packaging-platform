@@ -136,6 +136,37 @@ class FindMarket(unittest.TestCase):
         self.assertGreater(boxed["spec"]["inner_dims"][0], 60)
         self.assertIn("cushion", why(boxed))
 
+    def test_their_own_paper_layers_are_shown_as_typed_and_priced_on_the_makers_card(self):
+        own = {"top": [200, 22], "medium": [200, 20], "inner": [150, 18]}
+        heavy = {"top": [300, 30], "medium": [180, 30], "inner": [300, 30]}
+        ask = lambda f: json.loads(self.call("/api/find/recommend", {
+            "text": "boxes for soy candles", "any_maker": True,
+            "fields": {"material": "corrugated", "design": "0427", "ply": 3, **f}})[1])
+        start = ask({})["layers"]                                    # what a combination starts from
+        self.assertEqual([(x["key"], x["gsm"], x["bf"]) for x in start],
+                         [("top", 150, 18), ("medium", 120, 18), ("inner", 150, 18)])
+        out = ask({"strength": "custom_job", "custom_grade": own})
+        board = next(p for p in out["parts"] if p["key"] == "board")
+        self.assertIn("Top liner 200/22 · Flute paper 200/20 · Inner liner 150/18", board["spec"])
+        self.assertIn("priced as 180", board["why"])
+        self.assertEqual([x["gsm"] for x in out["layers"]], [200, 200, 150])     # as typed, not as capped
+
+        card = {**next(r for r in db.makers() if r["slug"] == "kaveri")["data"]}
+        card.pop("_demo_version", None)
+        real = {"id": "MK-TESTSVT", "slug": "svt-prints", "active": 1, "rates_set_at": 1, "updated": 1,
+                "data": {**card, "profile": {**card["profile"], "name": "SVT Prints", "demo": False}}}
+        said = {"design": "0427", "material": "corrugated", "inner_dims": [200, 150, 60], "quantity": 1000,
+                "print_look": "logo", "ply": 3}
+        get = server.db.maker_get
+        with mock.patch.object(server.market, "published", lambda _db: [real]), \
+                mock.patch.object(server.db, "maker_get", lambda i: real if i == real["id"] else get(i)):
+            price = lambda f: json.loads(self.call("/api/find/quotes", {"fields": {**said, **f}})[1])["quotes"][0]["per_box"]
+            self.assertGreater(price({"strength": "custom_job", "custom_grade": heavy}), price({}))
+        for bad in ({"top": [900, 18], "medium": [120, 18], "inner": [150, 18]}, {"top": [150, 18]}, None):
+            for path in ("/api/find/recommend", "/api/find/quotes"):
+                with self.assertRaises(urllib.error.HTTPError):
+                    self.call(path, {"text": "soy candles", "fields": {**said, "strength": "custom_job", "custom_grade": bad}})
+
     def test_the_board_names_its_paper_weights_its_built_flute_and_a_custom_strength(self):
         ask = lambda f: json.loads(self.call("/api/find/recommend", {
             "text": "boxes for soy candles", "any_maker": True,

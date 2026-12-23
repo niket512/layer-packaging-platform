@@ -28,8 +28,9 @@ const familyOf = k => familyList.find(f => f.key === k);
 const PICK_FAMILIES = familyList.map(f => f.key).filter(k => k !== 'insert');    // inserts are chosen under Print, not as the box
 const MATERIALS = ['corrugated', 'carton', 'rigid'].filter(m => options.materials[m]);
 const makes = (mat, code) => options.materials[mat]?.designs.includes(code);
+const OWN_PAPERS = 'custom_job', LAYER_RANGE = [[60, 500], [10, 45]];       // the studio's limits: GSM, then BF
 const ADVANCED = ['ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'inside_wrap', 'lam_sides', 'backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure', 'pantone',
-  'print_method', 'print_colours', 'print_sides', 'finish', 'extras', 'features', 'insert'];
+  'print_method', 'print_colours', 'print_sides', 'finish', 'extras', 'features', 'insert', 'custom_grade'];
 const CARRIED = ['finish', 'extras', 'features', 'print_sides'];                  // survive a change of material
 const inFamily = k => Object.values(designs).filter(d => d.family === k && MATERIALS.some(m => makes(m, d.code)));
 // in the design picker every rigid style sits under one "Rigid box"
@@ -211,7 +212,8 @@ function normalise(changedKey) {
   if (changedKey === 'design') {
     if (f.design && f.material && !makes(f.material, f.design)) { delete f.material; dropBoard(); }
   }
-  if (changedKey === 'ply') delete f.flute;
+  if (changedKey === 'ply') { delete f.flute; if (f.strength === OWN_PAPERS) delete f.strength; }      // their layers were for that ply
+  if (changedKey === 'ply' || (changedKey === 'strength' && f.strength !== OWN_PAPERS)) delete f.custom_grade;
   if (changedKey === 'carton_board') delete f.carton_gsm;
   if (changedKey === 'backing') { delete f.carton_board; delete f.carton_gsm; }
   if (changedKey === 'print_look') { delete f.print_colours; if (f.print_look === 'none') delete f.print_method; }
@@ -430,7 +432,7 @@ function ownInputs() {
   const row = (label, body) => `<div><dt>${label}</dt><dd>${body}</dd></div>`;
   const mine = BOARD_KEYS.some(k => S.f[k] !== undefined);
   return row('Board', `${said(r.board)}<div class="values">${control('board')}</div>
-      ${o.board?.spec ? `<span class="spec">${esc(o.board.spec)}</span>` : ''}
+      ${o.board?.spec && val('strength') !== OWN_PAPERS ? `<span class="spec">${esc(o.board.spec)}</span>` : ''}
       <small class="yours">${mine ? 'your choice' : r.board ? 'used for the instant quote' : 'my suggestion'}</small>`)
     + (S.f.print_look && S.f.print_look !== 'none' ? row('Printing', `${said(r.print)}<div class="values">${control('print_method')}</div>`) : '')
     + row('Finish', `${said(r.finish)}<div class="values">${pickList('finish', options.finishes, v => v === 'none' ? (r.finish ? 'Not in the quote' : 'No finish') : E.finish[v], val('finish') || 'none', 'Finish')}${material() === 'carton' && LAMINATED.includes(val('finish')) ? field('Laminated', choose('lam_sides', 'outside', 'Lamination sides')) : ''}</div>`);
@@ -517,7 +519,7 @@ function ownAsk() {
 }
 /* the box they have made up so far, as the factory's page would hold it */
 const SAID = ['backing', 'carton_board', 'carton_gsm', 'greyboard_mm', 'wrap', 'closure', 'inside_wrap', 'ply', 'flute', 'strength', 'board_colour',
-  'kraft_shade', 'print_method', 'print_colours', 'pantone', 'print_sides', 'lam_sides', 'finish', 'extras', 'features', 'insert'];
+  'kraft_shade', 'print_method', 'print_colours', 'pantone', 'print_sides', 'lam_sides', 'finish', 'extras', 'features', 'insert', 'custom_grade'];
 const PREFER = ['ply', 'flute', 'strength', 'carton_board', 'carton_gsm', 'greyboard_mm', 'print_method'];
 function recAsk() {
   const fields = { design: val('design'), material: val('material') || 'corrugated', inner_dims: dims(), quantity: qty(), print_look: look_(),
@@ -636,13 +638,33 @@ function boardColour(o) {
     : shades.map(k => [k, k === 'natural' ? 'Kraft · natural brown' : `Kraft · ${E.kraft_shade[k].toLowerCase()}`]));
   return `<select id="f-shade" data-shade aria-label="Board colour">${list.map(([v, l]) => `<option value="${v}" ${now === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 }
+/* their own papers, layer by layer, starting from the grade they were on */
+function layerFields() {
+  const cg = val('custom_grade') || {};
+  return `<div class="layers">${(recOf()?.layers || []).filter(l => cg[l.key]).map(l => `<div class="layer"><span>${esc(l.label)}</span>
+    ${['GSM', 'BF'].map((unit, i) => `<input id="f-layer-${l.key}-${i}" data-layer="${l.key}:${i}" type="number" inputmode="decimal" min="${LAYER_RANGE[i][0]}" max="${LAYER_RANGE[i][1]}" aria-label="${l.label} ${unit}" value="${UI.layers?.[`${l.key}:${i}`] ?? cg[l.key][i]}" enterkeyhint="done"><small>${unit}</small>`).join('')}</div>`).join('')}</div>`;
+}
+function applyLayers() {
+  const draft = UI.layers, cg = structuredClone(val('custom_grade') || {});
+  UI.layers = null;
+  let held = false;
+  for (const [at, typed] of Object.entries(draft || {})) {
+    const [key, i] = at.split(':'), [lo, hi] = LAYER_RANGE[+i], n = parseFloat(typed);
+    if (!cg[key] || !Number.isFinite(n)) continue;
+    cg[key][+i] = Math.min(hi, Math.max(lo, n));
+    if (cg[key][+i] !== n) held = true;
+  }
+  if (held) toast('GSM goes from 60 to 500 and BF from 10 to 45');
+  if (JSON.stringify(cg) !== JSON.stringify(val('custom_grade'))) setField('custom_grade', cg); else render();
+}
 /* each paper with the weights it gives, or a burst strength of their own, as Quote Studio asks it */
 function paperFields(o) {
   const gsm = Object.fromEntries(Object.entries(recOf()?.papers || {}).map(([k, v]) => [k, v.replace(/ \/ /g, '/')])), now = String(val('strength') || 'standard'), own = now.match(/^bs_(\d+)(?:_(\d))?$/);
   const list = ['standard', 'medium', 'heavy', 'extra_heavy'].filter(x => o.strength.includes(x));
-  const paper = pickList('strength', own ? [...list, now] : list,
-    v => own && v === now ? `Custom BS ${+`${own[1]}.${own[2] || 0}`}` : `${E.strength[v].split(' (')[0]}${gsm[v] ? ` · ${gsm[v]}` : ' paper'}`, now, 'Paper');
-  return field('Paper (GSM)', paper) + (DEMO ? '' : field('Or burst strength (BS)',
+  const layered = !DEMO && material() === 'corrugated' && recOf()?.layers?.length;
+  const paper = pickList('strength', [...list, ...(own ? [now] : []), ...(layered ? [OWN_PAPERS] : [])],
+    v => v === OWN_PAPERS ? 'Custom GSM' : own && v === now ? `Custom BS ${+`${own[1]}.${own[2] || 0}`}` : `${E.strength[v].split(' (')[0]}${gsm[v] ? ` · ${gsm[v]}` : ' paper'}`, now, 'Paper');
+  return field('Paper (GSM)', paper) + (now === OWN_PAPERS ? layerFields() : DEMO ? '' : field('Or burst strength (BS)',
     `<input class="qty" id="f-bs" data-bs type="number" inputmode="decimal" min="3" max="40" step="0.5" placeholder="e.g. 12" value="${own ? +`${own[1]}.${own[2] || 0}` : ''}" enterkeyhint="done">`));
 }
 function control(key) {
@@ -700,7 +722,7 @@ function lines(editable, only = null, looks = editable) {
   return `<dl class="picks">${parts.map(p => {
     const tag = note(p) ? `<small class="warn">${note(p)}</small>` : p.yours ? '<small class="yours">your choice</small>' : '';
     return `<div><dt>${p.label}</dt><dd>${editable ? `<div class="values">${control(p.key)}</div>` : `<b>${esc(p.value)}</b>`}
-      ${p.spec ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
+      ${p.spec && !(editable && p.key === 'board' && val('strength') === OWN_PAPERS) ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
       ${p.ours ? `<p class="ours">My pick: ${esc(p.ours)}</p>` : ''}${p.warn ? `<small class="warn">${esc(p.warn)}</small>` : ''}${editable ? cost(p.key) : ''}
       ${p.yours && editable && (p.key !== 'inner_dims' || p.ours) ? press('useOurs', p.key, false, 'Use my pick', 'link') : ''}</dd></div>`;
   }).join('')}${looks ? lookRows() : ''}</dl>`;
@@ -1490,10 +1512,11 @@ document.addEventListener('input', e => {
   if (t.id === 'phone') S.phone = t.value;
   if (t.dataset.typed !== undefined) S.typed[+t.dataset.typed] = t.value;
   if (t.dataset.draft !== undefined) { UI.draft = UI.draft || []; UI.draft[+t.dataset.draft] = t.value; }
+  if (t.dataset.layer !== undefined) { UI.layers = UI.layers || {}; UI.layers[t.dataset.layer] = t.value; }
   if (t.dataset.ownsize !== undefined) S.own.size[+t.dataset.ownsize] = t.value === '' ? '' : String(+(t.value * UNITS[S.unit]).toFixed(2));
 });
 // a press must not blur a half-typed field first: that redraws the card and the press is lost
-const HALF_TYPED = 'input[data-typed], input[data-draft], input[data-num="quantity"], input[data-ownsize], input[data-bs]';
+const HALF_TYPED = 'input[data-typed], input[data-draft], input[data-num="quantity"], input[data-ownsize], input[data-bs], input[data-layer]';
 // an edited size applies when the three boxes are left, or on Enter
 document.addEventListener('focusout', e => {
   if (rendering || !UI.draft || e.target.dataset?.draft === undefined || e.relatedTarget?.dataset?.draft !== undefined) return;
@@ -1502,6 +1525,11 @@ document.addEventListener('focusout', e => {
   if (mm.every(v => v > 0) && String(mm) !== String(dims())) setField('inner_dims', mm); else render();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.draft !== undefined) e.target.blur(); });
+// typed layers apply when their fields are all left, or on Enter
+document.addEventListener('focusout', e => {
+  if (!rendering && UI.layers && e.target.dataset?.layer !== undefined && e.relatedTarget?.dataset?.layer === undefined) applyLayers();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.layer !== undefined) e.target.blur(); });
 // their design's size prices the box once its three fields are left, or on Enter
 document.addEventListener('focusout', e => {
   if (!rendering && e.target.dataset?.ownsize !== undefined && e.relatedTarget?.dataset?.ownsize === undefined) specChanged();
@@ -1536,7 +1564,13 @@ document.addEventListener('change', async e => {
   }
   if (t.dataset.field) {
     const v = /^-?\d+(\.\d+)?$/.test(t.value) ? +t.value : t.value;
-    t.blur(); return setField(t.dataset.field, v);
+    t.blur();
+    if (v === OWN_PAPERS) {                 // start from the papers on screen, at that ply
+      UI.layers = null;
+      S.f.custom_grade = Object.fromEntries((recOf()?.layers || []).map(l => [l.key, [l.gsm, l.bf]]));
+      S.f.ply = +(val('ply') || 3);
+    }
+    return setField(t.dataset.field, v);
   }
   if (t.dataset.num === 'quantity') { const v = Math.round(+t.value); if (v > 0) setField('quantity', Math.min(1000000, v)); return; }
   if (t.dataset.city !== undefined) { if (!t.value) return; S.city = t.value; S.cityGiven = true; t.blur(); return render(); }

@@ -105,6 +105,7 @@ def quotes(_, body, H):
         raise H.ApiError(400, "Give the size in mm, how many boxes (50 or more) and how it is printed")
     qty = int(qty)
     fields = {k: given[k] for k in INPUTS if given.get(k) is not None}
+    job = _job(H, {**fields, "custom_grade": given.get("custom_grade")})
     prefer = body.get("prefer") if isinstance(body.get("prefer"), dict) else {}
     prefer = {k: prefer[k] for k in PREFER if prefer.get(k) not in (None, "") and k not in fields}
     # our board and process, then our board alone, then whatever their card does: the first they can price
@@ -119,13 +120,17 @@ def quotes(_, body, H):
         priced = None
         for said in tries:
             try:
+                card = H.pricing.with_job_grade(r["data"], job) if job else r["data"]
                 brief = {"fields": {}, "assets": {}}
                 H.set_scope(brief, r["id"])                 # their presses, flutes and box types fill what is left open
                 H.spec.set_fields(brief, said, "user")
                 eff, _sug = H.spec.effective(brief)
                 if H.spec.missing_for_quote(eff):
                     continue
-                qd = H.pricing.quote(H.spec.pricing_spec(eff), r["data"], H.maker_meta(r), breaks=[qty])
+                asked = H.spec.pricing_spec(eff)
+                if job:                                     # never swapped for one of their named grades
+                    asked = {**asked, "strength": H.pricing.JOB_GRADE, "ply": int(job["ply"])}
+                qd = H.pricing.quote(asked, card, H.maker_meta(r), breaks=[qty])
                 if not qd["can_make"]:
                     continue
                 c = H.market._card(r, qd, True, [], qty, None, H)
@@ -540,6 +545,8 @@ def _recommend(body, H):
     if not isinstance(own, dict) or not isinstance(answers, dict):
         raise H.ApiError(400, "fields and answers must be objects")
     own = {k: v for k, v in own.items() if v is not None and v != ""}
+    job = _job(H, own)
+    own.pop("custom_grade", None)
     factories = list(_demo(H))
     if not factories:
         raise H.ApiError(503, "No demo factories to check against")
@@ -640,6 +647,8 @@ def _recommend(body, H):
     if _fluted(H, eff, sp) and "flute" not in own:           # the flute as built: two letters on 5 ply, three on 7
         sp = {**sp, "flute": H.pricing.norm_spec(dict(sp))["flute"]}
         eff = {**eff, "flute": sp["flute"]}
+    if job and _fluted(H, eff, sp):
+        sp = {**sp, "custom_grade": job["custom_grade"], "ply": int(job["ply"])}
     undrawable = [c for c in sorted(any_code) if _cannot_draw(H, sp, c)]
     if pin in undrawable:                                     # no dieline at this size: hand the design back
         rest = {k: v for k, v in (body.get("fields") or {}).items() if k != "design"}
@@ -653,6 +662,7 @@ def _recommend(body, H):
     return {"product": {"id": e["id"], "label": e["label"], "generic": bool(e.get("generic")),
                         "close": [{"id": x["id"], "label": x["label"]} for x in close]},
             "questions": _questions(e, a, eff, answers), "gap_mm": gap, "papers": _papers(H, eff, sp),
+            "layers": _layers(H, eff, sp),
             "spec": sp, "usage": eff.get("usage"),
             "parts": _parts(H, e, eff, sp, a, own, kg), "strength": strength,
             "undrawable": undrawable,
@@ -690,10 +700,35 @@ def _weight(kg):
     return f"{max(10, round(kg * 100) * 10)} g" if kg < 1 else f"{kg:.1f} kg"
 
 
+def _job(H, fields):
+    """Their own paper combination, layer by layer, when they gave one: what with_job_grade needs, or None.
+    Refused when a layer is missing or outside what Quotation takes."""
+    if fields.get("strength") != H.pricing.JOB_GRADE:
+        return None
+    job = {"strength": H.pricing.JOB_GRADE, "ply": fields.get("ply") or 3, "custom_grade": fields.get("custom_grade")}
+    try:
+        _vals, bad = H.pricing.clean_job_grade(job["custom_grade"], job["ply"])
+    except (TypeError, ValueError):
+        bad = ["every layer"]
+    if bad:
+        raise H.ApiError(400, f"Give GSM 60 to 500 and BF 10 to 45 for: {', '.join(bad)}")
+    return job
+
+
+def _own_layers(H, job):
+    """Their combination as they typed it, layer by layer: "Top liner 200/22 · Flute paper 150/20 · …"."""
+    cg = job["custom_grade"]
+    return " · ".join(f"{label} {float(cg[k][0]):g}/{float(cg[k][1]):g}" for k, label in H.pricing.job_rows(job["ply"]))
+
+
 def _build(H, sp):
     """The box on the studio's standard paper grades, not any one factory's: (spec, board, dieline)."""
     rc = H.pricing.DEFAULT_RATE_CARD
-    s = H.pricing.norm_spec(sp)
+    if sp.get("strength") == H.pricing.JOB_GRADE and sp.get("custom_grade"):
+        rc = H.pricing.with_job_grade(rc, sp)
+        s = H.pricing.norm_spec({k: v for k, v in sp.items() if k != "custom_grade"}, rc)
+    else:
+        s = H.pricing.norm_spec(sp)
     return s, H.pricing.board_build(s, rc), H.pricing.geometry_for(s, rc)
 
 
@@ -768,6 +803,19 @@ def _papers(H, eff, sp):
     return {g: _gsms(_build(H, {**sp, "strength": g})[1]) for g in ("standard", "medium", "heavy", "extra_heavy")}
 
 
+def _layers(H, eff, sp):
+    """The papers of a corrugated board one by one, as it stands: what a custom combination starts from."""
+    if eff.get("material") not in (None, "corrugated") or not _fluted(H, eff, sp):
+        return []
+    s = _build(H, sp)[0]
+    if sp.get("custom_grade"):
+        vals = sp["custom_grade"]                              # theirs, as typed
+    else:
+        vals = H.pricing.grade_values(H.pricing.grade_of(H.pricing.DEFAULT_RATE_CARD, s["strength"]), s["ply"])
+    return [{"key": k, "label": label, "gsm": float(vals[k][0]), "bf": float(vals[k][1])}
+            for k, label in H.pricing.job_rows(s["ply"])]
+
+
 def _parts(H, e, eff, sp, a, own, kg):
     """What we recommend, line by line: [{key, label, value, spec, why, yours}]. Engineering only: the design
     and the look are the brand's."""
@@ -834,12 +882,18 @@ def _parts(H, e, eff, sp, a, own, kg):
         load = "is enough" if s["strength"] == "standard" else "is heavier, to suit"
         paper = (f"{grade} paper, your choice." if "strength" in own else
                  f"{grade} paper {load} for this weight.")
+        if s["strength"] == H.pricing.JOB_GRADE:             # their own combination, shown layer by layer as typed
+            paper = "Your own paper combination."
+            if any(k.startswith("medium") and float(v[0]) > H.pricing.FLUTE_MAX_GSM for k, v in sp["custom_grade"].items()):
+                paper += f" Flute paper above {H.pricing.FLUTE_MAX_GSM} GSM is priced as {H.pricing.FLUTE_MAX_GSM}."
+            gsms = _own_layers(H, {"ply": ply, "custom_grade": sp["custom_grade"]})
+            bfs = []
         bs = H.pricing.bs_of_key(s["strength"])              # their own burst strength, not one of the named papers
         if bs:
             paper = f"Built to your burst strength of {bs:g} kg/cm²."
             gsms = f"BS {bs:g} · {gsms}"
         part("board", "Board", f"{ply}-ply {flute}-flute", f"{flute_why} {paper}", ["ply", "flute", "strength"],
-             f"{gsms} GSM · {'/'.join(str(b) for b in bfs)} BF")
+             f"{gsms} GSM · {'/'.join(str(b) for b in bfs)} BF" if bfs else f"{gsms} (GSM/BF)")
 
     ins = eff.get("insert") or "none"
     if ins == "none" and "insert" in own:
