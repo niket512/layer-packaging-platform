@@ -24,6 +24,7 @@ function session() {
 }
 
 let queue = [], timer = 0;
+const page = document.documentElement.dataset.page;          // unset on /find/ itself
 function flush() {
   clearTimeout(timer); timer = 0;
   while (queue.length) {
@@ -34,7 +35,7 @@ function flush() {
   }
 }
 function add(sid, name, props) {
-  queue.push({ sid, event_id: `find-${random()}`, name, ts: Date.now(), path: 'find', props });
+  queue.push({ sid, event_id: `find-${random()}`, name, ts: Date.now(), path: 'find', props: page ? { ...props, page } : props });
   timer ||= setTimeout(flush, 1500);
 }
 /* where they came from: the site that sent them and its campaign tags, never a full address */

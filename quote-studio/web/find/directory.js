@@ -10,7 +10,7 @@ let makers = [];
 export const count = () => makers.length;
 export const maker = id => makers.find(m => m.id === id);
 export async function loadMakers() {
-  makers = (await (await fetch('makers.json')).json()).makers;
+  makers = (await (await fetch('/find/makers.json')).json()).makers;
 }
 
 export const TYPE_WORDS = {

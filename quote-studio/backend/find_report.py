@@ -1,4 +1,4 @@
-"""GET /api/admin/find: the box marketplace (/find/) for /admin/marketplace/: visits, taps, suppliers listed and
+"""GET /api/admin/find: the box marketplace (/find/, or /suppliers/ with page=suppliers) for /admin/marketplace/: visits, taps, suppliers listed and
 contacted. Built from the events web/find/track.js sends (path "find"). Behind the admin key (server.py).
 
 A WhatsApp, call or website tap saved before visits were counted (no session) is in the tap and supplier numbers,
@@ -18,7 +18,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 MAKERS_FILE = Path(__file__).resolve().parents[1] / "web" / "find" / "makers.json"
 NAMES = ("find_visit", "find_click", "find_shown", "maker_contact")
 # taps that mean someone has begun on a box, not just looked
-STARTS = {"message", "upload", "startFamily", "browse", "design", "product", "need", "skipNeed", "match"}
+STARTS = {"ask", "message", "upload", "startFamily", "browse", "design", "product", "need", "skipNeed", "match"}
 CLICKS = {
     "message": "Typed a message", "upload": "Sent a file", "startFamily": "Started from a box", "browse": "Browsed suppliers",
     "design": "Picked a design", "need": "Answered a question", "match": "Recommend suppliers", "profile": "Opened a profile",
@@ -27,6 +27,7 @@ CLICKS = {
     "rail": "Opened the box list", "newBox": "Started a new box", "open": "Switched box", "skipNeed": "Skipped a question",
     "family": "Picked a kind of design", "redesign": "Change design", "closeProfile": "Closed a profile", "useOurs": "Used our pick",
     "dropMethod": "Removed print method", "allDesigns": "Show more designs", "product": "Picked what goes inside",
+    "ask": "Tapped WhatsApp on a supplier", "filter": "Filtered by made of",
     "link": "See the full list", "rigidTab": "Rigid dieline sheet", "pantone": "Pantone colour", "homeCity": "Use Bengaluru",
 }
 HOW = {"whatsapp": "WhatsApp", "call": "Call", "website": "Website"}
@@ -57,7 +58,7 @@ def _click(props, makers):
         v = str(props["label"])[:40]
     elif act == "design" and v:
         v = _design(v)
-    elif act == "profile" and v.isdigit():
+    elif act in ("profile", "ask") and v.isdigit():
         v = makers.get(int(v), v)
     elif act in ("need", "toggle"):
         v = v.replace("_", " ").replace(":", ": ")
@@ -76,6 +77,7 @@ def report(query):
     if not 0 <= days <= 3650:
         raise ValueError("days is 0 to 3650")
     internal = 1 if query.get("internal") == "1" else 0
+    page = "suppliers" if query.get("page") == "suppliers" else "find"       # /suppliers/ is counted apart
     now = time.time()
     since = 0
     if days:                                            # today and the days before it
@@ -98,6 +100,8 @@ def report(query):
             p = json.loads(r["props"] or "{}")
         except ValueError:
             p = {}
+        if (p.get("page") or "find") != page:
+            continue
         vid, ts, name = r["visitor_id"], r["ts"], r["name"]
         day = datetime.fromtimestamp(ts, IST).strftime("%Y-%m-%d")
         d = daily.setdefault(day, {"day": day, "visitors": set(), "suppliers": set(), "whatsapp": 0})

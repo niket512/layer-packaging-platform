@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en" data-page="suppliers">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141416">
+<title>Snaplogo · Box manufacturers in Bengaluru</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/find/app.css">
+<link rel="stylesheet" href="/suppliers/app.css">
+<!--importmap-->
+<link rel="modulepreload" href="/suppliers/app.js">
+<link rel="modulepreload" href="/find/model.js">
+<link rel="modulepreload" href="/find/directory.js">
+<link rel="modulepreload" href="/find/card.js">
+<link rel="modulepreload" href="/find/share.js">
+<link rel="modulepreload" href="/find/read.js">
+<link rel="modulepreload" href="/find/track.js">
+<link rel="modulepreload" href="/shared/util.js">
+<link rel="modulepreload" href="/shared/boxart.js">
+<link rel="preload" as="fetch" href="/find/makers.json" crossorigin>
+</head>
+<body>
+<div class="sp-app" id="app" data-view="home">
+  <aside class="side" id="rail" aria-label="Menu">
+    <div class="side-h"><span class="brand">snaplogo<i></i></span><button type="button" class="ic" data-act="rail" aria-label="Hide menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
+    <button type="button" class="new" data-act="newTask"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5H5v14h14v-6M17 4l3 3-9 9H8v-3z"/></svg>New search</button>
+    <h4>Manufacturers</h4>
+    <nav id="nav">
+      <button type="button" data-act="filter" data-v="rigid">Rigid boxes<span class="n" data-count="rigid"></span></button>
+      <button type="button" data-act="filter" data-v="corrugated">Corrugated boxes<span class="n" data-count="corrugated"></span></button>
+      <button type="button" data-act="filter" data-v="carton">Mono cartons<span class="n" data-count="carton"></span></button>
+      <button type="button" data-act="filter" data-v="all">All manufacturers<span class="n" data-count="all"></span></button>
+    </nav>
+    <h4 hidden>Recent searches</h4>
+    <div id="history"></div>
+    <h4 hidden>Contacted</h4>
+    <div id="contacted"></div>
+  </aside>
+  <div class="sp-main">
+    <header class="bar">
+      <button type="button" class="ic open" data-act="rail" aria-label="Show menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <b id="title"></b>
+      <input id="search" type="search" placeholder="Search makers" aria-label="Search by name or area">
+      <a class="pill" href="/find/">Get instant quotes</a>
+    </header>
+    <section class="hero" id="hero">
+      <div class="ask-line"><span class="agent" aria-hidden="true"><i>✦</i>Snaplogo AI</span><h1>Which box are you sourcing?</h1></div>
+      <p class="small muted" hidden></p>
+    </section>
+    <main class="thread" id="thread" aria-live="polite"></main>
+    <div class="dock">
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="say" rows="2" aria-label="Message" placeholder="Try: 1,000 mailer boxes, 12 × 9 × 4 in, full colour"></textarea>
+        <div class="composer-row">
+          <label class="attach">+ <span class="wide">Image, design or video</span><span class="narrow">File</span><input class="sr" id="upload" type="file" multiple accept="application/pdf,image/png,image/jpeg,image/webp,video/*"></label>
+          <button class="send" type="submit" aria-label="Find makers">↑</button>
+        </div>
+      </form>
+    </div>
+    <section class="starters" id="starters">
+      <div class="tabs" role="group" aria-label="Made of">
+        <button type="button" data-act="tab" data-v="all" aria-pressed="true">All</button>
+        <button type="button" data-act="tab" data-v="rigid" aria-pressed="false">Rigid</button>
+        <button type="button" data-act="tab" data-v="corrugated" aria-pressed="false">Corrugated</button>
+        <button type="button" data-act="tab" data-v="carton" aria-pressed="false">Mono carton</button>
+      </div>
+      <div class="rows" id="rows"></div>
+    </section>
+    <p class="foot">AI can make mistakes. Check the details before you send. Files are saved only when you WhatsApp a maker.</p>
+  </div>
+  <div class="scrim" data-act="rail"></div>
+</div>
+<dialog class="sheet-ask" id="need" aria-label="What you need"></dialog>
+<dialog class="profile" id="profile" aria-label="Maker profile"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="/suppliers/app.js"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#141416">
 <title>Snaplogo · Source your box</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,6 +15,7 @@
 <link rel="modulepreload" href="/find/model.js">
 <link rel="modulepreload" href="/find/directory.js">
 <link rel="modulepreload" href="/find/share.js">
+<link rel="modulepreload" href="/find/read.js">
 <link rel="modulepreload" href="/find/track.js">
 <link rel="modulepreload" href="/shared/util.js">
 <link rel="modulepreload" href="/shared/dieline.js">
@@ -31,7 +33,7 @@
     <div class="viewbar" id="viewbar"></div>
     <div class="view" id="view"><div class="art" id="art"></div><div class="die" id="die" hidden></div></div>
   </section>
-  <main class="thread" id="thread" aria-live="polite"><div class="hero"><h1>What are you packing?</h1><p class="pitch">AI matching as per your specification and instant quotation</p><span class="point" aria-hidden="true">↓</span></div></main>
+  <main class="thread" id="thread" aria-live="polite"><div class="hero"><div class="ask-line"><span class="agent" aria-hidden="true"><i>✦</i>Snaplogo AI</span><h1>Discover manufacturers with AI and get instant quotes</h1></div></div></main>
   <form class="composer" id="composer" autocomplete="off" onsubmit="this.dataset.sent=1;return false">
     <textarea id="ask" rows="1" aria-label="Message" placeholder="Try: 1,000 boxes for soy candles"></textarea>
     <div class="composer-row">

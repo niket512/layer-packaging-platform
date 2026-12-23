@@ -2935,7 +2935,8 @@ STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/in
           "/console/": "console/index.html", "/admin/": "admin/index.html",
           "/admin/factory/": "admin/factory.html",
           "/admin/marketplace/": "admin/marketplace.html",
-          "/find/": "find/index.html"}       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
+          "/find/": "find/index.html",       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
+          "/suppliers/": "suppliers/index.html"}      # manufacturers first: pick a maker, then say what is needed
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
 # The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
@@ -2946,7 +2947,7 @@ _FILE_VER = {}
 _GZ_CACHE = {}
 COMPRESSIBLE = ("text/", "application/json", "application/javascript", "image/svg+xml")
 IMMUTABLE = "public, max-age=31536000, immutable"
-_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared|find)/[^"?#]+\.(?:js|css))(")')
+_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared|find|suppliers)/[^"?#]+\.(?:js|css))(")')
 
 
 def file_version(path):
@@ -2983,8 +2984,8 @@ def brand_html(text):
 
 
 def find_html(text):
-    """/find/ the same way. Its map goes where the page marks it: before the modules it asks for in the head."""
-    text, tag = versioned_page(text, ("find", "shared"))
+    """/find/ and /suppliers/ the same way. The map goes where the page marks it: before the modules in the head."""
+    text, tag = versioned_page(text, ("find", "shared", "suppliers"))
     return text.replace("<!--importmap-->", tag, 1)
 
 
@@ -3173,7 +3174,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
-        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find"):
+        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find", "/suppliers"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         if path == "/market/":                         # 22 Dec: the marketplace: the brand page in market mode (one codebase)
             page = brand_html((WEB / "brand" / "index.html").read_text())
@@ -3221,8 +3222,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
-        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/")))) if target.suffix == ".html" else {}
-        if path.startswith("/find/"):
+        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/suppliers/")))) if target.suffix == ".html" else {}
+        if path.startswith(("/find/", "/suppliers/")):
             extra["X-Robots-Tag"] = "noindex"       # demo factories only: not for search yet
         if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
             ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
@@ -3240,7 +3241,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(206, data[start:end + 1], ctype, {**extra, "Content-Range": f"bytes {start}-{end}/{size}"})
         if target.suffix == ".html" and base == WEB and rel == "brand/index.html":
             data = brand_html(data.decode()).encode()
-        if target.suffix == ".html" and base == WEB and rel == "find/index.html":
+        if target.suffix == ".html" and base == WEB and rel in ("find/index.html", "suppliers/index.html"):
             data = find_html(data.decode()).encode()
         gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()
         etag = f'"{hashlib.sha1(data).hexdigest()[:16]}{"-gz" if gz else ""}"'

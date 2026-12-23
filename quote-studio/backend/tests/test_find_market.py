@@ -64,7 +64,14 @@ class FindMarket(unittest.TestCase):
         for kind in ("rigid", "corrugated", "carton"):               # the first screen is there before the app is
             self.assertRegex(page, f'data-act="browse"[^>]* data-v="{kind}"')
         self.assertEqual(page.count('class="boxart"'), 3)
-        self.assertIn("What are you packing?", page)
+        self.assertIn("Discover manufacturers with AI and get instant quotes", page)
+
+    def test_manufacturers_first_page(self):
+        page = self.call("/suppliers/")[1].decode()
+        for name in ("/suppliers/app.js", "/find/card.js", "/find/share.js"):
+            self.assertIn(f'"{name}": "{name}?v=', page)
+        self.assertIn('data-page="suppliers"', page)
+        self.assertIn("immutable", self.call(page.split('<script type="module" src="')[1].split('"')[0])[0]["Cache-Control"])
 
     def test_options(self):
         materials = json.loads(self.call("/api/find/options")[1])["materials"]
@@ -243,6 +250,16 @@ class FindMarket(unittest.TestCase):
         # the box studio's own numbers don't move
         now = analytics.funnel({})["totals"]
         self.assertEqual([now[k] for k in ("visitors", "sessions", "events")], [was[k] for k in ("visitors", "sessions", "events")])
+
+    def test_the_suppliers_page_is_counted_apart(self):
+        def totals(**q):
+            return find_report.report({"days": "0", **q})["totals"]
+        mine, theirs = totals(page="suppliers"), totals()
+        self.call("/api/events", {"anon_id": "a-suppliers-1", "session_id": "f-suppliers-1", "events": [
+            {"event_id": "find-sup-1", "name": "find_click", "path": "find", "props": {"act": "ask", "v": "2", "page": "suppliers"}}]},
+            headers={"User-Agent": "Mozilla/5.0"})
+        self.assertEqual(totals(page="suppliers")["clicks"] - mine["clicks"], 1)
+        self.assertEqual(totals()["clicks"], theirs["clicks"])
 
     def test_a_tap_with_no_visit_is_a_tap_but_not_a_visit(self):
         before = find_report.report({"days": "0"})["totals"]

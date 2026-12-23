@@ -1,0 +1,472 @@
+/* Manufacturers first (/suppliers/): an assistant's workspace. A brand asks for makers, types or attaches their box, or
+   picks from the home screen; the reply carries the makers, and what was read narrows them. What's still needed is
+   asked when they tap WhatsApp, and the message opens written out, with a link to their details, files and dieline.
+   Each search is a task, kept on this device only. */
+import { esc } from '/shared/util.js';
+import { drawBox } from '/shared/boxart.js';
+import { $, fmt, loadCatalog, readFiles, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
+import { typesFor, loadMakers, findMakers, maker, recordContact } from '/find/directory.js';
+import { share, shared } from '/find/share.js';
+import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
+import { track, trackVisit } from '/find/track.js';
+import { WA_ICON, contactTag, portfolioLink, shotsOf, facts, whoHead, typesOf, cardBody, profileRows } from '/find/card.js';
+
+const HERE = 'https://studio.snaplogo.in/suppliers/';
+const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
+  carton: { label: 'Mono carton', types: ['mono'] } };
+const EVERY = ['mailer', 'shipping', 'mono', 'rigid', 'food', 'tray_sleeve', 'die_cut', 'inserts', 'paper_bag', 'paper_tube'];
+const MAX_FILES = 4;
+
+const kept = (k, v) => {
+  try { if (v === undefined) return JSON.parse(sessionStorage.getItem(k)); sessionStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
+  return null;
+};
+/* chance, never paid: one draw for the visit, so the list holds still on a reload */
+const seed = kept('suppliers.seed') || 1 + Math.floor(Math.random() * 1e9);
+kept('suppliers.seed', seed);
+const turn = id => [...`${id}:${seed}`].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
+
+const asked = new URLSearchParams(location.search).get('made');
+let filter = 'all', find = '';
+const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '' };
+const need = structuredClone(BLANK);
+let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null;
+const listed = new Map(), told = new Set();
+const store = (k, v) => {
+  try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
+  return null;
+};
+let tasks = store('suppliers.tasks') || [], task = null, turns = [];
+let reading = false, visit = 0, shown = 9;
+let contacted = store('suppliers.contacted') || [];
+
+/* ---------- the makers in a reply ---------- */
+const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}WhatsApp</button>`
+  : m.phone ? `<a class="btn ${sm} ghost" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
+const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
+function card({ m, moq }) {
+  listed.set(m.id, { m, moq });
+  return `<li>${whoHead(m)}
+    ${shotsOf(m)}
+    ${cardBody(m, moq, typesOf(m, { types: kindTypes() }))}
+    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${portfolioLink(m)}${contact(m)}</div></li>`;
+}
+const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
+const wordFor = kind => kind === 'all' ? 'box' : kind === 'carton' ? 'mono carton' : `${KINDS[kind].label.toLowerCase()} box`;
+const named = (kind, n) => `${n} ${wordFor(kind)} manufacturer${n === 1 ? '' : 's'}`;
+function drawList() {
+  if (!$('list')) return;
+  const words = find.trim().toLowerCase();
+  const fits = fitting(filter).filter(({ m }) => !words || `${m.name} ${m.area}`.toLowerCase().includes(words));
+  $('count').textContent = fits.length ? `${named(filter, fits.length)} in Bengaluru` : 'No manufacturer by that name or area.';
+  $('list').innerHTML = fits.slice(0, shown).map(card).join('');
+  $('more').innerHTML = fits.length > shown ? `<button type="button" class="pill" data-act="more">View more manufacturers ›</button>` : '';
+  if (fits.length && !words && !told.has(filter)) {                 // for the admin page: listed once a visit
+    told.add(filter);
+    track('find_shown', { ids: fits.map(f => f.m.id), quoting: [], box_no: filter, box: filter === 'all' ? '' : KINDS[filter].label });
+  }
+}
+
+function showProfile(id) {
+  const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
+  const box = $('profile');
+  box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
+    ${whoHead(m)}${shotsOf(m)}${facts(m, moq)}
+    ${profileRows(m, typesOf(m, { types: kindTypes() }), ready?.E || { print_method: {} })}
+    <div class="mk-acts">${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}${contact(m)}</div></div></div>`;
+  box.showModal(); box.scrollTop = 0;
+}
+
+/* ---------- what they typed or attached ---------- */
+const materialsOf = code => Object.keys(KINDS).filter(k => ready.options.materials[k]?.designs.includes(code));
+/* a design that is only made one way says what it is made of */
+const materialFor = code => { const all = materialsOf(code); return all.length === 1 ? all[0] : /^0[2-4]/.test(code) && all.includes('corrugated') ? 'corrugated' : null; };
+const trim = v => String(Math.round(v * 100) / 100);
+/* set what a message or file says as theirs; returns it in words, so they can see what was read */
+function take(got, unit) {
+  const said = [];
+  const design = ready.designs.find(d => d.code === got.design && d.family !== 'insert');
+  const made = got.material || (design && materialFor(design.code));
+  if (made && made !== need.made) { need.made = made; need.design = null; }
+  if (made) said.push(KINDS[made].label);
+  if (design && (!need.made || materialsOf(design.code).includes(need.made))) { need.design = design.code; said.push(design.name); }
+  if (got.quantity) { need.qty = String(got.quantity); said.push(`${fmt(got.quantity)} boxes`); }
+  if (got.inner_dims) {
+    need.unit = got.unit || unit;
+    need.size = got.inner_dims.map(v => trim(v / UNITS[need.unit]));
+    said.push(`${need.size.join(' × ')} ${need.unit} inside`);
+  }
+  if (got.print_look) { need.print = got.print_look; said.push(PRINTS[got.print_look]); }
+  if (got.ply && [3, 5, 7].includes(got.ply)) { need.ply = String(got.ply); said.push(`${got.ply}-ply`); }
+  if (got.finish && ready.options.finishes.includes(got.finish) && got.finish !== 'none') { need.finish = got.finish; said.push(ready.E.finish[got.finish]); }
+  for (const [k, words] of [['extras', EXTRAS], ['features', FEATURES]]) if (got[k]?.length) {
+    need[k] = [...new Set([...need[k], ...got[k]])]; said.push(...got[k].map(x => words[x]));
+  }
+  if (got.usage && USED[got.usage]) { need.usage = got.usage; said.push(USED[got.usage]); }
+  return said;
+}
+/* the fields a file gives, as /find/ takes them */
+function fromFile(r) {
+  const design = ready.designs.some(d => d.code === r.design) ? r.design : null;
+  const material = r.material && ready.options.materials[r.material] && (!design || materialsOf(design).includes(r.material)) ? r.material : null;
+  const size = r.size_mm?.every(v => v >= 10 && v <= 1500) ? r.size_mm : null, look = lookIn(r.print);
+  return { ...(design && { design }), ...(material && { material }), ...(size && { inner_dims: size }), ...(look && { print_look: look }),
+    ...(r.quantity && { quantity: r.quantity }), ...fileFields(r, material, ready.options) };
+}
+async function hear(text, list) {
+  text = text.trim();
+  if (reading || (!text && !list)) return;
+  if (list && list.length > MAX_FILES) return toast(`Up to ${MAX_FILES} files`);
+  const turn_ = { you: list ? list.map(f => f.name).join(', ') : text, busy: true, said: [], failed: '' };
+  const at = visit;
+  reading = true;
+  push(turn_);
+  track('find_click', list ? { act: 'upload', v: [...new Set(list.map(f => f.type === 'application/pdf' ? 'PDF' : f.type.split('/')[0]))].join(', ') } : { act: 'message' });
+  try {
+    await studio();
+    if (list) {
+      files = list;                                        // they go to the maker with the box
+      const sent = [];
+      for (const f of list) sent.push(await prepare(f));
+      const r = await readFiles(sent);
+      if (!r.read) turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
+      else if (at === visit) turn_.said = take(fromFile(r.read), 'mm');
+    } else turn_.said = take(parseText(text), 'cm');
+  } catch (e) { turn_.failed = e.message || 'Something went wrong. Try again.'; }
+  if (at !== visit) return;                                // they moved to another task meanwhile
+  turn_.busy = false; reading = false;
+  if (need.made) filter = need.made;
+  keep(); draw(); toLast();
+}
+
+/* ---------- tasks: each search, kept on this device ---------- */
+function keep() {
+  if (!task) return;
+  Object.assign(task, { need: structuredClone(need), turns: turns.filter(t => !t.busy), filter, at: Date.now() });
+  tasks = [task, ...tasks.filter(t => t.id !== task.id)].slice(0, 12);
+  store('suppliers.tasks', tasks);
+  kept('suppliers.task', task.id);
+}
+function push(t) {
+  if (!task) task = { id: `${Date.now()}`, title: t.you };
+  turns.push(t); if (turns.length > 8) turns.shift();
+  shown = 9; find = ''; $('search').value = '';
+  keep(); draw(); toLast();
+}
+const toLast = () => [...$('thread').children].at(-1)?.scrollIntoView({ block: 'start' });
+/* leave the task on screen; a reading still under way is dropped */
+function leave() {
+  turns.forEach(t => { if (t.busy) { t.busy = false; t.failed = 'Stopped.'; } });
+  keep();
+  visit++; reading = false; files = []; find = ''; shown = 9; $('say').value = $('search').value = '';
+  $('app').classList.remove('open');
+}
+function newTask() {
+  leave();
+  task = null; turns = []; filter = 'all'; Object.assign(need, structuredClone(BLANK));
+  kept('suppliers.task', null);
+  draw(); window.scrollTo(0, 0);
+}
+function openTask(id) {
+  const next = tasks.find(t => t.id === id);
+  if (!next) return;
+  leave();
+  task = next; turns = structuredClone(next.turns || []); filter = next.filter || 'all';
+  Object.assign(need, structuredClone(BLANK), next.need);
+  kept('suppliers.task', id);
+  draw(); toLast();
+}
+
+/* ---------- drawing the thread ---------- */
+const follow = (act, v, label) => `<button type="button" data-act="${act}" data-v="${v}">${label}</button>`;
+function followUps() {
+  if (!need.made) return Object.entries(KINDS).map(([k, v]) => follow('filter', k, `It’s a ${wordFor(k)}`)).join('');
+  return follow('upload', '', '+ Add a photo or design') + (filter === 'all' ? '' : follow('filter', 'all', 'Show every manufacturer'));
+}
+const chips = list => list.length ? `<div class="got">${list.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
+/* their box as it stands: only what's known */
+function known() {
+  const finish = [need.finish !== 'none' && ready?.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])];
+  return chips([need.made && KINDS[need.made].label, ready?.designs.find(d => d.code === need.design)?.name, +need.qty >= 1 && `${fmt(+need.qty)} boxes`,
+    sizeOk() && `${need.size.join(' × ')} ${need.unit} inside`, need.print && PRINTS[need.print], need.made === 'corrugated' && need.ply && `${need.ply}-ply`,
+    ...finish, need.usage && USED[need.usage]].filter(Boolean));
+}
+function reply(t, last) {
+  if (t.busy) return '<p class="reading">Reading…</p>';
+  const none = t.failed || (t.said.length || t.quick ? '' : 'I couldn’t read a box from that. Try “500 rigid magnetic boxes”.');
+  const note = none ? `<p>${esc(none)}</p>` : '';
+  if (!last) return `${chips(t.said)}${note}`;
+  const next = !need.made ? 'Tap WhatsApp on one and I’ll ask what you need, or tell me what it’s made of.'
+    : stillNeeded().length ? 'Tap WhatsApp on one. I’ll ask for the rest there.' : 'Tap WhatsApp on one. Your message is ready.';
+  return `${note}${known()}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
+}
+function draw() {
+  $('app').dataset.view = turns.length ? 'thread' : 'home';
+  $('title').textContent = task && turns.length ? task.title : '';
+  $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'How can I help you find a box maker?';
+  $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
+  $('thread').innerHTML = turns.map((t, i) => {
+    const last = i === turns.length - 1;
+    return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
+      <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${reply(t, last)}</div>
+      ${last && !t.busy ? `<ol class="makers" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
+  }).join('');
+  drawList();
+  document.querySelector('#composer .send').disabled = reading;
+  drawSide();
+}
+const ago = at => { const min = Math.round((Date.now() - at) / 60000); return min < 1 ? 'now' : min < 60 ? `${min}m` : min < 1440 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`; };
+function drawSide() {
+  document.querySelectorAll('#nav [data-act=filter]').forEach(b => b.setAttribute('aria-current', turns.length > 0 && b.dataset.v === filter));
+  const past = (id, rows) => { $(id).previousElementSibling.hidden = !rows.length; $(id).innerHTML = rows.length ? `<div class="past">${rows.join('')}</div>` : ''; };
+  past('history', tasks.map(t => `<button type="button" data-act="open" data-v="${t.id}" aria-current="${t.id === task?.id}"><b>${esc(t.title)}</b><span>${ago(t.at)}</span></button>`));
+  past('contacted', contacted.map(maker).filter(Boolean).map(m => `<button type="button" data-act="profile" data-v="${m.id}"><b>${esc(m.name)}</b></button>`));
+}
+function seen(id) {
+  contacted = [id, ...contacted.filter(x => x !== id)].slice(0, 8);
+  store('suppliers.contacted', contacted);
+  drawSide();
+}
+const reached = (how, id) => { recordContact(how, id, { box: how === 'whatsapp' ? need.made : filter === 'all' ? null : filter, qty: how === 'whatsapp' ? +need.qty || null : null, city: null }); seen(id); };
+
+const askFor = kind => `Show ${kind === 'all' ? 'all ' : ''}${wordFor(kind)} manufacturers in Bengaluru`;
+
+/* the home screen's rows, by what the box is made of: the makers themselves, two boxes to try, and their own file */
+const TRIES = {
+  all: ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '500 rigid magnetic boxes'],
+  rigid: ['500 rigid magnetic boxes', '300 rigid boxes, 30 × 20 × 8 cm, full colour'],
+  corrugated: ['1,000 corrugated mailer boxes, full colour', '500 corrugated shipping boxes, 12 × 9 × 4 in'],
+  carton: ['2,000 mono cartons, logo only', '5,000 mono cartons, 5 × 5 × 12 cm, full colour'],
+};
+function rowsFor(kind) {
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === kind));
+  $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)} in Bengaluru`],
+    ...TRIES[kind].map(x => ['try', x, x]), ['upload', '', 'Upload a picture or design of your box']]
+    .map(([act, v, label]) => follow(act, v, label)).join('');
+}
+
+/* ---------- what they need ---------- */
+let loading = null;
+const studio = () => loading ||= loadCatalog(false).then(([c, d, o]) => (ready = { E: c.enums, designs: d.designs, options: o }))
+  .catch(e => { loading = null; throw e; });
+/* the materials this maker works in; a maker who lists none of the three can still be asked for any */
+function madeBy(m) {
+  const has = Object.keys(KINDS).filter(k => ready.options.materials[k] && (KINDS[k].types.some(t => t in m.types)));
+  return has.length ? has : Object.keys(KINDS).filter(k => ready.options.materials[k]);
+}
+/* the studio's designs in that material, this maker's own box types first among them if any match */
+function designsFor(m, mat) {
+  const all = ready.designs.filter(d => d.family !== 'insert' && ready.options.materials[mat].designs.includes(d.code));
+  const theirs = all.filter(d => typesFor({ family: d.family, code: d.code, material: mat, fluted: mat === 'corrugated' }).some(t => t in m.types));
+  return theirs.length ? theirs : all;
+}
+const sizeMm = () => need.size.map(v => Math.round(parseFloat(v) * UNITS[need.unit] * 10) / 10);
+const sizeOk = () => sizeMm().every(v => v >= 10 && v <= 1500);
+const stillNeeded = () => [!need.made && 'material', !need.design && 'box type', !sizeOk() && (need.size.every(Boolean) ? `size from 1 to 150 cm a side` : 'size'),
+  !(+need.qty >= 1) && 'how many boxes', !need.print && 'print'].filter(Boolean);
+
+const chip = (act, v, on, label) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${!!on}">${label}</button>`;
+const q = (label, inner) => `<div class="ask-q"><span>${label}</span>${inner}</div>`;
+function addOns() {
+  const all = [...ready.options.extras.map(v => ['extras', v, EXTRAS[v]]), ...Object.keys(FEATURES).map(v => ['features', v, FEATURES[v]])];
+  const on = all.filter(([k, v]) => need[k].includes(v)).map(a => a[2]);
+  return `<details class="drop" data-k="addons"><summary>${esc(on.join(', ') || 'None')}</summary>
+    <div class="drop-list">${all.map(([k, v, label]) => `<button type="button" class="tick" data-act="addon" data-v="${k}:${v}" aria-pressed="${need[k].includes(v)}">${label}</button>`).join('')}</div></details>`;
+}
+function footer(url) {
+  const left = stillNeeded();
+  return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
+    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
+}
+function sheet() {
+  const box = $('need'), { m } = listed.get(who);
+  const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
+  if (!ready) { box.innerHTML = `${head}<div class="ask-body"><p class="muted">Loading…</p></div>`; return; }
+  const mats = madeBy(m);
+  if (!mats.includes(need.made)) need.made = mats.includes(filter) ? filter : mats.length === 1 ? mats[0] : need.design && mats.find(k => materialsOf(need.design).includes(k)) || null;
+  let designs = need.made ? designsFor(m, need.made) : [];
+  if (need.design && need.made && !materialsOf(need.design).includes(need.made)) need.design = null;
+  // the one they asked for stays, even if this maker doesn't list that kind: they can say no
+  const wanted = need.made && ready.designs.find(d => d.code === need.design);
+  if (wanted && !designs.includes(wanted)) designs = [wanted, ...designs];
+  const shown = allDesigns ? designs : designs.slice(0, 6);
+  const picked = designs.find(d => d.code === need.design);
+  if (picked && !shown.includes(picked)) shown.splice(shown.length - 1, 1, picked);
+  const top = box.querySelector('.ask-body')?.scrollTop || 0;
+  box.innerHTML = `${head}<div class="ask-body">
+    ${q('Made of', `<div class="seg">${mats.map(k => chip('made', k, need.made === k, KINDS[k].label)).join('')}</div>`)}
+    ${need.made ? q('Box type', `<div class="alts">${shown.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${need.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b></button>`).join('')}</div>
+      ${designs.length > 6 ? `<button type="button" class="link" data-act="allDesigns" data-v="">${allDesigns ? 'Show fewer' : `Show all ${designs.length}`}</button>` : ''}`) : ''}
+    ${q('Inside size', `<div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input type="number" inputmode="decimal" min="0" step="any" data-size="${i}" placeholder="${n}" aria-label="${n}" value="${esc(need.size[i])}">`).join('')}</div>
+      <div class="seg units">${Object.keys(UNITS).map(u => chip('unit', u, need.unit === u, u)).join('')}</div>`)}
+    ${q('How many boxes', `<input type="number" inputmode="numeric" min="1" step="1" data-qty aria-label="How many boxes" value="${esc(need.qty)}">`)}
+    ${q('Print', `<div class="seg">${Object.entries(PRINTS).map(([k, label]) => chip('print', k, need.print === k, label)).join('')}</div>`)}
+    ${need.made === 'corrugated' ? q('Board ply', `<select data-ply aria-label="Board ply">${[['', 'Not sure'], ['3', '3-ply'], ['5', '5-ply'], ['7', '7-ply']].map(([v, label]) => `<option value="${v}" ${need.ply === v ? 'selected' : ''}>${label}</option>`).join('')}</select>`) : ''}
+    <details class="more" ${moreOpen ? 'open' : ''}><summary>Add a file, finish or note</summary><div>
+      ${q('Design or picture', `<input type="file" data-files multiple accept="application/pdf,image/png,image/jpeg,image/webp,video/*">${files.length ? `<p class="small muted">${files.map(f => esc(f.name)).join(', ')}</p>` : ''}`)}
+      ${q('Used for', `<div class="seg">${Object.entries(USED).map(([k, label]) => chip('usage', k, need.usage === k, label)).join('')}</div>`)}
+      ${q('Finish', `<select data-finish aria-label="Finish">${ready.options.finishes.map(v => `<option value="${v}" ${need.finish === v ? 'selected' : ''}>${esc(v === 'none' ? 'No finish' : ready.E.finish[v])}</option>`).join('')}</select>`)}
+      ${q('Add-ons', addOns())}
+      ${q('Anything else', `<textarea rows="2" maxlength="300" data-note aria-label="Anything else">${esc(need.note)}</textarea>`)}
+    </div></details>
+  </div><div class="ask-f">${footer()}</div>`;
+  box.querySelectorAll('[data-thumb]').forEach(el => el.append(thumb(el.dataset.thumb)));
+  box.querySelector('.ask-body').scrollTop = top;
+}
+const thumbs = new Map();
+function thumb(code) {
+  if (!thumbs.has(code)) { const d = ready.designs.find(x => x.code === code); thumbs.set(code, drawBox(d.art_recipe, d.art_dims, { colour: 'kraft', sw: 1.3 })); }
+  return thumbs.get(code).cloneNode(true);
+}
+/* redraw keeps the add-ons list open while several are ticked */
+function redraw() {
+  const open = !!$('need').querySelector('details.drop[open]');
+  keep(); sheet();
+  if (open) { const d = $('need').querySelector('details.drop'); if (d) d.open = true; }
+}
+/* typed fields only update the button and what's still needed, so the field being typed in stays */
+const typed = () => { keep(); $('need').querySelector('.ask-f').innerHTML = footer(); };
+
+function ask(id) {
+  who = id; allDesigns = false; moreOpen = !!files.length; sending = false;
+  if (filter in KINDS && need.made !== filter) { need.made = filter; need.design = null; }      // the list they came from
+  if ($('profile').open) $('profile').close();
+  sheet(); $('need').showModal();
+  studio().then(() => who === id && sheet()).catch(() => {
+    const body = $('need').querySelector('.ask-body');
+    if (body) body.innerHTML = '<p>Couldn’t load the box options. Close this and try again.</p>';
+  });
+}
+
+/* ---------- the message ---------- */
+function rows() {
+  const d = ready.designs.find(x => x.code === need.design);
+  const finish = [need.finish !== 'none' && ready.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])].filter(Boolean);
+  return [['Box', d.name], ['Quantity', fmt(+need.qty)], need.usage && ['Used for', USED[need.usage]],
+    ['Inside size', `${need.size.join(' × ')} ${need.unit}`], ['Material', KINDS[need.made].label],
+    need.made === 'corrugated' && need.ply && ['Board', `${need.ply}-ply`], ['Printing', PRINTS[need.print]],
+    finish.length && ['Finish', finish.join(', ')], need.note.trim() && ['Note', need.note.trim().replace(/\s+/g, ' ')]].filter(Boolean);
+}
+function send() {
+  if (sending) return;
+  if (stillNeeded().length) return toast(`Still needed: ${stillNeeded().join(', ')}`);
+  const m = maker(who), said = rows(), mine = [...files];
+  const spec = { design: need.design, material: need.made, inner_dims: sizeMm(), ...(need.made === 'corrugated' && need.ply && { ply: +need.ply }) };
+  const key = JSON.stringify([said, mine.map(f => [f.name, f.size])]);
+  const write = link => `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent([`Hi ${m.name} team, I found you on ${HERE}`, 'I’d like a quote for custom boxes:',
+    ...said.map(([k, v]) => `• ${k}: ${v}`), 'Please share your rate per box, any die charge, your minimum order and lead time.'].join('\n')
+    + (link ? `\n\nAll my details${mine.length && !link.missed ? ', files' : ''} and dieline: ${link.url}` : ''))}`;
+  const done = () => reached('whatsapp', m.id);
+  const made = shared(key);
+  if (made) { window.open(write(made), '_blank', 'noopener'); done(); return; }
+  // without files the link takes a moment: a tab opened now can't be blocked. With files, a button follows
+  const tab = mine.length ? null : window.open('', '_blank');
+  if (tab) { tab.opener = null; tab.document.title = 'WhatsApp'; tab.document.body.textContent = 'Adding your box details…'; }
+  const at = who;
+  sending = true; typed();
+  share(key, { rows: said, words: [], spec }, mine).catch(() => null).then(link => {
+    sending = false;
+    const url = write(link);
+    if (link?.missed) toast('Some files didn’t fit the link. Send them in the chat');
+    if (!link) toast('Couldn’t add the link. Your details are in the message');
+    if (tab) { tab.location.replace(url); done(); }
+    if (who !== at || !$('need').open) return;
+    $('need').querySelector('.ask-f').innerHTML = tab ? footer() : footer(url);
+  });
+}
+function toast(msg) {
+  // inside the open sheet, or it would sit behind it
+  const t = $('toast'); ($('need').open ? $('need') : document.body).append(t);
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+/* ---------- taps and typing ---------- */
+const ACT = {
+  filter: v => {                                            // asking for a kind of maker is a message like any other
+    leaveMenu();
+    if (reading) return;
+    filter = v;
+    if (v in KINDS && need.made !== v) { need.made = v; need.design = null; }
+    push({ you: askFor(v), said: [], failed: '', quick: true });
+  },
+  rail: () => $('app').classList.toggle(matchMedia('(max-width: 899px)').matches ? 'open' : 'slim'),
+  newTask,
+  open: openTask,
+  try: v => hear(v),
+  tab: rowsFor,
+  upload: () => $('upload').click(),
+  more: () => { shown += 12; drawList(); },
+  profile: v => showProfile(+v),
+  closeProfile: () => $('profile').close(),
+  ask: v => ask(+v),
+  closeAsk: () => $('need').close(),
+  made: v => { need.made = v; need.design = null; allDesigns = false; redraw(); },
+  design: v => { need.design = v; redraw(); },
+  allDesigns: () => { allDesigns = !allDesigns; redraw(); },
+  unit: v => { need.unit = v; redraw(); },
+  print: v => { need.print = v; redraw(); },
+  usage: v => { need.usage = need.usage === v ? null : v; redraw(); },
+  addon: v => { const [k, x] = v.split(':'); need[k] = need[k].includes(x) ? need[k].filter(y => y !== x) : [...need[k], x]; redraw(); },
+  send,
+  openedWhatsApp: () => reached('whatsapp', who),
+};
+const leaveMenu = () => $('app').classList.remove('open');
+const COUNTED = new Set(['filter', 'profile', 'ask']);                // what the admin page counts as a tap
+document.addEventListener('click', e => {
+  const c = e.target.closest('[data-contact]');
+  if (c) reached(c.dataset.contact, +c.dataset.maker);
+  const t = e.target.closest('[data-act]');
+  if (!t || t.disabled) return;
+  if (COUNTED.has(t.dataset.act)) track('find_click', { act: t.dataset.act, v: t.dataset.v || '' });
+  ACT[t.dataset.act]?.(t.dataset.v, t);
+});
+document.addEventListener('click', e => {
+  if (!e.target.closest('details.drop')) document.querySelectorAll('details.drop[open]').forEach(d => { d.open = false; });
+});
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'search') { find = t.value; return drawList(); }
+  if (t.dataset.size !== undefined) { need.size[+t.dataset.size] = t.value; return typed(); }
+  if (t.dataset.qty !== undefined) { need.qty = t.value; return typed(); }
+  if (t.dataset.note !== undefined) { need.note = t.value; keep(); }
+});
+document.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.ply !== undefined) { need.ply = t.value; keep(); }
+  if (t.dataset.finish !== undefined) { need.finish = t.value; keep(); }
+  if (t.id === 'upload') { const picked = [...t.files]; t.value = ''; if (picked.length) hear('', picked); }
+  if (t.dataset.files !== undefined) {
+    files = [...t.files].slice(0, MAX_FILES);
+    if (t.files.length > MAX_FILES) toast(`Up to ${MAX_FILES} files`);
+    moreOpen = true; redraw();
+  }
+});
+$('composer').addEventListener('submit', e => {
+  e.preventDefault();
+  if (reading) return;
+  const text = $('say').value;
+  $('say').value = '';
+  hear(text);
+});
+$('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } });
+$('need').addEventListener('toggle', e => { if (e.target.classList?.contains('more')) moreOpen = e.target.open; }, true);
+$('need').addEventListener('close', () => { if (turns.length && !reading) draw(); });
+for (const id of ['need', 'profile']) $(id).addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
+
+try {
+  await loadMakers();
+  trackVisit();
+  for (const el of document.querySelectorAll('[data-count]')) el.textContent = fitting(el.dataset.count).length;
+  rowsFor('all');
+  const last = kept('suppliers.task');
+  const same = asked in KINDS && tasks.find(t => t.title === askFor(asked));
+  if (same) openTask(same.id);                               // a reload of such a link doesn't start another task
+  else if (asked in KINDS) ACT.filter(asked);                // a link that names the kind opens on those makers
+  else if (tasks.some(t => t.id === last)) openTask(last);
+  else draw();
+  setTimeout(() => studio().then(() => turns.length && !reading && draw()).catch(() => {}), 400);   // ready before the first tap; names the box type on the ticket
+} catch {
+  Object.assign($('hero').querySelector('p'), { hidden: false, textContent: 'Couldn’t load the list. Reload the page.' });
+}
