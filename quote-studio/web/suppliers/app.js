@@ -30,7 +30,7 @@ const asked = new URLSearchParams(location.search).get('made');
 let filter = 'all', find = '';
 const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '' };
 const need = structuredClone(BLANK);
-let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null;
+let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false;
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
@@ -262,11 +262,18 @@ function designsFor(m, mat) {
 }
 const sizeMm = () => need.size.map(v => Math.round(parseFloat(v) * UNITS[need.unit] * 10) / 10);
 const sizeOk = () => sizeMm().every(v => v >= 10 && v <= 1500);
-const stillNeeded = () => [!need.made && 'material', !need.design && 'box type', !sizeOk() && (need.size.every(Boolean) ? `size from 1 to 150 cm a side` : 'size'),
-  !(+need.qty >= 1) && 'how many boxes', !need.print && 'print'].filter(Boolean);
+const missing = () => [!need.made && ['made', 'material'], !need.design && ['design', 'box type'],
+  !sizeOk() && ['size', need.size.every(Boolean) ? 'size from 1 to 150 cm a side' : 'size'],
+  !(+need.qty >= 1) && ['qty', 'how many boxes'], !need.print && ['print', 'print']].filter(Boolean);
+const stillNeeded = () => missing().map(([, words]) => words);
+/* after a tap with something left out: those questions stay marked until they're answered */
+function point() {
+  const left = new Set(pointing ? missing().map(([k]) => k) : []);
+  $('need').querySelectorAll('[data-q]').forEach(el => el.classList.toggle('left', left.has(el.dataset.q)));
+}
 
 const chip = (act, v, on, label) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${!!on}">${label}</button>`;
-const q = (label, inner) => `<div class="ask-q"><span>${label}</span>${inner}</div>`;
+const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>${label}</span>${inner}</div>`;
 function addOns() {
   const all = [...ready.options.extras.map(v => ['extras', v, EXTRAS[v]]), ...Object.keys(FEATURES).map(v => ['features', v, FEATURES[v]])];
   const on = all.filter(([k, v]) => need[k].includes(v)).map(a => a[2]);
@@ -294,13 +301,13 @@ function sheet() {
   if (picked && !shown.includes(picked)) shown.splice(shown.length - 1, 1, picked);
   const top = box.querySelector('.ask-body')?.scrollTop || 0;
   box.innerHTML = `${head}<div class="ask-body">
-    ${q('Made of', `<div class="seg">${mats.map(k => chip('made', k, need.made === k, KINDS[k].label)).join('')}</div>`)}
+    ${q('Made of', `<div class="seg">${mats.map(k => chip('made', k, need.made === k, KINDS[k].label)).join('')}</div>`, 'made')}
     ${need.made ? q('Box type', `<div class="alts">${shown.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${need.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b></button>`).join('')}</div>
-      ${designs.length > 6 ? `<button type="button" class="link" data-act="allDesigns" data-v="">${allDesigns ? 'Show fewer' : `Show all ${designs.length}`}</button>` : ''}`) : ''}
+      ${designs.length > 6 ? `<button type="button" class="link" data-act="allDesigns" data-v="">${allDesigns ? 'Show fewer' : `Show all ${designs.length}`}</button>` : ''}`, 'design') : ''}
     ${q('Inside size', `<div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input type="number" inputmode="decimal" min="0" step="any" data-size="${i}" placeholder="${n}" aria-label="${n}" value="${esc(need.size[i])}">`).join('')}</div>
-      <div class="seg units">${Object.keys(UNITS).map(u => chip('unit', u, need.unit === u, u)).join('')}</div>`)}
-    ${q('How many boxes', `<input type="number" inputmode="numeric" min="1" step="1" data-qty aria-label="How many boxes" value="${esc(need.qty)}">`)}
-    ${q('Print', `<div class="seg">${Object.entries(PRINTS).map(([k, label]) => chip('print', k, need.print === k, label)).join('')}</div>`)}
+      <div class="seg units">${Object.keys(UNITS).map(u => chip('unit', u, need.unit === u, u)).join('')}</div>`, 'size')}
+    ${q('How many boxes', `<input type="number" inputmode="numeric" min="1" step="1" data-qty aria-label="How many boxes" value="${esc(need.qty)}">`, 'qty')}
+    ${q('Print', `<div class="seg">${Object.entries(PRINTS).map(([k, label]) => chip('print', k, need.print === k, label)).join('')}</div>`, 'print')}
     ${need.made === 'corrugated' ? q('Board ply', `<select data-ply aria-label="Board ply">${[['', 'Not sure'], ['3', '3-ply'], ['5', '5-ply'], ['7', '7-ply']].map(([v, label]) => `<option value="${v}" ${need.ply === v ? 'selected' : ''}>${label}</option>`).join('')}</select>`) : ''}
     <details class="more" ${moreOpen ? 'open' : ''}><summary>Add a file, finish or note</summary><div>
       ${q('Design or picture', `<input type="file" data-files multiple accept="application/pdf,image/png,image/jpeg,image/webp,video/*">${files.length ? `<p class="small muted">${files.map(f => esc(f.name)).join(', ')}</p>` : ''}`)}
@@ -312,6 +319,7 @@ function sheet() {
   </div><div class="ask-f">${footer()}</div>`;
   box.querySelectorAll('[data-thumb]').forEach(el => el.append(thumb(el.dataset.thumb)));
   box.querySelector('.ask-body').scrollTop = top;
+  point();
 }
 const thumbs = new Map();
 function thumb(code) {
@@ -325,10 +333,10 @@ function redraw() {
   if (open) { const d = $('need').querySelector('details.drop'); if (d) d.open = true; }
 }
 /* typed fields only update the button and what's still needed, so the field being typed in stays */
-const typed = () => { keep(); $('need').querySelector('.ask-f').innerHTML = footer(); };
+const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
 
 function ask(id) {
-  who = id; allDesigns = false; moreOpen = !!files.length; sending = false;
+  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false;
   if (filter in KINDS && need.made !== filter) { need.made = filter; need.design = null; }      // the list they came from
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
@@ -349,7 +357,11 @@ function rows() {
 }
 function send() {
   if (sending) return;
-  if (stillNeeded().length) return toast(`Still needed: ${stillNeeded().join(', ')}`);
+  if (stillNeeded().length) {
+    pointing = true; point();
+    $('need').querySelector('.ask-q.left')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return toast(`Still needed: ${stillNeeded().join(', ')}`);
+  }
   const m = maker(who), said = rows(), mine = [...files];
   const spec = { design: need.design, material: need.made, inner_dims: sizeMm(), ...(need.made === 'corrugated' && need.ply && { ply: +need.ply }) };
   const key = JSON.stringify([said, mine.map(f => [f.name, f.size])]);
@@ -374,11 +386,12 @@ function send() {
     $('need').querySelector('.ask-f').innerHTML = tab ? footer() : footer(url);
   });
 }
+const warning = $('toast');                       // held here: redrawing the sheet takes it out of the page
 function toast(msg) {
   // inside the open sheet, or it would sit behind it
-  const t = $('toast'); ($('need').open ? $('need') : document.body).append(t);
-  t.textContent = msg; t.classList.add('show');
-  clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), 2600);
+  ($('need').open ? $('need') : document.body).append(warning);
+  warning.textContent = msg; warning.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => warning.classList.remove('show'), 2600);
 }
 
 /* ---------- taps and typing ---------- */
