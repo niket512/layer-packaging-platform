@@ -1216,7 +1216,15 @@ function renderStart() {
 }
 
 let rendering = false;
+/* what scrolls under an element: a column on a wide screen, the page on a phone */
+function scrollerOf(el) {
+  for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
+    if (e.scrollHeight > e.clientHeight && /auto|scroll/.test(getComputedStyle(e).overflowY)) return e;
+  }
+  return window;
+}
 function render(follow = false) {
+  const holding = UI.held && document.querySelector(UI.held)?.getBoundingClientRect().top;    // before anything moves
   const before = S.phase;
   settle();
   if (before !== 'results' && S.phase === 'results') follow ||= true;           // show the makers from the top
@@ -1234,6 +1242,10 @@ function render(follow = false) {
   $('composer').hidden = S.view === 'maker' && !asking;
   $('ask').placeholder = placeholder();
   fillThumbs(); renderStart(); renderRail(); renderTop(); renderStage();
+  if (!follow && typeof holding === 'number') {
+    const at = document.querySelector(UI.held), now = at?.getBoundingClientRect().top;
+    if (now !== undefined) scrollerOf(at).scrollBy({ top: now - holding, behavior: 'instant' });
+  }
   if (follow) requestAnimationFrame(() => {
     const found = document.querySelector('.col .card.results');
     const last = follow === 'rec' ? document.querySelector('.trace, .card.results, .card.rec') : found || [...document.querySelectorAll('.col > *')].pop();
@@ -1363,7 +1375,7 @@ const ACT = {
     UI.picking = true;
     setField('design', named.code);
   },
-  design: v => { UI.picking = false; if (v !== S.f.design) setField('design', v); else render(); },
+  design: v => { UI.picking = true; if (v !== S.f.design) setField('design', v); else render(); },
   redesign: () => { UI.picking = true; render(); },
   dropMethod: () => setField('print_method', undefined),
   useOurs: k => {                                        // a new material brings its own board
@@ -1460,6 +1472,7 @@ document.addEventListener('click', e => {
   const t = e.target.closest('[data-act]');
   if (!t || t.disabled) return;
   if (document.activeElement?.matches(HALF_TYPED)) document.activeElement.blur();   // read it first
+  UI.held = $('thread').contains(t) ? `#thread [data-act="${t.dataset.act}"][data-v="${CSS.escape(t.dataset.v || '')}"]` : null;
   ACT[t.dataset.act]?.(t.dataset.v);
 });
 $('profile').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });     // a tap outside closes it
@@ -1495,6 +1508,7 @@ document.addEventListener('focusout', e => {
 document.addEventListener('mousedown', e => { if (e.target.closest('[data-act]') && document.activeElement?.matches(HALF_TYPED)) e.preventDefault(); });
 document.addEventListener('change', async e => {
   const t = e.target;
+  if (t.id && $('thread').contains(t)) UI.held = `#${CSS.escape(t.id)}`;       // a dropdown stays put too
   if (t.dataset.pick) { S.unpicked = t.checked ? S.unpicked.filter(id => id !== t.dataset.pick) : [...S.unpicked, t.dataset.pick]; return render(); }
   if (t.dataset.q) {
     const k = t.dataset.q; t.blur();
