@@ -173,8 +173,10 @@ class FindMarket(unittest.TestCase):
             "fields": {"material": "corrugated", "design": "0427", **f}})[1])
         board = lambda o: next(p for p in o["parts"] if p["key"] == "board")
         out = ask({})
-        self.assertEqual(sorted(out["papers"]), ["extra_heavy", "heavy", "medium", "standard"])
-        self.assertIn(out["papers"][out["spec"].get("strength") or "standard"], board(out)["spec"])
+        self.assertIn(" / ".join(f"{x['gsm']:g}" for x in out["layers"]), board(out)["spec"])   # the boxes to type over
+        self.assertNotIn("Standard", board(out)["why"])                  # no grade is named: the weights are
+        pasted = ask({"material": "carton", "backing": "flute", "design": "TUCK"})["layers"]
+        self.assertEqual([x["key"] for x in pasted if not x.get("hidden")], ["medium", "inner"])
         five = ask({"ply": 5})
         self.assertEqual(len(five["spec"]["flute"]), 2)                  # the flute as built, so the list can show it
         self.assertIn(five["spec"]["flute"], board(five)["value"])

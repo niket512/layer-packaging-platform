@@ -661,8 +661,7 @@ def _recommend(body, H):
     strength = _strength(H, eff, sp, kg)
     return {"product": {"id": e["id"], "label": e["label"], "generic": bool(e.get("generic")),
                         "close": [{"id": x["id"], "label": x["label"]} for x in close]},
-            "questions": _questions(e, a, eff, answers), "gap_mm": gap, "papers": _papers(H, eff, sp),
-            "layers": _layers(H, eff, sp),
+            "questions": _questions(e, a, eff, answers), "gap_mm": gap, "layers": _layers(H, eff, sp),
             "spec": sp, "usage": eff.get("usage"),
             "parts": _parts(H, e, eff, sp, a, own, kg), "strength": strength,
             "undrawable": undrawable,
@@ -715,10 +714,11 @@ def _job(H, fields):
     return job
 
 
-def _own_layers(H, job):
+def _own_layers(H, job, pasted=False):
     """Their combination as they typed it, layer by layer: "Top liner 200/22 · Flute paper 150/20 · …"."""
     cg = job["custom_grade"]
-    return " · ".join(f"{label} {float(cg[k][0]):g}/{float(cg[k][1]):g}" for k, label in H.pricing.job_rows(job["ply"]))
+    return " · ".join(f"{label} {float(cg[k][0]):g}/{float(cg[k][1]):g}" for k, label in H.pricing.job_rows(job["ply"])
+                      if not (pasted and k == "top"))              # card pasted on flute: the card is the top
 
 
 def _build(H, sp):
@@ -796,23 +796,18 @@ def _gsms(board):
     return f"{layers[0]['gsm']:g} printed sheet + {mid}" if top else mid
 
 
-def _papers(H, eff, sp):
-    """For a fluted box, the weights each named paper grade gives at this ply and flute: {grade: "150 / 120 / 150"}."""
-    if not _fluted(H, eff, sp):
-        return {}
-    return {g: _gsms(_build(H, {**sp, "strength": g})[1]) for g in ("standard", "medium", "heavy", "extra_heavy")}
-
-
 def _layers(H, eff, sp):
-    """The papers of a corrugated board one by one, as it stands: what a custom combination starts from."""
-    if eff.get("material") not in (None, "corrugated") or not _fluted(H, eff, sp):
+    """The papers of a fluted board one by one, as it stands: what they type over. On card pasted on flute the top
+    liner is the card itself, so it is carried (the job grade needs every row) and not shown."""
+    if not _fluted(H, eff, sp):
         return []
     s = _build(H, sp)[0]
     if sp.get("custom_grade"):
         vals = sp["custom_grade"]                              # theirs, as typed
     else:
         vals = H.pricing.grade_values(H.pricing.grade_of(H.pricing.DEFAULT_RATE_CARD, s["strength"]), s["ply"])
-    return [{"key": k, "label": label, "gsm": float(vals[k][0]), "bf": float(vals[k][1])}
+    return [{"key": k, "label": label, "gsm": float(vals[k][0]), "bf": float(vals[k][1]),
+             **({"hidden": True} if k == "top" and s.get("route") == "litholam" else {})}
             for k, label in H.pricing.job_rows(s["ply"])]
 
 
@@ -878,15 +873,12 @@ def _parts(H, e, eff, sp, a, own, kg):
         layers = [x for x in board["layers"] if x["role"] != "Starch"]
         gsms = _gsms(board)
         bfs = list(dict.fromkeys(x["bf"] for x in layers if x.get("bf")))
-        grade = str(enums["strength"].get(s["strength"], "standard")).split(" (")[0].capitalize()
-        load = "is enough" if s["strength"] == "standard" else "is heavier, to suit"
-        paper = (f"{grade} paper, your choice." if "strength" in own else
-                 f"{grade} paper {load} for this weight.")
+        paper = "Paper weights as you asked." if "strength" in own else "These paper weights suit this load."
         if s["strength"] == H.pricing.JOB_GRADE:             # their own combination, shown layer by layer as typed
             paper = "Your own paper combination."
             if any(k.startswith("medium") and float(v[0]) > H.pricing.FLUTE_MAX_GSM for k, v in sp["custom_grade"].items()):
                 paper += f" Flute paper above {H.pricing.FLUTE_MAX_GSM} GSM is priced as {H.pricing.FLUTE_MAX_GSM}."
-            gsms = _own_layers(H, {"ply": ply, "custom_grade": sp["custom_grade"]})
+            gsms = _own_layers(H, {"ply": ply, "custom_grade": sp["custom_grade"]}, s.get("route") == "litholam")
             bfs = []
         bs = H.pricing.bs_of_key(s["strength"])              # their own burst strength, not one of the named papers
         if bs:

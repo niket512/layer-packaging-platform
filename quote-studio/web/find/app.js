@@ -61,7 +61,7 @@ const UI = { family: null, picking: false, show: '3d', closed: false, rigidTab: 
 const EDIT_KEYS = {
   inner_dims: ['inner_dims'], material: ['material', 'backing', 'wrap', 'closure', 'inside_wrap', 'board_colour', 'kraft_shade'], insert: ['insert'],
   print_method: ['print_method', 'print_colours', 'print_sides'],
-  board: ['ply', 'flute', 'strength', 'carton_board', 'carton_gsm', 'greyboard_mm'],
+  board: ['ply', 'flute', 'strength', 'custom_grade', 'carton_board', 'carton_gsm', 'greyboard_mm'],
 };
 let who = {};                                             // your name and number, kept on this device
 try { who = JSON.parse(localStorage.getItem('qs-who')) || {}; } catch { /* storage is off */ }
@@ -407,6 +407,7 @@ function ownCard() {
   const rows = [['For', esc(r.for || '')], ['Board', board], ['Paper', esc(r.paper || '')], ['Print', esc(r.print || '')], ['Finish', esc(r.finish || '')],
     ['Insert', esc(r.insert || '')], ['Features', esc(r.features.join(', '))], ['Die', r.custom_die ? 'Custom shape. The maker draws it and sends a sample.' : '']];
   const edit = !!(OWN_SPEC[o.type] && o.rec);                // a box type we price: its board and print are inputs
+  const own = edit ? ownInputs() : null, first = o.type === 'rigid';
   const picks = keys => rows.filter(([k, v]) => v && keys.includes(k)).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('');
   const absent = [!r.board && 'board', !r.finish && 'finish', DEMO && !r.insert && o.type === 'rigid' && 'insert'].filter(Boolean);
   return `<div class="card own">${files}
@@ -417,9 +418,10 @@ function ownCard() {
     </dl>
     ${block('How should it be printed?', `<div class="seg">${asChoices(PRINTS).map(p => press('need', `print_look:${p.id}`, S.f.print_look === p.id, p.label)).join('')}</div>`)}
     <dl class="picks">
+      ${edit ? own.look + (first ? own.board : '') : ''}
       <div><dt>Size</dt><dd><div class="size">${['Length', 'Width', 'Height'].map((n, i) => `<input id="q-own${i}" data-ownsize="${i}" type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n} in ${S.unit}" value="${esc(o.size[i] === '' ? '' : +(o.size[i] / UNITS[S.unit]).toFixed(2))}">`).join('<span>×</span>')}${unitPick()}</div>
         <small class="${r.size_mm ? 'yours' : 'warn'}">${r.size_mm ? `from your PDF${r.size_is ? `, ${r.size_is}` : ''}: check it` : 'type it from your drawing'}</small></dd></div>
-      ${edit ? ownInputs() + picks(['Paper', ...(material() === 'rigid' ? [] : ['Insert']), 'Features', 'Die']) : picks(['Board', 'Paper', 'Insert', 'Features', 'Die'])}
+      ${edit ? (first ? '' : own.board) + picks(['Paper', ...(material() === 'rigid' ? [] : ['Insert']), 'Features', 'Die']) : picks(['Board', 'Paper', 'Insert', 'Features', 'Die'])}
     </dl>
     ${!o.failed && absent.length ? `<p class="small warn-line">Not in your files: ${absent.join(', ')}.</p>` : ''}
     ${block('How many boxes?', `<div class="seg">${[250, 500, 1000, 2000, 5000].map(v => press('need', `quantity:${v}`, S.f.quantity === v, fmt(v))).join('')}<input class="qty" id="q-quantity" data-num="quantity" type="number" inputmode="numeric" min="50" step="50" placeholder="Other" aria-label="Number of boxes" value="${S.f.quantity || ''}"></div>`)}
@@ -431,11 +433,12 @@ function ownInputs() {
   const said = v => v ? `<span class="small muted">In your files: ${esc(v)}</span>` : '';
   const row = (label, body) => `<div><dt>${label}</dt><dd>${body}</dd></div>`;
   const mine = BOARD_KEYS.some(k => S.f[k] !== undefined);
-  return row('Board', `${said(r.board)}<div class="values">${control('board')}</div>
-      ${o.board?.spec && val('strength') !== OWN_PAPERS ? `<span class="spec">${esc(o.board.spec)}</span>` : ''}
-      <small class="yours">${mine ? 'your choice' : r.board ? 'used for the instant quote' : 'my suggestion'}</small>`)
-    + (S.f.print_look && S.f.print_look !== 'none' ? row('Printing', `${said(r.print)}<div class="values">${control('print_method')}</div>`) : '')
+  const board = row('Board', `${said(r.board)}<div class="values">${control('board')}</div>
+      ${o.board?.spec && !layered() ? `<span class="spec">${esc(o.board.spec)}</span>` : ''}
+      <small class="yours">${mine ? 'your choice' : r.board ? 'used for the instant quote' : 'my suggestion'}</small>`);
+  const look = (S.f.print_look && S.f.print_look !== 'none' ? row('Printing', `${said(r.print)}<div class="values">${control('print_method')}</div>`) : '')
     + row('Finish', `${said(r.finish)}<div class="values">${pickList('finish', options.finishes, v => v === 'none' ? (r.finish ? 'Not in the quote' : 'No finish') : E.finish[v], val('finish') || 'none', 'Finish')}${material() === 'carton' && LAMINATED.includes(val('finish')) ? field('Laminated', choose('lam_sides', 'outside', 'Lamination sides')) : ''}</div>`);
+  return { board, look };
 }
 const ownSearch = () => ({ types: S.own.type === 'die_cut' ? ['die_cut', 'mono'] : [S.own.type], qty: qty(), print: null, finishes: [], ply: 0,
   need: S.days || Infinity, travel: transit(S.city) });
@@ -638,14 +641,17 @@ function boardColour(o) {
     : shades.map(k => [k, k === 'natural' ? 'Kraft · natural brown' : `Kraft · ${E.kraft_shade[k].toLowerCase()}`]));
   return `<select id="f-shade" data-shade aria-label="Board colour">${list.map(([v, l]) => `<option value="${v}" ${now === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 }
-/* their own papers, layer by layer, starting from the grade they were on */
+/* the papers, layer by layer: our recommendation until they type over one, then theirs. No grade to pick first. */
+const layered = () => !DEMO && !!recOf()?.layers?.length;
+const paperNow = () => val('strength') === OWN_PAPERS && val('custom_grade')
+  || Object.fromEntries((recOf()?.layers || []).map(l => [l.key, [l.gsm, l.bf]]));
 function layerFields() {
-  const cg = val('custom_grade') || {};
-  return `<div class="layers">${(recOf()?.layers || []).filter(l => cg[l.key]).map(l => `<div class="layer"><span>${esc(l.label)}</span>
+  const cg = paperNow();
+  return `<div class="layers">${recOf().layers.filter(l => !l.hidden && cg[l.key]).map(l => `<div class="layer"><span>${esc(l.label)}</span>
     ${['GSM', 'BF'].map((unit, i) => `<input id="f-layer-${l.key}-${i}" data-layer="${l.key}:${i}" type="number" inputmode="decimal" min="${LAYER_RANGE[i][0]}" max="${LAYER_RANGE[i][1]}" aria-label="${l.label} ${unit}" value="${UI.layers?.[`${l.key}:${i}`] ?? cg[l.key][i]}" enterkeyhint="done"><small>${unit}</small>`).join('')}</div>`).join('')}</div>`;
 }
 function applyLayers() {
-  const draft = UI.layers, cg = structuredClone(val('custom_grade') || {});
+  const draft = UI.layers, cg = structuredClone(paperNow()), before = JSON.stringify(cg);
   UI.layers = null;
   let held = false;
   for (const [at, typed] of Object.entries(draft || {})) {
@@ -655,17 +661,16 @@ function applyLayers() {
     if (cg[key][+i] !== n) held = true;
   }
   if (held) toast('GSM goes from 60 to 500 and BF from 10 to 45');
-  if (JSON.stringify(cg) !== JSON.stringify(val('custom_grade'))) setField('custom_grade', cg); else render();
+  if (JSON.stringify(cg) === before) return render();
+  Object.assign(S.f, { ply: +(val('ply') || 3), strength: OWN_PAPERS });
+  setField('custom_grade', cg);
 }
-/* each paper with the weights it gives, or a burst strength of their own, as Quote Studio asks it */
+/* the papers, or a burst strength of their own, as Quote Studio takes it */
 function paperFields(o) {
-  const gsm = Object.fromEntries(Object.entries(recOf()?.papers || {}).map(([k, v]) => [k, v.replace(/ \/ /g, '/')])), now = String(val('strength') || 'standard'), own = now.match(/^bs_(\d+)(?:_(\d))?$/);
-  const list = ['standard', 'medium', 'heavy', 'extra_heavy'].filter(x => o.strength.includes(x));
-  const layered = !DEMO && material() === 'corrugated' && recOf()?.layers?.length;
-  const paper = pickList('strength', [...list, ...(own ? [now] : []), ...(layered ? [OWN_PAPERS] : [])],
-    v => v === OWN_PAPERS ? 'Custom GSM' : own && v === now ? `Custom BS ${+`${own[1]}.${own[2] || 0}`}` : `${E.strength[v].split(' (')[0]}${gsm[v] ? ` · ${gsm[v]}` : ' paper'}`, now, 'Paper');
-  return field('Paper (GSM)', paper) + (now === OWN_PAPERS ? layerFields() : DEMO ? '' : field('Or burst strength (BS)',
-    `<input class="qty" id="f-bs" data-bs type="number" inputmode="decimal" min="3" max="40" step="0.5" placeholder="e.g. 12" value="${own ? +`${own[1]}.${own[2] || 0}` : ''}" enterkeyhint="done">`));
+  const now = String(val('strength') || 'standard'), own = now.match(/^bs_(\d+)(?:_(\d))?$/);
+  if (DEMO) return field('Paper', pickList('strength', o.strength, v => E.strength[v].split(' (')[0], now, 'Paper'));
+  return (layered() ? `<div class="f paper"><span>Paper (GSM)</span>${layerFields()}</div>` : '') + field('Or burst strength (BS)',
+    `<input class="qty" id="f-bs" data-bs type="number" inputmode="decimal" min="3" max="40" step="0.5" placeholder="e.g. 12" value="${own ? +`${own[1]}.${own[2] || 0}` : ''}" enterkeyhint="done">`);
 }
 function control(key) {
   const mat = material(), o = options.materials[mat];
@@ -691,9 +696,9 @@ function control(key) {
   }
   if (key === 'insert') return pickList('insert', ['none', ...o.inserts.filter(x => x !== 'none')], v => v === 'none' ? 'Nothing' : E.insert[v], val('insert') || 'none', 'Insert');
   return field('Method', pickList('print_method', o.prints.filter(x => x !== 'none'), v => E.print_method[v].split(',')[0], val('print_method'), 'Printing method'))
+    + (DEMO ? '' : press('pantone', '', !!val('pantone'), 'Exact brand colour', 'btn ghost sm'))
     + (look_() === 'logo' ? field('Logo colours', pickList('print_colours', [1, 2], v => `${v} colour${v > 1 ? 's' : ''}`, val('print_colours') || 1, 'Logo colours')) : '')
-    + field('Sides', pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides') || 'outside', 'Sides printed'))
-    + (DEMO ? '' : press('pantone', '', !!val('pantone'), 'Exact brand colour', 'btn ghost sm'));
+    + field('Sides', pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides') || 'outside', 'Sides printed'));
 }
 /* how it looks is theirs: never recommended */
 function lookRows() {
@@ -722,7 +727,7 @@ function lines(editable, only = null, looks = editable) {
   return `<dl class="picks">${parts.map(p => {
     const tag = note(p) ? `<small class="warn">${note(p)}</small>` : p.yours ? '<small class="yours">your choice</small>' : '';
     return `<div><dt>${p.label}</dt><dd>${editable ? `<div class="values">${control(p.key)}</div>` : `<b>${esc(p.value)}</b>`}
-      ${p.spec && !(editable && p.key === 'board' && val('strength') === OWN_PAPERS) ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
+      ${p.spec && !(editable && p.key === 'board' && layered()) ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
       ${p.ours ? `<p class="ours">My pick: ${esc(p.ours)}</p>` : ''}${p.warn ? `<small class="warn">${esc(p.warn)}</small>` : ''}${editable ? cost(p.key) : ''}
       ${p.yours && editable && (p.key !== 'inner_dims' || p.ours) ? press('useOurs', p.key, false, 'Use my pick', 'link') : ''}</dd></div>`;
   }).join('')}${looks ? lookRows() : ''}</dl>`;
@@ -1565,11 +1570,6 @@ document.addEventListener('change', async e => {
   if (t.dataset.field) {
     const v = /^-?\d+(\.\d+)?$/.test(t.value) ? +t.value : t.value;
     t.blur();
-    if (v === OWN_PAPERS) {                 // start from the papers on screen, at that ply
-      UI.layers = null;
-      S.f.custom_grade = Object.fromEntries((recOf()?.layers || []).map(l => [l.key, [l.gsm, l.bf]]));
-      S.f.ply = +(val('ply') || 3);
-    }
     return setField(t.dataset.field, v);
   }
   if (t.dataset.num === 'quantity') { const v = Math.round(+t.value); if (v > 0) setField('quantity', Math.min(1000000, v)); return; }
