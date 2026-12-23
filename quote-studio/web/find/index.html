@@ -7,7 +7,21 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="/find/app.css">
+<!--importmap-->
+<!-- asked for together, not one level of imports at a time -->
+<link rel="modulepreload" href="/find/app.js">
+<link rel="modulepreload" href="/find/model.js">
+<link rel="modulepreload" href="/find/directory.js">
+<link rel="modulepreload" href="/find/share.js">
+<link rel="modulepreload" href="/find/track.js">
+<link rel="modulepreload" href="/shared/util.js">
+<link rel="modulepreload" href="/shared/dieline.js">
+<link rel="modulepreload" href="/shared/boxart.js">
+<link rel="preload" as="fetch" href="/api/catalog" crossorigin>
+<link rel="preload" as="fetch" href="/api/designs" crossorigin>
+<link rel="preload" as="fetch" href="/api/find/catalogue" crossorigin>
+<link rel="preload" as="fetch" href="/find/makers.json" crossorigin>
 </head>
 <body>
 <div class="app asking" id="app">
@@ -17,7 +31,7 @@
     <div class="viewbar" id="viewbar"></div>
     <div class="view" id="view"><div class="art" id="art"></div><div class="die" id="die" hidden></div></div>
   </section>
-  <main class="thread" id="thread" aria-live="polite"></main>
+  <main class="thread" id="thread" aria-live="polite"><div class="hero"><h1>What are you packing?</h1><p class="pitch">AI matching as per your specification and instant quotation</p></div></main>
   <form class="composer" id="composer" autocomplete="off">
     <textarea id="ask" rows="1" aria-label="Message"></textarea>
     <div class="composer-row">
@@ -31,6 +45,6 @@
 </div>
 <dialog class="profile" id="profile" aria-label="Maker profile"></dialog>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="app.js"></script>
+<script type="module" src="/find/app.js"></script>
 </body>
 </html>

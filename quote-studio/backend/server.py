@@ -2946,7 +2946,7 @@ _FILE_VER = {}
 _GZ_CACHE = {}
 COMPRESSIBLE = ("text/", "application/json", "application/javascript", "image/svg+xml")
 IMMUTABLE = "public, max-age=31536000, immutable"
-_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared)/[^"?#]+\.(?:js|css))(")')
+_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared|find)/[^"?#]+\.(?:js|css))(")')
 
 
 def file_version(path):
@@ -2965,16 +2965,27 @@ def versioned_url(url):
     return f"{url}?v={file_version(p)}" if p.is_file() else url
 
 
-def brand_html(text):
-    """The brand page with versioned asset URLs and an import map for its modules."""
+def versioned_page(text, dirs):
+    """The page with versioned asset URLs, and the import map that versions its modules' own imports."""
     text = _ASSET_RX.sub(lambda m: m.group(1) + versioned_url(m.group(2)) + m.group(3), text)
     imports = {}
-    for d in ("brand", "shared"):
+    for d in dirs:
         for f in sorted((WEB / d).glob("*.js")):
             url = f"/{d}/{f.name}"
             imports[url] = versioned_url(url)
-    tag = '<script type="importmap">' + json.dumps({"imports": imports}).replace("</", "<\\/") + "</script>"
+    return text, '<script type="importmap">' + json.dumps({"imports": imports}).replace("</", "<\\/") + "</script>"
+
+
+def brand_html(text):
+    """The brand page with versioned asset URLs and an import map for its modules."""
+    text, tag = versioned_page(text, ("brand", "shared"))
     return text.replace("</head>", tag + "\n</head>", 1)          # after <meta charset>, before any module script
+
+
+def find_html(text):
+    """/find/ the same way. Its map goes where the page marks it: before the modules it asks for in the head."""
+    text, tag = versioned_page(text, ("find", "shared"))
+    return text.replace("<!--importmap-->", tag, 1)
 
 
 def gzip_bytes(data, key=None):
@@ -3229,6 +3240,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(206, data[start:end + 1], ctype, {**extra, "Content-Range": f"bytes {start}-{end}/{size}"})
         if target.suffix == ".html" and base == WEB and rel == "brand/index.html":
             data = brand_html(data.decode()).encode()
+        if target.suffix == ".html" and base == WEB and rel == "find/index.html":
+            data = find_html(data.decode()).encode()
         gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()
         etag = f'"{hashlib.sha1(data).hexdigest()[:16]}{"-gz" if gz else ""}"'
         extra["ETag"] = etag

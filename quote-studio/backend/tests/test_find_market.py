@@ -53,6 +53,16 @@ class FindMarket(unittest.TestCase):
         self.assertIn("https://snaplogo.in", headers["Content-Security-Policy"])
         self.assertEqual(headers["X-Robots-Tag"], "noindex")
 
+    def test_its_files_are_asked_for_together_and_kept(self):
+        page = self.call("/find/")[1].decode()
+        for name in ("/find/app.js", "/find/model.js", "/find/track.js", "/shared/boxart.js"):
+            self.assertRegex(page, f'<link rel="modulepreload" href="{name}\\?v=\\w+">')
+            self.assertIn(f'"{name}": "{name}?v=', page)
+        self.assertLess(page.index('type="importmap"'), page.index('rel="modulepreload"'))
+        src = page.split('<script type="module" src="')[1].split('"')[0]
+        self.assertIn("immutable", self.call(src)[0]["Cache-Control"])
+        self.assertIn("What are you packing?", page)                 # something to read while the app loads
+
     def test_options(self):
         materials = json.loads(self.call("/api/find/options")[1])["materials"]
         self.assertIn("corrugated", materials)

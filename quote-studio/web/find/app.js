@@ -16,8 +16,8 @@ const TOWNS = ['Ahmedabad', 'Chandigarh', 'Coimbatore', 'Gurgaon', 'Gurugram', '
 
 let catalog, designs, families, options;
 try {
-  const [c, d, o] = await loadCatalog(DEMO);
-  if (!DEMO) { await loadMakers(); trackVisit(); }
+  const [[c, d, o]] = await Promise.all([loadCatalog(DEMO), DEMO || loadMakers()]);
+  if (!DEMO) trackVisit();
   catalog = c; options = o; families = d.families; designs = Object.fromEntries(d.designs.map(x => [x.code, x]));
 } catch (e) {
   $('thread').innerHTML = `<div class="hero"><h1>Can’t reach the server</h1><p>Start the server (python3 backend/server.py) and reload. ${esc(e.message)}</p></div>`;
