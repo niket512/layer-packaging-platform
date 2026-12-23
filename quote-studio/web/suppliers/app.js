@@ -193,12 +193,16 @@ function known() {
 }
 function reply(t, last) {
   if (t.busy) return '<p class="reading">Reading…</p>';
-  const none = t.failed || (t.said.length || t.quick ? '' : 'I couldn’t read a box from that. Try “500 rigid magnetic boxes”.');
-  const note = none ? `<p>${esc(none)}</p>` : '';
+  const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
+  const box = last ? known() : '';
+  let words = t.failed || (!nothing ? '' : box || !last ? 'Nothing new in that.'
+    : 'Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.');
+  if (nothing && box) words += ' Your box so far:';          // or what's listed reads as if it came from this message
+  const note = words ? `<p>${esc(words)}</p>` : '';
   if (!last) return `${chips(t.said)}${note}`;
   const next = !need.made ? 'Tap WhatsApp on one and I’ll ask what you need, or tell me what it’s made of.'
     : stillNeeded().length ? 'Tap WhatsApp on one. I’ll ask for the rest there.' : 'Tap WhatsApp on one. Your message is ready.';
-  return `${note}${known()}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
+  return `${note}${box}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
 }
 function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
