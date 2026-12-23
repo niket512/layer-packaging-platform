@@ -207,6 +207,8 @@ textarea.note { width: 100%; border: 1px solid #d5d8e1; border-radius: 10px; pad
 .picks dd button.link { font-size: 12px; padding: 0; }
 .picks p.ours { color: var(--ink); }
 .card-h.mine { border-top: 2px solid var(--ink); padding-top: 14px; margin-top: 6px; }     /* my advice starts here */
+.match { display: grid; gap: 4px; justify-items: stretch; text-align: center; margin-top: 4px; }
+.match .btn { justify-content: center; }
 .strength { background: var(--soft); border-radius: 14px; padding: 4px 12px 10px; display: grid; gap: 8px; }
 .strength dl { margin: 0; display: grid; gap: 4px; }
 .strength dl div { display: flex; justify-content: space-between; gap: 10px; font-size: 13px; }

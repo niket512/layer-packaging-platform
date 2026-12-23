@@ -421,10 +421,10 @@ function kindMessage(m) {
     'Please share your rate per box, any die charge, your minimum order and lead time.'].filter(Boolean).join('\n');
 }
 function browseCard() {
-  const kind = KINDS[S.kind], q = kindSearch(S.kind), { fits } = findMakers(q);
+  const kind = KINDS[S.kind], q = kindSearch(S.kind), fits = findMakers(kind.types, new Map(), turnOf);
   return `<div class="card results"><div class="seg">${Object.entries(KINDS).map(([id, k]) => press('browse', id, id === S.kind, k.label)).join('')}</div>
-    <div class="card-h"><b>${fits.length} makers of ${kind.many}${S.f.quantity ? ` for ${fmt(S.f.quantity)}` : ''}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
-    <p class="small muted">${served()} For instant quotes, type what goes inside below. WhatsApp opens with your message written; you press send.</p>
+    <div class="card-h"><b>${fits.length} makers of ${kind.many}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
+    ${elsewhere()}<p class="small muted">For instant quotes, type what goes inside below.</p>
     <ol class="makers">${fits.slice(0, LIST).map(f => makerCard(f, q)).join('')}</ol>
     <p class="small muted"><a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}${S.f.quantity ? `&qty=${S.f.quantity}` : ''}">See the full list</a></p></div>`;
 }
@@ -485,10 +485,12 @@ function pricing() {
   const list = quotesOf({ fields: a.fields, prefer: a.prefer });
   if (list === undefined) return { line: 'Getting instant quotes…', list: [] };
   if (!list?.length) return { line: list ? 'No maker here quotes this box instantly. Ask them on WhatsApp.' : 'Couldn’t get instant quotes just now.', list: [] };
-  return { line: `${list.length} maker${list.length > 1 ? 's quote' : ' quotes'} this instantly, first below. ${a.note}`, list };
+  return { line: `${list.length} maker${list.length > 1 ? 's quote' : ' quotes'} this instantly. ${a.note}`, list };
 }
 
 const served = () => `${S.city === 'Bengaluru' || DEMO ? 'We serve Bengaluru for now.' : `Our makers are in Bengaluru. Your message asks for delivery to ${S.city}. ${press('homeCity', '', false, 'Use Bengaluru', 'link')}.`}${S.days ? ` Needed within ${S.days} days ${press('fixDate', '', false, 'Drop', 'link')}` : ''}`;
+
+const elsewhere = () => S.city !== 'Bengaluru' || S.days ? `<p class="small muted">${served()}</p>` : '';
 
 /* ---------- cards ---------- */
 const asChoices = map => Object.entries(map).map(([id, label]) => ({ id, label }));
@@ -543,7 +545,7 @@ function inputs() {
       look: S.f.print_look ? box(select('print_look', 'Print', asChoices(PRINTS), look_(), true))
         : block('How should it be printed?', `<div class="seg">${asChoices(PRINTS).map(o => press('need', `print_look:${o.id}`, false, o.label)).join('')}</div>`),
       size: box(state === 'typed' ? size : ''),
-      count: S.phase === 'results' ? '' : S.f.quantity ? box(boxesField()) : howMany(),
+      count: S.f.quantity ? box(boxesField()) : howMany(),
     };
   }
   return `<div class="inputs">${size}
@@ -696,6 +698,12 @@ function designPick(between = '') {
     <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${chips.map(([k, label]) => press('family', k, tab === k, label)).join('')}</div>
     ${tab === 'suits' ? between + cards : cards + between}`;
 }
+/* the list starts when they ask for it; what a message to a maker needs comes first */
+const stillNeeded = () => [!hasDesign() && 'design', !S.f.print_look && 'print', !sizeOk() && 'size', !S.f.quantity && 'how many boxes'].filter(Boolean);
+function matchButton() {
+  const need = stillNeeded();
+  return `<div class="match">${btn('match', 'Recommend suppliers')}${need.length ? `<p class="small muted">Still needed: ${need.join(', ')}.</p>` : ''}</div>`;
+}
 /* two parts, so nothing they fill in reads as my advice: first what only they can say, in the order Quote
    Studio's brand page asks it, then what I recommend for it (material and board, with why) */
 function ordered(confirmSize) {
@@ -708,12 +716,13 @@ function ordered(confirmSize) {
     <div class="card-h mine"><b>My recommendation</b></div>
     ${lines(true, ['material', 'board'], false)}
     ${sizeOk() ? strength() : ''}
-    ${S.rec.note ? `<p class="small warn-line">${esc(S.rec.note)}</p>` : ''}`;
+    ${S.rec.note ? `<p class="small warn-line">${esc(S.rec.note)}</p>` : ''}
+    ${S.phase === 'rec' ? matchButton() : ''}`;
 }
 /* makers show as soon as there's a design, a size, a print and how many, and go if any is lost */
 function settle() {
   const ready = hasDesign() && sizeOk() && (DEMO || !!(S.f.print_look && S.f.quantity));
-  if (S.phase === 'rec' && ready) { S.phase = 'results'; S.unpicked = []; put('results'); }
+  if (DEMO && S.phase === 'rec' && ready) { S.phase = 'results'; S.unpicked = []; put('results'); }   // the real list waits for the button
   else if (S.phase === 'results' && !ready) { S.phase = 'rec'; S.thread = S.thread.filter(e => e.t !== 'results'); }
 }
 const cityOptions = () => `${S.cityGiven ? '' : '<option value="">Choose city</option>'}${CITIES.map(c => `<option ${S.cityGiven && S.city === c ? 'selected' : ''}>${c}</option>`).join('')}`;
@@ -932,8 +941,8 @@ const whoHead = m => `<header><span class="logo" aria-hidden="true">${esc(initia
 const offers = m => [m.design && '✓ Design help', m.samples && '✓ Samples', m.delivery && '✓ Delivery'].filter(Boolean).join(' &nbsp; ');
 const typesOf = (m, q) => Object.keys(m.types).sort((a, b) => q.types.includes(b) - q.types.includes(a));
 const listed = new Map();                                            // what each card was drawn from, for its profile
-function makerCard({ m, moq, confirmed }, q, p) {      // p: their instant quote, which settles minimum, days and fit
-  if (p) { confirmed = false; if (p.min_qty) moq = { v: p.min_qty, stated: true }; }
+function makerCard({ m, moq }, q, p) {      // p: their instant quote, which settles the minimum and days
+  if (p?.min_qty) moq = { v: p.min_qty, stated: true };
   listed.set(m.id, { m, moq, q, p });
   const types = typesOf(m, q);
   return `<li>${whoHead(m)}
@@ -944,7 +953,6 @@ function makerCard({ m, moq, confirmed }, q, p) {      // p: their instant quote
     <div class="cats">${m.known ? m.known.map(t => `<span>${esc(t)}</span>`).join('')
       : `${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}`}</div>
     ${offers(m) ? `<span class="has">${offers(m)}</span>` : ''}
-    ${confirmed && S.phase !== 'browse' ? '<em class="best">Fits all they state</em>' : ''}
     ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
     <div class="mk-acts">${btn('profile', 'Profile', 'sm ghost', m.id)}${portfolioLink(m)}${contactLink(m, q)}</div></li>`;
 }
@@ -965,26 +973,20 @@ function showProfile(id) {
   box.showModal(); box.scrollTop = 0;
 }
 const LIST = 20;
+const turnOf = id => mix(`${id}:${S.seed ||= 1 + Math.floor(Math.random() * 1e9)}`);    // drawn once for each box
 function realMakers() {
-  const q = search(), price = pricing();
+  const q = search(), price = pricing(), made = KINDS[material()] || KINDS.corrugated;
   shown = new Map(price.list.map(p => [p.maker, p]));
-  const found = findMakers(q, shown), { hidden } = found, [, many] = TYPE_WORDS[q.types[0]];
-  const fits = [...price.list.map(p => found.fits.find(f => f.m.id === p.maker) || { m: maker(p.maker), moq: null, ask: [] }).filter(f => f.m),
-    ...found.fits.filter(f => !shown.has(f.m.id))];                 // those who quote it come first, cheapest first
-  const why = [[hidden.type, `don’t list ${many}`], [hidden.moq.length, `need more than ${fmt(q.qty)}`], [hidden.late, 'state a longer lead time']]
-    .filter(([n]) => n).map(([n, text]) => `${n} ${text}`).join(' · ');
-  const least = hidden.moq.length ? Math.min(...hidden.moq) : 0;
-  const fix = fits.length > 2 ? '' : `<div class="acts few">${least ? btn('need', `Make it ${fmt(least)}`, 'ghost sm', `quantity:${least}`) : ''}${S.days ? btn('fixDate', 'Drop the deadline', 'ghost sm') : ''}</div>`;
-  const head = fits.length ? `AI matched ${fits.length} of ${count()} box makers` : 'No maker on the list fits this';
-  const open = `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${head}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>${fix}${orderInputs(boxesField())}`;
-  if (!S.cityGiven) return `${open}<p class="small muted">${fits.length ? 'Choose a city to see them.' : why}</p></div>`;
-  return `${open}
-    ${!fits.length && S.days ? `<p class="small muted">${served()}</p>` : ''}
-    ${fits.length ? `<p class="small muted">Matched on box type, quantity and print. ${served()} WhatsApp opens with your box written out; you press send.</p>
+  const all = findMakers(made.types, shown, turnOf);
+  // one who quotes it instantly is never left off the screen; where they land is still chance
+  const fits = [...all.filter(f => shown.has(f.m.id)), ...all.filter(f => !shown.has(f.m.id))].slice(0, LIST)
+    .sort((a, b) => turnOf(a.m.id) - turnOf(b.m.id));
+  return `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${all.length ? `AI matched ${all.length} of ${count()} box makers` : 'No maker on the list makes this'}</b>${all.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
+    ${fits.length ? `${elsewhere()}
       ${price.line ? `<p class="quoting">${price.line}</p>` : ''}
-      <ol class="makers">${fits.slice(0, LIST).map(f => makerCard(f, q, shown.get(f.m.id))).join('')}</ol>
+      <ol class="makers">${fits.map(f => makerCard(f, q, shown.get(f.m.id))).join('')}</ol>
       ${S.own ? '' : `<div class="acts">${btn('download', 'Download the dieline to attach', 'ghost sm')}</div>`}` : ''}
-    <p class="small muted">${why ? `Not shown: ${why}. ` : ''}<a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${q.types[0]}&qty=${q.qty}">See the full list</a></p></div>`;
+    <p class="small muted"><a class="link" target="_blank" rel="noopener" href="${PAGE}?box=${made.types[0]}&qty=${q.qty}">See the full list</a></p></div>`;
 }
 
 /* who it's from: sending is the one deliberate tap */
@@ -1186,7 +1188,7 @@ function threadHTML() {
   const stop = working() ? S.thread.findIndex(e => e.t === 'rec') : -1;           // the answer follows the work
   const list = stop < 0 ? [...S.thread] : S.thread.slice(0, stop);
   const at = list.findIndex(e => e.t === 'rec'), found = list.findIndex(e => e.t === 'results');
-  if (at >= 0 && found > at) list.splice(at, 0, ...list.splice(found, 1));
+  if (DEMO && at >= 0 && found > at) list.splice(at, 0, ...list.splice(found, 1));
   return `<div class="col">${list.map((e, i) => {
     const inner = CARDS[e.t] ? CARDS[e.t]() : e.t === 'maker' ? `<b>${esc(e.name)}</b>${esc(e.text)}` : e.t === 'you' && e.name ? `<span class="small muted">To ${esc(e.name)}</span><br>${esc(e.text)}` : esc(e.text);
     return inner ? `<div data-i="${i}" ${CARDS[e.t] ? '' : `class="msg ${e.t}"`}>${inner}</div>` : '';
@@ -1209,7 +1211,7 @@ function renderStart() {
   const starts = DEMO ? `<h2>Or start from a design</h2>
     ${PICK_FAMILIES.map(k => `<button type="button" class="fam" data-act="startFamily" data-v="${k}"><span class="thumb" data-thumb="${familyOf(k).hero}"></span><b>${familyOf(k).label}</b><span>${inFamily(k).length} designs</span></button>`).join('')}`
     : `<p class="small muted upload">AI reads your files. They’re saved only when you WhatsApp a maker.</p>
-    <h2>Find manufacturers here</h2><div class="kinds">${Object.entries(KINDS).map(([id, k]) => `<button type="button" class="fam" data-act="browse" data-v="${id}"><span class="thumb" data-thumb="${k.thumb}"></span><b>${k.label}</b><span>${findMakers({ types: k.types, qty: Infinity, print: null, finishes: [], ply: 0, need: Infinity, travel: 0 }).fits.length} makers</span></button>`).join('')}</div>`;
+    <h2>Find manufacturers here</h2><div class="kinds">${Object.entries(KINDS).map(([id, k]) => `<button type="button" class="fam" data-act="browse" data-v="${id}"><span class="thumb" data-thumb="${k.thumb}"></span><b>${k.label}</b><span>${findMakers(k.types, new Map(), turnOf).length} makers</span></button>`).join('')}</div>`;
   $('examples').innerHTML = starts;
   fillThumbs();
 }
@@ -1326,6 +1328,11 @@ const ACT = {
     if (S.phase !== 'ask' && S.phase !== 'browse') addOrder(FRESH);
     S.phase = 'browse'; S.kind = kind; S.thread = [{ t: 'browse' }];
     render(); window.scrollTo(0, 0); $('thread').scrollTop = 0;
+  },
+  match: () => {
+    const need = stillNeeded();
+    if (need.length) return toast(`Still needed: ${need.join(', ')}`);
+    S.phase = 'results'; S.unpicked = []; put('results'); render('rec');      // lands on their box details, the list under them
   },
   need: v => {
     const [k, x] = v.split(':');
