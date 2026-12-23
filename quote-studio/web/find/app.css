@@ -432,3 +432,14 @@ button.link { border: 0; background: none; padding: 4px 0; color: var(--accent);
 .prof dl.rows { margin: 0; display: grid; gap: 9px; }
 .prof dl.rows dt { font-size: 11.5px; color: var(--mid); }
 .prof dl.rows dd { font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+/* several can be chosen, so a dropdown of ticks rather than a select */
+.drop { max-width: 100%; }
+div:has(> dd > .drop) { position: relative; }          /* the list takes the row's width, so it never runs off the screen */
+.drop summary { list-style: none; cursor: pointer; border: 1px solid #d5d8e1; border-radius: 10px; background: #fff; font-size: 16px; font-weight: 700; padding: 5px 10px; min-width: 150px; }
+.drop summary::-webkit-details-marker { display: none; }
+.drop summary::after { content: '▾'; float: right; margin-left: 10px; color: var(--mid); }
+.drop-list { position: absolute; z-index: 5; left: 0; right: 0; max-width: 340px; margin-top: 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 6px; background: #fff; border: 1px solid #d5d8e1; border-radius: 12px; box-shadow: 0 10px 30px rgba(20, 24, 60, .16); scroll-margin: 260px 0 110px; }
+.drop-list button { display: flex; align-items: center; gap: 8px; min-height: 36px; border: 0; border-radius: 8px; background: none; padding: 4px 6px; text-align: left; font-size: 14px; font-weight: 600; color: var(--ink); }
+.drop-list button:hover { background: var(--soft); }
+.drop-list button::before { content: ''; flex: none; width: 16px; height: 16px; border: 1.5px solid var(--faint); border-radius: 4px; font-size: 11px; line-height: 14px; text-align: center; }
+.drop-list button[aria-pressed="true"]::before { content: '✓'; background: var(--ink); border-color: var(--ink); color: #fff; }

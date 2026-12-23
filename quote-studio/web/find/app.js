@@ -636,11 +636,17 @@ function control(key) {
 }
 /* how it looks is theirs: never recommended */
 function lookRows() {
-  const chip = (k, v, label) => press('toggle', `${k}:${v}`, (val(k) || []).includes(v), label);
   const noPrintLine = !S.rec.parts.some(p => p.key === 'print_method');
   return `<div><dt>Finish</dt><dd>${pickList('finish', options.finishes, v => v === 'none' ? 'No finish' : E.finish[v], val('finish') || 'none', 'Finish')}${!DEMO && material() === 'carton' && LAMINATED.includes(val('finish')) ? choose('lam_sides', 'outside', 'Lamination sides') : ''}
       ${cost('finish', ...(noPrintLine ? ['print_method'] : []))}</dd></div>
-    <div><dt>Add-ons</dt><dd><div class="seg">${options.extras.map(v => chip('extras', v, EXTRAS[v])).join('')}${Object.keys(FEATURES).map(v => chip('features', v, FEATURES[v])).join('')}</div>${cost('extras', 'features')}</dd></div>`;
+    <div><dt>Add-ons</dt><dd>${addOns()}${cost('extras', 'features')}</dd></div>`;
+}
+/* any number of them, so a dropdown of ticks: it stays open while they are picked */
+function addOns() {
+  const all = [...options.extras.map(v => ['extras', v, EXTRAS[v]]), ...Object.keys(FEATURES).map(v => ['features', v, FEATURES[v]])]
+    .map(([k, v, label]) => [`${k}:${v}`, (val(k) || []).includes(v), label]);
+  return `<details class="drop" data-k="addons"><summary>${esc(all.filter(a => a[1]).map(a => a[2]).join(', ') || 'None')}</summary>
+    <div class="drop-list">${all.map(([v, on, label]) => press('toggle', v, on, label, 'tick')).join('')}</div></details>`;
 }
 const factories = n => n ? `${n} factor${n > 1 ? 'ies' : 'y'}` : 'No factory';
 const made = () => S.rec.makers.filter(q => q.can).length;
@@ -1506,6 +1512,14 @@ document.addEventListener('click', e => {
   if (a && !DEMO) track('find_click', { act: 'link' });
 });
 $('profile').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });     // a tap outside closes it
+// a dropdown closes on a tap anywhere else, or Escape; one opened near the bottom is brought clear of the message box
+const shut = () => document.querySelectorAll('details.drop[open]').forEach(d => { d.open = false; });
+document.addEventListener('click', e => {
+  const drop = e.target.closest('details.drop');               // still found when the tap has just redrawn the card
+  if (!drop) return shut();
+  if (e.target.closest('summary')) requestAnimationFrame(() => drop.open && drop.lastElementChild.scrollIntoView({ block: 'nearest' }));
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') shut(); });
 document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
 document.addEventListener('input', e => {
   const t = e.target;
