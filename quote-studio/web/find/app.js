@@ -37,6 +37,11 @@ const inFamily = k => Object.values(designs).filter(d => d.family === k && MATER
 const RIGID_FAMILIES = PICK_FAMILIES.filter(k => k.startsWith('rigid'));
 const CHIPS = [...PICK_FAMILIES.filter(k => !RIGID_FAMILIES.includes(k)).map(k => [k, familyOf(k).label]), ...(RIGID_FAMILIES.length ? [['rigid', 'Rigid box']] : [])];
 const inChip = k => k === 'rigid' ? RIGID_FAMILIES.flatMap(inFamily) : inFamily(k);
+/* a material they chose (or a rigid box) keeps to its own designs, as the factory page does: picking one never changes it back */
+const offered = k => {
+  const mat = S.f.material || (material() === 'rigid' ? 'rigid' : null);
+  return inChip(k).filter(d => !mat || makes(mat, d.code));
+};
 
 const ORDER_STAGES = ['Sample', 'Artwork proof', 'Place order', 'Making', 'Arrival', 'Next order'];
 const AT = { sample: 0, sampling: 0, check: 0, proofwait: 1, proof: 1, confirm: 2, production: 3, delivered: 4, done: 5 };
@@ -272,6 +277,8 @@ function parse(text) {
   if (/no print|plain box|plain boxes|unprinted/.test(t)) got.print_look = 'none';
   else if (/all over|full print|full colou?r|fully printed/.test(t)) got.print_look = 'full';
   else if (/logo/.test(t)) got.print_look = 'logo';
+  const method = !DEMO && t.match(/\b(offset|flexo)(?:graphic)?\b|\b(digital|screen)[ -]?print/);
+  if (method) got.print_method = method[1] || method[2];
   if (/matte/.test(t)) got.finish = 'matte_lam'; else if (/gloss/.test(t)) got.finish = 'gloss_lam'; else if (/varnish/.test(t)) got.finish = 'varnish';
   const extras = Object.entries({ foil: /\bfoil/, spot_uv: /spot ?uv/ }).filter(([, r]) => r.test(t)).map(([k]) => k);
   if (extras.length) got.extras = extras;
@@ -287,7 +294,7 @@ function apply(got) {
   const f = S.f;
   if (got.design) { f.design = got.design; normalise('design'); }
   if (got.material && got.material !== f.material) { f.material = got.material; normalise('material'); }
-  for (const k of ['inner_dims', 'quantity', 'usage', 'print_look', 'board_colour', 'ply', 'finish', 'extras', 'features', 'insert'])
+  for (const k of ['inner_dims', 'quantity', 'usage', 'print_look', 'print_method', 'board_colour', 'ply', 'finish', 'extras', 'features', 'insert'])
     if (got[k] !== undefined) f[k] = got[k];
   if (got.ply) delete f.flute;
   if (got.inner_dims) { delete S.answers.my_dims; S.sizeBy = null; }
@@ -436,7 +443,7 @@ function ownInputs() {
   const board = row('Board', `${said(r.board)}<div class="values">${control('board')}</div>
       ${o.board?.spec && !layered() ? `<span class="spec">${esc(o.board.spec)}</span>` : ''}
       <small class="yours">${mine ? 'your choice' : r.board ? 'used for the instant quote' : 'my suggestion'}</small>`);
-  const look = (S.f.print_look && S.f.print_look !== 'none' ? row('Printing', `${said(r.print)}<div class="values">${control('print_method')}</div>`) : '')
+  const look = (S.f.print_look && S.f.print_look !== 'none' ? row('Printing', `${said(r.print)}<div class="values">${control('print_method')}</div>${namedMethod(true)}`) : '')
     + row('Finish', `${said(r.finish)}<div class="values">${pickList('finish', options.finishes, v => v === 'none' ? (r.finish ? 'Not in the quote' : 'No finish') : E.finish[v], val('finish') || 'none', 'Finish')}${material() === 'carton' && LAMINATED.includes(val('finish')) ? field('Laminated', choose('lam_sides', 'outside', 'Lamination sides')) : ''}</div>`);
   return { board, look };
 }
@@ -695,7 +702,7 @@ function control(key) {
     return layers + (DEMO ? flute + paperFields(o) : paperFields(o) + field('Colour', boardColour(o)) + flute);
   }
   if (key === 'insert') return pickList('insert', ['none', ...o.inserts.filter(x => x !== 'none')], v => v === 'none' ? 'Nothing' : E.insert[v], val('insert') || 'none', 'Insert');
-  return field('Method', pickList('print_method', o.prints.filter(x => x !== 'none'), v => E.print_method[v].split(',')[0], val('print_method'), 'Printing method'))
+  return (DEMO ? field('Method', pickList('print_method', o.prints.filter(x => x !== 'none'), v => E.print_method[v].split(',')[0], val('print_method'), 'Printing method')) : '')
     + (DEMO ? '' : press('pantone', '', !!val('pantone'), 'Exact brand colour', 'btn ghost sm'))
     + (look_() === 'logo' ? field('Logo colours', pickList('print_colours', [1, 2], v => `${v} colour${v > 1 ? 's' : ''}`, val('print_colours') || 1, 'Logo colours')) : '')
     + field('Sides', pickList('print_sides', Object.keys(E.print_sides), v => E.print_sides[v], val('print_sides') || 'outside', 'Sides printed'));
@@ -719,12 +726,21 @@ function cost(...at) {
 const fixes = () => (S.rec.limits || []).map((l, i) => btn('fixLimit',
   l.line === 'quantity' ? `Make it ${l.what}: ${factories(l.can)}` : l.line === 'design' ? `Change design: ${factories(l.can)}` : `Without ${l.what}: ${factories(l.can)}`,
   'ghost sm', i)).join('');
+function namedMethod(editable) {
+  const named = S.f.print_method && E.print_method[S.f.print_method].split(',')[0];
+  return named ? `<small class="yours">${esc(named)}, as you asked</small>${editable ? press('dropMethod', '', false, 'Remove', 'link') : ''}` : '';
+}
+function printRow(editable) {
+  return `<div><dt>Printing</dt><dd>${editable ? `<div class="values">${control('print_method')}</div>` : `<b>${esc(PRINTS[look_()] + inkLines(val))}</b>`}
+    ${namedMethod(editable)}${editable ? cost('print_method') : ''}</dd></div>`;
+}
 function lines(editable, only = null, looks = editable) {
   const note = p => p.key !== 'inner_dims' || sizeState() === 'picked' || sizeState() === 'typed' ? null
     : sizeState() === 'sample' ? 'from your sample' : 'typical size, not confirmed';
   const parts = S.rec.parts.filter(p => (DEMO || p.key !== 'insert') && (!only || only.includes(p.key)));
   if (!parts.length && !looks) return '';
   return `<dl class="picks">${parts.map(p => {
+    if (!DEMO && p.key === 'print_method') return printRow(editable);
     const tag = note(p) ? `<small class="warn">${note(p)}</small>` : p.yours ? '<small class="yours">your choice</small>' : '';
     return `<div><dt>${p.label}</dt><dd>${editable ? `<div class="values">${control(p.key)}</div>` : `<b>${esc(p.value)}</b>`}
       ${p.spec && !(editable && p.key === 'board' && layered()) ? `<span class="spec">${esc(p.spec)}</span>` : ''}${p.why ? `<p>${esc(p.why)}</p>` : ''}${tag}
@@ -746,14 +762,15 @@ function designPick(between = '') {
   // marked only where the design itself is what narrows it
   const rare = code => { const n = S.rec.scarce?.[code]; return n === undefined || (n === 1 && made() < 2) ? '' : `<small>${factories(n)}</small>`; };
   if (hasDesign() && !UI.picking) return `<div class="sub-h">Your design</div><div class="chosen"><span class="thumb" data-thumb="${val('design')}"></span><b>${esc(design().name)}</b>${press('redesign', '', false, 'Change', 'link')}</div>${cost('design')}${between}`;
-  const tab = UI.family || 'suits';
-  const all = tab === 'suits' ? S.rec.designs : inChip(tab).filter(d => !S.rec.undrawable?.includes(d.code));
+  const chips = CHIPS.filter(([k]) => offered(k).length);
+  const tab = chips.some(([k]) => k === UI.family) ? UI.family : 'suits';
+  const all = tab === 'suits' ? S.rec.designs : offered(tab).filter(d => !S.rec.undrawable?.includes(d.code));
   const list = tab === 'suits' && !UI.allDesigns ? all.slice(0, 8) : all;
   const cards = `<div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
     ${all.length ? '' : `<p class="small muted">None of these can be made at ${sized(dims())}.</p>`}
     ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}`;
   return `<div class="sub-h">${hasDesign() ? 'Your design' : 'Your design: pick one'}</div>
-    <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${CHIPS.map(([k, label]) => press('family', k, tab === k, label)).join('')}</div>
+    <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${chips.map(([k, label]) => press('family', k, tab === k, label)).join('')}</div>
     ${tab === 'suits' ? between + cards : cards + between}`;
 }
 /* the recommendation card, top to bottom in the order Quote Studio's brand page asks */
@@ -896,7 +913,7 @@ function message(m, q, linked) {
     ...(S.answers.weight ? [`• Packed weight: ${E.weight_band[S.answers.weight]}`] : []),
     ...(S.answers.my_dims ? [`• Product size: ${sized(S.answers.my_dims)}`] : []),
     `• Inside size: ${sized(dims())}${sizeState() === 'sample' ? ' (I’ll send one item to measure)' : ''}`,
-    ...chosen, ...also, `• Printing: ${S.f.print_look ? PRINTS[S.f.print_look] : q.print ? E.print_method[q.print].split(',')[0] : 'none'}${S.f.print_look && q.print ? ` (${E.print_method[q.print].split(',')[0].toLowerCase()}${S.f.print_method ? '' : ' suggested'})` : ''}${inkLines(val)}`,
+    ...chosen, ...also, `• Printing: ${PRINTS[S.f.print_look || look_()]}${S.f.print_method && look_() !== 'none' ? ` (${E.print_method[S.f.print_method].split(',')[0].toLowerCase()})` : ''}${inkLines(val)}`,
     ...(q.finishes.length ? [`• Finish: ${q.finishes.map(f => E.finish[f] || EXTRAS[f] || FEATURES[f] || f).join(', ')}`] : []),
     `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
     'Please share your rate per box, any die charge, your minimum order and lead time.'].join('\n');
@@ -1402,7 +1419,7 @@ const ACT = {
   homeCity: () => { S.city = 'Bengaluru'; render(); },
   family: v => {
     UI.family = v;
-    const list = v === 'suits' ? [] : inChip(v).filter(d => !S.rec.undrawable?.includes(d.code));
+    const list = v === 'suits' ? [] : offered(v).filter(d => !S.rec.undrawable?.includes(d.code));
     // a family with one box, or one of that very name, is picked by its name; the others stay below to switch to
     const named = list.length === 1 ? list[0] : list.find(d => d.name === familyOf(v)?.label);
     if (!named || named.code === S.f.design) return render();
@@ -1411,6 +1428,7 @@ const ACT = {
   },
   design: v => { UI.picking = false; if (v !== S.f.design) setField('design', v); else render(); },
   redesign: () => { UI.picking = true; render(); },
+  dropMethod: () => setField('print_method', undefined),
   useOurs: k => {                                        // a new material brings its own board
     [...EDIT_KEYS[k], ...(k === 'material' ? EDIT_KEYS.board : [])].forEach(x => delete S.f[x]);
     UI.draft = null; specChanged();
