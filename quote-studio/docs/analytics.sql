@@ -20,9 +20,9 @@ select
   (select count(*) from visitors v where v.first_seen between :since and :until
       and (v.internal = 0 or :internal = 1) and coalesce(v.ua_class, '') != 'bot')                 as visitors,
   (select count(distinct session_id) from events e where e.ts between :since and :until
-      and e.session_id is not null and (e.internal = 0 or :internal = 1))                         as sessions,
+      and e.session_id is not null and coalesce(e.path, '') != 'find' and (e.internal = 0 or :internal = 1))  as sessions,
   (select count(*) from events e where e.ts between :since and :until
-      and (e.internal = 0 or :internal = 1))                                                       as events,
+      and coalesce(e.path, '') != 'find' and (e.internal = 0 or :internal = 1))                    as events,
   (select count(*) from briefs b where b.created between :since and :until
       and (b.internal = 0 or :internal = 1))                                                       as briefs,
   (select count(*) from briefs b where b.created between :since and :until
@@ -194,6 +194,7 @@ with s as (
          max(name = 'quote_sent') as sent
   from events
   where ts between :since and :until and (internal = 0 or :internal = 1) and session_id is not null
+    and coalesce(path, '') != 'find'
   group by session_id
 )
 select case when product then 'product' else 'box' end as path, switched, count(*) as sessions, sum(sent) as sent

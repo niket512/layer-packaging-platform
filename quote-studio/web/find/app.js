@@ -7,8 +7,9 @@ import { renderBrandDieline, rigidParts } from '/shared/dieline.js';
 import { esc, readImage, readVideo } from '/shared/util.js';
 import { $, fmt, day, cm, loadCatalog, recommend, readFiles, quotesFor, dielineFor, DESIGN_WORDS, CITIES, transit,
   PRINTS, USAGE, USED, UNITS, EXTRAS, FEATURES, PRODUCTION } from './model.js';
-import { PAGE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, maker, recordContact } from './directory.js';
+import { PAGE, HERE, TYPE_WORDS, typesFor, findMakers, loadMakers, count, maker, recordContact } from './directory.js';
 import { share, shared } from './share.js';
+import { track, trackVisit } from './track.js';
 const DEMO = new URLSearchParams(location.search).has('demo');        // ?demo: the old sample factories and order steps
 // other places a brand may name for delivery: kept as said (the real makers are all in Bengaluru)
 const TOWNS = ['Ahmedabad', 'Chandigarh', 'Coimbatore', 'Gurgaon', 'Gurugram', 'Hosur', 'Indore', 'Jaipur', 'Kochi', 'Kolkata', 'Lucknow', 'Mysuru', 'Nagpur', 'Noida', 'Surat'];
@@ -16,7 +17,7 @@ const TOWNS = ['Ahmedabad', 'Chandigarh', 'Coimbatore', 'Gurgaon', 'Gurugram', '
 let catalog, designs, families, options;
 try {
   const [c, d, o] = await loadCatalog(DEMO);
-  if (!DEMO) await loadMakers();
+  if (!DEMO) { await loadMakers(); trackVisit(); }
   catalog = c; options = o; families = d.families; designs = Object.fromEntries(d.designs.map(x => [x.code, x]));
 } catch (e) {
   $('thread').innerHTML = `<div class="hero"><h1>Can’t reach the server</h1><p>Start the server (python3 backend/server.py) and reload. ${esc(e.message)}</p></div>`;
@@ -350,6 +351,7 @@ function fileFields(r, material) {
 const ownFiles = new Map();                                // own id -> the files themselves, to send with the box
 async function readOwn(list) {
   if (list.length > 4) return toast('Attach up to 4 files');
+  if (!DEMO) track('find_click', { act: 'upload', v: [...new Set(list.map(f => f.type === 'application/pdf' ? 'PDF' : f.type.split('/')[0]))].join(', ') });
   if (S.phase !== 'ask') addOrder(FRESH);
   const id = `own-${Date.now()}`;
   ownFiles.set(id, list);
@@ -416,12 +418,14 @@ const KINDS = {
 const kindSearch = kind => ({ types: KINDS[kind].types, qty: S.f.quantity || Infinity, print: null, finishes: [], ply: 0,
   need: S.days || Infinity, travel: S.cityGiven ? transit(S.city) : 0 });
 function kindMessage(m) {
-  return [`Hi ${m.name} team, I found you on ${PAGE}`, `I’d like a quote for custom ${KINDS[S.kind].many}.`,
+  return [`Hi ${m.name} team, I found you on ${HERE}`, `I’d like a quote for custom ${KINDS[S.kind].many}.`,
     S.f.quantity && `• Quantity: ${fmt(S.f.quantity)}`, S.cityGiven && `• Deliver to: ${S.city}${S.days ? `, within ${S.days} days` : ''}`,
     'Please share your rate per box, any die charge, your minimum order and lead time.'].filter(Boolean).join('\n');
 }
 function browseCard() {
   const kind = KINDS[S.kind], q = kindSearch(S.kind), fits = findMakers(kind.types, new Map(), turnOf);
+  listing = { key: `browse:${S.seed}:${S.kind}`, ids: fits.slice(0, LIST).map(f => f.m.id), quoting: [],
+    about: { box_no: `browse ${S.kind}`, box: kind.label, qty: S.f.quantity || null } };
   return `<div class="card results"><div class="seg">${Object.entries(KINDS).map(([id, k]) => press('browse', id, id === S.kind, k.label)).join('')}</div>
     <div class="card-h"><b>${fits.length} makers of ${kind.many}</b>${fits.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
     ${elsewhere()}<p class="small muted">For instant quotes, type what goes inside below.</p>
@@ -848,7 +852,7 @@ function message(m, q, linked) {        // linked: the link already holds all th
   const printing = `${r?.print && !changed ? r.print : look}${inkLines(val)}${changed ? says(r.print) : ''}`;
   const picks = q.finishes.map(f => E.finish[f] || EXTRAS[f] || FEATURES[f] || f).join(', ');
   const finish = picks ? `${picks}${says(r?.finish)}` : r?.finish;
-  return [`Hi ${m.name} team, I found you on ${PAGE}`, r ? 'I have a design and would like a quote:' : 'I’d like a quote for custom boxes:',
+  return [`Hi ${m.name} team, I found you on ${HERE}`, r ? 'I have a design and would like a quote:' : 'I’d like a quote for custom boxes:',
     ...(r?.for ? [`• For: ${r.for}`] : []),
     `• Box: ${design().name}${design().name.toLowerCase() === one.toLowerCase() ? '' : ` (${one})`}`, `• Quantity: ${fmt(q.qty)}`,
     ...(S.f.usage ? [`• Used for: ${USED[S.f.usage] || S.f.usage}`] : []),
@@ -980,6 +984,8 @@ function realMakers() {
   const all = findMakers(made.types, shown, turnOf);
   // those who quote it instantly come first, cheapest first as the quotes arrive; everyone else stays in the order of chance
   const fits = [...price.list.map(p => all.find(f => f.m.id === p.maker)).filter(Boolean), ...all.filter(f => !shown.has(f.m.id))].slice(0, LIST);
+  listing = { key: `${S.seed}:${made.label}`, ids: fits.map(f => f.m.id), quoting: price.list.map(p => p.maker),
+    about: { box_no: S.seed, box: made.label, design: val('design'), qty: S.f.quantity || null } };
   return `<div class="card results ${busy ? 'busy' : ''}"><div class="card-h"><b>${all.length ? `AI matched ${all.length} of ${count()} box makers` : 'No maker on the list makes this'}</b>${all.length > LIST ? `<span>${LIST} shown</span>` : ''}</div>
     ${fits.length ? `${elsewhere()}
       ${price.line ? `<p class="quoting">${price.line}</p>` : ''}
@@ -1216,6 +1222,20 @@ function renderStart() {
 }
 
 let rendering = false;
+/* suppliers listed, for the admin page: told once each for a box, after its quotes have had a moment to arrive */
+let listing = null, listTimer = 0;
+const told = new Set();
+function noteListed() {
+  clearTimeout(listTimer);
+  const now = listing;
+  if (DEMO || !now) return;
+  listTimer = setTimeout(() => {
+    const fresh = now.ids.filter(id => !told.has(`${now.key}:${id}`));
+    if (!fresh.length) return;
+    fresh.forEach(id => told.add(`${now.key}:${id}`));
+    track('find_shown', { ids: fresh, quoting: fresh.filter(id => now.quoting.includes(id)), ...now.about });
+  }, 2500);
+}
 /* what scrolls under an element: a column on a wide screen, the page on a phone */
 function scrollerOf(el) {
   for (let e = el.parentElement; e && e !== document.body; e = e.parentElement) {
@@ -1236,7 +1256,9 @@ function render(follow = false) {
   // keep what's being typed in the thread when the recommendation arrives
   const active = document.activeElement, typing = active && $('thread').contains(active) && active.matches('input:not([type=checkbox]), textarea, select') && !follow ? active.id : null;
   const caret = typing ? active.selectionStart : null;
+  listing = null;
   rendering = true; $('thread').innerHTML = threadHTML(); rendering = false;
+  noteListed();
   open.forEach(k => { const d = document.querySelector(`details[data-k="${k}"]`); if (d) d.open = true; });
   if (typing && $(typing)) { $(typing).focus(); if (caret != null && $(typing).type !== 'number') $(typing).setSelectionRange?.(caret, caret); }
   $('composer').hidden = S.view === 'maker' && !asking;
@@ -1271,6 +1293,7 @@ async function submit(text) {
   text = text.trim();
   if (!text) return;
   $('ask').value = ''; grow();
+  if (!DEMO) track('find_click', { act: 'message' });          // that they wrote, never what
   if (S.phase === 'ask') { start(text); return render(true); }
   if (S.phase === 'order') { say(text, 'you', chosenAsk().q.name); put('order'); return render(true); }
   const got = parse(text);
@@ -1461,6 +1484,7 @@ const ACT = {
 };
 
 /* ---------- events ---------- */
+const OPTIONS = new Set(['need', 'family', 'startFamily', 'product', 'toggle']);   // our own fixed choices: their words are safe to count
 document.addEventListener('click', e => {
   const a = e.target.closest('[data-contact]');
   if (!a) return;
@@ -1473,7 +1497,13 @@ document.addEventListener('click', e => {
   if (!t || t.disabled) return;
   if (document.activeElement?.matches(HALF_TYPED)) document.activeElement.blur();   // read it first
   UI.held = $('thread').contains(t) ? `#thread [data-act="${t.dataset.act}"][data-v="${CSS.escape(t.dataset.v || '')}"]` : null;
+  if (!DEMO) track('find_click', { act: t.dataset.act, v: (t.dataset.v || '').slice(0, 40),
+    ...(OPTIONS.has(t.dataset.act) && { label: t.textContent.trim().replace(/\s+/g, ' ').slice(0, 40) }) });
   ACT[t.dataset.act]?.(t.dataset.v);
+});
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href]:not([data-contact]):not([data-act])');
+  if (a && !DEMO) track('find_click', { act: 'link' });
 });
 $('profile').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });     // a tap outside closes it
 document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
@@ -1509,6 +1539,8 @@ document.addEventListener('mousedown', e => { if (e.target.closest('[data-act]')
 document.addEventListener('change', async e => {
   const t = e.target;
   if (t.id && $('thread').contains(t)) UI.held = `#${CSS.escape(t.id)}`;       // a dropdown stays put too
+  const detail = t.dataset.field || (t.dataset.typed !== undefined ? 'size' : t.dataset.num || (t.dataset.city !== undefined && 'city') || (t.dataset.days !== undefined && 'days'));
+  if (!DEMO && detail) track('find_click', { act: 'change', v: String(detail) });     // which detail, never what they typed
   if (t.dataset.pick) { S.unpicked = t.checked ? S.unpicked.filter(id => id !== t.dataset.pick) : [...S.unpicked, t.dataset.pick]; return render(); }
   if (t.dataset.q) {
     const k = t.dataset.q; t.blur();

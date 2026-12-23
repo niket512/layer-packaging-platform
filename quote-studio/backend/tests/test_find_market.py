@@ -20,6 +20,7 @@ import analytics  # noqa: E402
 import db  # noqa: E402
 import designs  # noqa: E402
 import find_market  # noqa: E402
+import find_report  # noqa: E402
 import llm  # noqa: E402
 import pricing  # noqa: E402
 import server  # noqa: E402
@@ -40,9 +41,9 @@ class FindMarket(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
-    def call(self, path, body=None):
+    def call(self, path, body=None, headers=None):
         data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(self.base + path, data, {"Content-Type": "application/json"})
+        req = urllib.request.Request(self.base + path, data, {"Content-Type": "application/json", **(headers or {})})
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.headers, r.read()
 
@@ -201,6 +202,50 @@ class FindMarket(unittest.TestCase):
         rows = analytics.funnel({})["q11_find_contacts"]
         self.assertEqual([(r["maker"], r["whatsapp"], r["calls"], r["website"], r["brands"]) for r in rows],
                          [("Test Boxes", 2, 0, 1, 2)])
+
+    def test_the_admin_page_counts_visits_taps_suppliers_and_contacts(self):
+        def send(who, events, internal=False):
+            self.call("/api/events", {"anon_id": f"a-visitor-{who}", "session_id": f"f-visit-{who}", "internal": internal,
+                                      "events": [{"event_id": f"find-{who}-{i}-{name}", "name": name, "path": "find", "props": props}
+                                                 for i, (name, props) in enumerate(events)]},
+                      headers={"User-Agent": "Mozilla/5.0 (iPhone) Mobile"})
+        def counts():
+            return find_report.report({"days": "0"})["totals"]
+        before, was = counts(), analytics.funnel({})["totals"]
+        shown = {"ids": [1, 2], "quoting": [2], "box_no": 7, "box": "Corrugated", "design": "0427", "qty": 1000}
+        send("one", [("find_visit", {"from": "snaplogo.in"}), ("find_click", {"act": "design", "v": "0427"}),
+                     ("find_click", {"act": "match"}), ("find_shown", shown), ("find_shown", {**shown, "ids": [3], "quoting": []}),
+                     ("find_click", {"act": "profile", "v": "2"}), ("maker_contact", {"maker_id": 2, "how": "whatsapp"})])
+        send("ours", [("find_visit", {}), ("maker_contact", {"maker_id": 1, "how": "whatsapp"})], internal=True)
+        after = find_report.report({"days": "0"})
+        more = {k: after["totals"][k] - before[k] for k in before}
+        self.assertEqual(more, {"visitors": 1, "visits": 1, "started": 1, "saw_suppliers": 1, "contacted": 1, "clicks": 3,
+                                "lists": 1, "shown": 3, "profiles": 1, "whatsapp": 1, "call": 0, "website": 0})
+        two = next(s for s in after["suppliers"] if s["id"] == 2)
+        self.assertEqual((two["shown"] >= 1, two["instant"] >= 1, two["profile"] >= 1, two["whatsapp"] >= 1), (True,) * 4)
+        visit = next(j for j in after["journeys"] if j["source"] == "snaplogo.in")
+        self.assertEqual(visit["device"], "mobile")
+        self.assertIn("Recommend suppliers", [s["text"] for s in visit["steps"]])
+        self.assertIn(f"WhatsApp → {two['name']}", [s["text"] for s in visit["steps"]])
+        # the box studio's own numbers don't move
+        now = analytics.funnel({})["totals"]
+        self.assertEqual([now[k] for k in ("visitors", "sessions", "events")], [was[k] for k in ("visitors", "sessions", "events")])
+
+    def test_a_tap_with_no_visit_is_a_tap_but_not_a_visit(self):
+        before = find_report.report({"days": "0"})["totals"]
+        self.call("/api/events", {"anon_id": "a-before-visits", "events": [
+            {"event_id": "find-before-1", "name": "maker_contact", "path": "find", "props": {"maker_id": 1, "how": "call"}}]},
+            headers={"User-Agent": "Mozilla/5.0"})
+        after = find_report.report({"days": "0"})["totals"]
+        self.assertEqual({k: after[k] - before[k] for k in ("call", "visits", "visitors", "contacted")},
+                         {"call": 1, "visits": 0, "visitors": 0, "contacted": 0})
+
+    def test_bots_are_not_counted(self):
+        before = find_report.report({"days": "0"})["totals"]["visits"]
+        self.call("/api/events", {"anon_id": "a-crawler-1", "session_id": "f-crawler-1", "events": [
+            {"event_id": "find-crawler-1", "name": "find_visit", "path": "find", "props": {}}]},
+            headers={"User-Agent": "Googlebot/2.1"})
+        self.assertEqual(find_report.report({"days": "0"})["totals"]["visits"], before)
 
 
     def test_a_brands_own_files_are_read_once_and_only_plain_facts_come_back(self):

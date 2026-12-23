@@ -40,6 +40,7 @@ import reasons  # noqa: E402
 import spec  # noqa: E402
 import market  # noqa: E402
 import analytics  # noqa: E402
+import find_report  # noqa: E402
 import factory_report  # noqa: E402
 import budget  # noqa: E402
 import track  # noqa: E402
@@ -2848,6 +2849,14 @@ def h_maker_tracking(m, _):
         raise ApiError(400, str(e))
 
 
+def h_find_report(_, __):
+    """GET /api/admin/find: the box marketplace's visits, taps, suppliers listed and contacted."""
+    try:
+        return find_report.report(track.ctx().get("query") or {})
+    except ValueError as e:
+        raise ApiError(400, str(e))
+
+
 def h_funnel(_, __):
     try:
         return analytics.funnel(track.ctx().get("query") or {})
@@ -2907,6 +2916,7 @@ ROUTES = [
     ("GET", r"/api/designs", lambda _, __: {"families": designs.FAMILIES, "designs": list(designs.DESIGNS.values())}),
     ("POST", r"/api/events", h_events),
     ("GET", r"/api/admin/funnel", h_funnel),
+    ("GET", r"/api/admin/find", h_find_report),
     ("GET", r"/api/admin/makers/([\w-]+)/tracking", h_maker_tracking),
     ("GET", r"/api/admin/makers", h_admin_makers), ("POST", r"/api/admin/makers", h_admin_maker_create),
     ("POST", r"/api/admin/makers/([\w-]+)", h_admin_maker_update),
@@ -2924,6 +2934,7 @@ MAX_EVENTS_BODY = 256 * 1024
 STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/index.html", "/favicon.ico": "favicon.svg",
           "/console/": "console/index.html", "/admin/": "admin/index.html",
           "/admin/factory/": "admin/factory.html",
+          "/admin/marketplace/": "admin/marketplace.html",
           "/find/": "find/index.html"}       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
@@ -3151,7 +3162,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
-        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/market", "/find"):
+        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         if path == "/market/":                         # 22 Dec: the marketplace: the brand page in market mode (one codebase)
             page = brand_html((WEB / "brand" / "index.html").read_text())
