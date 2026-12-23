@@ -12,6 +12,7 @@ from http.server import ThreadingHTTPServer
 from unittest import mock
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -250,6 +251,14 @@ class FindMarket(unittest.TestCase):
         # the box studio's own numbers don't move
         now = analytics.funnel({})["totals"]
         self.assertEqual([now[k] for k in ("visitors", "sessions", "events")], [was[k] for k in ("visitors", "sessions", "events")])
+
+    def test_a_small_copy_of_a_makers_photo_comes_from_the_same_host(self):
+        photos = [p for m in json.loads(find_report.MAKERS_FILE.read_text())["makers"] for p in m.get("photos") or []]
+        small = [p for p in photos if p.get("small")]
+        self.assertGreater(len(small), len(photos) * 0.8)        # cards load these: the full pictures are megabytes
+        for p in small:
+            self.assertEqual(urlsplit(p["small"]).netloc, urlsplit(p["url"]).netloc)
+            self.assertTrue(p["small"].startswith("https://"))
 
     def test_the_suppliers_page_is_counted_apart(self):
         def totals(**q):

@@ -218,6 +218,8 @@ function draw() {
   drawList();
   document.querySelector('#composer .send').disabled = reading;
   drawSide();
+  // with a search on screen they're likely to tap WhatsApp: get the box options ready, and name the box type
+  if (turns.length && !ready && !loading) studio().then(() => !reading && draw()).catch(() => {});
 }
 const ago = at => { const min = Math.round((Date.now() - at) / 60000); return min < 1 ? 'now' : min < 60 ? `${min}m` : min < 1440 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`; };
 function drawSide() {
@@ -493,7 +495,6 @@ try {
   else if (asked in KINDS) ACT.filter(asked);                // a link that names the kind opens on those makers
   else if (tasks.some(t => t.id === last)) openTask(last);
   else draw();
-  setTimeout(() => studio().then(() => turns.length && !reading && draw()).catch(() => {}), 400);   // ready before the first tap; names the box type on the ticket
 } catch {
   Object.assign($('hero').querySelector('p'), { hidden: false, textContent: 'Couldn’t load the list. Reload the page.' });
 }
