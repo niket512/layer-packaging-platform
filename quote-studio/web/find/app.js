@@ -32,6 +32,10 @@ const ADVANCED = ['ply', 'flute', 'strength', 'board_colour', 'kraft_shade', 'in
   'print_method', 'print_colours', 'print_sides', 'finish', 'extras', 'features', 'insert'];
 const CARRIED = ['finish', 'extras', 'features', 'print_sides'];                  // survive a change of material
 const inFamily = k => Object.values(designs).filter(d => d.family === k && MATERIALS.some(m => makes(m, d.code)));
+// in the design picker every rigid style sits under one "Rigid box"
+const RIGID_FAMILIES = PICK_FAMILIES.filter(k => k.startsWith('rigid'));
+const CHIPS = [...PICK_FAMILIES.filter(k => !RIGID_FAMILIES.includes(k)).map(k => [k, familyOf(k).label]), ...(RIGID_FAMILIES.length ? [['rigid', 'Rigid box']] : [])];
+const inChip = k => k === 'rigid' ? RIGID_FAMILIES.flatMap(inFamily) : inFamily(k);
 
 const ORDER_STAGES = ['Sample', 'Artwork proof', 'Place order', 'Making', 'Arrival', 'Next order'];
 const AT = { sample: 0, sampling: 0, check: 0, proofwait: 1, proof: 1, confirm: 2, production: 3, delivered: 4, done: 5 };
@@ -716,13 +720,13 @@ function designPick(between = '') {
   const rare = code => { const n = S.rec.scarce?.[code]; return n === undefined || (n === 1 && made() < 2) ? '' : `<small>${factories(n)}</small>`; };
   if (hasDesign() && !UI.picking) return `<div class="sub-h">Your design</div><div class="chosen"><span class="thumb" data-thumb="${val('design')}"></span><b>${esc(design().name)}</b>${press('redesign', '', false, 'Change', 'link')}</div>${cost('design')}${between}`;
   const tab = UI.family || 'suits';
-  const all = tab === 'suits' ? S.rec.designs : inFamily(tab).filter(d => !S.rec.undrawable?.includes(d.code));
+  const all = tab === 'suits' ? S.rec.designs : inChip(tab).filter(d => !S.rec.undrawable?.includes(d.code));
   const list = tab === 'suits' && !UI.allDesigns ? all.slice(0, 8) : all;
   const cards = `<div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
     ${all.length ? '' : `<p class="small muted">None of these can be made at ${sized(dims())}.</p>`}
     ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}`;
   return `<div class="sub-h">${hasDesign() ? 'Your design' : 'Your design: pick one'}</div>
-    <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${PICK_FAMILIES.map(k => press('family', k, tab === k, familyOf(k).label)).join('')}</div>
+    <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${CHIPS.map(([k, label]) => press('family', k, tab === k, label)).join('')}</div>
     ${tab === 'suits' ? between + cards : cards + between}`;
 }
 /* the recommendation card, top to bottom in the order Quote Studio's brand page asks */
@@ -1371,9 +1375,9 @@ const ACT = {
   homeCity: () => { S.city = 'Bengaluru'; render(); },
   family: v => {
     UI.family = v;
-    const list = v === 'suits' ? [] : inFamily(v).filter(d => !S.rec.undrawable?.includes(d.code));
+    const list = v === 'suits' ? [] : inChip(v).filter(d => !S.rec.undrawable?.includes(d.code));
     // a family with one box, or one of that very name, is picked by its name; the others stay below to switch to
-    const named = list.length === 1 ? list[0] : list.find(d => d.name === familyOf(v).label);
+    const named = list.length === 1 ? list[0] : list.find(d => d.name === familyOf(v)?.label);
     if (!named || named.code === S.f.design) return render();
     UI.picking = true;
     setField('design', named.code);
