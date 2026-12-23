@@ -54,6 +54,11 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
 .tabs button { border: 0; border-radius: 999px; background: none; padding: 8px 18px; font-weight: 600; white-space: nowrap; }
 .tabs button[aria-pressed="true"] { background: var(--soft); }
+#peek { margin: 4px 0; }
+#peek li > * { order: 2; }                                     /* photos first here: something to see before reading */
+#peek li > header { order: 0; }
+#peek li > .shots { order: 1; }
+#peek li > .mk-acts { order: 3; }
 .rows { display: grid; }
 .rows button { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 15px 10px; text-align: left; color: var(--mid); }
 .rows button::after { content: "↗"; color: var(--faint); }
@@ -96,6 +101,16 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   .bar input { width: 132px; }
   [data-view=thread] .bar .pill { display: none; }
   .hero { padding-top: 5vh; }
+}
+/* on a phone the home screen is short at the top, so the first maker shows without a scroll */
+@media (max-width: 899px) {
+  [data-view=home] .hero { padding: 4px 14px 14px; }
+  .sp-app .hero .ask-line { gap: 10px; }
+  .sp-app .hero .agent { display: flex; align-items: center; gap: 8px; width: auto; padding: 4px 11px 4px 4px; }
+  .sp-app .hero .agent i { width: 24px; height: 24px; border-radius: 7px; font-size: 14px; }
+  .sp-app .hero .agent::before, .sp-app .hero .agent::after { display: none; }
+  [data-view=home] .composer textarea { min-height: 28px; }
+  [data-view=home] .starters { margin-top: 12px; }
 }
 @media (prefers-reduced-motion: reduce) { .reading { animation: none; } }
 

@@ -260,6 +260,28 @@ class FindMarket(unittest.TestCase):
             self.assertEqual(urlsplit(p["small"]).netloc, urlsplit(p["url"]).netloc)
             self.assertTrue(p["small"].startswith("https://"))
 
+    def test_how_long_the_page_was_on_screen_is_counted_by_source(self):
+        def send(who, *events):
+            self.call("/api/events", {"anon_id": f"a-stay-{who}", "session_id": f"f-stay-{who}", "events": [
+                {"event_id": f"stay-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
+                for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0 (iPhone) Mobile"})
+        arrive = lambda **more: ("find_visit", {"source": "stay-test", "timed": 1, **more})
+        on = lambda seconds, load="a", **more: ("find_time", {"load": load, "seconds": seconds, **more})
+        studio = analytics.funnel({})["totals"]
+        send("quick", arrive())                                              # gone before the first mark
+        send("reads", arrive(), on(3), on(10, scrolled=True, touched=True), on(14, scrolled=True, touched=True))
+        send("twice", arrive(), on(20), on(45, "b"))                         # two loads of one visit add up
+        send("unseen", arrive(hidden=1))
+        send("untimed", ("find_visit", {"source": "stay-test"}))             # from before time was measured
+        d = find_report.report({"days": "0", "page": "suppliers"})
+        row = next(r for r in d["stay"] if r["source"] == "stay-test")
+        self.assertEqual(row, {"source": "stay-test", "visits": 4, "never": 1, "bands": [1, 0, 1, 0, 1],
+                               "touched": 1, "scrolled": 1})
+        seen = sorted((j["seconds"] for j in d["journeys"] if j["source"] == "stay-test"), key=lambda s: -1 if s is None else s)
+        self.assertEqual(seen, [None, 0, 0, 14, 65])
+        self.assertEqual([analytics.funnel({})["totals"][k] for k in ("visitors", "sessions", "events")],
+                         [studio[k] for k in ("visitors", "sessions", "events")])
+
     def test_the_suppliers_page_is_counted_apart(self):
         def totals(**q):
             return find_report.report({"days": "0", **q})["totals"]

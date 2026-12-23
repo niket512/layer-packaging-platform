@@ -208,7 +208,7 @@ function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
   $('title').textContent = task && turns.length ? task.title : '';
   $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'How can I help you find a box maker?';
-  $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
+  $('say').rows = matchMedia('(max-width: 899px)').matches ? 1 : 2;
   $('thread').innerHTML = turns.map((t, i) => {
     const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
@@ -237,7 +237,10 @@ const reached = (how, id) => { if (how === 'whatsapp') went = true; recordContac
 
 const askFor = kind => `Show ${kind === 'all' ? 'all ' : ''}${wordFor(kind)} manufacturers in Bengaluru`;
 
-/* the home screen's rows, by what the box is made of: the makers themselves, two boxes to try, and their own file */
+/* the home screen, by what the box is made of: a few makers to look at without a tap (someone arriving from Instagram may
+   not tap anything), then all of them, two boxes to try, and their own file */
+const PEEK = 4;
+let peek = 'all';
 const TRIES = {
   all: ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '500 rigid magnetic boxes'],
   rigid: ['500 rigid magnetic boxes', '300 rigid boxes, 30 × 20 × 8 cm, full colour'],
@@ -245,6 +248,8 @@ const TRIES = {
   carton: ['2,000 mono cartons, logo only', '5,000 mono cartons, 5 × 5 × 12 cm, full colour'],
 };
 function rowsFor(kind) {
+  peek = kind;
+  $('peek').innerHTML = fitting(kind).slice(0, PEEK).map(card).join('');
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === kind));
   $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)} in Bengaluru`],
     ...TRIES[kind].map(x => ['try', x, x]), ['upload', '', 'Upload a picture or design of your box']]
@@ -343,7 +348,8 @@ const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHT
 
 function ask(id) {
   who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
-  if (filter in KINDS && need.made !== filter) { need.made = filter; need.design = null; }      // the list they came from
+  const from = turns.length ? filter : peek;                  // the list they came from
+  if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
   studio().then(() => who === id && sheet()).catch(() => {
@@ -485,8 +491,8 @@ for (const id of ['need', 'profile']) $(id).addEventListener('click', e => { if 
 document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
 
 try {
+  trackVisit();                                              // before the list: leaving while it loads is a visit too
   await loadMakers();
-  trackVisit();
   for (const el of document.querySelectorAll('[data-count]')) el.textContent = fitting(el.dataset.count).length;
   rowsFor('all');
   const last = kept('suppliers.task');

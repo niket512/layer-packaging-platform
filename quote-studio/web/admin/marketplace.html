@@ -128,7 +128,7 @@ function journeys(rows) {
   if (!rows.length) return none('No visits in this period.');
   return el('div', { class: 'journeys' }, rows.map(j => el('details', { class: 'j' },
     el('summary', {}, el('b', {}, dt(j.start)),
-      el('span', { class: 'meta' }, [DEVICE[j.device] || j.device, j.source, dur(j.seconds), j.saw ? 'saw suppliers' : null].filter(Boolean).join(' · ')),
+      el('span', { class: 'meta' }, [DEVICE[j.device] || j.device, j.source, j.seconds === null ? 'time not measured' : dur(j.seconds), j.saw ? 'saw suppliers' : null].filter(Boolean).join(' · ')),
       j.contacted ? el('span', { class: 'wa' }, 'Contacted') : null),
     el('ol', { class: 'tl' }, j.steps.map(s => el('li', {}, el('span', {}, tm(s.ts)), el('span', {}, s.text)))))));
 }
@@ -149,6 +149,10 @@ async function load() {
   $('out').replaceChildren(
     stats(d.totals),
     section('Visit to contact', funnel(d.totals)),
+    section('How long people stay', table([['Source', r => r.source], ['Visits', r => r.visits, true],
+      ['Never on screen', r => r.never, true], ...['<\u00a03\u00a0s', '3–10\u00a0s', '10–30\u00a0s', '30–60\u00a0s', '1\u00a0min+']
+        .map((h, i) => [h, r => r.bands[i], true]), ['Touched', r => r.touched, true], ['Scrolled', r => r.scrolled, true]],
+      d.stay, 'No timed visits yet.')),
     page === 'suppliers' ? section('Where people stop in the WhatsApp panel', el('div', {},
       el('p', { class: 'sub' }, `People who opened it: ${fmtN(d.panel.opened)}. Reached WhatsApp: ${fmtN(d.panel.reached)}.`),
       table([['Left unanswered', r => r.what], ['Tapped Open WhatsApp', r => r.tapped, true], ['Closed the panel', r => r.closed, true],

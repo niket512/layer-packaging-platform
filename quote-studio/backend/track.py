@@ -35,6 +35,7 @@ CLIENT_EVENTS = {
     "idle", "active", "page_hidden", "send_click", "contact_shown", "whatsapp_open",
     "maker_contact",                       # /find/: a brand went to a box maker (WhatsApp, call or website)
     "find_visit", "find_click", "find_shown",     # /find/: arrivals, taps, suppliers listed (find_report.py)
+    "find_time",                           # /find/: how long the page was on screen
 }
 # what only the server logs
 SERVER_EVENTS = {"link_open", "brief_created", "ask", "photo_read", "quote_sent", "contact_submitted",

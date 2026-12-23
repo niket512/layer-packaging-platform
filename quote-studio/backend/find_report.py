@@ -1,6 +1,7 @@
 """GET /api/admin/find: the box marketplace (/find/, or /suppliers/ with page=suppliers) for /admin/marketplace/: visits, taps, suppliers listed and
 contacted. Built from the events web/find/track.js sends (path "find"). Behind the admin key (server.py).
 On /suppliers/ also the questions left unanswered in the WhatsApp panel ("stops").
+"stay" is how long each source's visits had the page on screen, for visits since that has been measured.
 
 A WhatsApp, call or website tap saved before visits were counted (no session) is in the tap and supplier numbers,
 not in the visit ones.
@@ -17,7 +18,7 @@ import designs
 
 IST = timezone(timedelta(hours=5, minutes=30))
 MAKERS_FILE = Path(__file__).resolve().parents[1] / "web" / "find" / "makers.json"
-NAMES = ("find_visit", "find_click", "find_shown", "maker_contact")
+NAMES = ("find_visit", "find_click", "find_shown", "maker_contact", "find_time")
 # taps that mean someone has begun on a box, not just looked
 STARTS = {"ask", "message", "upload", "startFamily", "browse", "design", "product", "need", "skipNeed", "match"}
 CLICKS = {
@@ -36,6 +37,7 @@ HOW = {"whatsapp": "WhatsApp", "call": "Call", "website": "Website"}
 QUESTIONS = {"made": "Material", "design": "Box type", "size": "Size", "qty": "How many boxes", "print": "Print"}
 STOPPED = {"blocked": ("tapped", "Tapped Open WhatsApp"), "left": ("closed", "Closed the WhatsApp panel")}
 JOURNEYS = 40
+BANDS = (3, 10, 30, 60)                                   # seconds; web/find/track.js tells the time at these marks
 
 
 def _makers():
@@ -112,7 +114,8 @@ def report(query):
         d = daily.setdefault(day, {"day": day, "visitors": set(), "suppliers": set(), "whatsapp": 0})
         key = r["session_id"]
         v = {"visitor": vid, "start": ts, "end": ts, "device": None, "source": None,
-             "started": False, "saw": False, "contacted": False, "whatsapp": False, "steps": []}
+             "started": False, "saw": False, "contacted": False, "whatsapp": False, "steps": [],
+             "timed": False, "hidden": False, "loads": {}, "touched": False, "scrolled": False}
         if key:                                           # taps from before visits were counted have none
             v = visits.setdefault(key, v)
         v["end"] = ts
@@ -120,10 +123,17 @@ def report(query):
             visitors.add(vid)
             d["visitors"].add(vid)
         step = None
-        if name == "find_visit":
+        if name == "find_time":
+            load, secs = str(p.get("load") or ""), _num(p.get("seconds")) or 0
+            v["loads"][load] = max(v["loads"].get(load, 0), min(secs, 6 * 3600))
+            v["touched"] = v["touched"] or p.get("touched") is True
+            v["scrolled"] = v["scrolled"] or p.get("scrolled") is True
+        elif name == "find_visit":
             src = str(p.get("source") or p.get("from") or "Direct")
             v["source"] = v["source"] or src
             v["device"] = v["device"] or p.get("device")
+            v["timed"] = v["timed"] or bool(p.get("timed"))
+            v["hidden"] = v["hidden"] or bool(p.get("hidden"))
             step = "Arrived"
         elif name == "find_click" and str(p.get("act") or "") in STOPPED:     # not counted as a tap
             column, step = STOPPED[str(p["act"])]
@@ -143,6 +153,8 @@ def report(query):
             c["visitors"].add(vid)
             if act == "ask":
                 opened.add(vid)
+            if page == "suppliers" and act in ("ask", "profile"):
+                v["saw"] = True                           # from the makers on the home screen, which list nothing
             if act == "profile" and str(p.get("v") or "").isdigit():
                 totals["profiles"] += 1
                 supplier(int(p["v"]))["profile"] += 1
@@ -171,7 +183,7 @@ def report(query):
         else:                                             # maker_contact
             how = p.get("how") if p.get("how") in HOW else "website"
             mid = _num(p.get("maker_id"))
-            v["contacted"] = True
+            v["contacted"] = v["saw"] = True
             totals[how] += 1
             if how == "whatsapp":
                 d["whatsapp"] += 1
@@ -185,9 +197,21 @@ def report(query):
         if step and not (v["steps"] and v["steps"][-1]["text"] == step):
             v["steps"].append({"ts": ts, "text": step})
 
+    stay = {}
     for v in visits.values():
         k = v["source"] or "Not known"
         sources[k] = sources.get(k, 0) + 1
+        v["on"] = sum(v["loads"].values()) if v["timed"] else None
+        if v["timed"]:
+            w = stay.setdefault(k, {"source": k, "visits": 0, "never": 0, "bands": [0] * (len(BANDS) + 1),
+                                    "touched": 0, "scrolled": 0})
+            w["visits"] += 1
+            w["touched"] += v["touched"]
+            w["scrolled"] += v["scrolled"]
+            if v["hidden"] and not v["on"]:
+                w["never"] += 1                           # loaded out of sight and never looked at
+            else:
+                w["bands"][sum(v["on"] >= b for b in BANDS)] += 1
         k = v["device"] or "Not known"
         devices[k] = devices.get(k, 0) + 1
     totals.update(visitors=len(visitors), visits=len(visits), started=sum(v["started"] for v in visits.values()),
@@ -212,6 +236,9 @@ def report(query):
         "stops": sorted(({"what": q, "tapped": len(w["tapped"]), "closed": len(w["closed"]),
                           "stopped": len({vid for vid, v in w["visits"] if not v["whatsapp"]})} for q, w in stops.items()),
                         key=lambda w: (-w["stopped"], -(w["tapped"] + w["closed"]), w["what"])),
-        "journeys": [{"start": v["start"], "seconds": int(v["end"] - v["start"]), "device": v["device"], "source": v["source"],
+        "stay": sorted(stay.values(), key=lambda w: (-w["visits"], w["source"])),
+        # seconds: on screen where measured; before that, first record to last, and nothing to go on with only one
+        "journeys": [{"start": v["start"], "seconds": v["on"] if v["timed"] else int(v["end"] - v["start"]) or None,
+                      "device": v["device"], "source": v["source"],
                       "contacted": v["contacted"], "saw": v["saw"], "steps": v["steps"][:60]} for v in latest],
     }

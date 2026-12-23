@@ -1,4 +1,5 @@
-/* What happens on /find/, for /admin/marketplace/: visits, taps, suppliers listed, WhatsApp taps (backend/find_report.py).
+/* What happens on /find/, for /admin/marketplace/: visits, taps, suppliers listed, WhatsApp taps, and how long the page
+   was on screen (backend/find_report.py).
    A random id for the browser, never a name, number or anything typed.
    ?internal=1 marks this browser as ours (the studio's own switch), so testing stays out of the count. */
 const store = (where, k, v) => {
@@ -38,19 +39,49 @@ function add(sid, name, props) {
   queue.push({ sid, event_id: `find-${random()}`, name, ts: Date.now(), path: 'find', props: page ? { ...props, page } : props });
   timer ||= setTimeout(flush, 1500);
 }
+/* How long the page was on screen, and whether it was touched or scrolled: the time between two taps can't say.
+   Told at each mark while they stay, as an in-app browser can be closed without a word, and again when it's put away */
+const MARKS = [3, 10, 30, 60, 180];                          // seconds
+const load = random();                                       // one visit can load the page twice
+const visible = () => document.visibilityState === 'visible';
+let since = visible() ? 0 : null, before = 0, arrivedAs = null, touched = false, scrolled = false, next = 0, told = '';
+const onScreen = () => Math.floor((before + (since === null ? 0 : performance.now() - since)) / 1000);
+function note() {
+  if (!arrivedAs) return;
+  const now = { load, seconds: onScreen(), touched, scrolled }, key = JSON.stringify(now);
+  if (key !== told) { told = key; add(arrivedAs, 'find_time', now); }
+}
+const passive = { capture: true, passive: true };
+for (const type of ['pointerdown', 'keydown', 'wheel']) addEventListener(type, () => { touched = true; }, passive);
+addEventListener('scroll', () => { if (touched) scrolled = true; }, passive);    // not the page moving itself
+setInterval(() => {
+  if (next >= MARKS.length || onScreen() < MARKS[next]) return;
+  while (next < MARKS.length && onScreen() >= MARKS[next]) next += 1;
+  note();
+}, 1000);
 /* where they came from: the site that sent them and its campaign tags, never a full address */
 function arrived() {
   const q = new URLSearchParams(location.search);
   let from = '';
   try { from = document.referrer ? new URL(document.referrer).hostname : ''; } catch { /* not a web address */ }
-  return Object.fromEntries(Object.entries({ from, source: q.get('utm_source'), campaign: q.get('utm_campaign') }).filter(([, v]) => v));
+  const seen = { from, source: q.get('utm_source'), campaign: q.get('utm_campaign'), timed: 1, hidden: visible() ? 0 : 1 };
+  return Object.fromEntries(Object.entries(seen).filter(([, v]) => v));
 }
 export function track(name, props = {}) {
   const s = session();
   if (s.fresh && name !== 'find_visit') add(s.id, 'find_visit', arrived());   // back after a break
   add(s.id, name, props);
+  arrivedAs = s.id;
 }
-export function trackVisit() { add(session().id, 'find_visit', arrived()); }
+export function trackVisit() {
+  arrivedAs = session().id;
+  add(arrivedAs, 'find_visit', arrived());
+  flush();                                                   // at once: they may not stay
+}
 export const sendNow = flush;                                                  // before they leave for WhatsApp
-addEventListener('pagehide', flush);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+addEventListener('pagehide', () => { note(); flush(); });
+document.addEventListener('visibilitychange', () => {
+  if (visible()) { since ??= performance.now(); return; }
+  if (since !== null) { before += performance.now() - since; since = null; }
+  note(); flush();
+});
