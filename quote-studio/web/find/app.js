@@ -773,19 +773,19 @@ function designPick(between = '') {
     <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${chips.map(([k, label]) => press('family', k, tab === k, label)).join('')}</div>
     ${tab === 'suits' ? between + cards : cards + between}`;
 }
-/* two parts, so nothing they fill in reads as my advice: what I recommend (material and board, with why), then
-   what only they can say, in the order Quote Studio's brand page asks it */
+/* two parts, so nothing they fill in reads as my advice: first what only they can say, in the order Quote
+   Studio's brand page asks it, then what I recommend for it (material and board, with why) */
 function ordered(confirmSize) {
   const at = inputs();
-  return `${S.phase === 'results' ? '<div class="card-h"><b>My recommendation</b></div>' : ''}
-    ${lines(true, ['material', 'board'], false)}
-    ${sizeOk() ? strength() : ''}
-    ${S.rec.note ? `<p class="small warn-line">${esc(S.rec.note)}</p>` : ''}
-    <div class="card-h theirs"><b>Your choices</b></div>
+  return `<div class="card-h"><b>Your choices</b></div>
     ${designPick(at.use)}
     ${at.look}${S.f.print_look ? lines(true, ['print_method']) : lines(true, [], true)}
     ${at.size}${confirmSize}${sizeOk() ? lines(true, ['inner_dims'], false) : ''}
-    ${at.count}`;
+    ${at.count}
+    <div class="card-h mine"><b>My recommendation</b></div>
+    ${lines(true, ['material', 'board'], false)}
+    ${sizeOk() ? strength() : ''}
+    ${S.rec.note ? `<p class="small warn-line">${esc(S.rec.note)}</p>` : ''}`;
 }
 /* makers show as soon as there's a design, a size, a print and how many, and go if any is lost */
 function settle() {
@@ -827,7 +827,7 @@ const CARDS = {
     const r = S.rec;
     const folded = S.phase === 'results';
     const head = folded ? `<summary><b>Your box details</b><span>${esc(recTitle())} · ${sized(dims())}</span><span>Check or change. Not sure? Leave them as they are.</span></summary>`
-      : '<div class="card-h"><b>My recommendation</b></div>';
+      : DEMO ? '<div class="card-h"><b>My recommendation</b></div>' : '';
     const confirmSize = sizeOk() ? '' : `<div class="confirm-size"><p>${DEMO ? 'This is a typical size. Confirm it, or send a sample, before I ask any maker.' : 'Enter your size to see makers.'}</p>${sizeField()}</div>`;
     const wrap = body => `<${folded ? 'details data-k="box"' : 'div'} class="card rec ${busy ? 'busy' : ''}">${head}
       ${closeChips()}
