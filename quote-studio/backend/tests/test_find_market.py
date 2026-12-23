@@ -136,6 +136,23 @@ class FindMarket(unittest.TestCase):
         self.assertGreater(boxed["spec"]["inner_dims"][0], 60)
         self.assertIn("cushion", why(boxed))
 
+    def test_the_board_names_its_paper_weights_its_built_flute_and_a_custom_strength(self):
+        ask = lambda f: json.loads(self.call("/api/find/recommend", {
+            "text": "boxes for soy candles", "any_maker": True,
+            "fields": {"material": "corrugated", "design": "0427", **f}})[1])
+        board = lambda o: next(p for p in o["parts"] if p["key"] == "board")
+        out = ask({})
+        self.assertEqual(sorted(out["papers"]), ["extra_heavy", "heavy", "medium", "standard"])
+        self.assertIn(out["papers"][out["spec"].get("strength") or "standard"], board(out)["spec"])
+        five = ask({"ply": 5})
+        self.assertEqual(len(five["spec"]["flute"]), 2)                  # the flute as built, so the list can show it
+        self.assertIn(five["spec"]["flute"], board(five)["value"])
+        own = ask({"strength": "bs_12_5"})
+        self.assertIn("BS 12.5", board(own)["spec"])
+        self.assertIn("your burst strength of 12.5", board(own)["why"])
+        self.assertEqual(ask({"material": "rigid", "design": "R-LID", "insert": "eva"})["spec"]["insert"], "eva")
+        self.assertIn("insert", find_market.INPUTS)                      # a rigid box's holder is in its instant quote
+
     def test_a_tap_on_a_maker_is_counted_and_our_own_is_not(self):
         def tap(n, how, internal=False):
             self.call("/api/events", {"anon_id": f"a-brand000{n}", "internal": internal, "events": [

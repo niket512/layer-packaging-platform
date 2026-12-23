@@ -81,7 +81,7 @@ QUOTING = {"svt-prints": 1, "ascella": 9}
 # what a brand can say on the factory's own page (/b/<slug>); anything else is left to the factory's card
 INPUTS = ("design", "material", "backing", "carton_board", "carton_gsm", "greyboard_mm", "wrap", "closure", "inside_wrap",
           "inner_dims", "quantity", "usage", "weight_band", "ply", "flute", "strength", "board_colour", "kraft_shade",
-          "print_look", "print_method", "print_colours", "pantone", "print_sides", "lam_sides", "finish", "extras", "features")
+          "insert", "print_look", "print_method", "print_colours", "pantone", "print_sides", "lam_sides", "finish", "extras", "features")
 
 
 # what we recommend and the brand left to us: a maker quotes it where their card can
@@ -637,6 +637,9 @@ def _recommend(body, H):
     sp = {**sp, **{k: built[k] for k in picks if built.get(k) is not None and k not in own}}
     eff = {**eff, **sp}
     mat = eff.get("material") or "corrugated"
+    if _fluted(H, eff, sp) and "flute" not in own:           # the flute as built: two letters on 5 ply, three on 7
+        sp = {**sp, "flute": H.pricing.norm_spec(dict(sp))["flute"]}
+        eff = {**eff, "flute": sp["flute"]}
     undrawable = [c for c in sorted(any_code) if _cannot_draw(H, sp, c)]
     if pin in undrawable:                                     # no dieline at this size: hand the design back
         rest = {k: v for k, v in (body.get("fields") or {}).items() if k != "design"}
@@ -649,7 +652,7 @@ def _recommend(body, H):
     strength = _strength(H, eff, sp, kg)
     return {"product": {"id": e["id"], "label": e["label"], "generic": bool(e.get("generic")),
                         "close": [{"id": x["id"], "label": x["label"]} for x in close]},
-            "questions": _questions(e, a, eff, answers), "gap_mm": gap,
+            "questions": _questions(e, a, eff, answers), "gap_mm": gap, "papers": _papers(H, eff, sp),
             "spec": sp, "usage": eff.get("usage"),
             "parts": _parts(H, e, eff, sp, a, own, kg), "strength": strength,
             "undrawable": undrawable,
@@ -750,6 +753,21 @@ def _inside(H, e, eff, a, own):
     return f"{n} items of {_size_of(size)} laid {grid}, plus {gap} mm on every side {room}."
 
 
+def _gsms(board):
+    """The paper weights of a fluted board, outside to inside: "150 / 120 / 150"."""
+    layers = [x for x in board["layers"] if x["role"] != "Starch"]
+    top = layers[0]["role"] == "Printed top sheet"
+    mid = " / ".join(f"{x.get('flat_gsm', x['gsm']):g}" for x in layers[1 if top else 0:])
+    return f"{layers[0]['gsm']:g} printed sheet + {mid}" if top else mid
+
+
+def _papers(H, eff, sp):
+    """For a fluted box, the weights each named paper grade gives at this ply and flute: {grade: "150 / 120 / 150"}."""
+    if not _fluted(H, eff, sp):
+        return {}
+    return {g: _gsms(_build(H, {**sp, "strength": g})[1]) for g in ("standard", "medium", "heavy", "extra_heavy")}
+
+
 def _parts(H, e, eff, sp, a, own, kg):
     """What we recommend, line by line: [{key, label, value, spec, why, yours}]. Engineering only: the design
     and the look are the brand's."""
@@ -810,14 +828,16 @@ def _parts(H, e, eff, sp, a, own, kg):
             flute_why = (f"{cal:g} mm {flute}-flute, not 1.5 mm E: about {ratio:.1f}× the compression strength and "
                          "more give against knocks. E prints finer.")
         layers = [x for x in board["layers"] if x["role"] != "Starch"]
-        gsms = " / ".join(f"{x.get('flat_gsm', x['gsm']):g}" for x in layers)
-        if layers[0]["role"] == "Printed top sheet":
-            gsms = f"{layers[0]['gsm']:g} printed sheet + " + " / ".join(f"{x.get('flat_gsm', x['gsm']):g}" for x in layers[1:])
+        gsms = _gsms(board)
         bfs = list(dict.fromkeys(x["bf"] for x in layers if x.get("bf")))
         grade = str(enums["strength"].get(s["strength"], "standard")).split(" (")[0].capitalize()
         load = "is enough" if s["strength"] == "standard" else "is heavier, to suit"
         paper = (f"{grade} paper, your choice." if "strength" in own else
                  f"{grade} paper {load} for this weight.")
+        bs = H.pricing.bs_of_key(s["strength"])              # their own burst strength, not one of the named papers
+        if bs:
+            paper = f"Built to your burst strength of {bs:g} kg/cm²."
+            gsms = f"BS {bs:g} · {gsms}"
         part("board", "Board", f"{ply}-ply {flute}-flute", f"{flute_why} {paper}", ["ply", "flute", "strength"],
              f"{gsms} GSM · {'/'.join(str(b) for b in bfs)} BF")
 
