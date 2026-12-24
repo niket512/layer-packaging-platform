@@ -207,8 +207,8 @@ function reply(t, last) {
 function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
   $('title').textContent = task && turns.length ? task.title : '';
-  $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'How can I help you find a box maker?';
-  $('say').rows = matchMedia('(max-width: 899px)').matches ? 1 : 2;
+  $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'Tell us your box';
+  $('say').rows = !turns.length || matchMedia('(max-width: 899px)').matches ? 1 : 2;
   $('thread').innerHTML = turns.map((t, i) => {
     const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
@@ -237,8 +237,9 @@ const reached = (how, id) => { if (how === 'whatsapp') went = true; recordContac
 
 const askFor = kind => `Show ${kind === 'all' ? 'all ' : ''}${wordFor(kind)} manufacturers in Bengaluru`;
 
-/* the home screen, by what the box is made of: a few makers to look at without a tap (someone arriving from Instagram may
-   not tap anything), then all of them, two boxes to try, and their own file */
+/* the home screen opens with what the Instagram videos promise, then the makers by what the box is made of: a few to look at
+   without a tap (someone arriving from there may not tap anything), all of them, two boxes to try, and their own file.
+   The message box waits at the foot */
 const PEEK = 4;
 let peek = 'all';
 const TRIES = {
@@ -502,5 +503,5 @@ try {
   else if (tasks.some(t => t.id === last)) openTask(last);
   else draw();
 } catch {
-  Object.assign($('hero').querySelector('p'), { hidden: false, textContent: 'Couldn’t load the list. Reload the page.' });
+  Object.assign($('failed'), { hidden: false, textContent: 'Couldn’t load the list. Reload the page.' });
 }

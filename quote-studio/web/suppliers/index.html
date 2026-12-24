@@ -43,12 +43,25 @@
     <header class="bar">
       <button type="button" class="ic open" data-act="rail" aria-label="Show menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <b id="title"></b>
+      <span class="brand home-brand">snaplogo<i></i></span>
       <input id="search" type="search" placeholder="Search makers" aria-label="Search by name or area">
       <a class="pill" href="/find/">Get instant quotes</a>
     </header>
     <section class="hero" id="hero">
-      <div class="ask-line"><span class="agent" aria-hidden="true"><i>✦</i>Snaplogo AI</span><h1>Which box are you sourcing?</h1></div>
-      <p class="small muted" hidden></p>
+      <h1><span data-count="all">50</span> box manufacturers in Bengaluru</h1>
+      <p class="promise">Free for brands · No commission</p>
+      <a class="btn quote-btn" href="/find/">Get instant quotes</a>
+      <p class="small muted" id="failed" hidden></p>
+    </section>
+    <section class="starters" id="starters">
+      <div class="tabs" role="group" aria-label="Made of">
+        <button type="button" data-act="tab" data-v="all" aria-pressed="true">All</button>
+        <button type="button" data-act="tab" data-v="rigid" aria-pressed="false">Rigid</button>
+        <button type="button" data-act="tab" data-v="corrugated" aria-pressed="false">Corrugated</button>
+        <button type="button" data-act="tab" data-v="carton" aria-pressed="false">Mono carton</button>
+      </div>
+      <ol class="makers" id="peek" aria-label="Manufacturers"></ol>
+      <div class="rows" id="rows"></div>
     </section>
     <main class="thread" id="thread" aria-live="polite"></main>
     <div class="dock">
@@ -60,16 +73,6 @@
         </div>
       </form>
     </div>
-    <section class="starters" id="starters">
-      <div class="tabs" role="group" aria-label="Made of">
-        <button type="button" data-act="tab" data-v="all" aria-pressed="true">All</button>
-        <button type="button" data-act="tab" data-v="rigid" aria-pressed="false">Rigid</button>
-        <button type="button" data-act="tab" data-v="corrugated" aria-pressed="false">Corrugated</button>
-        <button type="button" data-act="tab" data-v="carton" aria-pressed="false">Mono carton</button>
-      </div>
-      <ol class="makers" id="peek" aria-label="Manufacturers"></ol>
-      <div class="rows" id="rows"></div>
-    </section>
     <p class="foot">AI can make mistakes. Check the details before you send. Files are saved only when you WhatsApp a maker.</p>
   </div>
   <div class="scrim" data-act="rail"></div>

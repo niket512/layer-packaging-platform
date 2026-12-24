@@ -1,5 +1,5 @@
 /* /suppliers/ on top of /find/'s styles, laid out as Accio's workspace is: a side menu of makers and past searches, a home
-   screen with a card, a question, one box and example rows, then a thread whose replies carry what was read and the
+   screen with the promise, a few makers and example rows over one box at the foot, then a thread whose replies carry what was read and the
    makers. Also the panel that asks what's still needed */
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
@@ -32,23 +32,31 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .pill:hover { border-color: var(--ink); }
 
 [data-view=home] .bar input, [data-view=home] .thread { display: none; }
-[data-view=thread] .hero, [data-view=thread] .starters { display: none; }
-.hero { padding: 12vh 16px 24px; text-align: center; }
-.hero h1 { font-size: clamp(22px, 2.4vw, 30px); font-weight: 700; letter-spacing: -.02em; line-height: 1.2; text-wrap: balance; }
+[data-view=thread] .hero, [data-view=thread] .starters, [data-view=home] .bar .pill { display: none; }
+.home-brand { display: none; margin-left: auto; }
+.sp-app.slim[data-view=home] .home-brand { display: block; }
+[data-view=home] .bar b { flex: 0; }
+.hero { display: grid; justify-items: center; gap: 12px; padding: 6vh 16px 0; text-align: center; }
+.hero h1 { margin: 0; font-size: clamp(26px, 3vw, 38px); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
+.hero .promise { margin: 0; font-size: 15px; }
+.quote-btn { display: inline-block; padding: 11px 26px; font-size: 15px; text-decoration: none; }
 .dock { width: min(800px, calc(100% - 28px)); margin: 0 auto; }
-[data-view=thread] .dock { position: sticky; bottom: 0; z-index: 7; padding: 6px 0 12px; background: linear-gradient(transparent, var(--bg) 30%); }
+.dock { position: sticky; bottom: 0; z-index: 7; padding: 6px 0 12px; background: linear-gradient(transparent, var(--bg) 30%); }
 .sp-app .composer { grid-area: auto; width: 100%; margin: 0; padding: 12px 12px 10px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: none; }
 .sp-app .composer:focus-within { border-color: #55555e; }
 .sp-app .composer textarea { min-height: 52px; font-size: 16px; }
 .composer .attach { margin-right: auto; }
 .sp-app .send:disabled { opacity: .35; cursor: default; }
 .composer .narrow { display: none; }
-/* on a phone the box in a thread is one line, so it covers as little of the cards as it can */
+/* the home screen's box is one line at any width */
+[data-view=home] .composer#composer { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; }
+[data-view=home] .composer#composer textarea { flex: 1; width: auto; min-width: 0; min-height: 26px; }
+/* on a phone the box is one line, so it covers as little of the cards as it can */
 @media (max-width: 899px) {
-  [data-view=thread] .composer#composer { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; }
-  [data-view=thread] .composer#composer textarea { flex: 1; width: auto; min-width: 0; min-height: 26px; }
-  [data-view=thread] .composer .wide { display: none; }
-  [data-view=thread] .composer .narrow { display: inline; }
+  .composer#composer { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; }
+  .composer#composer textarea { flex: 1; width: auto; min-width: 0; min-height: 26px; }
+  .composer .wide { display: none; }
+  .composer .narrow { display: inline; }
 }
 .starters { display: grid; gap: 8px; width: min(800px, calc(100% - 28px)); margin: 22px auto 0; }
 .tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
@@ -100,17 +108,14 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   .bar .open { display: grid; }
   .bar input { width: 132px; }
   [data-view=thread] .bar .pill { display: none; }
-  .hero { padding-top: 5vh; }
 }
 /* on a phone the home screen is short at the top, so the first maker shows without a scroll */
 @media (max-width: 899px) {
-  [data-view=home] .hero { padding: 4px 14px 14px; }
-  .sp-app .hero .ask-line { gap: 10px; }
-  .sp-app .hero .agent { display: flex; align-items: center; gap: 8px; width: auto; padding: 4px 11px 4px 4px; }
-  .sp-app .hero .agent i { width: 24px; height: 24px; border-radius: 7px; font-size: 14px; }
-  .sp-app .hero .agent::before, .sp-app .hero .agent::after { display: none; }
-  [data-view=home] .composer textarea { min-height: 28px; }
-  [data-view=home] .starters { margin-top: 12px; }
+  .hero { gap: 9px; padding: 2px 14px 0; }
+  .hero .promise { font-size: 13.5px; }
+  .starters { margin-top: 14px; }
+  [data-view=home] .home-brand { display: block; }
+  #peek .cap, #peek .cats, #peek .has { display: none; }      /* in the profile: WhatsApp shows without a scroll */
 }
 @media (prefers-reduced-motion: reduce) { .reading { animation: none; } }
 
