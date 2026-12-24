@@ -11,14 +11,19 @@ import urllib.request
 from http.server import ThreadingHTTPServer
 from unittest import mock
 from pathlib import Path
+from types import SimpleNamespace
+from urllib.parse import urlsplit
 
 os.environ.setdefault("DATA_DIR", tempfile.mkdtemp())
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import analytics  # noqa: E402
 import db  # noqa: E402
+import designs  # noqa: E402
 import find_market  # noqa: E402
+import find_report  # noqa: E402
 import llm  # noqa: E402
+import pricing  # noqa: E402
 import server  # noqa: E402
 
 
@@ -37,9 +42,9 @@ class FindMarket(unittest.TestCase):
         cls.srv.shutdown()
         cls.srv.server_close()
 
-    def call(self, path, body=None):
+    def call(self, path, body=None, headers=None):
         data = None if body is None else json.dumps(body).encode()
-        req = urllib.request.Request(self.base + path, data, {"Content-Type": "application/json"})
+        req = urllib.request.Request(self.base + path, data, {"Content-Type": "application/json", **(headers or {})})
         with urllib.request.urlopen(req, timeout=60) as r:
             return r.headers, r.read()
 
@@ -48,6 +53,26 @@ class FindMarket(unittest.TestCase):
         self.assertIn(b"app.js", page)
         self.assertIn("https://snaplogo.in", headers["Content-Security-Policy"])
         self.assertEqual(headers["X-Robots-Tag"], "noindex")
+
+    def test_its_files_are_asked_for_together_and_kept(self):
+        page = self.call("/find/")[1].decode()
+        for name in ("/find/app.js", "/find/model.js", "/find/track.js", "/shared/boxart.js"):
+            self.assertRegex(page, f'<link rel="modulepreload" href="{name}\\?v=\\w+">')
+            self.assertIn(f'"{name}": "{name}?v=', page)
+        self.assertLess(page.index('type="importmap"'), page.index('rel="modulepreload"'))
+        src = page.split('<script type="module" src="')[1].split('"')[0]
+        self.assertIn("immutable", self.call(src)[0]["Cache-Control"])
+        for kind in ("rigid", "corrugated", "carton"):               # the first screen is there before the app is
+            self.assertRegex(page, f'data-act="browse"[^>]* data-v="{kind}"')
+        self.assertEqual(page.count('class="boxart"'), 3)
+        self.assertIn("Discover manufacturers with AI and get instant quotes", page)
+
+    def test_manufacturers_first_page(self):
+        page = self.call("/suppliers/")[1].decode()
+        for name in ("/suppliers/app.js", "/find/card.js", "/find/share.js"):
+            self.assertIn(f'"{name}": "{name}?v=', page)
+        self.assertIn('data-page="suppliers"', page)
+        self.assertIn("immutable", self.call(page.split('<script type="module" src="')[1].split('"')[0])[0]["Cache-Control"])
 
     def test_options(self):
         materials = json.loads(self.call("/api/find/options")[1])["materials"]
@@ -66,24 +91,42 @@ class FindMarket(unittest.TestCase):
             self.assertNotIn(word, raw)
 
     def test_each_listed_maker_quotes_from_its_own_rate_card_and_there_is_no_general_figure(self):
-        spec = {"design": "0427", "style": "mailer", "material": "corrugated", "ply": 3, "flute": "E",
-                "inner_dims": [200, 150, 60], "print_method": "offset", "finish": "matte_lam"}
+        said = {"design": "0427", "material": "corrugated", "inner_dims": [200, 150, 60], "quantity": 1000,
+                "print_look": "logo"}                              # what the factory's own page asks, nothing more
         ask = lambda body: json.loads(self.call("/api/find/quotes", body)[1])
         card = {**next(r for r in db.makers() if r["slug"] == "kaveri")["data"]}
         card.pop("_demo_version", None)
         real = {"id": "MK-TESTSVT", "slug": "svt-prints", "active": 1, "rates_set_at": 1, "updated": 1,
                 "data": {**card, "profile": {**card["profile"], "name": "SVT Prints", "demo": False}}}
         with mock.patch.object(server.market, "published", lambda _db: []):
-            self.assertEqual(ask({"spec": spec, "quantity": 1000}), {"quotes": []})     # nobody's card: no price at all
+            self.assertEqual(ask({"fields": said}), {"quotes": []})     # nobody's card: no price at all
         other = {**real, "slug": "someone-else"}
-        with mock.patch.object(server.market, "published", lambda _db: [real, other]):
-            out = ask({"spec": spec, "quantity": 1000})["quotes"]
+        get = server.db.maker_get
+        with mock.patch.object(server.market, "published", lambda _db: [real, other]), \
+                mock.patch.object(server.db, "maker_get", lambda i: real if i == real["id"] else get(i)):
+            out = ask({"fields": said})["quotes"]
         self.assertEqual([q["maker"] for q in out], [find_market.QUOTING["svt-prints"]])
-        self.assertEqual(set(out[0]), {"maker", "per_box", "order", "one_time", "gst_pct", "lead_days", "min_qty",
-                                       "below_min", "basis"})                            # no rates, no cost lines
-        want = server.pricing.quote({**spec, "quantity": 1000}, real["data"], breaks=[1000])["selected"]["landed_per_box"]
+        self.assertEqual(set(out[0]), {"maker", "per_box", "order", "one_time", "priced", "gst_pct", "lead_days",
+                                       "min_qty", "below_min", "basis"})                 # no rates, no cost lines
+        brief = {"fields": {}, "assets": {}}                       # the same price the factory's own page works out
+        with mock.patch.object(server.db, "maker_get", lambda _id: real):
+            server.set_scope(brief, real["id"])
+        server.spec.set_fields(brief, said, "user")
+        eff, _ = server.spec.effective(brief)
+        want = server.pricing.quote(server.spec.pricing_spec(eff), real["data"], breaks=[1000])["selected"]["landed_per_box"]
         self.assertEqual(out[0]["per_box"], want)
-        for bad in ({"spec": spec, "quantity": 0}, {"spec": {**spec, "inner_dims": [1, 1]}, "quantity": 500}, {"quantity": 500}):
+        self.assertIn(f"{eff['print_method']} print", out[0]["priced"])      # no method asked: theirs, and it says which
+        # our recommended board is priced where their card can, and left out where it can't
+        with mock.patch.object(server.market, "published", lambda _db: [real]), \
+                mock.patch.object(server.db, "maker_get", lambda _id: real):
+            plain = ask({"fields": said})["quotes"][0]
+            thick = ask({"fields": said, "prefer": {"ply": 5}})["quotes"][0]
+            unknown = ask({"fields": said, "prefer": {"print_method": "no_such_press"}})["quotes"][0]
+        self.assertIn("5-ply", thick["priced"])
+        self.assertGreater(thick["per_box"], plain["per_box"])
+        self.assertEqual(unknown, plain)
+        for bad in ({"fields": {**said, "quantity": 0}}, {"fields": {**said, "inner_dims": [1, 1]}},
+                    {"fields": {k: v for k, v in said.items() if k != "print_look"}}, {"spec": said}):
             with self.assertRaises(urllib.error.HTTPError):
                 self.call("/api/find/quotes", bad)
 
@@ -106,6 +149,68 @@ class FindMarket(unittest.TestCase):
         self.assertIn(out["spec"]["print_method"], cat["materials"]["rigid"]["prints"])
         for word in (b'"per_box"', b'price', b'_inr', "₹".encode()):
             self.assertNotIn(word, raw)
+    def test_a_plain_card_carton_is_sized_to_its_item_and_a_cushioned_box_keeps_its_room(self):
+        ask = lambda f: json.loads(self.call("/api/find/recommend", {
+            "text": "2000 boxes for a 30 ml serum bottle", "any_maker": True, "fields": f,
+            "answers": {"my_dims": [38, 38, 114]}})[1])
+        why = lambda o: next(p["why"] for p in o["parts"] if p["key"] == "inner_dims")
+        carton = ask({"material": "carton"})
+        self.assertEqual(carton["spec"]["inner_dims"], [42, 42, 118])          # 2 mm a side, no holder to leave room for
+        self.assertIn("2 mm on every side so it slides in", why(carton))
+        boxed = ask({"material": "corrugated"})
+        self.assertGreater(boxed["spec"]["inner_dims"][0], 60)
+        self.assertIn("cushion", why(boxed))
+
+    def test_their_own_paper_layers_are_shown_as_typed_and_priced_on_the_makers_card(self):
+        own = {"top": [200, 22], "medium": [200, 20], "inner": [150, 18]}
+        heavy = {"top": [300, 30], "medium": [180, 30], "inner": [300, 30]}
+        ask = lambda f: json.loads(self.call("/api/find/recommend", {
+            "text": "boxes for soy candles", "any_maker": True,
+            "fields": {"material": "corrugated", "design": "0427", "ply": 3, **f}})[1])
+        start = ask({})["layers"]                                    # what a combination starts from
+        self.assertEqual([(x["key"], x["gsm"], x["bf"]) for x in start],
+                         [("top", 150, 18), ("medium", 120, 18), ("inner", 150, 18)])
+        out = ask({"strength": "custom_job", "custom_grade": own})
+        board = next(p for p in out["parts"] if p["key"] == "board")
+        self.assertIn("Top liner 200/22 · Flute paper 200/20 · Inner liner 150/18", board["spec"])
+        self.assertIn("priced as 180", board["why"])
+        self.assertEqual([x["gsm"] for x in out["layers"]], [200, 200, 150])     # as typed, not as capped
+
+        card = {**next(r for r in db.makers() if r["slug"] == "kaveri")["data"]}
+        card.pop("_demo_version", None)
+        real = {"id": "MK-TESTSVT", "slug": "svt-prints", "active": 1, "rates_set_at": 1, "updated": 1,
+                "data": {**card, "profile": {**card["profile"], "name": "SVT Prints", "demo": False}}}
+        said = {"design": "0427", "material": "corrugated", "inner_dims": [200, 150, 60], "quantity": 1000,
+                "print_look": "logo", "ply": 3}
+        get = server.db.maker_get
+        with mock.patch.object(server.market, "published", lambda _db: [real]), \
+                mock.patch.object(server.db, "maker_get", lambda i: real if i == real["id"] else get(i)):
+            price = lambda f: json.loads(self.call("/api/find/quotes", {"fields": {**said, **f}})[1])["quotes"][0]["per_box"]
+            self.assertGreater(price({"strength": "custom_job", "custom_grade": heavy}), price({}))
+        for bad in ({"top": [900, 18], "medium": [120, 18], "inner": [150, 18]}, {"top": [150, 18]}, None):
+            for path in ("/api/find/recommend", "/api/find/quotes"):
+                with self.assertRaises(urllib.error.HTTPError):
+                    self.call(path, {"text": "soy candles", "fields": {**said, "strength": "custom_job", "custom_grade": bad}})
+
+    def test_the_board_names_its_paper_weights_its_built_flute_and_a_custom_strength(self):
+        ask = lambda f: json.loads(self.call("/api/find/recommend", {
+            "text": "boxes for soy candles", "any_maker": True,
+            "fields": {"material": "corrugated", "design": "0427", **f}})[1])
+        board = lambda o: next(p for p in o["parts"] if p["key"] == "board")
+        out = ask({})
+        self.assertIn(" / ".join(f"{x['gsm']:g}" for x in out["layers"]), board(out)["spec"])   # the boxes to type over
+        self.assertNotIn("Standard", board(out)["why"])                  # no grade is named: the weights are
+        pasted = ask({"material": "carton", "backing": "flute", "design": "TUCK"})["layers"]
+        self.assertEqual([x["key"] for x in pasted if not x.get("hidden")], ["medium", "inner"])
+        five = ask({"ply": 5})
+        self.assertEqual(len(five["spec"]["flute"]), 2)                  # the flute as built, so the list can show it
+        self.assertIn(five["spec"]["flute"], board(five)["value"])
+        own = ask({"strength": "bs_12_5"})
+        self.assertIn("BS 12.5", board(own)["spec"])
+        self.assertIn("your burst strength of 12.5", board(own)["why"])
+        self.assertEqual(ask({"material": "rigid", "design": "R-LID", "insert": "eva"})["spec"]["insert"], "eva")
+        self.assertIn("insert", find_market.INPUTS)                      # a rigid box's holder is in its instant quote
+
     def test_a_tap_on_a_maker_is_counted_and_our_own_is_not(self):
         def tap(n, how, internal=False):
             self.call("/api/events", {"anon_id": f"a-brand000{n}", "internal": internal, "events": [
@@ -118,6 +223,111 @@ class FindMarket(unittest.TestCase):
         rows = analytics.funnel({})["q11_find_contacts"]
         self.assertEqual([(r["maker"], r["whatsapp"], r["calls"], r["website"], r["brands"]) for r in rows],
                          [("Test Boxes", 2, 0, 1, 2)])
+
+    def test_the_admin_page_counts_visits_taps_suppliers_and_contacts(self):
+        def send(who, events, internal=False):
+            self.call("/api/events", {"anon_id": f"a-visitor-{who}", "session_id": f"f-visit-{who}", "internal": internal,
+                                      "events": [{"event_id": f"find-{who}-{i}-{name}", "name": name, "path": "find", "props": props}
+                                                 for i, (name, props) in enumerate(events)]},
+                      headers={"User-Agent": "Mozilla/5.0 (iPhone) Mobile"})
+        def counts():
+            return find_report.report({"days": "0"})["totals"]
+        before, was = counts(), analytics.funnel({})["totals"]
+        shown = {"ids": [1, 2], "quoting": [2], "box_no": 7, "box": "Corrugated", "design": "0427", "qty": 1000}
+        send("one", [("find_visit", {"from": "snaplogo.in"}), ("find_click", {"act": "design", "v": "0427"}),
+                     ("find_click", {"act": "match"}), ("find_shown", shown), ("find_shown", {**shown, "ids": [3], "quoting": []}),
+                     ("find_click", {"act": "profile", "v": "2"}), ("maker_contact", {"maker_id": 2, "how": "whatsapp"})])
+        send("ours", [("find_visit", {}), ("maker_contact", {"maker_id": 1, "how": "whatsapp"})], internal=True)
+        after = find_report.report({"days": "0"})
+        more = {k: after["totals"][k] - before[k] for k in before}
+        self.assertEqual(more, {"visitors": 1, "visits": 1, "started": 1, "saw_suppliers": 1, "contacted": 1, "clicks": 3,
+                                "lists": 1, "shown": 3, "profiles": 1, "whatsapp": 1, "call": 0, "website": 0})
+        two = next(s for s in after["suppliers"] if s["id"] == 2)
+        self.assertEqual((two["shown"] >= 1, two["instant"] >= 1, two["profile"] >= 1, two["whatsapp"] >= 1), (True,) * 4)
+        visit = next(j for j in after["journeys"] if j["source"] == "snaplogo.in")
+        self.assertEqual(visit["device"], "mobile")
+        self.assertIn("Recommend suppliers", [s["text"] for s in visit["steps"]])
+        self.assertIn(f"WhatsApp → {two['name']}", [s["text"] for s in visit["steps"]])
+        # the box studio's own numbers don't move
+        now = analytics.funnel({})["totals"]
+        self.assertEqual([now[k] for k in ("visitors", "sessions", "events")], [was[k] for k in ("visitors", "sessions", "events")])
+
+    def test_a_small_copy_of_a_makers_photo_comes_from_the_same_host(self):
+        photos = [p for m in json.loads(find_report.MAKERS_FILE.read_text())["makers"] for p in m.get("photos") or []]
+        small = [p for p in photos if p.get("small")]
+        self.assertGreater(len(small), len(photos) * 0.8)        # cards load these: the full pictures are megabytes
+        for p in small:
+            self.assertEqual(urlsplit(p["small"]).netloc, urlsplit(p["url"]).netloc)
+            self.assertTrue(p["small"].startswith("https://"))
+
+    def test_how_long_the_page_was_on_screen_is_counted_by_source(self):
+        def send(who, *events):
+            self.call("/api/events", {"anon_id": f"a-stay-{who}", "session_id": f"f-stay-{who}", "events": [
+                {"event_id": f"stay-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
+                for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0 (iPhone) Mobile"})
+        arrive = lambda **more: ("find_visit", {"source": "stay-test", "timed": 1, **more})
+        on = lambda seconds, load="a", **more: ("find_time", {"load": load, "seconds": seconds, **more})
+        studio = analytics.funnel({})["totals"]
+        send("quick", arrive())                                              # gone before the first mark
+        send("reads", arrive(), on(3), on(10, scrolled=True, touched=True), on(14, scrolled=True, touched=True))
+        send("twice", arrive(), on(20), on(45, "b"))                         # two loads of one visit add up
+        send("unseen", arrive(hidden=1))
+        send("untimed", ("find_visit", {"source": "stay-test"}))             # from before time was measured
+        d = find_report.report({"days": "0", "page": "suppliers"})
+        row = next(r for r in d["stay"] if r["source"] == "stay-test")
+        self.assertEqual(row, {"source": "stay-test", "visits": 4, "never": 1, "bands": [1, 0, 1, 0, 1],
+                               "touched": 1, "scrolled": 1})
+        seen = sorted((j["seconds"] for j in d["journeys"] if j["source"] == "stay-test"), key=lambda s: -1 if s is None else s)
+        self.assertEqual(seen, [None, 0, 0, 14, 65])
+        self.assertEqual([analytics.funnel({})["totals"][k] for k in ("visitors", "sessions", "events")],
+                         [studio[k] for k in ("visitors", "sessions", "events")])
+
+    def test_the_suppliers_page_is_counted_apart(self):
+        def totals(**q):
+            return find_report.report({"days": "0", **q})["totals"]
+        mine, theirs = totals(page="suppliers"), totals()
+        self.call("/api/events", {"anon_id": "a-suppliers-1", "session_id": "f-suppliers-1", "events": [
+            {"event_id": "find-sup-1", "name": "find_click", "path": "find", "props": {"act": "ask", "v": "2", "page": "suppliers"}}]},
+            headers={"User-Agent": "Mozilla/5.0"})
+        self.assertEqual(totals(page="suppliers")["clicks"] - mine["clicks"], 1)
+        self.assertEqual(totals()["clicks"], theirs["clicks"])
+
+    def test_the_admin_page_says_which_question_stops_people_in_the_whatsapp_panel(self):
+        def send(who, *events):
+            self.call("/api/events", {"anon_id": f"a-panel-{who}", "session_id": f"f-panel-{who}", "events": [
+                {"event_id": f"panel-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
+                for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0"})
+        ask = ("find_click", {"act": "ask", "v": "2"})
+        clicks = find_report.report({"days": "0", "page": "suppliers"})["totals"]["clicks"]
+        send("gives-up", ask, ("find_click", {"act": "blocked", "v": "size print"}), ("find_click", {"act": "left", "v": "size"}))
+        send("gets-there", ask, ("find_click", {"act": "blocked", "v": "size"}),
+             ("maker_contact", {"maker_id": 2, "how": "whatsapp"}))
+        send("changes-mind", ask, ("find_click", {"act": "left", "v": ""}))
+        d = find_report.report({"days": "0", "page": "suppliers"})
+        rows = {s["what"]: (s["tapped"], s["closed"], s["stopped"]) for s in d["stops"]}
+        self.assertEqual(rows, {"Size": (2, 1, 1), "Print": (1, 0, 1), "All answered, not sent": (0, 1, 1)})
+        self.assertEqual(d["stops"][0]["what"], "Size")
+        self.assertEqual(d["totals"]["clicks"] - clicks, 3)                    # only the three that opened the panel
+        steps = [s["text"] for j in d["journeys"] for s in j["steps"]]
+        self.assertIn("Tapped Open WhatsApp, still needed: size, print", steps)
+        self.assertIn("Closed the WhatsApp panel with everything filled", steps)
+        self.assertEqual(find_report.report({"days": "0"})["stops"], [])         # /find/ has no such panel
+
+    def test_a_tap_with_no_visit_is_a_tap_but_not_a_visit(self):
+        before = find_report.report({"days": "0"})["totals"]
+        self.call("/api/events", {"anon_id": "a-before-visits", "events": [
+            {"event_id": "find-before-1", "name": "maker_contact", "path": "find", "props": {"maker_id": 1, "how": "call"}}]},
+            headers={"User-Agent": "Mozilla/5.0"})
+        after = find_report.report({"days": "0"})["totals"]
+        self.assertEqual({k: after[k] - before[k] for k in ("call", "visits", "visitors", "contacted")},
+                         {"call": 1, "visits": 0, "visitors": 0, "contacted": 0})
+
+    def test_bots_are_not_counted(self):
+        before = find_report.report({"days": "0"})["totals"]["visits"]
+        self.call("/api/events", {"anon_id": "a-crawler-1", "session_id": "f-crawler-1", "events": [
+            {"event_id": "find-crawler-1", "name": "find_visit", "path": "find", "props": {}}]},
+            headers={"User-Agent": "Googlebot/2.1"})
+        self.assertEqual(find_report.report({"days": "0"})["totals"]["visits"], before)
 
 
     def test_a_brands_own_files_are_read_once_and_only_plain_facts_come_back(self):
@@ -140,6 +350,12 @@ class FindMarket(unittest.TestCase):
         self.assertEqual((guessed["type"], guessed["size_mm"]), (None, None))
         sketch = {"size_mm": [140, 115, 55], "size_printed": True}          # no PDF: the brand types the size
         self.assertIsNone(find_market._clean_read(sketch, False)["size_mm"])
+        # a design and material are kept only where the studio's own lists agree on them
+        for said, kept in ((("R-LID", "corrugated"), ("R-LID", "rigid")), (("0217", "carton"), ("0217", "carton")),
+                           (("0217", None), ("0217", None)), (("castle", "carton"), (None, "carton")),
+                           (("0930", "wood"), (None, None))):
+            out = find_market._read_design(SimpleNamespace(designs=designs, pricing=pricing), *said)
+            self.assertEqual(out, kept, said)
         with mock.patch.object(llm, "available", return_value=False):
             off = self.call("/api/find/read", {"files": [{"data_url": pdf}]})[1]
             self.assertEqual(json.loads(off), {"read": None, "why": "off"})

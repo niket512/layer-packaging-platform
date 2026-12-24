@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<title>Marketplace tracking · Snaplogo admin</title>
+<link rel="stylesheet" href="/shared/base.css">
+<style>
+  main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 70px; }
+  h1 { font-size: 24px; margin: 6px 0 2px; }
+  h2 { font-size: 17px; margin: 28px 0 8px; }
+  .sub { margin: 0 0 10px; font-size: 13px; color: var(--ink-500); }
+  .back { font-size: 13.5px; font-weight: 600; color: var(--ink-500); text-decoration: none; }
+  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; }
+  .seg { display: inline-flex; border: 1px solid var(--ink-200); border-radius: 10px; overflow: hidden; background: var(--sheet); }
+  .seg button { border: 0; background: transparent; height: 34px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink-500); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--ink-200); }
+  .seg button.on { background: var(--ink); color: #fff; }
+  .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-500); font-weight: 600; margin-left: 6px; }
+  .chk input { width: 16px; height: 16px; }
+  .grow { flex: 1; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px; margin: 14px 0 6px; }
+  .stat { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 12px; padding: 11px 13px; }
+  .stat b { display: block; font-size: 24px; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .stat span { font-size: 12.5px; color: var(--ink-500); }
+  .panel { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 14px; padding: 14px 16px; }
+  .funnel { display: grid; gap: 8px; }
+  .frow { display: grid; grid-template-columns: minmax(150px, 220px) 1fr 90px; gap: 10px; align-items: center; font-size: 13.5px; }
+  .ftrack { height: 18px; background: var(--ink-100); border-radius: 6px; overflow: hidden; }
+  .ftrack i { display: block; height: 100%; background: #C9B48E; border-radius: 6px; }
+  .n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; }
+  .n small { color: var(--ink-400); font-weight: 500; margin-left: 4px; }
+  .tablewrap { overflow: auto; max-height: 460px; padding: 0; }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--ink-100); vertical-align: top; }
+  th { font-size: 12px; color: var(--ink-500); font-weight: 650; position: sticky; top: 0; background: var(--sheet); }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.zero { color: var(--ink-400); }
+  tr:last-child td { border-bottom: 0; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 18px; align-items: start; }
+  .two > section { min-width: 0; }
+  .journeys { display: grid; gap: 8px; }
+  details.j { background: var(--sheet); border: 1px solid var(--ink-200); border-radius: 12px; }
+  details.j > summary { cursor: pointer; padding: 11px 14px; font-size: 13.5px; }
+  details.j b { margin-right: 8px; }
+  details.j .meta { color: var(--ink-500); font-size: 12.5px; }
+  details.j .wa { color: #1E7B4F; font-weight: 700; font-size: 12.5px; margin-left: 8px; }
+  ol.tl { list-style: none; margin: 0; padding: 4px 14px 12px; border-top: 1px solid var(--ink-100); }
+  ol.tl li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 4px 0; font-size: 13.5px; }
+  ol.tl li span:first-child { color: var(--ink-400); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .empty { padding: 22px; text-align: center; color: var(--ink-500); background: var(--sheet); border: 1px dashed var(--ink-200); border-radius: 14px; }
+  .err { padding: 16px; border-radius: 12px; background: #FBEAEA; color: var(--below); font-weight: 600; }
+  @media (max-width: 760px) {
+    main { padding: 16px 12px 60px; }
+    .cards { grid-template-columns: repeat(2, 1fr); }
+    .frow { grid-template-columns: 1fr 80px; } .frow .ftrack { grid-column: 1 / -1; grid-row: 2; }
+    th, td { padding: 7px 8px; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/admin/"><i>▣</i> snaplogo <small>/ admin</small></a>
+  <span class="grow"></span>
+</header>
+<main>
+  <a class="back" href="/admin/">← Admin</a>
+  <h1>Marketplace tracking</h1>
+  <p class="sub" id="subtitle">Visits, taps and suppliers on <a href="/find/?internal=1" target="_blank" rel="noopener">/find/</a>. India time.</p>
+  <div class="bar">
+    <div class="seg" id="page" role="group" aria-label="Page">
+      <button type="button" data-p="find">/find/</button><button type="button" data-p="suppliers">/suppliers/</button>
+    </div>
+    <div class="seg" id="range" role="group" aria-label="Period">
+      <button type="button" data-d="1">Today</button><button type="button" data-d="7">7 days</button>
+      <button type="button" data-d="30">30 days</button><button type="button" data-d="0">All time</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="internal"> Include our own testing</label>
+    <span class="grow"></span>
+    <button type="button" class="btn line sm" id="refresh">Refresh</button>
+  </div>
+  <div id="out"><div class="empty">Loading…</div></div>
+</main>
+<script type="module">
+import '/shared/admin.js';
+import { el } from '/shared/util.js';
+const $ = id => document.getElementById(id);
+const qs = new URLSearchParams(location.search);
+let days = +(qs.get('days') ?? 7), internal = qs.get('internal') === '1', page = qs.get('page') === 'suppliers' ? 'suppliers' : 'find';
+
+const fmtN = n => (n ?? 0).toLocaleString('en-IN');
+const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '';
+const TZ = 'Asia/Kolkata';
+const dt = ts => new Date(ts * 1000).toLocaleString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+const tm = ts => new Date(ts * 1000).toLocaleTimeString('en-IN', { timeZone: TZ, hour: 'numeric', minute: '2-digit', second: '2-digit' });
+const day = d => new Date(`${d}T12:00:00+05:30`).toLocaleDateString('en-IN', { timeZone: TZ, day: 'numeric', month: 'short', weekday: 'short' });
+const dur = s => s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`;
+const DEVICE = { mobile: 'Phone', desktop: 'Computer', tablet: 'Tablet' };
+
+const section = (title, body) => el('section', {}, el('h2', {}, title), body);
+const none = text => el('div', { class: 'empty' }, text);
+/* cols: [heading, value of a row, is a number] */
+function table(cols, rows, empty) {
+  if (!rows.length) return none(empty);
+  return el('div', { class: 'panel tablewrap' }, el('table', {},
+    el('thead', {}, el('tr', {}, cols.map(([h, , num]) => el('th', { class: num ? 'num' : null }, h)))),
+    el('tbody', {}, rows.map(r => el('tr', {}, cols.map(([, get, num]) => {
+      const v = get(r);
+      return el('td', { class: num ? (v ? 'num' : 'num zero') : null }, num ? fmtN(v) : v);
+    }))))));
+}
+
+const stats = t => el('div', { class: 'cards' }, [['Visitors', t.visitors], ['Visits', t.visits], ['Taps', t.clicks],
+  ['Supplier lists shown', t.lists], ['Profiles opened', t.profiles], ['WhatsApp taps', t.whatsapp],
+  ['Call taps', t.call], ['Website taps', t.website]].map(([label, n]) => el('div', { class: 'stat' }, el('b', {}, fmtN(n)), el('span', {}, label))));
+
+function funnel(t) {
+  const rows = [['Visited', t.visits], ['Started a box', t.started], ['Saw suppliers', t.saw_suppliers], ['Contacted a supplier', t.contacted]];
+  return el('div', { class: 'panel funnel' }, rows.map(([label, n]) => el('div', { class: 'frow' }, el('span', {}, label),
+    el('div', { class: 'ftrack' }, el('i', { style: { width: `${t.visits ? Math.min(100, 100 * n / t.visits) : 0}%` } })),
+    el('span', { class: 'n' }, fmtN(n), el('small', {}, pct(n, t.visits))))));
+}
+
+function journeys(rows) {
+  if (!rows.length) return none('No visits in this period.');
+  return el('div', { class: 'journeys' }, rows.map(j => el('details', { class: 'j' },
+    el('summary', {}, el('b', {}, dt(j.start)),
+      el('span', { class: 'meta' }, [DEVICE[j.device] || j.device, j.source, j.seconds === null ? 'time not measured' : dur(j.seconds), j.saw ? 'saw suppliers' : null].filter(Boolean).join(' · ')),
+      j.contacted ? el('span', { class: 'wa' }, 'Contacted') : null),
+    el('ol', { class: 'tl' }, j.steps.map(s => el('li', {}, el('span', {}, tm(s.ts)), el('span', {}, s.text)))))));
+}
+
+async function load() {
+  document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', +b.dataset.d === days));
+  $('internal').checked = internal;
+  document.querySelectorAll('#page button').forEach(b => b.classList.toggle('on', b.dataset.p === page));
+  const u = new URL(location.href);
+  u.searchParams.set('days', days); u.searchParams.set('page', page); internal ? u.searchParams.set('internal', '1') : u.searchParams.delete('internal');
+  history.replaceState(null, '', u);
+  let d;
+  try {
+    const r = await fetch(`/api/admin/find?days=${days}&page=${page}${internal ? '&internal=1' : ''}`);
+    d = await r.json();
+    if (!r.ok) throw new Error(d?.error || `Request failed (${r.status})`);
+  } catch (e) { $('out').replaceChildren(el('div', { class: 'err' }, e.message)); return; }
+  $('out').replaceChildren(
+    stats(d.totals),
+    section('Visit to contact', funnel(d.totals)),
+    section('How long people stay', table([['Source', r => r.source], ['Visits', r => r.visits, true],
+      ['Never on screen', r => r.never, true], ...['<\u00a03\u00a0s', '3–10\u00a0s', '10–30\u00a0s', '30–60\u00a0s', '1\u00a0min+']
+        .map((h, i) => [h, r => r.bands[i], true]), ['Touched', r => r.touched, true], ['Scrolled', r => r.scrolled, true]],
+      d.stay, 'No timed visits yet.')),
+    page === 'suppliers' ? section('Where people stop in the WhatsApp panel', el('div', {},
+      el('p', { class: 'sub' }, `People who opened it: ${fmtN(d.panel.opened)}. Reached WhatsApp: ${fmtN(d.panel.reached)}.`),
+      table([['Left unanswered', r => r.what], ['Tapped Open WhatsApp', r => r.tapped, true], ['Closed the panel', r => r.closed, true],
+        ['Never reached WhatsApp', r => r.stopped, true]], d.stops, 'Nobody has stopped here yet.'))) : null,
+    section('Suppliers', table([
+      ['Supplier', r => r.name], ['Listed', r => r.shown, true], ['With instant quote', r => r.instant, true],
+      ['Profile', r => r.profile, true], ['WhatsApp', r => r.whatsapp, true], ['Call', r => r.call, true],
+      ['Website', r => r.website, true], ['Brands who contacted', r => r.brands, true]], d.suppliers, 'No supplier has been listed yet.')),
+    section('Day by day', table([['Day', r => day(r.day)], ['Visitors', r => r.visitors, true],
+      ['Visits that saw suppliers', r => r.suppliers, true], ['WhatsApp taps', r => r.whatsapp, true]], [...d.daily].reverse(), 'No visits yet.')),
+    el('div', { class: 'two' },
+      section('What people tapped', table([['Tap', r => r.what], ['Times', r => r.taps, true], ['People', r => r.visitors, true]], d.clicks, 'No taps yet.')),
+      section('Boxes people looked for', table([['Box', r => r.what], ['Lists', r => r.lists, true], ['Typical quantity', r => r.qty, true]], d.looked_for, 'No supplier list yet.'))),
+    el('div', { class: 'two' },
+      section('Where visits came from', table([['Source', r => r.name], ['Visits', r => r.visits, true]], d.sources, 'No visits yet.')),
+      section('Devices', table([['Device', r => DEVICE[r.name] || r.name], ['Visits', r => r.visits, true]], d.devices, 'No visits yet.'))),
+    section(`Latest visits (${d.journeys.length})`, journeys(d.journeys)));
+}
+
+document.querySelectorAll('#range button').forEach(b => b.addEventListener('click', () => { days = +b.dataset.d; load(); }));
+document.querySelectorAll('#page button').forEach(b => b.addEventListener('click', () => { page = b.dataset.p; load(); }));
+$('internal').addEventListener('change', e => { internal = e.target.checked; load(); });
+$('refresh').addEventListener('click', load);
+load();
+</script>
+</body>
+</html>

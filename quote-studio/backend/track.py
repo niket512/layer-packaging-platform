@@ -34,6 +34,8 @@ CLIENT_EVENTS = {
     "ask_undo", "photo_upload", "logo_upload", "price_shown", "cant_make", "view", "factory_switch", "error",
     "idle", "active", "page_hidden", "send_click", "contact_shown", "whatsapp_open",
     "maker_contact",                       # /find/: a brand went to a box maker (WhatsApp, call or website)
+    "find_visit", "find_click", "find_shown",     # /find/: arrivals, taps, suppliers listed (find_report.py)
+    "find_time",                           # /find/: how long the page was on screen
 }
 # what only the server logs
 SERVER_EVENTS = {"link_open", "brief_created", "ask", "photo_read", "quote_sent", "contact_submitted",
@@ -242,6 +244,12 @@ def ingest(body):
             dropped += 1
             continue
         props = e.get("props") if isinstance(e.get("props"), dict) else {}
+        if str(e.get("path") or "") == "find":        # the marketplace: no bots, and the device as we see it
+            if c.get("ua_class") == "bot" and name.startswith("find_"):
+                dropped += 1
+                continue
+            if name == "find_visit":
+                props = {**props, "device": c.get("ua_class")}
         if name == "session_start":
             attrs = {**props, **attrs}
         bid = str(e.get("brief_id") or "")[:40] or None
@@ -251,7 +259,7 @@ def ingest(body):
                      "client", 1 if internal else 0))
         if bid and name == "step_view" and step:
             steps.append((bid, step))
-    if vid:
+    if vid and not all(r[6] == "find" for r in rows):   # marketplace visitors are not the box studio's
         visitor_touch(vid, attrs, internal, c.get("ua_class"))
     with db._lock, db._conn() as conn:
         before = conn.total_changes

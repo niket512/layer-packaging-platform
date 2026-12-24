@@ -165,7 +165,11 @@ def _m6(c):
         maker_id text primary key, data text not null, saved_at int)""")
 
 
-MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6)]          # append only; never edit a step that has shipped
+# the box a brand sends to a maker from the marketplace, shown at /find/r/<token> (find_share.py)
+_M7 = "create table if not exists find_shares (token text primary key, data text, created int);"
+
+
+MIGRATIONS = [(1, SCHEMA), (2, _m2), (3, _m3), (4, _m4), (5, _m5), (6, _m6), (7, _M7)]   # append only; never edit a step that has shipped
 VERSION = MIGRATIONS[-1][0]
 
 
