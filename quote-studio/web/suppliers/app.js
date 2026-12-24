@@ -451,7 +451,10 @@ const COUNTED = new Set(['filter', 'profile', 'ask']);                // what th
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-contact]');
   if (c) reached(c.dataset.contact, +c.dataset.maker);
-  const t = e.target.closest('[data-act]');
+  // a photo on a card opens that maker here, not the photo's own site; the profile links to it
+  const photo = e.target.closest('.shots a') && !e.target.closest('#profile');
+  if (photo) e.preventDefault();
+  const t = photo ? e.target.closest('li')?.querySelector('[data-act=profile]') : e.target.closest('[data-act]');
   if (!t || t.disabled) return;
   if (COUNTED.has(t.dataset.act)) track('find_click', { act: t.dataset.act, v: t.dataset.v || '' });
   ACT[t.dataset.act]?.(t.dataset.v, t);
