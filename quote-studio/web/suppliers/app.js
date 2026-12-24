@@ -1,6 +1,6 @@
 /* Manufacturers first (/suppliers/): an assistant's workspace. A brand asks for makers, types or attaches their box, or
-   picks from the home screen; the reply carries the makers, and what was read narrows them. A tap on WhatsApp asks about
-   the box, all of it optional, and the message opens written out, with a link to their files and dieline if there are any.
+   picks from the home screen; the reply carries the makers, and what was read narrows them. What's still needed is
+   asked when they tap WhatsApp, and the message opens written out, with a link to their details, files and dieline.
    Each search is a task, kept on this device only. */
 import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
@@ -30,7 +30,7 @@ const asked = new URLSearchParams(location.search).get('made');
 let filter = 'all', find = '';
 const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '' };
 const need = structuredClone(BLANK);
-let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, went = true;
+let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
@@ -200,8 +200,8 @@ function reply(t, last) {
   if (nothing && box) words += ' Your box so far:';          // or what's listed reads as if it came from this message
   const note = words ? `<p>${esc(words)}</p>` : '';
   if (!last) return `${chips(t.said)}${note}`;
-  const next = !need.made ? 'Tap WhatsApp on one, or tell me what it’s made of.'
-    : missing().length ? 'Tap WhatsApp on one. Add more there if you like.' : 'Tap WhatsApp on one. Your message is ready.';
+  const next = !need.made ? 'Tap WhatsApp on one and I’ll ask what you need, or tell me what it’s made of.'
+    : stillNeeded().length ? 'Tap WhatsApp on one. I’ll ask for the rest there.' : 'Tap WhatsApp on one. Your message is ready.';
   return `${note}${box}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
 }
 function draw() {
@@ -274,8 +274,15 @@ function designsFor(m, mat) {
 }
 const sizeMm = () => need.size.map(v => Math.round(parseFloat(v) * UNITS[need.unit] * 10) / 10);
 const sizeOk = () => sizeMm().every(v => v >= 10 && v <= 1500);
-/* what they left out, for the reply's hint and the admin page: nothing here stops them reaching WhatsApp */
-const missing = () => [!need.made && 'made', !need.design && 'design', !sizeOk() && 'size', !(+need.qty >= 1) && 'qty', !need.print && 'print'].filter(Boolean);
+const missing = () => [!need.made && ['made', 'material'], !need.design && ['design', 'box type'],
+  !sizeOk() && ['size', need.size.every(Boolean) ? 'size from 1 to 150 cm a side' : 'size'],
+  !(+need.qty >= 1) && ['qty', 'how many boxes'], !need.print && ['print', 'print']].filter(Boolean);
+const stillNeeded = () => missing().map(([, words]) => words);
+/* after a tap with something left out: those questions stay marked until they're answered */
+function point() {
+  const left = new Set(pointing ? missing().map(([k]) => k) : []);
+  $('need').querySelectorAll('[data-q]').forEach(el => el.classList.toggle('left', left.has(el.dataset.q)));
+}
 
 const chip = (act, v, on, label) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${!!on}">${label}</button>`;
 const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>${label}</span>${inner}</div>`;
@@ -286,13 +293,14 @@ function addOns() {
     <div class="drop-list">${all.map(([k, v, label]) => `<button type="button" class="tick" data-act="addon" data-v="${k}:${v}" aria-pressed="${need[k].includes(v)}">${label}</button>`).join('')}</div></details>`;
 }
 function footer(url) {
+  const left = stillNeeded();
   return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
-    : `<p class="small muted">All optional. More detail gets you a quicker quote.</p><button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
+    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
 }
 function sheet() {
   const box = $('need'), { m } = listed.get(who);
   const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
-  if (!ready) { box.innerHTML = `${head}<div class="ask-body"><p class="muted">Loading…</p></div><div class="ask-f">${footer()}</div>`; return; }
+  if (!ready) { box.innerHTML = `${head}<div class="ask-body"><p class="muted">Loading…</p></div>`; return; }
   const mats = madeBy(m);
   if (!mats.includes(need.made)) need.made = mats.includes(filter) ? filter : mats.length === 1 ? mats[0] : need.design && mats.find(k => materialsOf(need.design).includes(k)) || null;
   let designs = need.made ? designsFor(m, need.made) : [];
@@ -323,6 +331,7 @@ function sheet() {
   </div><div class="ask-f">${footer()}</div>`;
   box.querySelectorAll('[data-thumb]').forEach(el => el.append(thumb(el.dataset.thumb)));
   box.querySelector('.ask-body').scrollTop = top;
+  point();
 }
 const thumbs = new Map();
 function thumb(code) {
@@ -335,23 +344,23 @@ function redraw() {
   keep(); sheet();
   if (open) { const d = $('need').querySelector('details.drop'); if (d) d.open = true; }
 }
-/* typed fields only update the button, so the field being typed in stays */
-const typed = () => { keep(); $('need').querySelector('.ask-f').innerHTML = footer(); };
+/* typed fields only update the button and what's still needed, so the field being typed in stays */
+const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
 
 function ask(id) {
-  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; went = false;
+  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
   const from = turns.length ? filter : peek;                  // the list they came from
   if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
   studio().then(() => who === id && sheet()).catch(() => {
     const body = $('need').querySelector('.ask-body');
-    if (body) body.innerHTML = '<p>Couldn’t load the box options. You can still open WhatsApp and tell them there.</p>';
+    if (body) body.innerHTML = '<p>Couldn’t load the box options. Close this and try again.</p>';
   });
 }
 
 /* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
-const unanswered = () => missing().join(' ');
+const unanswered = () => missing().map(([k]) => k).join(' ');
 function leftPanel() {
   if (went || sending) return;                               // they reached WhatsApp, or are on their way
   went = true;                                               // once for each time the panel is opened
@@ -359,31 +368,29 @@ function leftPanel() {
 }
 
 /* ---------- the message ---------- */
-/* the size as they gave it, whole or in part */
-const sizeSaid = () => need.size.every(Boolean) ? `${need.size.join(' × ')} ${need.unit}`
-  : ['length', 'width', 'height'].flatMap((n, i) => need.size[i] ? `${n} ${need.size[i]} ${need.unit}` : []).join(', ');
-/* only what they answered */
 function rows() {
-  const d = ready?.designs.find(x => x.code === need.design);
-  const finish = [need.finish !== 'none' && ready?.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])].filter(Boolean);
-  return [d && ['Box', d.name], +need.qty >= 1 && ['Quantity', fmt(+need.qty)], need.usage && ['Used for', USED[need.usage]],
-    sizeSaid() && ['Inside size', sizeSaid()], need.made && ['Material', KINDS[need.made].label],
-    need.made === 'corrugated' && need.ply && ['Board', `${need.ply}-ply`], need.print && ['Printing', PRINTS[need.print]],
+  const d = ready.designs.find(x => x.code === need.design);
+  const finish = [need.finish !== 'none' && ready.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])].filter(Boolean);
+  return [['Box', d.name], ['Quantity', fmt(+need.qty)], need.usage && ['Used for', USED[need.usage]],
+    ['Inside size', `${need.size.join(' × ')} ${need.unit}`], ['Material', KINDS[need.made].label],
+    need.made === 'corrugated' && need.ply && ['Board', `${need.ply}-ply`], ['Printing', PRINTS[need.print]],
     finish.length && ['Finish', finish.join(', ')], need.note.trim() && ['Note', need.note.trim().replace(/\s+/g, ' ')]].filter(Boolean);
 }
 function send() {
   if (sending) return;
+  if (stillNeeded().length) {
+    track('find_click', { act: 'blocked', v: unanswered() });
+    pointing = true; point();
+    $('need').querySelector('.ask-q.left')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    return toast(`Still needed: ${stillNeeded().join(', ')}`);
+  }
   const m = maker(who), said = rows(), mine = [...files];
-  // a dieline needs both the box type and its size: never one drawn from a guess
-  const spec = need.design && need.made && sizeOk() ? { design: need.design, material: need.made, inner_dims: sizeMm(), ...(need.made === 'corrugated' && need.ply && { ply: +need.ply }) } : null;
+  const spec = { design: need.design, material: need.made, inner_dims: sizeMm(), ...(need.made === 'corrugated' && need.ply && { ply: +need.ply }) };
   const key = JSON.stringify([said, mine.map(f => [f.name, f.size])]);
-  const extra = link => [mine.length && !link.missed && 'files', spec && 'dieline'].filter(Boolean);
-  const write = link => `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent([`Hi ${m.name} team, I found you on ${HERE}`,
-    ...(said.length ? ['I’d like a quote for custom boxes:', ...said.map(([k, v]) => `• ${k}: ${v}`), 'Please share your rate per box, any die charge, your minimum order and lead time.']
-      : ['I’m looking for custom boxes. What do you need from me for a quote, and what are your minimum order and lead time?'])].join('\n')
-    + (link ? `\n\n${['All my details', ...extra(link)].join(', ').replace(/, ([^,]*)$/, ' and $1')}: ${link.url}` : ''))}`;
+  const write = link => `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent([`Hi ${m.name} team, I found you on ${HERE}`, 'I’d like a quote for custom boxes:',
+    ...said.map(([k, v]) => `• ${k}: ${v}`), 'Please share your rate per box, any die charge, your minimum order and lead time.'].join('\n')
+    + (link ? `\n\nAll my details${mine.length && !link.missed ? ', files' : ''} and dieline: ${link.url}` : ''))}`;
   const done = () => reached('whatsapp', m.id);
-  if (!mine.length && !spec) { window.open(write(), '_blank', 'noopener'); done(); return; }     // the message says it all
   const made = shared(key);
   if (made) { window.open(write(made), '_blank', 'noopener'); done(); return; }
   // without files the link takes a moment: a tab opened now can't be blocked. With files, a button follows
@@ -391,7 +398,7 @@ function send() {
   if (tab) { tab.opener = null; tab.document.title = 'WhatsApp'; tab.document.body.textContent = 'Adding your box details…'; }
   const at = who;
   sending = true; typed();
-  share(key, { rows: said.length ? said : [['Box', 'See the files']], words: [], spec }, mine).catch(() => null).then(link => {
+  share(key, { rows: said, words: [], spec }, mine).catch(() => null).then(link => {
     sending = false;
     const url = write(link);
     if (link?.missed) toast('Some files didn’t fit the link. Send them in the chat');
