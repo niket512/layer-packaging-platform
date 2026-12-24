@@ -241,7 +241,8 @@ class FindMarket(unittest.TestCase):
         after = find_report.report({"days": "0"})
         more = {k: after["totals"][k] - before[k] for k in before}
         self.assertEqual(more, {"visitors": 1, "visits": 1, "started": 1, "saw_suppliers": 1, "contacted": 1, "clicks": 3,
-                                "lists": 1, "shown": 3, "profiles": 1, "whatsapp": 1, "call": 0, "website": 0})
+                                "lists": 1, "shown": 3, "profiles": 1, "whatsapp": 1, "call": 0, "website": 0,
+                                "wa_tapped": 1, "wa_opened": 1})
         two = next(s for s in after["suppliers"] if s["id"] == 2)
         self.assertEqual((two["shown"] >= 1, two["instant"] >= 1, two["profile"] >= 1, two["whatsapp"] >= 1), (True,) * 4)
         visit = next(j for j in after["journeys"] if j["source"] == "snaplogo.in")
@@ -268,6 +269,8 @@ class FindMarket(unittest.TestCase):
         arrive = lambda **more: ("find_visit", {"source": "stay-test", "timed": 1, **more})
         on = lambda seconds, load="a", **more: ("find_time", {"load": load, "seconds": seconds, **more})
         studio = analytics.funnel({})["totals"]
+        send("tagged", ("find_visit", {"source": "stay-test", "campaign": "reel-a", "timed": 1}), on(12),
+             ("maker_contact", {"how": "whatsapp", "maker_id": 1}))
         send("quick", arrive())                                              # gone before the first mark
         send("reads", arrive(), on(3), on(10, scrolled=True, touched=True), on(14, scrolled=True, touched=True))
         send("twice", arrive(), on(20), on(45, "b"))                         # two loads of one visit add up
@@ -276,11 +279,34 @@ class FindMarket(unittest.TestCase):
         d = find_report.report({"days": "0", "page": "suppliers"})
         row = next(r for r in d["stay"] if r["source"] == "stay-test")
         self.assertEqual(row, {"source": "stay-test", "visits": 4, "never": 1, "bands": [1, 0, 1, 0, 1],
-                               "touched": 1, "scrolled": 1})
+                               "touched": 1, "scrolled": 1, "tapped": 0, "opened": 0})
+        ad = next(r for r in d["stay"] if r["source"] == "stay-test · reel-a")      # a tagged link has a row of its own
+        self.assertEqual((ad["visits"], ad["bands"], ad["tapped"], ad["opened"]), (1, [0, 0, 1, 0, 0], 1, 1))
+        self.assertIn({"name": "stay-test · reel-a", "visits": 1}, d["sources"])
         seen = sorted((j["seconds"] for j in d["journeys"] if j["source"] == "stay-test"), key=lambda s: -1 if s is None else s)
         self.assertEqual(seen, [None, 0, 0, 14, 65])
         self.assertEqual([analytics.funnel({})["totals"][k] for k in ("visitors", "sessions", "events")],
                          [studio[k] for k in ("visitors", "sessions", "events")])
+
+    def test_each_whatsapp_tap_says_whether_whatsapp_opened(self):
+        def send(who, *events):
+            self.call("/api/events", {"anon_id": f"a-wa-{who}", "session_id": f"f-wa-{who}", "events": [
+                {"event_id": f"wa-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
+                for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0 (iPhone) Mobile"})
+        arrive = ("find_visit", {"source": "wa-test", "timed": 1})
+        tap = lambda maker: ("find_click", {"act": "ask", "v": str(maker)})
+        before = find_report.report({"days": "0", "page": "suppliers"})["totals"]
+        send("sent", arrive, tap(1), ("maker_contact", {"how": "whatsapp", "maker_id": 1}), tap(2))
+        send("left", arrive, tap(2))
+        send("looked", arrive)
+        d = find_report.report({"days": "0", "page": "suppliers"})
+        self.assertEqual([d["totals"][k] - before[k] for k in ("visits", "wa_tapped", "wa_opened")], [3, 2, 1])
+        rows = sorted((r["opened"] for r in d["whatsapp"] if r["source"] == "wa-test"))
+        self.assertEqual(rows, [False, False, True])                 # one row a visit and maker
+        said = sorted(str(j["whatsapp"]) for j in d["journeys"] if j["source"] == "wa-test")
+        self.assertEqual(said, ["None", "opened", "tapped"])
+        row = next(r for r in d["stay"] if r["source"] == "wa-test")
+        self.assertEqual((row["visits"], row["tapped"], row["opened"]), (3, 2, 1))
 
     def test_the_suppliers_page_is_counted_apart(self):
         def totals(**q):

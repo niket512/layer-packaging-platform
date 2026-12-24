@@ -2,6 +2,8 @@
 contacted. Built from the events web/find/track.js sends (path "find"). Behind the admin key (server.py).
 On /suppliers/ also the questions left unanswered in the WhatsApp panel ("stops").
 "stay" is how long each source's visits had the page on screen, for visits since that has been measured.
+A link with ?utm_campaign=name is a source of its own ("ig · name"), so one ad can be told from another.
+"whatsapp" is who tapped a maker's WhatsApp button and whether WhatsApp opened. Whether they pressed send can't be seen.
 
 A WhatsApp, call or website tap saved before visits were counted (no session) is in the tap and supplier numbers,
 not in the visit ones.
@@ -114,7 +116,7 @@ def report(query):
         d = daily.setdefault(day, {"day": day, "visitors": set(), "suppliers": set(), "whatsapp": 0})
         key = r["session_id"]
         v = {"visitor": vid, "start": ts, "end": ts, "device": None, "source": None,
-             "started": False, "saw": False, "contacted": False, "whatsapp": False, "steps": [],
+             "started": False, "saw": False, "contacted": False, "whatsapp": False, "steps": [], "wa": {},
              "timed": False, "hidden": False, "loads": {}, "touched": False, "scrolled": False}
         if key:                                           # taps from before visits were counted have none
             v = visits.setdefault(key, v)
@@ -130,7 +132,8 @@ def report(query):
             v["scrolled"] = v["scrolled"] or p.get("scrolled") is True
         elif name == "find_visit":
             src = str(p.get("source") or p.get("from") or "Direct")
-            v["source"] = v["source"] or src
+            tag = str(p.get("campaign") or "")[:60]
+            v["source"] = v["source"] or (f"{src} · {tag}" if tag else src)
             v["device"] = v["device"] or p.get("device")
             v["timed"] = v["timed"] or bool(p.get("timed"))
             v["hidden"] = v["hidden"] or bool(p.get("hidden"))
@@ -153,6 +156,9 @@ def report(query):
             c["visitors"].add(vid)
             if act == "ask":
                 opened.add(vid)
+                asked = str(p.get("v") or "")
+                if asked.isdigit():
+                    v["wa"].setdefault(makers.get(int(asked), f"#{asked}"), {"ts": ts, "opened": False})
             if page == "suppliers" and act in ("ask", "profile"):
                 v["saw"] = True                           # from the makers on the home screen, which list nothing
             if act == "profile" and str(p.get("v") or "").isdigit():
@@ -189,6 +195,8 @@ def report(query):
                 d["whatsapp"] += 1
                 v["whatsapp"] = True
                 reached.add(vid)
+                name_of = makers.get(mid) or str(p.get("maker") or "A supplier")
+                v["wa"].setdefault(name_of, {"ts": ts, "opened": False})["opened"] = True
             if mid is not None:
                 s = supplier(mid)
                 s[how] += 1
@@ -204,10 +212,12 @@ def report(query):
         v["on"] = sum(v["loads"].values()) if v["timed"] else None
         if v["timed"]:
             w = stay.setdefault(k, {"source": k, "visits": 0, "never": 0, "bands": [0] * (len(BANDS) + 1),
-                                    "touched": 0, "scrolled": 0})
+                                    "touched": 0, "scrolled": 0, "tapped": 0, "opened": 0})
             w["visits"] += 1
             w["touched"] += v["touched"]
             w["scrolled"] += v["scrolled"]
+            w["tapped"] += bool(v["wa"])
+            w["opened"] += v["whatsapp"]
             if v["hidden"] and not v["on"]:
                 w["never"] += 1                           # loaded out of sight and never looked at
             else:
@@ -216,7 +226,11 @@ def report(query):
         devices[k] = devices.get(k, 0) + 1
     totals.update(visitors=len(visitors), visits=len(visits), started=sum(v["started"] for v in visits.values()),
                   saw_suppliers=sum(v["saw"] for v in visits.values()),
-                  contacted=sum(v["contacted"] for v in visits.values()))
+                  contacted=sum(v["contacted"] for v in visits.values()),
+                  wa_tapped=sum(bool(v["wa"]) for v in visits.values()),
+                  wa_opened=sum(v["whatsapp"] for v in visits.values()))
+    taps = sorted(({"ts": t["ts"], "source": v["source"], "device": v["device"], "maker": who, "opened": t["opened"]}
+                   for v in visits.values() for who, t in v["wa"].items()), key=lambda t: -t["ts"])[:JOURNEYS]
     latest = sorted(visits.values(), key=lambda v: -v["start"])[:JOURNEYS]
     return {
         "window": {"days": days, "since": since, "internal_included": bool(internal)},
@@ -236,9 +250,11 @@ def report(query):
         "stops": sorted(({"what": q, "tapped": len(w["tapped"]), "closed": len(w["closed"]),
                           "stopped": len({vid for vid, v in w["visits"] if not v["whatsapp"]})} for q, w in stops.items()),
                         key=lambda w: (-w["stopped"], -(w["tapped"] + w["closed"]), w["what"])),
+        "whatsapp": taps,
         "stay": sorted(stay.values(), key=lambda w: (-w["visits"], w["source"])),
         # seconds: on screen where measured; before that, first record to last, and nothing to go on with only one
         "journeys": [{"start": v["start"], "seconds": v["on"] if v["timed"] else int(v["end"] - v["start"]) or None,
                       "device": v["device"], "source": v["source"],
-                      "contacted": v["contacted"], "saw": v["saw"], "steps": v["steps"][:60]} for v in latest],
+                      "contacted": v["contacted"], "saw": v["saw"], "steps": v["steps"][:60],
+                      "whatsapp": "opened" if v["whatsapp"] else "tapped" if v["wa"] else None} for v in latest],
     }

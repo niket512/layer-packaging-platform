@@ -48,6 +48,7 @@
   details.j b { margin-right: 8px; }
   details.j .meta { color: var(--ink-500); font-size: 12.5px; }
   details.j .wa { color: #1E7B4F; font-weight: 700; font-size: 12.5px; margin-left: 8px; }
+  details.j .wa.no { color: #9A5B00; }
   ol.tl { list-style: none; margin: 0; padding: 4px 14px 12px; border-top: 1px solid var(--ink-100); }
   ol.tl li { display: grid; grid-template-columns: 84px 1fr; gap: 8px; padding: 4px 0; font-size: 13.5px; }
   ol.tl li span:first-child { color: var(--ink-400); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -114,11 +115,10 @@ function table(cols, rows, empty) {
 }
 
 const stats = t => el('div', { class: 'cards' }, [['Visitors', t.visitors], ['Visits', t.visits], ['Taps', t.clicks],
-  ['Supplier lists shown', t.lists], ['Profiles opened', t.profiles], ['WhatsApp taps', t.whatsapp],
+  ['Supplier lists shown', t.lists], ['Profiles opened', t.profiles], ['WhatsApp opened', t.whatsapp],
   ['Call taps', t.call], ['Website taps', t.website]].map(([label, n]) => el('div', { class: 'stat' }, el('b', {}, fmtN(n)), el('span', {}, label))));
 
-function funnel(t) {
-  const rows = [['Visited', t.visits], ['Started a box', t.started], ['Saw suppliers', t.saw_suppliers], ['Contacted a supplier', t.contacted]];
+function funnel(t, rows) {
   return el('div', { class: 'panel funnel' }, rows.map(([label, n]) => el('div', { class: 'frow' }, el('span', {}, label),
     el('div', { class: 'ftrack' }, el('i', { style: { width: `${t.visits ? Math.min(100, 100 * n / t.visits) : 0}%` } })),
     el('span', { class: 'n' }, fmtN(n), el('small', {}, pct(n, t.visits))))));
@@ -129,7 +129,9 @@ function journeys(rows) {
   return el('div', { class: 'journeys' }, rows.map(j => el('details', { class: 'j' },
     el('summary', {}, el('b', {}, dt(j.start)),
       el('span', { class: 'meta' }, [DEVICE[j.device] || j.device, j.source, j.seconds === null ? 'time not measured' : dur(j.seconds), j.saw ? 'saw suppliers' : null].filter(Boolean).join(' · ')),
-      j.contacted ? el('span', { class: 'wa' }, 'Contacted') : null),
+      j.whatsapp === 'opened' ? el('span', { class: 'wa' }, 'WhatsApp opened')
+        : j.whatsapp ? el('span', { class: 'wa no' }, 'Tapped WhatsApp, not opened')
+        : j.contacted ? el('span', { class: 'wa' }, 'Called or opened website') : null),
     el('ol', { class: 'tl' }, j.steps.map(s => el('li', {}, el('span', {}, tm(s.ts)), el('span', {}, s.text)))))));
 }
 
@@ -148,11 +150,20 @@ async function load() {
   } catch (e) { $('out').replaceChildren(el('div', { class: 'err' }, e.message)); return; }
   $('out').replaceChildren(
     stats(d.totals),
-    section('Visit to contact', funnel(d.totals)),
-    section('How long people stay', table([['Source', r => r.source], ['Visits', r => r.visits, true],
+    section('WhatsApp', el('div', { style: { display: 'grid', gap: '8px' } },
+      el('p', { class: 'sub' }, 'Visits. Whether they pressed send inside WhatsApp can’t be seen.'),
+      funnel(d.totals, [['Visited', d.totals.visits], ['Tapped WhatsApp', d.totals.wa_tapped], ['WhatsApp opened', d.totals.wa_opened]]),
+      table([['When', r => dt(r.ts)], ['From', r => r.source || 'Not known'], ['Manufacturer', r => r.maker],
+        ['WhatsApp opened', r => r.opened ? 'Yes' : 'No']], d.whatsapp, 'Nobody has tapped WhatsApp in this period.'))),
+    section('Visit to contact', funnel(d.totals, [['Visited', d.totals.visits], ['Started a box', d.totals.started],
+      ['Saw suppliers', d.totals.saw_suppliers], ['Contacted a supplier', d.totals.contacted]])),
+    section('How long people stay', el('div', {},
+      el('p', { class: 'sub' }, 'For a row per ad, end its link with ?utm_campaign=name.'),
+      table([['Source', r => r.source], ['Visits', r => r.visits, true],
       ['Never on screen', r => r.never, true], ...['<\u00a03\u00a0s', '3–10\u00a0s', '10–30\u00a0s', '30–60\u00a0s', '1\u00a0min+']
-        .map((h, i) => [h, r => r.bands[i], true]), ['Touched', r => r.touched, true], ['Scrolled', r => r.scrolled, true]],
-      d.stay, 'No timed visits yet.')),
+        .map((h, i) => [h, r => r.bands[i], true]), ['Touched', r => r.touched, true], ['Scrolled', r => r.scrolled, true],
+        ['Tapped WhatsApp', r => r.tapped, true], ['WhatsApp opened', r => r.opened, true]],
+      d.stay, 'No timed visits yet.'))),
     page === 'suppliers' ? section('Where people stop in the WhatsApp panel', el('div', {},
       el('p', { class: 'sub' }, `People who opened it: ${fmtN(d.panel.opened)}. Reached WhatsApp: ${fmtN(d.panel.reached)}.`),
       table([['Left unanswered', r => r.what], ['Tapped Open WhatsApp', r => r.tapped, true], ['Closed the panel', r => r.closed, true],
@@ -162,7 +173,7 @@ async function load() {
       ['Profile', r => r.profile, true], ['WhatsApp', r => r.whatsapp, true], ['Call', r => r.call, true],
       ['Website', r => r.website, true], ['Brands who contacted', r => r.brands, true]], d.suppliers, 'No supplier has been listed yet.')),
     section('Day by day', table([['Day', r => day(r.day)], ['Visitors', r => r.visitors, true],
-      ['Visits that saw suppliers', r => r.suppliers, true], ['WhatsApp taps', r => r.whatsapp, true]], [...d.daily].reverse(), 'No visits yet.')),
+      ['Visits that saw suppliers', r => r.suppliers, true], ['WhatsApp opened', r => r.whatsapp, true]], [...d.daily].reverse(), 'No visits yet.')),
     el('div', { class: 'two' },
       section('What people tapped', table([['Tap', r => r.what], ['Times', r => r.taps, true], ['People', r => r.visitors, true]], d.clicks, 'No taps yet.')),
       section('Boxes people looked for', table([['Box', r => r.what], ['Lists', r => r.lists, true], ['Typical quantity', r => r.qty, true]], d.looked_for, 'No supplier list yet.'))),
