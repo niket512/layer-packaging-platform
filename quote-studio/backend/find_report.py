@@ -32,6 +32,7 @@ CLICKS = {
     "family": "Picked a kind of design", "redesign": "Change design", "closeProfile": "Closed a profile", "useOurs": "Used our pick",
     "dropMethod": "Removed print method", "allDesigns": "Show more designs", "product": "Picked what goes inside",
     "ask": "Tapped WhatsApp on a supplier", "filter": "Filtered by made of",
+    "tab": "Picked a box on the first screen",
     "link": "See the full list", "rigidTab": "Rigid dieline sheet", "pantone": "Pantone colour", "homeCity": "Use Bengaluru",
 }
 HOW = {"whatsapp": "WhatsApp", "call": "Call", "website": "Website"}

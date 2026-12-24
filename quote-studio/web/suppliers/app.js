@@ -9,7 +9,7 @@ import { typesFor, loadMakers, findMakers, maker, recordContact } from '/find/di
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
 import { track, trackVisit, sendNow } from '/find/track.js';
-import { WA_ICON, contactTag, portfolioLink, shotsOf, facts, whoHead, typesOf, cardBody, profileRows } from '/find/card.js';
+import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows } from '/find/card.js';
 
 const HERE = 'https://studio.snaplogo.in/suppliers/';
 const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
@@ -49,6 +49,29 @@ function card({ m, moq }) {
   return `<li>${whoHead(m)}
     ${shotsOf(m)}
     ${cardBody(m, moq, typesOf(m, { types: kindTypes() }))}
+    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${portfolioLink(m)}${contact(m)}</div></li>`;
+}
+/* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
+   The photo is a box before it's their stock, machines or building; then one that stays sharp at this size; then one of
+   the kind picked */
+const PREMISES = /machine|building|corrugat(?:or|ion line|ion machine)|printer-slotter|platen|signboard|shop floor|print floor|sample-cutting|paper reels|in their (?:plant|shed)/i;
+const STOCK = /stacks? of flat|stacked|on their floor|factory floor|in their (?:store|factory)/i;
+const OF_KIND = { rigid: /rigid|magnetic|drawer/i, corrugated: /corrugat|mailer|shipping|kraft/i, carton: /(?<!shipping )carton/i };
+const large = p => /=w320-h320-c$/.test(p.small || '') ? p.small.replace(/=w320-h320-c$/, '=w720-h360-c-rw-l70')
+  : /\.(?:jpe?g|webp)(?:$|\?)/i.test(p.url) ? p.url : '';            // a maker's own PNG can weigh megabytes
+function leadPhoto(m, kind) {
+  const rank = p => (PREMISES.test(p.shows) ? 8 : STOCK.test(p.shows) ? 4 : 0) + (large(p) ? 0 : 2) + (OF_KIND[kind]?.test(p.shows) === false ? 1 : 0);
+  return [...m.photos || []].sort((a, b) => rank(a) - rank(b))[0];
+}
+function peekCard({ m, moq }) {
+  listed.set(m.id, { m, moq });
+  const p = leadPhoto(m, peek), lead = days(m.lead), types = typesOf(m, { types: peek === 'all' ? [] : KINDS[peek].types });
+  const line = [moq && `Min ${fmt(moq.v)}${moq.stated ? '' : ' est.'}`, lead !== 'Ask' && lead].filter(Boolean).join(' · ');
+  return `<li>${p ? `<div class="shots"><a href="${esc(p.url)}" title="${esc(p.shows)}${p.by ? ` · Photo: ${esc(p.by)}, Google Maps` : ''}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a></div>`
+      : cardBody(m, moq, types).match(/<div class="cats">.*?<\/div>/s)?.[0] || ''}
+    <div class="who-line"><b>${nameLink(m)}</b>${m.rating ? `<span>★ ${m.rating} (${fmt(m.reviews)})</span>` : ''}</div>
+    ${line ? `<span class="line">${line}</span>` : ''}
+    ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
     <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${portfolioLink(m)}${contact(m)}</div></li>`;
 }
 const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
@@ -207,8 +230,8 @@ function reply(t, last) {
 function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
   $('title').textContent = task && turns.length ? task.title : '';
-  $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'Tell us your box';
-  $('say').rows = !turns.length || matchMedia('(max-width: 899px)').matches ? 1 : 2;
+  $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'Tell us your box, like “500 mailer boxes, full colour”';
+  $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
   $('thread').innerHTML = turns.map((t, i) => {
     const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
@@ -241,6 +264,9 @@ const askFor = kind => `Show ${kind === 'all' ? 'all ' : ''}${wordFor(kind)} man
    without a tap (someone arriving from there may not tap anything), all of them, two boxes to try, and their own file.
    The message box waits at the foot */
 const PEEK = 4;
+/* a drawing for each kind, so nobody has to know what "mono carton" means: the studio's lid-and-base, mailer and tuck-end */
+const KIND_ART = { rigid: [{ r: 'rigid', kind: 'lid', lidDepth: 0.3 }, [2, 1.5, 0.75]], corrugated: [{ r: 'mailer' }, [3, 2.2, 0.9]],
+  carton: [{ r: 'carton', seam: true }, [1, 1, 2.6]] };
 let peek = 'all';
 const TRIES = {
   all: ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '500 rigid magnetic boxes'],
@@ -250,8 +276,8 @@ const TRIES = {
 };
 function rowsFor(kind) {
   peek = kind;
-  $('peek').innerHTML = fitting(kind).slice(0, PEEK).map(card).join('');
-  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === kind));
+  $('peek').innerHTML = fitting(kind).slice(0, PEEK).map(peekCard).join('');
+  document.querySelectorAll('.kinds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === kind));
   $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)} in Bengaluru`],
     ...TRIES[kind].map(x => ['try', x, x]), ['upload', '', 'Upload a picture or design of your box']]
     .map(([act, v, label]) => follow(act, v, label)).join('');
@@ -429,7 +455,7 @@ const ACT = {
   newTask,
   open: openTask,
   try: v => hear(v),
-  tab: rowsFor,
+  tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again
   upload: () => $('upload').click(),
   more: () => { shown += 12; drawList(); },
   profile: v => showProfile(+v),
@@ -447,7 +473,7 @@ const ACT = {
   openedWhatsApp: () => reached('whatsapp', who),
 };
 const leaveMenu = () => $('app').classList.remove('open');
-const COUNTED = new Set(['filter', 'profile', 'ask']);                // what the admin page counts as a tap
+const COUNTED = new Set(['filter', 'profile', 'ask', 'tab']);                // what the admin page counts as a tap
 document.addEventListener('click', e => {
   const c = e.target.closest('[data-contact]');
   if (c) reached(c.dataset.contact, +c.dataset.maker);
@@ -499,6 +525,7 @@ try {
   await loadMakers();
   for (const el of document.querySelectorAll('[data-count]')) el.textContent = fitting(el.dataset.count).length;
   rowsFor('all');
+  for (const el of document.querySelectorAll('[data-kind]')) el.append(drawBox(...KIND_ART[el.dataset.kind], { colour: 'kraft', sw: 1.3 }));
   const last = kept('suppliers.task');
   const same = asked in KINDS && tasks.find(t => t.title === askFor(asked));
   if (same) openTask(same.id);                               // a reload of such a link doesn't start another task

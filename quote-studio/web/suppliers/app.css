@@ -30,16 +30,17 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .bar input { width: min(220px, 34vw); border: 1px solid var(--line); border-radius: 999px; background: var(--panel); padding: 5px 13px; font-size: 14px; }
 .pill { flex: none; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); padding: 5px 14px; color: var(--ink); font-size: 13px; font-weight: 600; text-decoration: none; white-space: nowrap; }
 .pill:hover { border-color: var(--ink); }
+.pill .narrow { display: none; }
 
 [data-view=home] .bar input, [data-view=home] .thread { display: none; }
-[data-view=thread] .hero, [data-view=thread] .starters, [data-view=home] .bar .pill { display: none; }
+[data-view=thread] .hero, [data-view=thread] .starters { display: none; }
+[data-view=home] .bar .pill { margin-left: auto; }
 .home-brand { display: none; margin-left: auto; }
 .sp-app.slim[data-view=home] .home-brand { display: block; }
 [data-view=home] .bar b { flex: 0; }
-.hero { display: grid; justify-items: center; gap: 12px; padding: 3vh 16px 0; text-align: center; }
+.hero { display: grid; justify-items: center; gap: 12px; padding: 7vh 16px 0; text-align: center; }
 .hero h1 { margin: 0; font-size: clamp(26px, 3vw, 38px); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
 .hero .promise { margin: 0; font-size: 15px; }
-.quote-btn { display: inline-block; padding: 11px 26px; font-size: 15px; text-decoration: none; }
 .dock { width: min(800px, calc(100% - 28px)); margin: 0 auto; }
 .dock { position: sticky; bottom: 0; z-index: 7; padding: 6px 0 12px; background: linear-gradient(transparent, var(--bg) 30%); }
 .sp-app .composer { grid-area: auto; width: 100%; margin: 0; padding: 12px 12px 10px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: none; }
@@ -48,25 +49,35 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .composer .attach { margin-right: auto; }
 .sp-app .send:disabled { opacity: .35; cursor: default; }
 .composer .narrow { display: none; }
-/* the home screen's box is one line at any width */
-[data-view=home] .composer#composer { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; }
-[data-view=home] .composer#composer textarea { flex: 1; width: auto; min-width: 0; min-height: 26px; }
-/* on a phone the box is one line, so it covers as little of the cards as it can */
+/* on the home screen the box is the first thing under the headline, as in Accio; in a thread it waits at the foot */
+[data-view=home] .dock { position: static; margin-top: 20px; padding: 0; background: none; }
+[data-view=home] .composer#composer textarea { min-height: 58px; }
+[data-view=thread] .dock { order: 1; }
+[data-view=thread] .foot { order: 2; }
+/* on a phone the box in a thread is one line, so it covers as little of the cards as it can */
 @media (max-width: 899px) {
-  .composer#composer { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; }
-  .composer#composer textarea { flex: 1; width: auto; min-width: 0; min-height: 26px; }
-  .composer .wide { display: none; }
-  .composer .narrow { display: inline; }
+  [data-view=thread] .composer#composer { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; }
+  [data-view=thread] .composer#composer textarea { flex: 1; width: auto; min-width: 0; min-height: 26px; }
+  [data-view=thread] .composer .wide { display: none; }
+  [data-view=thread] .composer .narrow { display: inline; }
 }
 .starters { display: grid; gap: 8px; width: min(800px, calc(100% - 28px)); margin: 22px auto 0; }
-.tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; }
-.tabs button { border: 0; border-radius: 999px; background: none; padding: 8px 18px; font-weight: 600; white-space: nowrap; }
-.tabs button[aria-pressed="true"] { background: var(--soft); }
+.kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.kinds button { display: grid; justify-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 7px 7px 8px; font-weight: 600; font-size: 13.5px; }
+.kinds button[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); }
+.kinds .thumb { width: 100%; max-width: 130px; height: 54px; }
+.kinds .thumb svg { width: 100%; height: 100%; }
 #peek { margin: 4px 0; }
-#peek li > * { order: 2; }                                     /* photos first here: something to see before reading */
-#peek li > header { order: 0; }
-#peek li > .shots { order: 1; }
-#peek li > .mk-acts { order: 3; }
+#peek li { gap: 7px; }
+#peek li > * { order: 0; }                                      /* as written: photo, who, one line, buttons */
+#peek .shots { grid-auto-flow: row; grid-template-columns: minmax(0, 1fr); }
+#peek .shots a img { aspect-ratio: 2; object-fit: contain; }           /* a box is never cut off */
+#peek .cats { display: flex; margin: 0; }
+.who-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; width: 100%; }
+.who-line b { font-size: 15.5px; min-width: 0; }
+.who-line a { color: inherit; }
+.who-line span, #peek .line { flex: none; font-size: 13px; color: var(--mid); }
+#peek .mk-acts .btn.wa { flex: 2 1 0; }
 .rows { display: grid; }
 .rows button { display: flex; justify-content: space-between; align-items: center; gap: 14px; border: 0; border-bottom: 1px solid var(--line); background: none; padding: 15px 10px; text-align: left; color: var(--mid); }
 .rows button::after { content: "↗"; color: var(--faint); }
@@ -115,17 +126,19 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   .hero .promise { font-size: 13.5px; }
   .starters { margin-top: 14px; }
   [data-view=home] .home-brand { display: block; }
-  #peek .cap, #peek .cats, #peek .has { display: none; }      /* in the profile: WhatsApp shows without a scroll */
+  /* a phone's home screen: instant quotes sits in the corner, under a short name */
+  [data-view=home] .home-brand { margin-left: 0; }
+  .bar .pill .wide { display: none; }
+  .bar .pill .narrow { display: inline; }
+  [data-view=home] .dock { margin-top: 14px; }
+  [data-view=home] .composer#composer textarea { min-height: 46px; }
+  .kinds .thumb { height: 38px; }
 }
 /* the photos make one strip of the same height, whether a maker has three, two or one */
 .sp-app .makers .shots, .profile .makers .shots { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
 .shots a:first-child:nth-last-child(2) img, .shots a:first-child:nth-last-child(2) ~ a img { aspect-ratio: 3 / 2; }
 .shots a:only-child img { aspect-ratio: 3; object-fit: contain; }       /* the whole photo: cropped this wide, the box is lost */
 .sp-app .makers .rate dd i, .profile .makers .rate dd i { display: inline; }
-/* a card with no photo shows what they're known for in its place, so it isn't bare */
-#peek li:not(:has(.shots)) .cats { display: flex; order: 1; margin-top: 0; }
-/* on a computer too the first cards' WhatsApp buttons must clear the message box; the rest is in the profile */
-@media (min-width: 900px) { #peek .cap, #peek .has { display: none; } }
 @media (prefers-reduced-motion: reduce) { .reading { animation: none; } }
 
 /* the thread: who said what, the words in one column, the cards the full width */

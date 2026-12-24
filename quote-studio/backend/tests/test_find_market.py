@@ -308,6 +308,13 @@ class FindMarket(unittest.TestCase):
         row = next(r for r in d["stay"] if r["source"] == "wa-test")
         self.assertEqual((row["visits"], row["tapped"], row["opened"]), (3, 2, 1))
 
+    def test_a_tap_on_a_box_picture_is_named(self):
+        self.call("/api/events", {"anon_id": "a-tiles", "session_id": "f-tiles", "events": [
+            {"event_id": "tiles-0", "name": "find_click", "path": "find", "props": {"act": "tab", "v": "rigid", "page": "suppliers"}}]},
+            headers={"User-Agent": "Mozilla/5.0"})
+        said = {c["what"] for c in find_report.report({"days": "0", "page": "suppliers"})["clicks"]}
+        self.assertIn("Picked a box on the first screen: rigid", said)
+
     def test_the_suppliers_page_is_counted_apart(self):
         def totals(**q):
             return find_report.report({"days": "0", **q})["totals"]
