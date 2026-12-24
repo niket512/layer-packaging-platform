@@ -27,6 +27,7 @@ def _join(a, b, vertical=False):
     else:
         g.merge(b, ax2 + GAP - bx, ay - by)
     g.cutouts += b.cutouts
+    g.slots += b.slots
     g.notes += [n for n in b.notes if n not in g.notes]
     return g
 
@@ -142,7 +143,7 @@ def _tray(BL, BW, Ds, De, t, flaps="end", corner="plain", names=("Base", "Side",
         p = 0.0
         for a, b in tabs if slots_in_floor else []:
             g.line(*M(p, 0), *M(a - 1, 0), "crease")
-            g.hole([M(a - 1, -t), M(b + 1, -t), M(b + 1, t), M(a - 1, t)])
+            g.hole([M(a - 1, -t), M(b + 1, -t), M(b + 1, t), M(a - 1, t)], slot=True)
             p = b + 1
         g.line(*M(p, 0), *M(n, 0), "crease")
         # outer wall

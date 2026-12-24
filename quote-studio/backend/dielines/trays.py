@@ -31,6 +31,7 @@ def _put(g, part, mx=None, my=None, dx=0.0, dy=0.0):
         g.panels.append([min(tx(x), tx(x + w)), min(ty(y), ty(y + h)), w, h, lab])
     g.area_mm2 += part.area_mm2
     g.cutouts += part.cutouts
+    g.slots += part.slots
 
 
 def _shape(g, pts, kinds, label=None):

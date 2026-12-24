@@ -72,6 +72,7 @@ class Geometry:
         self.panels = []    # [x, y, w, h, label]
         self.area_mm2 = 0.0
         self.cutouts = 0
+        self.slots = 0          # 24 Dec (user): tab-lock slots, cut and cleared by the die itself (no stripping tick, no stripping charge)
         self.window_m2 = 0.0
         self.notes = []
         self.form = None
@@ -103,12 +104,16 @@ class Geometry:
         if label:
             self.panels.append([round(x, 1), round(y, 1), round(w, 1), round(h, 1), label])
 
-    def hole(self, pts):
-        """A cut-out (closed outline cut through, waste stripped out)."""
+    def hole(self, pts, slot=False):
+        """A cut-out (closed outline cut through, waste stripped out). slot=True: a tab-lock slot, a thin sliver the die clears
+        as it cuts (24 Dec, user: a mailer's lock slots never ask for the "strip cut-outs" tick)."""
         closed = list(pts) + [pts[0]]
         self.poly(closed, ["cut"] * (len(closed) - 1), area=False)
         self.area_mm2 -= abs(_shoelace(closed))
-        self.cutouts += 1
+        if slot:
+            self.slots += 1
+        else:
+            self.cutouts += 1
 
     def merge(self, other, dx=0.0, dy=0.0):
         for s in other.segs:
@@ -145,6 +150,7 @@ class Geometry:
             "perf_m": round(length["perf"] / 1000, 2),
             "rule_m": round(sum(length.values()) / 1000, 2),
             "cutouts": self.cutouts,
+            "slots": self.slots,
             "window_m2": round(self.window_m2, 4),
             "joints": mk["joints"] if self.joints is None else self.joints,
             "form": self.form,

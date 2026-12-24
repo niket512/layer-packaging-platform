@@ -324,6 +324,7 @@ def _bounds0(g):
         moved = Geometry(g.style)
         moved.merge(g, -x, -y)
         moved.cutouts = g.cutouts
+        moved.slots = g.slots
         return moved
     return g
 
@@ -354,6 +355,7 @@ def _layout(pieces):
     for p, (dx, dy) in zip(pieces, best[1]):
         out.merge(p, dx, dy)
         out.cutouts += p.cutouts
+        out.slots += p.slots
     out.pieces = len(pieces)
     return out
 
@@ -370,7 +372,7 @@ def _finish(g, design, inner, outer, t, notes):
         "blank_mm": [_r(w), _r(h)], "blank_m2": round(w * h / 1e6, 4), "net_m2": round(g.area_mm2 / 1e6, 4),
         "cut_m": round(length["cut"] / 1000, 2), "crease_m": round(length["crease"] / 1000, 2),
         "perf_m": round(length["perf"] / 1000, 2), "rule_m": round(sum(length.values()) / 1000, 2),
-        "cutouts": g.cutouts, "window_m2": 0.0, "joints": 0, "form": "rigid", "lock_bottom": False,
+        "cutouts": g.cutouts, "slots": g.slots, "window_m2": 0.0, "joints": 0, "form": "rigid", "lock_bottom": False,
         "design": design, "exact": True, "pieces": g.pieces, "notes": list(notes), "segments": segs,
         "panels": panels,
     }
@@ -433,9 +435,11 @@ def _book(L, W, H, t, T, c, tab, closure, doors=False, ovl=COVER_OVERHANG, ovd=C
     for piece, x in zip((fr, sp, bk), xs):
         cover_b.merge(piece, x, 0)
         cover_b.cutouts += piece.cutouts
+        cover_b.slots += piece.slots
     if doors:                                                   # the second door board, level with the first
         cover_b.merge(fr, 0, dl + g)
         cover_b.cutouts += fr.cutouts
+        cover_b.slots += fr.slots
     span = 2 * Wb + S + 2 * g
     # cover wrap: one sheet, turn-in T all round, 45° corner cuts leaving 1.5 t past the board corner
     cw = Geometry("rigid")
@@ -547,6 +551,7 @@ def _door(L, W, H, t, T, c, tab, closure, ovl=COVER_OVERHANG, ovd=COVER_OVERHANG
     for piece, w in zip((dr, sp, bk, sp, dr), widths):
         cover_b.merge(piece, x, 0)
         cover_b.cutouts += piece.cutouts
+        cover_b.slots += piece.slots
         x += w + g
     span = sum(widths) + 4 * g
     cw = Geometry("rigid")

@@ -580,7 +580,7 @@ def d0886(L, W, H, t, form=None):
     c = (a + b) / 2
     sh = 2 * t + 2                                               # tab slot across the Back's bottom crease
     g.hole([(c - tw / 2 - 1, yb - sh / 2), (c + tw / 2 + 1, yb - sh / 2), (c + tw / 2 + 1, yb + sh / 2),
-            (c - tw / 2 - 1, yb + sh / 2)])
+            (c - tw / 2 - 1, yb + sh / 2)], slot=True)
     g.line(a, yb, c - tw / 2 - 1, yb, "crease")
     g.line(c + tw / 2 + 1, yb, b, yb, "crease")
     for i in (1, 3):

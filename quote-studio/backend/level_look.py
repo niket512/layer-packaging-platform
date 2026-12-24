@@ -247,7 +247,8 @@ def print_methods_group(b, H, P, look):
     d = H.designs.get(v.get("design"))
     if d:
         v["style"], v["family"] = d["base"], d["family"]
-    star = (H.spec.suggest(v, b.get("maker_prints_by_type") or b.get("maker_prints"), b.get("maker_routes")).get("print_method") or (cur,))[0]
+    star = (H.spec.suggest(v, b.get("maker_prints_by_type") or b.get("maker_prints"), b.get("maker_routes"), b.get("maker_flutes"),
+                           scope=b.get("maker_rc") or b.get("maker_id")).get("print_method") or (cur,))[0]      # 24 Dec: the same price-aware pick
     opts = []
     pms = H.pricing.print_methods_for(P.rc, route)     # 16 Dec (BRAND_MATRIX D3): this box type's presses only
     for m in ROUTE_METHODS.get((route, look), []):

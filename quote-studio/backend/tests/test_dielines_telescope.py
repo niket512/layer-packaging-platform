@@ -116,7 +116,7 @@ class Telescope(unittest.TestCase):
         self.assertGreater(g["net_m2"], g0["net_m2"] * 1.15)
         self.assertEqual(len(panels(g, "Inner side")), 2)
         self.assertEqual(len(panels(g, "Inner lid end")), 2)
-        self.assertGreaterEqual(g["cutouts"], 8)                                  # lock-tab slots in both floors
+        self.assertGreaterEqual(g["slots"], 8)                                  # lock-tab slots in both floors
         self.assertEqual(g["joints"], 0)
 
     def test_0503_wraps_w_by_h(self):

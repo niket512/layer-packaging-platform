@@ -167,7 +167,8 @@ class PrintingRow(unittest.TestCase):
         r = self.row(self.brief("MK-ALLPRINT", print_look="logo"))
         self.assertEqual(r["control"], "segment")
         self.assertEqual([o["value"] for o in r["options"]], ["flexo", "digital", "screen"])
-        self.assertEqual([o["value"] for o in r["options"] if o.get("recommended")], ["flexo"])
+        cheapest = min(r["options"], key=lambda o: o["price"])["value"]          # 24 Dec (user): ★ = the cheapest method for this box
+        self.assertEqual([o["value"] for o in r["options"] if o.get("recommended")], [cheapest])
         r = self.row(self.brief("MK-ALLPRINT", print_look="full"))
         self.assertEqual([(o["value"], o["label"]) for o in r["options"]], [("offset", "Offset"), ("digital", "Digital")])      # 16 Dec (BRAND_MATRIX D4)
         for o in r["options"]:
@@ -193,7 +194,8 @@ class PrintingRow(unittest.TestCase):
                                                              "inner_dims": [250, 180, 80], "quantity": 1000,
                                                              "print_method": "flexo", "print_colours": 1},
                                                   "methods": ["none", "flexo", "digital", "screen"]})
-        self.assertEqual(r["test"]["method_star"], "flexo")
+        printed = [m for m in r["test"]["methods"] if m["method"] != "none"]
+        self.assertEqual(r["test"]["method_star"], min(printed, key=lambda m: m["total"])["method"])      # 24 Dec: the cheapest
         self.assertEqual([m["method"] for m in r["test"]["methods"]], ["none", "flexo", "digital", "screen"])
         self.assertTrue(all(m["total"] for m in r["test"]["methods"]))
 

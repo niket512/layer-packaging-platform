@@ -19,12 +19,13 @@ class DesignProblems(unittest.TestCase):
         msgs = [p["message"] for p in catalog.design_problems(v)]
         self.assertTrue(any(m.startswith("Mono carton is ticked but none of its designs are") for m in msgs), msgs)
 
-    def test_mailer_without_stripping(self):
+    def test_mailer_without_stripping_is_still_made(self):
         v = copy.deepcopy(DM["MK-KAVERI"])
         v["operations"]["strip"]["offered"] = False
         p = [x for x in catalog.design_problems(v) if x["material"] == "corrugated"]
         self.assertEqual(len(p), 1)
-        self.assertIn("(0427)", p[0]["message"])
+        self.assertNotIn("(0427)", p[0]["message"])      # 24 Dec (user): a mailer's lock slots are cut by the die: no stripping tick
+        self.assertIn("(0217)", p[0]["message"])         # a hand-hole still needs it
         self.assertIn("strip cut-outs", p[0]["message"])
 
     def test_onboarding_status_carries_them(self):

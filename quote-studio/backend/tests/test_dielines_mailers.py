@@ -46,7 +46,7 @@ class Mailers(unittest.TestCase):
         self.assertEqual((len(ends), len(inner)), (2, 2))
         self.assertAlmostEqual(ends[0][2], 80 + t, places=1)          # outer wall H + t
         self.assertAlmostEqual(inner[0][2], 80 - t, places=1)         # inner wall H - t
-        self.assertEqual(g["cutouts"], 4)                             # two lock slots per end, in the base
+        self.assertEqual(g["slots"], 4)                             # two lock slots per end, in the base
         self.assertEqual(len(panels(g, "Ear")), 4)                    # ears on front and back walls
         self.assertEqual(len(panels(g, "Dust flap")), 2)
         tuck = panels(g, "Tuck")[0]
@@ -78,7 +78,7 @@ class Mailers(unittest.TestCase):
         t = g["caliper_mm"]
         self.assertAlmostEqual(panels(g, "Lid lip")[0][3], 80 + t, places=1)
         self.assertEqual(len(panels(g, "Inner lip")), 1)
-        self.assertEqual(g["cutouts"], 4 + 3)                         # base slots + lip slots
+        self.assertEqual(g["slots"], 4 + 3)                         # base slots + lip slots
 
     def test_0426_double_front(self):
         g = gen("0426")
@@ -86,13 +86,13 @@ class Mailers(unittest.TestCase):
         self.assertAlmostEqual(panels(g, "Inner front")[0][3], 80 - t, places=1)
         self.assertEqual(panels(g, "Inner end"), [])                  # single end walls
         self.assertEqual(len(panels(g, "Ear")), 4)                    # ears on the end walls
-        self.assertEqual(g["cutouts"], 3)
+        self.assertEqual(g["slots"], 3)
 
     def test_0471_end_walls_on_back(self):
         g = gen("0471", [200, 200, 180])
         self.assertEqual(len(panels(g, "End")), 2)
         self.assertEqual(len(panels(g, "Base flap")), 2)
-        self.assertEqual(g["cutouts"], 2)                             # one slot per base flap
+        self.assertEqual(g["slots"], 2)                             # one slot per base flap
         back = panels(g, "Back")[0]
         for e in panels(g, "End"):                                    # hinged on the back wall's ends
             self.assertAlmostEqual(e[1], back[1], places=1)
@@ -108,8 +108,8 @@ class Mailers(unittest.TestCase):
 
     def test_chamfered_designs(self):
         p, o = gen("0462", [300, 300, 50]), gen("0476", [300, 300, 50])
-        self.assertEqual(p["cutouts"], 4)                             # 2 base + 2 lid corner-wall slots
-        self.assertEqual(o["cutouts"], 4)                             # 4 corner walls
+        self.assertEqual(p["slots"], 4)                             # 2 base + 2 lid corner-wall slots
+        self.assertEqual(o["slots"], 4)                               # 4 corner-wall tab slots
         t = o["caliper_mm"]
         fw = panels(o, "Front wall")[0][2]
         self.assertAlmostEqual(fw, (300 + 2 * t) * math.sqrt(2) / (2 + math.sqrt(2)), places=0)   # regular octagon
@@ -137,7 +137,7 @@ class Mailers(unittest.TestCase):
         self.assertEqual(len(panels(g, "Lock flap")), 4)
         self.assertEqual(len(panels(g, "Inner end")), 2)
         self.assertEqual(len(panels(g, "Inner front")), 1)
-        self.assertEqual(g["cutouts"], 3 + 1)                         # lip slots + bottom lock slot
+        self.assertEqual(g["slots"], 3 + 1)                         # lip slots + bottom lock slot
 
     def test_window_goes_on_the_lid(self):
         for c in ["0427", "0429", "0418", "0426", "0471", "0885", "0462", "0476", "0747", "0720", "0427.1"]:

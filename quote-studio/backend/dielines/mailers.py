@@ -63,7 +63,7 @@ def _flap(g, pts, r=0.0, at=None, kind="cut"):
 def _hole_rect(g, xa, ya, xb, yb):
     xa, xb = sorted((xa, xb))
     ya, yb = sorted((ya, yb))
-    g.hole([(xa, ya), (xb, ya), (xb, yb), (xa, yb)])
+    g.hole([(xa, ya), (xb, ya), (xb, yb), (xa, yb)], slot=True)      # every hole on a mailer is a tab-lock slot
 
 
 def _sides(x0, x1):
@@ -505,7 +505,7 @@ def _corner_wall(g, A, B, n_out, Hc, t):
     if lock:
         g.line(*P(0, 0), *P(c - tl / 2 - 1, 0), "crease")
         g.line(*P(c + tl / 2 + 1, 0), *P(w, 0), "crease")
-        g.hole([P(c - tl / 2 - 1, 0), P(c + tl / 2 + 1, 0), P(c + tl / 2 + 1, -sd), P(c - tl / 2 - 1, -sd)])
+        g.hole([P(c - tl / 2 - 1, 0), P(c + tl / 2 + 1, 0), P(c + tl / 2 + 1, -sd), P(c - tl / 2 - 1, -sd)], slot=True)
     else:
         g.line(*P(0, 0), *P(w, 0), "crease")
     v2 = Hc + 2 * t

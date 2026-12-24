@@ -327,8 +327,9 @@ def weight_kg(band):
     return {"lt0.5": 0.4, "0.5-2": 1.5, "2-7": 5, "7-15": 12, "gt15": 20}.get(band)
 
 
-def suggest(v, prints=None, routes=None, flutes=None):
-    """Values (with reasons) for fields the brand has not set. prints / routes: what the factory in scope runs."""
+def suggest(v, prints=None, routes=None, flutes=None, scope=None):
+    """Values (with reasons) for fields the brand has not set. prints / routes: what the factory in scope runs. scope (a factory
+    id or a rate card): the print route is the cheapest of the ones that suit the look (24 Dec, user), not a fixed order."""
     s = {}
 
     def put(k, val, why):
@@ -419,15 +420,20 @@ def suggest(v, prints=None, routes=None, flutes=None):
         prints = prints.get("rigid" if is_rigid(eff) else "carton" if mat_now == "carton" else "corrugated") or []
     # look → print route
     look, q = v.get("print_look"), v.get("quantity") or 1000
+    rank = (lambda have: PRINT_RANK(scope, dict(eff), have, look)) if PRINT_RANK and scope is not None and look in ("logo", "full") else None
+
+    def pick(order):                            # (route, why it if it was picked on price over the usual order)
+        first, m = _pick_print(order, prints), _pick_print(order, prints, rank)
+        return m, (None if m == first else f"{ENUMS['print_method'].get(m, m)} is the lowest price for this box here")
     handled = look in ("logo", "full") and (mat_now == "carton" or v.get("material") == "corrugated")
     if look in ("logo", "full") and mat_now == "carton":            # a mono carton prints offset (or digital)
-        m = _pick_print(["offset", "digital"] if q >= 500 or look == "logo" else ["digital", "offset"], prints)
-        put("print_method", m, "a mono carton is printed offset" if m == "offset" else "printed digitally")
+        m, cheap = pick(["offset", "digital"] if q >= 500 or look == "logo" else ["digital", "offset"])
+        put("print_method", m, cheap or ("a mono carton is printed offset" if m == "offset" else "printed digitally"))
         put("print_colours", 4 if look == "full" else 1, "full colour (CMYK)" if look == "full" else "one-colour logo")
         put("coverage", "full" if look == "full" else "logo", "full surface" if look == "full" else "logo only")
     elif look in ("logo", "full") and v.get("material") == "corrugated":   # plain board: no litho-lam
-        m = _pick_print(["flexo", "digital", "screen"] if look == "logo" else ["digital", "flexo"], prints)
-        put("print_method", m, "printed on the board")
+        m, cheap = pick(["flexo", "digital", "screen"] if look == "logo" else ["digital", "flexo"])
+        put("print_method", m, cheap or "printed on the board")
         put("print_colours", 1 if look == "logo" else 4, "one-colour logo" if look == "logo" else "full colour")
         put("coverage", "logo" if look == "logo" else "full", "logo only" if look == "logo" else "full surface")
     if handled:
@@ -435,16 +441,18 @@ def suggest(v, prints=None, routes=None, flutes=None):
     elif look == "none":
         put("print_method", "none", "no print")
     elif look == "logo":
-        m = _pick_print(["flexo", "digital", "offset", "screen"], prints)
-        put("print_method", m, {"flexo": "flexo is the low-cost route for a logo in 1–2 colours",
-                                "digital": "printed digitally: this factory has no flexo",
-                                "offset": "printed offset: this factory has no flexo",
-                                "screen": "screen printed: this factory has no flexo"}[m])
+        m, cheap = pick(["flexo", "digital", "offset", "screen"])
+        put("print_method", m, cheap or {"flexo": "flexo is the low-cost route for a logo in 1–2 colours",
+                                         "digital": "printed digitally: this factory has no flexo",
+                                         "offset": "printed offset: this factory has no flexo",
+                                         "screen": "screen printed: this factory has no flexo"}[m])
         put("print_colours", 1, "one-colour logo")
         put("coverage", "logo", "logo only")
     elif look == "full":
-        m = _pick_print(["offset", "digital", "flexo"] if q >= 500 else ["digital", "offset", "flexo"], prints)
-        if m == "offset":
+        m, cheap = pick(["offset", "digital", "flexo"] if q >= 500 else ["digital", "offset", "flexo"])
+        if cheap:
+            put("print_method", m, cheap)
+        elif m == "offset":
             put("print_method", "offset", "full colour at 500+ boxes is printed offset"
                 if q >= 500 else "printed offset: this factory has no digital press")
         elif m == "digital":
@@ -468,12 +476,23 @@ def suggest(v, prints=None, routes=None, flutes=None):
     return s
 
 
-def _pick_print(order, prints):
-    """First print route in order of preference that the factory in scope runs (all, if no factory)."""
+PRINT_RANK = None      # 24 Dec (user): set by the server: (scope, eff, methods, look) -> the methods cheapest first, or None
+
+
+def _pick_print(order, prints, rank=None):
+    """The print route for this look: of the routes in order that the factory in scope runs (all, if no factory), the cheapest
+    for this box (rank: the server prices each, 24 Dec), else the first in order."""
     if prints:
-        for m in order:
-            if m in prints:
-                return m
+        have = [m for m in order if m in prints]
+        if len(have) > 1 and rank:
+            try:
+                ranked = rank(have)
+            except Exception:                   # a box that can't be priced yet keeps the order
+                ranked = None
+            if ranked:
+                return ranked[0]
+        if have:
+            return have[0]
     return order[0]
 
 
@@ -493,7 +512,8 @@ def effective(brief):
     d = designs.get(v.get("design"))
     if d:                                   # a chosen design decides the style and the family
         v["style"], v["family"] = d["base"], d["family"]
-    sug = suggest(v, brief.get("maker_prints_by_type") or brief.get("maker_prints"), brief.get("maker_routes"), brief.get("maker_flutes"))
+    sug = suggest(v, brief.get("maker_prints_by_type") or brief.get("maker_prints"), brief.get("maker_routes"), brief.get("maker_flutes"),
+                  scope=brief.get("maker_rc") or brief.get("maker_id"))
     eff = dict(v)
     eff.update({k: x[0] for k, x in sug.items()})
     if brief.get("size_unit"):

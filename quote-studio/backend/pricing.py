@@ -4117,7 +4117,7 @@ def check(s, rc, geo):
     routes = cut_routes(s, rc, geo)
     if s["style"] in cap["styles"] and not routes:
         cannot.append("No cutting operation for this box" +
-                      (" (cut-outs or perforation need a die or digital cutting)" if geo["cutouts"] or geo["perf_m"] else ""))
+                      (" (cut-outs or perforation need a die or digital cutting)" if geo["cutouts"] or geo.get("slots") or geo["perf_m"] else ""))
     if joint_ops_for(s) and not carton and not any(ops[j]["offered"] for j in joint_ops_for(s)):
         cannot.append({"crash_lock": "No lock-bottom gluing", "tuck_end": "No side-seam gluing",
                        "sleeve": "No side-seam gluing"}.get(s["style"], "No gluing, stitching or taping of box joints"))
@@ -4315,7 +4315,7 @@ def cut_routes(s, rc, geo):
     d = designs.get(s.get("design"))
     if d and d.get("cut") == "die":                                     # die-cut design: no slotter
         routes = [r for r in routes if r != "slot_crease"]
-    if (geo["cutouts"] and not hole_pass(s, rc, geo)) or geo["perf_m"] or geo.get("form") == "trays" or _card(s):
+    if ((geo["cutouts"] or geo.get("slots")) and not hole_pass(s, rc, geo)) or geo["perf_m"] or geo.get("form") == "trays" or _card(s):   # 24 Dec: lock slots need the die too
         # a slotter can't cut holes, perforate, trays or carton board
         routes = [r for r in routes if r != "slot_crease"]
     return routes
@@ -6171,7 +6171,7 @@ WASTE_LABEL = {"slot_crease": "slotter", "die_cut": "flat die", "rotary_die": "r
 def complex_die(geo):
     """Cut-outs, perforation or dense rule (many small panels and locks) make a die complex."""
     dens = geo["rule_m"] / geo["blank_m2"] if geo.get("blank_m2") else 0
-    return bool(geo.get("cutouts") or geo.get("perf_m") or dens > COMPLEX_RULE_M2)
+    return bool(geo.get("cutouts") or geo.get("slots") or geo.get("perf_m") or dens > COMPLEX_RULE_M2)
 
 
 STAGE_LABEL = {"making": "making and QC", "board": "board", "flexo": "flexo", "offset": "offset", "digital": "digital print", "screen": "screen print",
@@ -6898,14 +6898,17 @@ def _at_quantity(q, s, rc, geo, layout, board, route, src):
     add("finishing", finish)
 
     # cut-outs and windows
-    if geo["cutouts"]:
-        st = q * geo["cutouts"] * ops["strip"]["per_1000"] / 1000
+    so_ = (rc.get("carton") or {}).get("strip_offered") if carton else None
+    strips = so_ if isinstance(so_, bool) else bool(ops["strip"]["offered"])
+    holes = geo["cutouts"] + ((geo.get("slots") or 0) if strips else 0)   # 24 Dec: lock slots never need the tick; a factory that strips keeps its charge
+    if holes:
+        st = q * holes * ops["strip"]["per_1000"] / 1000
         if s.get("features"):
             feats += st
         else:                                       # the design's own die-cut waste, not a cut-out the brand asked
             box += st                               # for: part of the box, never "Cut-outs and window" (QA 12)
             add("cutting", st)                      # a cost-split key: an unknown one fell into the margin row
-        op("Strip cut-outs", "strip", sheets, 0, st, f"{geo['cutouts']} a box")
+        op("Strip cut-outs", "strip", sheets, 0, st, f"{holes} a box")
     if geo["window_m2"]:
         wsu = _num(ops["window_patch"].get("setup"))                  # 15 Dec: setting up the window patcher, once a job
         w = q * (ops["window_patch"]["per_box"] + geo["window_m2"] * ops["window_patch"]["film_per_m2"]) + wsu
@@ -7435,7 +7438,8 @@ def _explain(s, geo, layout, board, sel, rc, route, src, route_options):
         f"({geo['caliper_mm']} mm board).",
         f"Dieline: blank {geo['blank_mm'][0]:.0f} × {geo['blank_mm'][1]:.0f} mm; rule {geo['cut_m']} m cut, {geo['crease_m']} m crease"
         + (f", {geo['perf_m']} m perforation" if geo["perf_m"] else "")
-        + (f"; {geo['cutouts']} cut-out{'s' if geo['cutouts'] > 1 else ''}" if geo["cutouts"] else "") + ".",
+        + (f"; {geo['cutouts']} cut-out{'s' if geo['cutouts'] > 1 else ''}" if geo["cutouts"] else "")
+        + (f"; {geo['slots']} lock slot{'s' if geo['slots'] > 1 else ''} (cut by the die)" if geo.get("slots") else "") + ".",
         f"Sheet: {layout['ups']} up on {layout['sheet_mm'][0]:.0f} × {layout['sheet_mm'][1]:.0f} mm "
         f"({layout['m2_per_box']:.3f} m² a box, {layout['utilisation'] * 100:.0f}% used).",
         f"Board: {board['label']}, {board['kg_m2'] * 1000:.0f} g/m², about {sel['weight_kg_box'] * 1000:.0f} g a box; "

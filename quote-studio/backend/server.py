@@ -887,6 +887,64 @@ def _trial_brief(b, fam=None, design=None, look=None):
 _PD_MEMO = {}
 
 
+_PR_MEMO, _PR_RC = {}, {}
+
+
+def print_rank(scope, eff, have, look):
+    """24 Dec (user: pick the cheapest method that can make the box): the print routes that suit this look, cheapest landed ₹ a box
+    first at the brief's quantity, on the factory in scope (an id, or a draft rate card from Quote a job). None = can't tell yet
+    (no size): the usual order stands. Only the routes the factory runs come in; one it can't make this box on goes last."""
+    if spec.missing_for_quote(eff):
+        return None
+    row, meta = None, None
+    if isinstance(scope, dict):
+        rc, key0 = pricing.full_rate_card(scope), None
+    else:
+        row = db.maker_get(scope or "")
+        if not row:
+            return None
+        key0 = (row["id"], row.get("updated"))
+        rc = _PR_RC.get(key0)
+        if rc is None:
+            if len(_PR_RC) > 200:
+                _PR_RC.clear()
+            rc = _PR_RC[key0] = pricing.full_rate_card(row["data"])
+        meta = maker_meta(row)
+    base = {k: v for k, v in eff.items() if k not in ("print_method", "print_colours", "coverage")}
+    try:                                         # only the methods the Look step offers for this box type and look (level_look.ROUTE_METHODS)
+        route = pricing.norm_spec(spec.pricing_spec({**base, "print_method": have[0]}), rc)["route"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    route = "corrugated" if route == "litholam" and base.get("material") != "carton" else route
+    import level_look
+    offered = level_look.ROUTE_METHODS.get((route, look))
+    have = [m for m in have if offered is None or m in offered]
+    if len(have) < 2:
+        return have or None
+    key = key0 and (key0, look, tuple(have), json.dumps(spec.pricing_spec(base), sort_keys=True, default=str))
+    if key and key in _PR_MEMO:
+        return _PR_MEMO[key]
+    price = {}
+    for m in have:
+        e = {**base, "print_method": m, "print_colours": 1 if look == "logo" else 4, "coverage": "logo" if look == "logo" else "full"}
+        e.setdefault("board_colour", "white" if look == "full" else "kraft")
+        e.setdefault("print_sides", "outside")
+        try:
+            q = pricing.quote(spec.pricing_spec(e), rc, meta, breaks=[e.get("quantity") or 1000])
+            price[m] = q["selected"]["landed_per_box"] if q.get("can_make") and q.get("selected") else None
+        except (ValueError, KeyError, TypeError, ZeroDivisionError):
+            price[m] = None
+    out = sorted(have, key=lambda m: (price[m] is None, price[m] or 0, have.index(m))) if any(v is not None for v in price.values()) else None
+    if key:
+        if len(_PR_MEMO) > 20000:
+            _PR_MEMO.clear()
+        _PR_MEMO[key] = out
+    return out
+
+
+spec.PRINT_RANK = print_rank
+
+
 def _price_design(b, rc, row, code, fam, look=None):
     if row is None:                                  # 22 Dec (market): the lowest among published factories that can make it
         best = (None, None)
@@ -1841,7 +1899,7 @@ def _test_brief_core(fields, rc):
                        ": that value isn't valid", {"fields": bad})
     full = pricing.full_rate_card(rc)
     b = {"fields": {}, "maker_prints": [m for m in full["capability"]["print_methods"] if m != "none"],
-         "maker_routes": pricing.routes_offered(full), "maker_flutes": pricing.flutes_by_ply(full)}
+         "maker_routes": pricing.routes_offered(full), "maker_flutes": pricing.flutes_by_ply(full), "maker_rc": rc}   # 24 Dec: ★ on price
     spec.set_fields(b, fields, "user")
     eff, sug = spec.effective(b)
     sp = spec.pricing_spec(eff)

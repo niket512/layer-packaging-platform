@@ -120,7 +120,7 @@ class Cartons(unittest.TestCase):
         g = gen("0886")
         self.assertEqual((g["joints"], g["lock_bottom"]), (1, True))
         self.assertGreater(g["perf_m"], 0)                       # tear zip
-        self.assertEqual(g["cutouts"], 1)                        # slot for the bottom tab
+        self.assertEqual(g["slots"], 1)                        # slot for the bottom tab
         self.assertEqual(len(panels(g, "Seal flap")), 1)
         self.assertEqual(len(panels(g, "Inner flap")), 1)
         deepest = max(p[3] for p in panels(g, "Lock flap"))
