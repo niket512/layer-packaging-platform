@@ -21,9 +21,9 @@ const light = url => url.replace(/=w320-h320-c$/, '=w320-h320-c-rw-l75');
 export const shotsOf = m => m.photos ? `<div class="shots">${m.photos.map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}${p.by ? ` · Photo: ${esc(p.by)}, Google Maps` : ''}"><img src="${esc(light(p.small || p.url))}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>`).join('')}</div>` : '';
 /* what is known of them; what isn't is left off */
 export function facts(m, moq, p) {
-  const stat = (label, value, note = '') => `<div><dt>${label}</dt><dd>${value}${note ? ` <i>${note}</i>` : ''}</dd></div>`;
+  const stat = (label, value, note = '', cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}${note ? ` <i>${note}</i>` : ''}</dd></div>`;
   const lead = p?.lead_days ? `${Math.ceil(p.lead_days)} days` : days(m.lead);
-  return `<dl class="facts">${m.rating ? stat('Google rating', m.rating, `/5 (${fmt(m.reviews)})`) : ''}
+  return `<dl class="facts">${m.rating ? stat('Google rating', m.rating, `/5 (${fmt(m.reviews)})`, 'rate') : ''}
     ${moq ? stat('Min order', fmt(moq.v), moq.stated ? '' : 'est.') : ''}
     ${lead === 'Ask' ? '' : stat('Lead time', lead.replace(' est.', ''), p?.lead_days || m.lead.stated ? '' : 'est.')}</dl>`;
 }

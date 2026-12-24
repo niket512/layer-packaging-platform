@@ -36,7 +36,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .home-brand { display: none; margin-left: auto; }
 .sp-app.slim[data-view=home] .home-brand { display: block; }
 [data-view=home] .bar b { flex: 0; }
-.hero { display: grid; justify-items: center; gap: 12px; padding: 6vh 16px 0; text-align: center; }
+.hero { display: grid; justify-items: center; gap: 12px; padding: 3vh 16px 0; text-align: center; }
 .hero h1 { margin: 0; font-size: clamp(26px, 3vw, 38px); font-weight: 700; letter-spacing: -.02em; line-height: 1.15; text-wrap: balance; }
 .hero .promise { margin: 0; font-size: 15px; }
 .quote-btn { display: inline-block; padding: 11px 26px; font-size: 15px; text-decoration: none; }
@@ -117,6 +117,15 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   [data-view=home] .home-brand { display: block; }
   #peek .cap, #peek .cats, #peek .has { display: none; }      /* in the profile: WhatsApp shows without a scroll */
 }
+/* the photos make one strip of the same height, whether a maker has three, two or one */
+.sp-app .makers .shots, .profile .makers .shots { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+.shots a:first-child:nth-last-child(2) img, .shots a:first-child:nth-last-child(2) ~ a img { aspect-ratio: 3 / 2; }
+.shots a:only-child img { aspect-ratio: 3; object-fit: contain; }       /* the whole photo: cropped this wide, the box is lost */
+.sp-app .makers .rate dd i, .profile .makers .rate dd i { display: inline; }
+/* a card with no photo shows what they're known for in its place, so it isn't bare */
+#peek li:not(:has(.shots)) .cats { display: flex; order: 1; margin-top: 0; }
+/* on a computer too the first cards' WhatsApp buttons must clear the message box; the rest is in the profile */
+@media (min-width: 900px) { #peek .cap, #peek .has { display: none; } }
 @media (prefers-reduced-motion: reduce) { .reading { animation: none; } }
 
 /* the thread: who said what, the words in one column, the cards the full width */
