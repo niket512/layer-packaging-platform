@@ -1,6 +1,6 @@
 /* /suppliers/ on top of /find/'s styles, laid out as Accio's workspace is: a side menu of makers and past searches, a home
    screen with the promise, a few makers and example rows over one box at the foot, then a thread whose replies carry what was read and the
-   makers. Also the panel that asks what's still needed */
+   makers. Also the panel that asks about the box, all of it optional */
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 .sp-app { display: grid; grid-template-columns: 240px minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
@@ -148,9 +148,6 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .ask-q .units { margin-top: 8px; }
 .ask-q .alts { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
 .ask-q .link { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 6px 0 0; }
-.ask-q.left { outline: 1.5px solid #e5686c; outline-offset: 6px; border-radius: 6px; }
-.ask-q.left > span { color: #ff8f92; }
-.ask-q.left > span::after { content: ' · needed'; }
 .more > summary { cursor: pointer; font-weight: 700; font-size: 13.5px; }
 .more > div { display: grid; gap: 14px; padding-top: 12px; }
 .more .drop summary { display: inline-block; }
