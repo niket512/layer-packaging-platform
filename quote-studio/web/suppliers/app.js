@@ -202,8 +202,15 @@ function profileBody(m, moq) {
   const d = m.details || {};
   const q = moq || m.moq;
   const list = xs => (xs || []).filter(Boolean);
+  // ply and flute: one union of what the research read and what the capability list names, shown once in Specifications
+  const isPlyOrFlute = x => /^(ply count|flute type)\b/i.test(x);
+  const valueOf = x => x.slice(x.indexOf(':') + 1);
+  const capItems = Object.values(d.making || {}).flatMap(aspects => Object.values(aspects).flat());
+  const plies = [...new Set([...String(d.ply || '').match(/\d+/g) || [], ...capItems.filter(x => /^ply count/i.test(x)).flatMap(x => valueOf(x).match(/\d+/g) || [])])].sort((x, y) => x - y);
+  const flutes = [...new Set([...String(d.flute || '').match(/\b[A-F]\b/g) || [], ...capItems.filter(x => /^flute type/i.test(x)).flatMap(x => valueOf(x).match(/\b[A-F]\b/g) || [])])].sort();
+  const dropPlyFlute = (aspect, xs) => (plies.length || flutes.length) ? xs.filter(x => !isPlyOrFlute(x)) : xs;
   const caps = Object.entries(d.making || {}).map(([fam, aspects]) => {
-    const rows = Object.entries(aspects).filter(([, xs]) => xs?.length).map(([a, xs]) => `<div><dt>${esc(a)}</dt><dd>${xs.map(x => {
+    const rows = Object.entries(aspects).map(([a, xs]) => [a, dropPlyFlute(a, xs || [])]).filter(([, xs]) => xs.length).map(([a, xs]) => `<div><dt>${esc(a)}</dt><dd>${xs.map(x => {
       const i = x.indexOf(':');
       return i > 0 && i < 40 ? `<span><small>${esc(x.slice(0, i).trim())}</small>${esc(x.slice(i + 1).trim())}</span>` : `<span>${esc(x)}</span>`;
     }).join('')}</dd></div>`).join('');
@@ -225,7 +232,7 @@ function profileBody(m, moq) {
     sectionOf('Equipment', equipment ? `<div class="rows">${equipment}</div>` : ''),
     sectionOf('Certifications', chipsOf(list(m.certs || d.certs))),
     sectionOf('Services', chipsOf(list(d.services))),
-    sectionOf('Specifications', factsOf([['GSM', d.gsm], ['Ply', d.ply], ['Flute', d.flute], ['Colours', d.colours], ['Capacity', d.capacity]])),
+    sectionOf('Specifications', factsOf([['GSM', d.gsm], ['Ply', plies.join(', ')], ['Flute', flutes.join(', ')], ['Colours', d.colours], ['Capacity', d.capacity]])),
     sectionOf('Buyer feedback', feedback ? `<div class="rows">${feedback}</div>` : ''),
     `<p class="src">From their website and public listings. Not checked on a visit.</p>`,
   ].join('');
