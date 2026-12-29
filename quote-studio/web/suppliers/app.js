@@ -67,20 +67,30 @@ const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
 /* a result: a photo when they have one, then name, place, rating, what they make, minimum order, why shown, and the actions */
 function card({ m, moq, fit, kind = filter }) {
   listed.set(m.id, { m, moq });
-  const p = leadPhoto(m, kind), types = typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types });
+  const photos = rankedPhotos(m, kind), types = typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types });
   // the card says what matches the brief; what a maker does not state is read on the profile
   const why = fit?.hits.length ? `${need.pouch ? 'Matches your pouch' : 'Matches your box'}: ${fit.hits.join(', ')}` : '';
-  return `<li>${p ? `<a class="cover" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>` : ''}
+  // a row of what the listing gives: rating, minimum order, standard certificates. A cell appears only when it has a value
+  const certs = [...new Set((m.certs || m.details?.certs || []).map(c => c.match(STD_CERT)?.[1].toUpperCase()).filter(Boolean))];
+  const kpis = [
+    m.rating ? ['Rating', `★ ${m.rating}`, m.reviews ? `${fmt(m.reviews)} reviews` : ''] : null,
+    moq ? ['Min order', `${fmt(moq.v)} ${moq.v === 1 ? 'piece' : 'pieces'}`, moq.stated ? '' : 'est.'] : null,
+    certs.length ? ['Certified', certs.join(' · '), ''] : null,
+  ].filter(Boolean);
+  // two or more photos of their work make a strip of three; one photo fills the frame
+  const media = photos.length >= 2 ? `<div class="strip">${photos.slice(0, 3).map(q => pic(q)).join('')}</div>` : photos.length ? pic(photos[0], 'cover') : '';
+  return `<li>${media}
     <div class="cbody">
-      <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div>
-        ${m.rating ? `<span class="rate">★ ${m.rating}<small> (${fmt(m.reviews)})</small></span>` : ''}</div>
+      <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div></div>
+      ${kpis.length ? `<dl class="kpis n${kpis.length}">${kpis.map(([l, v, n]) => `<div><dt>${l}</dt><dd>${esc(v)}${n ? ` <i>${esc(n)}</i>` : ''}</dd></div>`).join('')}</dl>` : ''}
       ${types.length ? `<div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>` : ''}
-      ${moq ? `<p class="moq">Min order <b>${fmt(moq.v)} ${moq.v === 1 ? 'piece' : 'pieces'}</b>${moq.stated ? '' : ' (est.)'}</p>` : ''}
       ${m.warns.length ? `<p class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</p>` : ''}
       ${why ? `<p class="why">${esc(why)}</p>` : ''}
     </div>
     <div class="card-acts">${contact(m, 'sm')}<div class="row2"><button type="button" class="btn sm${m.whatsapp ? ' ghost' : ''}" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}</div></div></li>`;
 }
+const STD_CERT = /\b(ISO|FSC|FSSAI|BRC|SEDEX|BIS|GMP|Halal)\b/i;
+const pic = (p, cls = '') => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>`;
 /* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
    The photo is a box before it's their stock, machines or building; then one that stays sharp at this size; then one of
    the kind picked */
@@ -89,10 +99,12 @@ const STOCK = /stacks? of flat|stacked|on their floor|factory floor|in their (?:
 const OF_KIND = { rigid: /rigid|magnetic|drawer/i, corrugated: /corrugat|mailer|shipping|kraft/i, carton: /(?<!shipping )carton/i };
 const large = p => /=w320-h320-c$/.test(p.small || '') ? p.small.replace(/=w320-h320-c$/, '=w720-h360-c-rw-l70')
   : /\.(?:jpe?g|webp)(?:$|\?)/i.test(p.url) ? p.url : '';            // a maker's own PNG can weigh megabytes
-function leadPhoto(m, kind) {
+/* a maker's photos, best first */
+function rankedPhotos(m, kind) {
   const rank = p => (PREMISES.test(p.shows) ? 8 : STOCK.test(p.shows) ? 4 : 0) + (large(p) ? 0 : 2) + (OF_KIND[kind]?.test(p.shows) === false ? 1 : 0);
-  return [...m.photos || []].sort((a, b) => rank(a) - rank(b))[0];
+  return [...m.photos || []].sort((a, b) => rank(a) - rank(b));
 }
+function leadPhoto(m, kind) { return rankedPhotos(m, kind)[0]; }
 function peekCard({ m, moq }) { return card({ m, moq, kind: peek }); }
 let cityFilter = '';                                  // one city at a time, or every city ('')
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR'];

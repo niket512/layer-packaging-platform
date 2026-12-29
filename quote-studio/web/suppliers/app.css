@@ -251,6 +251,15 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .cards li .cover { display: block; aspect-ratio: 3 / 2; background: var(--soft); }
 .cards li .cover { position: relative; overflow: hidden; }
 .cards li .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.cards li .strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; background: var(--line); }
+.cards li .strip a { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; background: var(--soft); }
+.cards li .strip img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cards .kpis { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.cards .kpis.n1 { grid-template-columns: minmax(0, 1fr); }
+.cards .kpis.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cards .kpis dt { font-size: 11.5px; color: var(--faint); }
+.cards .kpis dd { margin: 2px 0 0; font-size: 14px; font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+.cards .kpis dd i { font-style: normal; font-size: 11.5px; font-weight: 400; color: var(--faint); }
 .cards .cbody { padding: 14px 14px 10px; display: grid; gap: 8px; align-content: start; flex: 1; }
 .cards .ctop { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
 .cards .ctop b { display: block; font-size: 15px; line-height: 1.3; }
