@@ -9,7 +9,7 @@ import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
 import { track, trackVisit, sendNow } from '/find/track.js';
-import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows } from '/find/card.js';
+import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows, MAKES } from '/find/card.js';
 
 const HERE = 'https://studio.snaplogo.in/suppliers/';
 const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
@@ -53,6 +53,7 @@ const store = (k, v) => {
 let tasks = store('suppliers.tasks') || [], task = null, turns = [];
 let reading = false, visit = 0, shown = 9;
 let contacted = store('suppliers.contacted') || [];
+let compare = kept('suppliers.compare') || [];        // makers picked to compare side by side, up to four
 
 /* ---------- the makers in a reply ---------- */
 const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}WhatsApp</button>`
@@ -63,8 +64,8 @@ function card({ m, moq, fit }) {
   return `<li>${whoHead(m)}
     ${shotsOf(m)}
     ${cardBody(m, moq, typesOf(m, { types: kindTypes() }))}
-    ${fit?.hits.length ? `<p class="small muted fit">Matches your box: ${esc(fit.hits.join(', '))}</p>` : ''}
-    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${portfolioLink(m)}${contact(m)}</div></li>`;
+    ${fit && (fit.hits.length || fit.misses.length) ? `<p class="small muted fit">${esc(fitLine(fit))}</p>` : ''}
+    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}${portfolioLink(m)}${contact(m)}</div></li>`;
 }
 /* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
    The photo is a box before it's their stock, machines or building; then one that stays sharp at this size; then one of
@@ -87,7 +88,7 @@ function peekCard({ m, moq }) {
     <div class="who-line"><b>${nameLink(m)}</b>${m.rating ? `<span>★ ${m.rating} (${fmt(m.reviews)})</span>` : ''}</div>
     ${line ? `<span class="line">${line}</span>` : ''}
     ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
-    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${portfolioLink(m)}${contact(m)}</div></li>`;
+    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}${portfolioLink(m)}${contact(m)}</div></li>`;
 }
 const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
 const wordFor = kind => kind === 'all' ? 'box' : kind === 'carton' ? 'mono carton' : `${KINDS[kind].label.toLowerCase()} box`;
@@ -105,8 +106,8 @@ function evidence(m, keys, families) {
 /* what this maker's listing says for the box being asked about, and how many points that is */
 function fitOf(m, kind) {
   const families = kind === 'all' ? Object.values(FAMILY) : [FAMILY[kind]];
-  const hits = []; let pts = 0;
-  const check = (label, keys, fams = families) => { const s = evidence(m, keys, fams); if (s) { pts += s; hits.push(s === 2 ? label : `${label} (likely)`); } };
+  const hits = [], misses = []; let pts = 0;
+  const check = (label, keys, fams = families) => { const s = evidence(m, keys, fams); if (s) { pts += s; hits.push(s === 2 ? label : `${label} (likely)`); } else misses.push(label); };
   const d = DESIGN_KEY[need.design];
   if (d) check(d[2], [d[1]], [d[0]]);
   if (need.print === 'full' || need.print === 'logo') check(need.print === 'full' ? 'full-colour print' : 'logo print', PRINT_KEYS);
@@ -123,7 +124,14 @@ function fitOf(m, kind) {
     if (/flat-?bottom|box pouch|gusset/.test(w)) check('flat-bottom', ['flat_bottom'], ['pouch']);
     if (/foil|barrier/.test(w)) check('foil barrier', ['alu_foil', 'high_barrier'], ['pouch']);
   }
-  return { pts, hits };
+  return { pts, hits, misses };
+}
+/* why a maker is shown: what their listing says for what was asked, and what it does not say */
+function fitLine(fit) {
+  const bits = [];
+  if (fit.hits.length) bits.push(`${need.pouch ? 'Matches your pouch' : 'Matches your box'}: ${fit.hits.join(', ')}`);
+  if (fit.misses.length) bits.push(`Not stated on their listing: ${fit.misses.join(', ')}`);
+  return bits.join('. ');
 }
 /* the list for this kind: a stated minimum above the quantity hides a maker; the rest, the most evidence first, the draw within each */
 /* a search that names no box type has no makers to show: the list stays empty instead of an unranked draw */
@@ -145,6 +153,7 @@ function drawList() {
     : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
   $('list').innerHTML = fits.slice(0, shown).map(card).join('');
   $('more').innerHTML = fits.length > shown ? `<button type="button" class="pill" data-act="more">View more manufacturers ›</button>` : '';
+  drawCompare();
   if (fits.length && !words && !told.has(filter)) {                 // for the admin page: listed once a visit
     told.add(filter);
     track('find_shown', { ids: fits.map(f => f.m.id), quoting: [], box_no: filter, box: filter === 'all' ? '' : KINDS[filter].label });
@@ -165,6 +174,50 @@ function detailsOf(m) {
     Object.entries(aspects).map(([a, xs]) => [`${fam} · ${a}`, xs.map(esc).join('<br>')]));
   const out = [...rows, ...making].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('');
   return out ? `<h3 class="sec">Details</h3><dl class="rows details">${out}</dl><p class="small muted">From their website and listings. Not checked on a visit.</p>` : '';
+}
+/* ---------- compare: up to four makers side by side, from the list ---------- */
+const compareBtn = m => `<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}" aria-pressed="${compare.includes(m.id)}">${compare.includes(m.id) ? 'Added' : 'Compare'}</button>`;
+function toggleCompare(v) {
+  const id = +v;
+  compare = compare.includes(id) ? compare.filter(x => x !== id) : [...compare, id].slice(-4);
+  kept('suppliers.compare', compare);
+  drawCompare(); drawList();
+  if ($('compare').open) compare.length < 2 ? $('compare').close() : showCompare();
+}
+function drawCompare() {
+  const bar = $('cmpbar');
+  if (!bar) return;
+  bar.hidden = compare.length === 0;
+  $('cmpcount').textContent = `${compare.length} maker${compare.length === 1 ? '' : 's'} to compare`;
+  $('cmpgo').disabled = compare.length < 2;
+}
+function showCompare() {
+  const rows = compare.map(id => listed.get(id)?.m || maker(id)).filter(Boolean);
+  if (rows.length < 2) return toast('Add at least two makers to compare');
+  const hasPouch = m => Object.keys(m.caps || {}).length && [...(m.caps.Y || []), ...(m.caps.M || [])].some(k => k.startsWith('pouch.'));
+  const moqOf = m => { const f = listed.get(m.id)?.moq || m.moq; return f?.v != null ? `${fmt(f.v)}${f.stated ? '' : ' (est.)'}` : 'Not stated'; };
+  const lines = [
+    ['Area', m => [m.city, m.area].filter(Boolean).join(' · ') || '—'],
+    ['Makes', m => Object.keys(m.types).map(MAKES).join(', ') || (hasPouch(m) ? 'Pouches' : '—')],
+    ['Why shown', m => fitLine(fitOf(m, filter)) || '—'],
+    ['Min order', moqOf],
+    ['Lead time', m => days(m.lead)],
+    ['Samples', m => m.samples || m.details?.samples || '—'],
+    ['Design help', m => m.design || '—'],
+    ['Delivery', m => m.delivery || '—'],
+    ['Certificates', m => (m.certs || m.details?.certs || []).join(', ') || '—'],
+    ['Machines', m => (m.machines || m.details?.machines || []).slice(0, 5).join(' · ') || '—'],
+    ['Since', m => m.since || '—'],
+    ['Google rating', m => m.rating ? `${m.rating}/5 (${fmt(m.reviews)})` : '—'],
+  ];
+  const head = rows.map(m => `<th scope="col"><b>${nameLink(m)}</b></th>`).join('');
+  const body = lines.map(([k, f]) => `<tr><th scope="row">${k}</th>${rows.map(m => `<td>${esc(f(m))}</td>`).join('')}</tr>`).join('');
+  const acts = rows.map(m => `<td><div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${contact(m)}<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}">Remove</button></div></td>`).join('');
+  $('compare').innerHTML = `<div class="cmp-wrap"><button type="button" class="prof-x" data-act="closeCompare" aria-label="Close">✕</button>
+    <h2>Compare ${rows.length} makers</h2>
+    <div class="cmp-scroll"><table class="cmp"><thead><tr><td></td>${head}</tr></thead><tbody>${body}<tr><th scope="row"></th>${acts}</tr></tbody></table></div>
+    <p class="small muted">From their website and listings. Not checked on a visit.</p></div>`;
+  if (!$('compare').open) $('compare').showModal();
 }
 function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
@@ -357,7 +410,7 @@ const KIND_ART = { rigid: [{ r: 'rigid', kind: 'lid', lidDepth: 0.3 }, [2, 1.5, 
   carton: [{ r: 'carton', seam: true }, [1, 1, 2.6]] };
 let peek = 'all';
 const TRIES = {
-  all: ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '500 rigid magnetic boxes'],
+  all: ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '1,000 matte pouches with zipper', '500 rigid magnetic boxes'],
   rigid: ['500 rigid magnetic boxes', '300 rigid boxes, 30 × 20 × 8 cm, full colour'],
   corrugated: ['1,000 corrugated mailer boxes, full colour', '500 corrugated shipping boxes, 12 × 9 × 4 in'],
   carton: ['2,000 mono cartons, logo only', '1,000 tuck-end mono cartons, full colour, matte'],
@@ -548,6 +601,10 @@ const ACT = {
   more: () => { shown += 12; drawList(); },
   profile: v => showProfile(+v),
   closeProfile: () => $('profile').close(),
+  compare: v => toggleCompare(v),
+  openCompare: () => showCompare(),
+  closeCompare: () => $('compare').close(),
+  clearCompare: () => { compare = []; kept('suppliers.compare', compare); drawCompare(); drawList(); $('compare').close(); },
   ask: v => ask(+v),
   closeAsk: () => $('need').close(),
   made: v => { need.made = v; need.design = null; allDesigns = false; redraw(); },

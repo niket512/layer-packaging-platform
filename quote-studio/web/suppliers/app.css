@@ -185,3 +185,19 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 @media (max-width: 640px) {
   .sheet-ask { width: 100vw; max-width: 100vw; height: auto; max-height: 92dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; }
 }
+
+/* compare: the bar under the list and the side-by-side table */
+.cmp-bar { position: sticky; bottom: 0; z-index: 7; display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: var(--rail); border-top: 1px solid var(--line); }
+.cmp-bar[hidden] { display: none; }
+.cmp-bar #cmpcount { flex: 1; font-size: 14px; }
+.compare { width: min(980px, 96vw); max-height: 90vh; padding: 0; border: 1px solid var(--line); border-radius: 16px; background: var(--bg); color: var(--ink); }
+.compare::backdrop { background: rgba(0, 0, 0, .6); }
+.cmp-wrap { position: relative; padding: 22px; }
+.cmp-wrap h2 { margin: 0 0 14px; font-size: 18px; }
+.cmp-wrap .prof-x { position: absolute; top: 14px; right: 14px; }
+.cmp-scroll { overflow-x: auto; }
+.cmp { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cmp th, .cmp td { vertical-align: top; text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); min-width: 150px; }
+.cmp thead th { font-size: 14px; }
+.cmp tbody th { color: var(--faint); font-weight: 500; min-width: 120px; width: 130px; }
+.cmp .mk-acts { flex-wrap: wrap; }
