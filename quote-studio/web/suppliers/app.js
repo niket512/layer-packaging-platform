@@ -217,7 +217,7 @@ function closestRows(anyCity) {
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
 const debugQuery = () => wordsOnly() ? `<p class="muted debug">Retrieval query: “${esc(briefText())}”</p>` : '';
 function briefText() {
-  if (wordsOnly()) { const t = lastTyped(); return t.understood?.enriched || t.you; }   // their words, as the AI put them for makers
+  if (wordsOnly()) { const t = lastTyped(); return t.understood?.query || t.you; }   // the box types and what they hold, as the AI wrote them for makers
   const d = ready?.designs.find(x => x.code === need.design);
   const said = turns.map(t => t.you).filter(Boolean).join('. ');
   return [need.pouch ? 'Pouches' : need.made && KINDS[need.made].label, d?.name, +need.qty >= 1 && `${fmt(+need.qty)} pieces`,
