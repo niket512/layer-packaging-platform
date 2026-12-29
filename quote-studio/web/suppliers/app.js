@@ -60,9 +60,9 @@ const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn
   : m.phone ? `<a class="btn ${sm} ghost" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
 const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
 /* a result: a photo when they have one, then name, place, rating, what they make, minimum order, why shown, and the actions */
-function card({ m, moq, fit }) {
+function card({ m, moq, fit, kind = filter }) {
   listed.set(m.id, { m, moq });
-  const p = leadPhoto(m, filter), types = typesOf(m, { types: kindTypes() }), has = offers(m);
+  const p = leadPhoto(m, kind), types = typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types }), has = offers(m);
   const why = fit && (fit.hits.length || fit.misses.length) ? fitLine(fit) : '';
   return `<li>${p ? `<a class="cover" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>` : ''}
     <div class="cbody">
@@ -74,7 +74,7 @@ function card({ m, moq, fit }) {
       ${m.warns.length ? `<p class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</p>` : ''}
       ${why ? `<p class="why">${esc(why)}</p>` : ''}
     </div>
-    <div class="card-acts">${contact(m, 'sm')}<div class="row2"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}</div></div></li>`;
+    <div class="card-acts">${contact(m, 'sm')}<div class="row2"><button type="button" class="btn sm${m.whatsapp ? ' ghost' : ''}" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}</div></div></li>`;
 }
 /* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
    The photo is a box before it's their stock, machines or building; then one that stays sharp at this size; then one of
@@ -88,17 +88,7 @@ function leadPhoto(m, kind) {
   const rank = p => (PREMISES.test(p.shows) ? 8 : STOCK.test(p.shows) ? 4 : 0) + (large(p) ? 0 : 2) + (OF_KIND[kind]?.test(p.shows) === false ? 1 : 0);
   return [...m.photos || []].sort((a, b) => rank(a) - rank(b))[0];
 }
-function peekCard({ m, moq }) {
-  listed.set(m.id, { m, moq });
-  const p = leadPhoto(m, peek), lead = days(m.lead), types = typesOf(m, { types: peek === 'all' ? [] : KINDS[peek].types });
-  const line = [moq && `Min ${fmt(moq.v)}${moq.stated ? '' : ' est.'}`, lead !== 'Ask' && lead].filter(Boolean).join(' · ');
-  return `<li>${p ? `<div class="shots"><a href="${esc(p.url)}" title="${esc(p.shows)}${p.by ? ` · Photo: ${esc(p.by)}, Google Maps` : ''}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a></div>`
-      : cardBody(m, moq, types).match(/<div class="cats">.*?<\/div>/s)?.[0] || ''}
-    <div class="who-line"><b>${nameLink(m)}</b>${m.rating ? `<span>★ ${m.rating} (${fmt(m.reviews)})</span>` : ''}</div>
-    ${line ? `<span class="line">${line}</span>` : ''}
-    ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
-    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}${portfolioLink(m)}${contact(m)}</div></li>`;
-}
+function peekCard({ m, moq }) { return card({ m, moq, kind: peek }); }
 let cityFilter = '';                                  // one city at a time, or every city ('')
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR'];
 const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
@@ -474,7 +464,7 @@ function draw() {
     const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
       <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${reply(t, last)}</div>
-      ${last && !t.busy ? `<div class="cities" id="cities"></div><ol class="makers" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
+      ${last && !t.busy ? `<div class="cities" id="cities"></div><ol class="makers cards" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
   }).join('');
   drawList();
   document.querySelector('#composer .send').disabled = reading;
