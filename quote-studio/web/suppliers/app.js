@@ -432,8 +432,25 @@ function known() {
     sizeOk() && `${need.size.join(' × ')} ${need.unit} inside`, need.print && PRINTS[need.print], need.made === 'corrugated' && need.ply && `${need.ply}-ply`,
     ...finish, need.usage && USED[need.usage]].filter(Boolean));
 }
+/* what each box kind is, and what to ask for next; shown under the box's result */
+const TALK = {
+  rigid: { about: 'Rigid boxes are sturdy, lidded boxes for gifts, cosmetics and premium products.',
+    ahead: 'Next, tell me the style (magnetic book, drawer, lid and base), the wrap (printed art paper or textured) and the quantity.' },
+  corrugated: { about: 'Corrugated boxes are the strong shipping cartons, mailers and e-commerce boxes.',
+    ahead: 'Next, tell me the board (3, 5 or 7 ply), the print and the quantity.' },
+  carton: { about: 'Mono cartons are printed folding boxes for retail packs, cosmetics and food.',
+    ahead: 'Next, tell me the board (duplex or FBB), the finish and the quantity.' },
+};
 function reply(t, last) {
   if (t.busy) return '<p class="reading">Reading…</p>';
+  const talk = last && need.made && TALK[need.made];      // a box kind: say what it is, what the list holds, and what to tell us next
+  if (talk) {
+    const n = matching(need.made, true).length;
+    const label = KINDS[need.made].label.toLowerCase();
+    const count = n ? `${fmt(n)} makers in Bengaluru, Mumbai and Delhi NCR cover ${label} boxes, so the list below is ranked for your brief.`
+      : `No maker in our list covers ${label} boxes at this quantity yet.`;
+    return `<p>${esc(talk.about)}</p><p>${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
+  }
   const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
   const box = last ? known() : '';
   let words = t.failed || (!nothing ? '' : box || !last ? 'Nothing new in that.'
