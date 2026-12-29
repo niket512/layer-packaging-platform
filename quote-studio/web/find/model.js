@@ -6,8 +6,10 @@ export const fmt = n => Math.round(n).toLocaleString('en-IN');
 export const day = n => new Date(Date.now() + n * 864e5).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
 export const cm = d => d.map(v => +(v / 10).toFixed(1)).join(' × ') + ' cm';
 
+/* the same visitor id the tracker keeps (snaplogo.anon), so the AI caps count each visitor, not each shared IP address */
+const visitorHeader = () => { try { const v = localStorage.getItem('snaplogo.anon'); return v ? { 'X-Anon-Id': v } : {}; } catch { return {}; } };
 async function call(path, body) {
-  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined);
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...visitorHeader() }, body: JSON.stringify(body) } : { headers: visitorHeader() });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || `The server said ${r.status}`);
   return d;
