@@ -174,12 +174,14 @@ function drawCities(kind) {
 }
 function drawList() {
   if (!$('list')) return;
+  if (filter !== 'all' && !KINDS[filter]) filter = 'all';      // a saved task with a kind we no longer list shows every maker
   const words = find.trim().toLowerCase();
   drawCities(filter);
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
   $('count').textContent = fits.length ? named(filter, fits.length)
     : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
-  $('list').innerHTML = fits.slice(0, shown).map(card).join('');
+  // one listing that cannot be drawn leaves itself out; the others still show
+  $('list').innerHTML = fits.slice(0, shown).map(x => { try { return card(x); } catch (e) { console.error('maker card', e); return ''; } }).join('');
   $('more').innerHTML = fits.length > shown ? `<button type="button" class="pill" data-act="more">View more manufacturers ›</button>` : '';
   drawCompare();
   if (fits.length && !words && !told.has(filter)) {                 // for the admin page: listed once a visit
