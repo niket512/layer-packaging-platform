@@ -9,7 +9,7 @@ import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
 import { track, trackVisit, sendNow } from '/find/track.js';
-import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows, MAKES } from '/find/card.js';
+import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows, MAKES, initials } from '/find/card.js';
 
 const HERE = 'https://studio.snaplogo.in/suppliers/';
 const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
@@ -178,35 +178,56 @@ function drawList() {
   }
 }
 
-/* the profile: what decides a shortlist first, then what they make, as sections that scan */
-const splitPair = x => { const i = x.indexOf(':'); return i > 0 && i < 40 ? [x.slice(0, i).trim(), x.slice(i + 1).trim()] : ['', x.trim()]; };
+/* the profile: a header with the decision facts, then only the sections the listing actually supports.
+   Nothing is shown under a heading unless the data has something to say there. */
+const cleanAbout = t => {
+  const parts = String(t || '').split(' | ').map(x => x.trim().replace(/^(yes|no)[.!]\s*/i, '')).filter(x => x.split(/\s+/).length >= 4);
+  return [...new Set(parts)].join(' ');
+};
+const chipsOf = xs => xs.length ? `<div class="chips">${xs.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
+const sectionOf = (title, inner) => inner ? `<section class="psec"><h3>${esc(title)}</h3>${inner}</section>` : '';
+const factsOf = pairs => { const ok = pairs.filter(([, v]) => v); return ok.length ? `<dl class="facts">${ok.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
+
+function heroOf(m, moq) {
+  const meta = [m.city || m.area, m.since && `Since ${m.since}`, m.rating && `★ ${m.rating}${m.reviews ? ` · ${fmt(m.reviews)} reviews` : ''}`].filter(Boolean);
+  const types = Object.keys(m.types || {}).map(MAKES);
+  return `<div class="phero">
+    <span class="logo" aria-hidden="true">${esc(initials(m.name))}</span>
+    <div class="phero-main"><h2>${nameLink(m)}</h2>${meta.length ? `<p class="sub">${meta.map(esc).join(' · ')}</p>` : ''}${chipsOf(types)}</div>
+    <div class="phero-acts">${compareBtn(m)}${contact(m)}${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button></div>
+  </div>`;
+}
+
 function profileBody(m, moq) {
   const d = m.details || {};
+  const q = moq || m.moq;
   const list = xs => (xs || []).filter(Boolean);
-  const tiles = pairs => { const ok = pairs.filter(([, v]) => v); return ok.length >= 2 ? `<dl class="tiles">${ok.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
-  const chips = xs => xs.length ? `<div class="chips">${xs.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
-  const sec = (title, inner) => inner ? `<section class="psec"><h3>${title}</h3>${inner}</section>` : '';
-  const lead = days(m.lead);
-  const offers = list([m.design && 'Design help', m.samples && 'Samples', m.delivery && 'Delivery']);
-  const caps = Object.entries(d.making || {}).map(([fam, aspects]) => `<div class="capfam"><h4>${esc(fam)}</h4><dl class="caps">${
-    Object.entries(aspects).map(([a, xs]) => `<div><dt>${esc(a)}</dt><dd>${xs.map(x => {
-      const [k, v] = splitPair(x);
-      return k ? `<span><small>${esc(k)}</small>${esc(v)}</span>` : `<span>${esc(v)}</span>`;
-    }).join('')}</dd></div>`).join('')}</dl></div>`).join('');
-  const reviews = [m.praise, m.complaints].filter(Boolean).map(t => `<p class="about">${esc(t)}</p>`);
-  if (m.warns?.length) reviews.push(`<p class="small muted">Buyers warn about: ${esc(m.warns.join(', ').toLowerCase())}</p>`);
+  const caps = Object.entries(d.making || {}).map(([fam, aspects]) => {
+    const rows = Object.entries(aspects).filter(([, xs]) => xs?.length).map(([a, xs]) => `<div><dt>${esc(a)}</dt><dd>${xs.map(x => {
+      const i = x.indexOf(':');
+      return i > 0 && i < 40 ? `<span><small>${esc(x.slice(0, i).trim())}</small>${esc(x.slice(i + 1).trim())}</span>` : `<span>${esc(x)}</span>`;
+    }).join('')}</dd></div>`).join('');
+    return rows ? `<div class="capfam"><h4>${esc(fam)}</h4><dl class="caps">${rows}</dl></div>` : '';
+  }).filter(Boolean).join('');
+  const about = cleanAbout(d.about);
+  const equipment = [list(m.machines || d.machines).length && `<div class="row"><dt>Machines</dt><dd>${chipsOf(list(m.machines || d.machines))}</dd></div>`,
+    list(d.finishes).length && `<div class="row"><dt>Finishes</dt><dd>${chipsOf(list(d.finishes))}</dd></div>`].filter(Boolean).join('');
+  const none = t => !t || /^none\b/i.test(String(t).trim());
+  const feedback = [!none(m.praise) && `<div class="row"><dt>Praised for</dt><dd>${esc(m.praise)}</dd></div>`,
+    !none(m.complaints) && `<div class="row"><dt>Complaints</dt><dd>${esc(m.complaints)}</dd></div>`,
+    m.warns?.length && `<div class="row"><dt>Watch for</dt><dd>${chipsOf(m.warns)}</dd></div>`].filter(Boolean).join('');
   return [
-    tiles([['Min order', moq?.v != null ? `${fmt(moq.v)}${moq.stated ? '' : ' (est.)'}` : ''], ['Lead time', lead !== 'Ask' ? lead : ''],
-      ['Turnaround', d.turnaround], ['Google rating', m.rating ? `${m.rating} / 5 (${fmt(m.reviews)} reviews)` : ''], ['Staff', d.staff], ['Since', m.since]]),
-    sec('About', d.about ? `<p class="about">${esc(d.about)}</p>` : ''),
-    sec('Makes', chips(Object.keys(m.types || {}).map(MAKES))),
-    sec('Capabilities', caps ? `<div class="capgrid">${caps}</div>` : ''),
-    sec('Products', chips(list(d.products))),
-    sec('Machines and finishes', chips([...list(m.machines || d.machines), ...list(d.finishes)])),
-    sec('Certifications and services', chips([...list(m.certs || d.certs), ...list(d.services), ...offers])),
-    sec('Specs', tiles([['GSM', d.gsm], ['Ply', d.ply], ['Flute', d.flute], ['Colours', d.colours], ['Capacity', d.capacity]])),
-    sec('Buyer reviews', reviews.join('')),
-    `<p class="small muted src">From their website and listings. Not checked on a visit.</p>`,
+    factsOf([['Minimum order', q?.v != null ? `${fmt(q.v)} ${q.v === 1 ? 'piece' : 'pieces'}${q.stated ? '' : ' (estimated)'}` : ''], ['Turnaround', d.turnaround], ['Staff', d.staff],
+      ['Delivery', m.delivery], ['Samples', m.samples], ['Design', m.design]]),
+    sectionOf('About', about ? `<p class="about">${esc(about)}</p>` : ''),
+    sectionOf('Capabilities', caps ? `<div class="capgrid">${caps}</div>` : ''),
+    sectionOf('Products', chipsOf(list(d.products))),
+    sectionOf('Equipment', equipment ? `<div class="rows">${equipment}</div>` : ''),
+    sectionOf('Certifications', chipsOf(list(m.certs || d.certs))),
+    sectionOf('Services', chipsOf(list(d.services))),
+    sectionOf('Specifications', factsOf([['GSM', d.gsm], ['Ply', d.ply], ['Flute', d.flute], ['Colours', d.colours], ['Capacity', d.capacity]])),
+    sectionOf('Buyer feedback', feedback ? `<div class="rows">${feedback}</div>` : ''),
+    `<p class="src">From their website and public listings. Not checked on a visit.</p>`,
   ].join('');
 }
 
@@ -273,10 +294,9 @@ function showProfile(id) {
   box.onscroll = () => box.querySelector('.prof-top')?.classList.toggle('on', box.scrollTop > 180);
   box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
     <div class="prof-top"><b>${esc(m.name)}</b>${compareBtn(m)}<button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
-    <div class="phero">${whoHead(m)}<div class="phero-acts">${contact(m)}${compareBtn(m)}</div></div>
+    ${heroOf(m, moq)}
     ${shotsOf(m)}
-    ${profileBody(m, moq)}
-    <div class="mk-acts">${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button>${portfolioLink(m)}${contact(m)}</div></div></div>`;
+    ${profileBody(m, moq)}</div></div>`;
   box.showModal(); box.scrollTop = 0;
   setMakerParam(m);
 }
