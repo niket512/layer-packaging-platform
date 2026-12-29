@@ -449,7 +449,7 @@ function reply(t, last) {
     const label = KINDS[need.made].label.toLowerCase();
     const count = n ? `${fmt(n)} makers in Bengaluru, Mumbai and Delhi NCR cover ${label} boxes, so the list below is ranked for your brief.`
       : `No maker in our list covers ${label} boxes at this quantity yet.`;
-    return `<p>${esc(talk.about)}</p><p>${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
+    return `<p>${esc(talk.about)} ${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
   }
   const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
   const box = last ? known() : '';
