@@ -5,7 +5,7 @@
 import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
 import { $, fmt, loadCatalog, readFiles, readText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
-import { typesFor, loadMakers, findMakers, maker, recordContact } from '/find/directory.js';
+import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
 import { track, trackVisit, sendNow } from '/find/track.js';
@@ -27,6 +27,8 @@ const FINISH_WORDS = { matte_lam: 'matte', gloss_lam: 'gloss', varnish: 'varnish
 const DESIGN_KEY = { TUCK: ['mono_carton', 'tuck_end', 'tuck-end'], WINDOW: ['mono_carton', 'window', 'window carton'],
   '0427': ['corrugated', 'mailer', 'mailer'], '0201': ['corrugated', 'rsc', 'shipping carton'], '0300': ['rigid', 'lid_base', 'lid and base'],
   'R-BOOK': ['rigid', 'book_magnetic', 'magnetic book box'], '0509': ['rigid', 'drawer', 'drawer box'] };
+/* a pouch in what they typed or a file's reading: searched on the pouch capabilities, not the box types */
+const POUCH = /pouch|sachet|doypack|doy pack|stand-?up bag/i;
 const MAX_FILES = 4;
 
 const kept = (k, v) => {
@@ -40,7 +42,7 @@ const turn = id => [...`${id}:${seed}`].reduce((h, c) => Math.imul(h ^ c.charCod
 
 const asked = new URLSearchParams(location.search).get('made');
 let filter = 'all', find = '';
-const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '', city: null };
+const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '', city: null, pouch: '' };
 const need = structuredClone(BLANK);
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
 const listed = new Map(), told = new Set();
@@ -89,7 +91,8 @@ function peekCard({ m, moq }) {
 }
 const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
 const wordFor = kind => kind === 'all' ? 'box' : kind === 'carton' ? 'mono carton' : `${KINDS[kind].label.toLowerCase()} box`;
-const named = (kind, n) => `${n} ${wordFor(kind)} manufacturer${n === 1 ? '' : 's'} ${AREA}`;
+const named = (kind, n) => need.pouch ? `${n} pouch manufacturer${n === 1 ? '' : 's'} ${AREA}`
+  : `${n} ${wordFor(kind)} manufacturer${n === 1 ? '' : 's'} ${AREA}`;
 /* the evidence a listing gives for these keys: 2 = stated, 1 = likely (from their site or what they list), 0 = none */
 function evidence(m, keys, families) {
   let best = 0;
@@ -111,19 +114,35 @@ function fitOf(m, kind) {
   for (const x of need.extras) if (FINISH_KEYS[x]) check(FINISH_WORDS[x], FINISH_KEYS[x]);
   if (need.ply && families.includes('corrugated')) check(`${need.ply}-ply`, [`ply_${need.ply}`], ['corrugated']);
   if (need.city && m.city === need.city) { pts += 1; hits.push(`in ${need.city}`); }
+  if (need.pouch) {
+    const w = need.pouch;
+    if (/zip|resealab/.test(w)) check('zipper', ['zipper'], ['pouch']);
+    if (/matt?e/.test(w)) check('matte finish', ['matte_gloss'], ['pouch']);
+    if (/stand-?up|doypack|doy pack/.test(w)) check('stand-up', ['stand_up'], ['pouch']);
+    if (/spout/.test(w)) check('spout', ['spout'], ['pouch']);
+    if (/flat-?bottom|box pouch|gusset/.test(w)) check('flat-bottom', ['flat_bottom'], ['pouch']);
+    if (/foil|barrier/.test(w)) check('foil barrier', ['alu_foil', 'high_barrier'], ['pouch']);
+  }
   return { pts, hits };
 }
 /* the list for this kind: a stated minimum above the quantity hides a maker; the rest, the most evidence first, the draw within each */
+/* a search that names no box type has no makers to show: the list stays empty instead of an unranked draw */
+const nameless = () => turns.some(t => !t.busy) && !need.made && !need.design && !need.pouch;
+/* every maker with a pouch capability on its listing, whatever box types it makes */
+const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M || [])].some(k => k.startsWith('pouch.')))
+  .map(m => ({ m, moq: m.moq || null })).sort((a, b) => turn(a.m.id) - turn(b.m.id));
 function matching(kind) {
+  if (nameless()) return [];
   const qty = +need.qty;
-  return fitting(kind).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
+  return (need.pouch ? pouchRows() : fitting(kind)).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
     .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => b.fit.pts - a.fit.pts);
 }
 function drawList() {
   if (!$('list')) return;
   const words = find.trim().toLowerCase();
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
-  $('count').textContent = fits.length ? named(filter, fits.length) : 'No manufacturer by that name or area.';
+  $('count').textContent = fits.length ? named(filter, fits.length)
+    : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
   $('list').innerHTML = fits.slice(0, shown).map(card).join('');
   $('more').innerHTML = fits.length > shown ? `<button type="button" class="pill" data-act="more">View more manufacturers ›</button>` : '';
   if (fits.length && !words && !told.has(filter)) {                 // for the admin page: listed once a visit
@@ -209,6 +228,8 @@ async function hear(text, list) {
   if (at !== visit) return;                                // they moved to another task meanwhile
   turn_.busy = false; reading = false;
   if (need.made) filter = need.made;
+  const said_ = `${text} ${turn_.what || ''}`;
+  if (at === visit) need.pouch = POUCH.test(said_) ? said_.toLowerCase() : need.made || need.design ? '' : need.pouch;
   keep(); draw(); toLast();
 }
 

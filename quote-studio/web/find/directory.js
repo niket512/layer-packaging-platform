@@ -8,6 +8,7 @@ export const PAGE = 'https://snaplogo.in/lp/box-makers';
 export const HERE = 'https://studio.snaplogo.in/find/';          // what a message to a maker says they came from
 let makers = [];
 export const count = () => makers.length;
+export const every = () => makers;
 export const maker = id => makers.find(m => m.id === id);
 export async function loadMakers(url = '/find/makers.json') {
   makers = (await (await fetch(url)).json()).makers;
