@@ -178,21 +178,38 @@ function drawList() {
   }
 }
 
-/* what the research and their website say beyond the box types; marked as not checked on a visit */
-function detailsOf(m) {
-  const d = m.details;
-  if (!d) return '';
-  const rows = [['About', d.about && esc(d.about)], ['Staff', d.staff && esc(d.staff)], ['Turnaround', d.turnaround && esc(d.turnaround)],
-    ['Capacity', d.capacity && esc(d.capacity)], ['Products', d.products?.map(esc).join(' · ')],
-    ['Machines', !m.machines && d.machines?.map(esc).join(' · ')], ['Finishes', d.finishes?.map(esc).join(' · ')],
-    ['Services', d.services?.map(esc).join(' · ')], ['Certificates', !m.certs && d.certs?.map(esc).join(' · ')],
-    ['Specs', [d.gsm && `GSM ${esc(d.gsm)}`, d.ply && `ply ${esc(d.ply)}`, d.flute && `flute ${esc(d.flute)}`, d.colours && `${esc(d.colours)} colours`].filter(Boolean).join(' · ')],
-    ['Catalogue', d.catalogue?.map(esc).join(' · ')]].filter(([, v]) => v);
-  const making = Object.entries(d.making || {}).flatMap(([fam, aspects]) =>
-    Object.entries(aspects).map(([a, xs]) => [`${fam} · ${a}`, xs.map(esc).join('<br>')]));
-  const out = [...rows, ...making].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('');
-  return out ? `<h3 class="sec">Details</h3><dl class="rows details">${out}</dl><p class="small muted">From their website and listings. Not checked on a visit.</p>` : '';
+/* the profile: what decides a shortlist first, then what they make, as sections that scan */
+const splitPair = x => { const i = x.indexOf(':'); return i > 0 && i < 40 ? [x.slice(0, i).trim(), x.slice(i + 1).trim()] : ['', x.trim()]; };
+function profileBody(m, moq) {
+  const d = m.details || {};
+  const list = xs => (xs || []).filter(Boolean);
+  const tiles = pairs => { const ok = pairs.filter(([, v]) => v); return ok.length >= 2 ? `<dl class="tiles">${ok.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
+  const chips = xs => xs.length ? `<div class="chips">${xs.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
+  const sec = (title, inner) => inner ? `<section class="psec"><h3>${title}</h3>${inner}</section>` : '';
+  const lead = days(m.lead);
+  const offers = list([m.design && 'Design help', m.samples && 'Samples', m.delivery && 'Delivery']);
+  const caps = Object.entries(d.making || {}).map(([fam, aspects]) => `<div class="capfam"><h4>${esc(fam)}</h4><dl class="caps">${
+    Object.entries(aspects).map(([a, xs]) => `<div><dt>${esc(a)}</dt><dd>${xs.map(x => {
+      const [k, v] = splitPair(x);
+      return k ? `<span><small>${esc(k)}</small>${esc(v)}</span>` : `<span>${esc(v)}</span>`;
+    }).join('')}</dd></div>`).join('')}</dl></div>`).join('');
+  const reviews = [m.praise, m.complaints].filter(Boolean).map(t => `<p class="about">${esc(t)}</p>`);
+  if (m.warns?.length) reviews.push(`<p class="small muted">Buyers warn about: ${esc(m.warns.join(', ').toLowerCase())}</p>`);
+  return [
+    tiles([['Min order', moq?.v != null ? `${fmt(moq.v)}${moq.stated ? '' : ' (est.)'}` : ''], ['Lead time', lead !== 'Ask' ? lead : ''],
+      ['Turnaround', d.turnaround], ['Google rating', m.rating ? `${m.rating} / 5 (${fmt(m.reviews)} reviews)` : ''], ['Staff', d.staff], ['Since', m.since]]),
+    sec('About', d.about ? `<p class="about">${esc(d.about)}</p>` : ''),
+    sec('Makes', chips(Object.keys(m.types || {}).map(MAKES))),
+    sec('Capabilities', caps ? `<div class="capgrid">${caps}</div>` : ''),
+    sec('Products', chips(list(d.products))),
+    sec('Machines and finishes', chips([...list(m.machines || d.machines), ...list(d.finishes)])),
+    sec('Certifications and services', chips([...list(m.certs || d.certs), ...list(d.services), ...offers])),
+    sec('Specs', tiles([['GSM', d.gsm], ['Ply', d.ply], ['Flute', d.flute], ['Colours', d.colours], ['Capacity', d.capacity]])),
+    sec('Buyer reviews', reviews.join('')),
+    `<p class="small muted src">From their website and listings. Not checked on a visit.</p>`,
+  ].join('');
 }
+
 /* ---------- compare: up to four makers side by side, from the list ---------- */
 const compareBtn = m => `<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}" aria-pressed="${compare.includes(m.id)}">${compare.includes(m.id) ? '✓ Added' : '+ Compare'}</button>`;
 function toggleCompare(v) {
@@ -253,11 +270,12 @@ async function copyLink(m) {
 function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
   const box = $('profile');
+  box.onscroll = () => box.querySelector('.prof-top')?.classList.toggle('on', box.scrollTop > 180);
   box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
-    <div class="prof-top"><b>${esc(m.name)}</b>${contact(m)}${compareBtn(m)}</div>
-    ${whoHead(m)}${shotsOf(m)}${facts(m, moq)}
-    ${profileRows(m, typesOf(m, { types: kindTypes() }), ready?.E || { print_method: {} })}
-    ${detailsOf(m)}
+    <div class="prof-top"><b>${esc(m.name)}</b>${compareBtn(m)}<button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
+    <div class="phero">${whoHead(m)}<div class="phero-acts">${contact(m)}${compareBtn(m)}</div></div>
+    ${shotsOf(m)}
+    ${profileBody(m, moq)}
     <div class="mk-acts">${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button>${portfolioLink(m)}${contact(m)}</div></div></div>`;
   box.showModal(); box.scrollTop = 0;
   setMakerParam(m);

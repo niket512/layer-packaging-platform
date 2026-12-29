@@ -217,5 +217,30 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 /* the depth line under a list card */
 .stats { margin: 6px 0 0; }
 /* the profile keeps its name and main actions in view while it scrolls */
-.prof-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 10px 52px 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
-.prof-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+/* the profile: a hero, a bar that appears on scroll, sections that scan, capabilities as rows */
+.prof-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; height: 56px; margin-bottom: -56px; padding: 0 12px 0 16px; background: var(--bg); border-bottom: 1px solid var(--line); visibility: hidden; }
+.prof-top.on { visibility: visible; }
+.prof-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; }
+.phero { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 4px; }
+.phero-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.psec { padding: 22px 0; border-top: 1px solid var(--line); }
+.psec h3 { margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); text-align: left; }
+.about { margin: 0; font-size: 14.5px; line-height: 1.6; color: var(--mid); text-align: left; }
+.src { padding-top: 18px; text-align: left; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips span { border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 13px; line-height: 1.4; color: var(--ink); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 0; }
+.tiles div { background: var(--soft); border-radius: 12px; padding: 12px 14px; }
+.tiles dt { font-size: 12px; color: var(--faint); }
+.tiles dd { margin: 4px 0 0; font-size: 15px; font-weight: 600; color: var(--ink); }
+.capgrid { display: grid; gap: 14px; }
+.capfam h4 { margin: 0 0 6px; font-size: 14px; font-weight: 600; text-align: left; }
+.caps { margin: 0; display: grid; gap: 0; }
+.caps > div { display: grid; grid-template-columns: minmax(110px, 0.8fr) 2fr; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); align-items: start; }
+.caps dt { font-size: 13px; color: var(--faint); text-align: left; }
+.caps dd { margin: 0; display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13.5px; color: var(--ink); text-align: left; }
+.caps dd span small { color: var(--faint); font-size: 12px; margin-right: 4px; }
+.caps dd span { font-weight: 400; }
+.prof-top .prof-x { position: static; flex: none; }
