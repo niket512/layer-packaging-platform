@@ -15,6 +15,18 @@ const HERE = 'https://studio.snaplogo.in/suppliers/';
 const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
   carton: { label: 'Mono carton', types: ['mono'] } };
 const EVERY = ['mailer', 'shipping', 'mono', 'rigid', 'food', 'tray_sleeve', 'die_cut', 'inserts', 'paper_bag', 'paper_tube'];
+const AREA = 'in Bengaluru, Mumbai and Delhi NCR';
+/* what a search asks for, as the capability keys of makers-all.json (Y = stated on their listing, M = likely) */
+const FAMILY = { rigid: 'rigid', corrugated: 'corrugated', carton: 'mono_carton' };
+const PRINT_KEYS = ['offset', 'uv_offset', 'digital', 'screen', 'flexo', 'litho_lam', 'pantone'];
+const FINISH_KEYS = { matte_lam: ['lam_matte'], gloss_lam: ['lam_gloss'], varnish: ['varnish'], soft_touch: ['soft_touch'],
+  foil: ['foil'], cold_foil: ['foil'], spot_uv: ['spot_uv'], emboss: ['emboss'], deboss: ['emboss'], metallic_ink: ['metallic_ink'], raised_uv: ['raised_uv'] };
+const FINISH_WORDS = { matte_lam: 'matte', gloss_lam: 'gloss', varnish: 'varnish', soft_touch: 'soft-touch', foil: 'foil', cold_foil: 'cold foil',
+  spot_uv: 'spot UV', emboss: 'emboss', deboss: 'deboss', metallic_ink: 'metallic ink', raised_uv: 'raised UV' };
+/* studio design code -> [family, capability key, words] */
+const DESIGN_KEY = { TUCK: ['mono_carton', 'tuck_end', 'tuck-end'], WINDOW: ['mono_carton', 'window', 'window carton'],
+  '0427': ['corrugated', 'mailer', 'mailer'], '0201': ['corrugated', 'rsc', 'shipping carton'], '0300': ['rigid', 'lid_base', 'lid and base'],
+  'R-BOOK': ['rigid', 'book_magnetic', 'magnetic book box'], '0509': ['rigid', 'drawer', 'drawer box'] };
 const MAX_FILES = 4;
 
 const kept = (k, v) => {
@@ -28,7 +40,7 @@ const turn = id => [...`${id}:${seed}`].reduce((h, c) => Math.imul(h ^ c.charCod
 
 const asked = new URLSearchParams(location.search).get('made');
 let filter = 'all', find = '';
-const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '' };
+const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '', city: null };
 const need = structuredClone(BLANK);
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
 const listed = new Map(), told = new Set();
@@ -44,11 +56,12 @@ let contacted = store('suppliers.contacted') || [];
 const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}WhatsApp</button>`
   : m.phone ? `<a class="btn ${sm} ghost" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
 const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
-function card({ m, moq }) {
+function card({ m, moq, fit }) {
   listed.set(m.id, { m, moq });
   return `<li>${whoHead(m)}
     ${shotsOf(m)}
     ${cardBody(m, moq, typesOf(m, { types: kindTypes() }))}
+    ${fit?.hits.length ? `<p class="small muted fit">Matches your box: ${esc(fit.hits.join(', '))}</p>` : ''}
     <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${portfolioLink(m)}${contact(m)}</div></li>`;
 }
 /* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
@@ -76,12 +89,41 @@ function peekCard({ m, moq }) {
 }
 const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
 const wordFor = kind => kind === 'all' ? 'box' : kind === 'carton' ? 'mono carton' : `${KINDS[kind].label.toLowerCase()} box`;
-const named = (kind, n) => `${n} ${wordFor(kind)} manufacturer${n === 1 ? '' : 's'}`;
+const named = (kind, n) => `${n} ${wordFor(kind)} manufacturer${n === 1 ? '' : 's'} ${AREA}`;
+/* the evidence a listing gives for these keys: 2 = stated, 1 = likely (from their site or what they list), 0 = none */
+function evidence(m, keys, families) {
+  let best = 0;
+  for (const f of families) for (const k of keys) {
+    if (m.caps?.Y?.includes(`${f}.${k}`)) return 2;
+    if (m.caps?.M?.includes(`${f}.${k}`)) best = 1;
+  }
+  return best;
+}
+/* what this maker's listing says for the box being asked about, and how many points that is */
+function fitOf(m, kind) {
+  const families = kind === 'all' ? Object.values(FAMILY) : [FAMILY[kind]];
+  const hits = []; let pts = 0;
+  const check = (label, keys, fams = families) => { const s = evidence(m, keys, fams); if (s) { pts += s; hits.push(s === 2 ? label : `${label} (likely)`); } };
+  const d = DESIGN_KEY[need.design];
+  if (d) check(d[2], [d[1]], [d[0]]);
+  if (need.print === 'full' || need.print === 'logo') check(need.print === 'full' ? 'full-colour print' : 'logo print', PRINT_KEYS);
+  if (FINISH_KEYS[need.finish]) check(FINISH_WORDS[need.finish], FINISH_KEYS[need.finish]);
+  for (const x of need.extras) if (FINISH_KEYS[x]) check(FINISH_WORDS[x], FINISH_KEYS[x]);
+  if (need.ply && families.includes('corrugated')) check(`${need.ply}-ply`, [`ply_${need.ply}`], ['corrugated']);
+  if (need.city && m.city === need.city) { pts += 1; hits.push(`in ${need.city}`); }
+  return { pts, hits };
+}
+/* the list for this kind: a stated minimum above the quantity hides a maker; the rest, the most evidence first, the draw within each */
+function matching(kind) {
+  const qty = +need.qty;
+  return fitting(kind).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
+    .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => b.fit.pts - a.fit.pts);
+}
 function drawList() {
   if (!$('list')) return;
   const words = find.trim().toLowerCase();
-  const fits = fitting(filter).filter(({ m }) => !words || `${m.name} ${m.area}`.toLowerCase().includes(words));
-  $('count').textContent = fits.length ? `${named(filter, fits.length)} in Bengaluru` : 'No manufacturer by that name or area.';
+  const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
+  $('count').textContent = fits.length ? named(filter, fits.length) : 'No manufacturer by that name or area.';
   $('list').innerHTML = fits.slice(0, shown).map(card).join('');
   $('more').innerHTML = fits.length > shown ? `<button type="button" class="pill" data-act="more">View more manufacturers ›</button>` : '';
   if (fits.length && !words && !told.has(filter)) {                 // for the admin page: listed once a visit
@@ -113,6 +155,7 @@ function take(got, unit) {
   if (made && made !== need.made) { need.made = made; need.design = null; }
   if (made) said.push(KINDS[made].label);
   if (design && (!need.made || materialsOf(design.code).includes(need.made))) { need.design = design.code; said.push(design.name); }
+  if (got.city) { need.city = got.city === 'Delhi' ? 'Delhi NCR' : got.city; said.push(need.city); }
   if (got.quantity) { need.qty = String(got.quantity); said.push(`${fmt(got.quantity)} boxes`); }
   if (got.inner_dims) {
     need.unit = got.unit || unit;
@@ -210,7 +253,7 @@ const chips = list => list.length ? `<div class="got">${list.map(x => `<span>${e
 /* their box as it stands: only what's known */
 function known() {
   const finish = [need.finish !== 'none' && ready?.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])];
-  return chips([need.made && KINDS[need.made].label, ready?.designs.find(d => d.code === need.design)?.name, +need.qty >= 1 && `${fmt(+need.qty)} boxes`,
+  return chips([need.made && KINDS[need.made].label, ready?.designs.find(d => d.code === need.design)?.name, need.city, +need.qty >= 1 && `${fmt(+need.qty)} boxes`,
     sizeOk() && `${need.size.join(' × ')} ${need.unit} inside`, need.print && PRINTS[need.print], need.made === 'corrugated' && need.ply && `${need.ply}-ply`,
     ...finish, need.usage && USED[need.usage]].filter(Boolean));
 }
@@ -258,7 +301,7 @@ function seen(id) {
 }
 const reached = (how, id) => { if (how === 'whatsapp') went = true; recordContact(how, id, { box: how === 'whatsapp' ? need.made : filter === 'all' ? null : filter, qty: how === 'whatsapp' ? +need.qty || null : null, city: null }); seen(id); };
 
-const askFor = kind => `Show ${kind === 'all' ? 'all ' : ''}${wordFor(kind)} manufacturers in Bengaluru`;
+const askFor = kind => `Show ${kind === 'all' ? 'all ' : ''}${wordFor(kind)} manufacturers ${AREA}`;
 
 /* the home screen opens with what the Instagram videos promise, then the makers by what the box is made of: a few to look at
    without a tap (someone arriving from there may not tap anything), all of them, two boxes to try, and their own file.
@@ -272,13 +315,13 @@ const TRIES = {
   all: ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '500 rigid magnetic boxes'],
   rigid: ['500 rigid magnetic boxes', '300 rigid boxes, 30 × 20 × 8 cm, full colour'],
   corrugated: ['1,000 corrugated mailer boxes, full colour', '500 corrugated shipping boxes, 12 × 9 × 4 in'],
-  carton: ['2,000 mono cartons, logo only', '5,000 mono cartons, 5 × 5 × 12 cm, full colour'],
+  carton: ['2,000 mono cartons, logo only', '1,000 tuck-end mono cartons, full colour, matte'],
 };
 function rowsFor(kind) {
   peek = kind;
   $('peek').innerHTML = fitting(kind).slice(0, PEEK).map(peekCard).join('');
   document.querySelectorAll('.kinds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === kind));
-  $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)} in Bengaluru`],
+  $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)}`],
     ...TRIES[kind].map(x => ['try', x, x]), ['upload', '', 'Upload a picture or design of your box']]
     .map(([act, v, label]) => follow(act, v, label)).join('');
 }
@@ -522,7 +565,7 @@ document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.ta
 
 try {
   trackVisit();                                              // before the list: leaving while it loads is a visit too
-  await loadMakers();
+  await loadMakers('/suppliers/makers-all.json');
   for (const el of document.querySelectorAll('[data-count]')) el.textContent = fitting(el.dataset.count).length;
   rowsFor('all');
   for (const el of document.querySelectorAll('[data-kind]')) el.append(drawBox(...KIND_ART[el.dataset.kind], { colour: 'kraft', sw: 1.3 }));

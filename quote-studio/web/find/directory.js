@@ -9,8 +9,8 @@ export const HERE = 'https://studio.snaplogo.in/find/';          // what a messa
 let makers = [];
 export const count = () => makers.length;
 export const maker = id => makers.find(m => m.id === id);
-export async function loadMakers() {
-  makers = (await (await fetch('/find/makers.json')).json()).makers;
+export async function loadMakers(url = '/find/makers.json') {
+  makers = (await (await fetch(url)).json()).makers;
 }
 
 export const TYPE_WORDS = {
@@ -32,7 +32,7 @@ export function typesFor({ family, code, material, fluted }) {
 /* sure: makers who quote it, so they do make it. turn: each one's place in the draw, the same while a box is on screen */
 export function findMakers(types, sure, turn) {
   return makers.filter(m => sure.has(m.id) || types.some(t => t in m.types)).map(m => {
-    const figs = types.map(t => m.types[t]).filter(Boolean);
+    const figs = types.map(t => m.types[t]).filter(f => f && f.v != null);
     return { m, moq: figs.find(f => f.stated) || [...figs].sort((a, b) => a.v - b.v)[0] || null };
   }).sort((a, b) => turn(a.m.id) - turn(b.m.id));
 }

@@ -2,6 +2,8 @@
    was on screen (backend/find_report.py).
    A random id for the browser, never a name, number or anything typed.
    ?internal=1 marks this browser as ours (the studio's own switch), so testing stays out of the count. */
+import { pixel } from './pixel.js';
+
 const store = (where, k, v) => {
   try { const s = window[where]; if (v === undefined) return s.getItem(k); if (v === null) s.removeItem(k); else s.setItem(k, v); } catch { /* blocked */ }
   return null;
@@ -36,6 +38,7 @@ function flush() {
   }
 }
 function add(sid, name, props) {
+  if (!internal) pixel(name, props);
   queue.push({ sid, event_id: `find-${random()}`, name, ts: Date.now(), path: 'find', props: page ? { ...props, page } : props });
   timer ||= setTimeout(flush, 1500);
 }

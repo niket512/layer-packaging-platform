@@ -24,11 +24,11 @@ export function facts(m, moq, p) {
   const stat = (label, value, note = '', cls = '') => `<div class="${cls}"><dt>${label}</dt><dd>${value}${note ? ` <i>${note}</i>` : ''}</dd></div>`;
   const lead = p?.lead_days ? `${Math.ceil(p.lead_days)} days` : days(m.lead);
   return `<dl class="facts">${m.rating ? stat('Google rating', m.rating, `/5 (${fmt(m.reviews)})`, 'rate') : ''}
-    ${moq ? stat('Min order', fmt(moq.v), moq.stated ? '' : 'est.') : ''}
+    ${moq?.v != null ? stat('Min order', fmt(moq.v), moq.stated ? '' : 'est.') : ''}
     ${lead === 'Ask' ? '' : stat('Lead time', lead.replace(' est.', ''), p?.lead_days || m.lead.stated ? '' : 'est.')}</dl>`;
 }
 export const whoHead = m => `<header><span class="logo" aria-hidden="true">${esc(initials(m.name))}</span><div><b>${nameLink(m)}</b>
-    <span class="sub">${esc(m.area)}${m.since ? ` · Since ${m.since}` : ''}</span></div></header>`;
+    <span class="sub">${esc([m.area, m.city, m.since && `Since ${m.since}`].filter(Boolean).join(' · '))}</span></div></header>`;
 export const offers = m => [m.design && '✓ Design help', m.samples && '✓ Samples', m.delivery && '✓ Delivery'].filter(Boolean).join(' &nbsp; ');
 export const typesOf = (m, q) => Object.keys(m.types).sort((a, b) => q.types.includes(b) - q.types.includes(a));
 /* what is known of them, under their name and photos */
