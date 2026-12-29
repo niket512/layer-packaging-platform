@@ -219,6 +219,19 @@ function showCompare() {
     <p class="small muted">From their website and listings. Not checked on a visit.</p></div>`;
   if (!$('compare').open) $('compare').showModal();
 }
+/* every maker has a link to its profile: /suppliers/?maker=<name and city>; the link opens that profile */
+const slugOf = m => `${m.name} ${m.city}`.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const linkOf = m => `${location.origin}/suppliers/?maker=${slugOf(m)}`;
+function setMakerParam(m) {
+  const u = new URL(location.href);
+  if (m) u.searchParams.set('maker', slugOf(m)); else u.searchParams.delete('maker');
+  history.replaceState(null, '', u);
+}
+async function copyLink(m) {
+  const url = linkOf(m);
+  try { await navigator.clipboard.writeText(url); toast('Profile link copied'); }
+  catch { toast(url); }
+}
 function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
   const box = $('profile');
@@ -226,8 +239,9 @@ function showProfile(id) {
     ${whoHead(m)}${shotsOf(m)}${facts(m, moq)}
     ${profileRows(m, typesOf(m, { types: kindTypes() }), ready?.E || { print_method: {} })}
     ${detailsOf(m)}
-    <div class="mk-acts">${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}${contact(m)}</div></div></div>`;
+    <div class="mk-acts">${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button>${portfolioLink(m)}${contact(m)}</div></div></div>`;
   box.showModal(); box.scrollTop = 0;
+  setMakerParam(m);
 }
 
 /* ---------- what they typed or attached ---------- */
@@ -601,6 +615,7 @@ const ACT = {
   more: () => { shown += 12; drawList(); },
   profile: v => showProfile(+v),
   closeProfile: () => $('profile').close(),
+  copyLink: v => copyLink(maker(+v)),
   compare: v => toggleCompare(v),
   openCompare: () => showCompare(),
   closeCompare: () => $('compare').close(),
@@ -663,6 +678,7 @@ $('need').addEventListener('toggle', e => { if (e.target.classList?.contains('mo
 $('need').addEventListener('close', () => { leftPanel(); if (turns.length && !reading) draw(); });
 addEventListener('pagehide', () => { if ($('need').open) { leftPanel(); sendNow(); } });     // or the page is closed on it
 for (const id of ['need', 'profile']) $(id).addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('profile').addEventListener('close', () => setMakerParam(null));
 document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
 
 try {
@@ -677,6 +693,9 @@ try {
   else if (asked in KINDS) ACT.filter(asked);                // a link that names the kind opens on those makers
   else if (tasks.some(t => t.id === last)) openTask(last);
   else draw();
+  const linked = new URLSearchParams(location.search).get('maker');       // a maker's profile link opens its profile
+  const linkedMaker = linked && every().find(m => slugOf(m) === linked);
+  if (linkedMaker) showProfile(linkedMaker.id);
 } catch {
   Object.assign($('failed'), { hidden: false, textContent: 'Couldn’t load the list. Reload the page.' });
 }
