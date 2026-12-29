@@ -202,11 +202,16 @@ let semantic = null;                                            // { key: the br
 /* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
 const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); return t && t.hit === false && unknownWord(t.you) ? t : null; };
 const wordsOnly = () => !!lastTyped() && nameless();
-/* the makers closest to those words, in the order the server scored them: at most 12 */
+/* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
+   margin, not a fixed count or score, decides how many), at most 12 */
+const CLOSE = 0.05;
 function closestRows(anyCity) {
   if (!wordsOnly() || !semantic || semantic.key !== briefText()) return [];
-  return every().filter(m => semantic.scores[m.id] !== undefined && (anyCity || !cityFilter || m.city === cityFilter))
-    .sort((a, b) => semantic.scores[b.id] - semantic.scores[a.id]).slice(0, 12)
+  const scored = every().filter(m => semantic.scores[m.id] !== undefined && (anyCity || !cityFilter || m.city === cityFilter))
+    .sort((a, b) => semantic.scores[b.id] - semantic.scores[a.id]);
+  if (!scored.length) return [];
+  const best = semantic.scores[scored[0].id];
+  return scored.filter(m => semantic.scores[m.id] >= best - CLOSE).slice(0, 12)
     .map(m => ({ m, moq: m.moq || null, fit: fitOf(m, 'all') }));
 }
 function briefText() {
@@ -626,10 +631,12 @@ function reply(t, last) {
     if (!t.understood) return `${read}<p>Looking for makers close to “${esc(unknownWord(t.you))}”…</p><h2 id="count">&nbsp;</h2>`;
     if (!t.understood.summary && semantic?.key === briefText() && Object.keys(semantic.scores).length)
       return `${read}<p>No box type yet, so these are the makers closest to “${esc(unknownWord(t.you))}”. Name a box type to narrow them.</p><h2 id="count">&nbsp;</h2>`;
-    if (t.understood.summary) {
-      const kinds = (t.understood.box_types || []).map(b => `<p class="kind"><strong>${esc(b.label)}</strong><br><span class="muted">${esc(b.for)}</span></p>`).join('');
-      const n = closestRows(true).length;
-      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${kinds}<p class="muted next">${n ? `The ${n} makers closest to that are listed below. Name a box type to narrow them.` : 'Ranking the makers now…'}</p><h2 id="count">&nbsp;</h2>`;
+    if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
+      const WORDS = { rigid: 'rigid boxes', corrugated: 'corrugated boxes', carton: 'printed cartons', pouch: 'pouches' };
+      const first = (t.understood.box_types || [])[0];
+      const ask = first ? `Let me recommend manufacturers who make ${WORDS[first.kind] || 'boxes'}${first.for ? ` for ${first.for}` : ''}.` : '';
+      const ranking = closestRows(true).length ? '' : '<p class="muted next">Ranking the makers now…</p>';
+      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${ask ? `<p>${esc(ask)}</p>` : ''}${ranking}<h2 id="count">&nbsp;</h2>`;
     }
   }
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
