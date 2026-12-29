@@ -59,20 +59,22 @@ let compare = kept('suppliers.compare') || [];        // makers picked to compar
 const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}WhatsApp</button>`
   : m.phone ? `<a class="btn ${sm} ghost" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
 const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
-/* the depth of a listing at a glance, the way B2B marketplaces show it: capabilities, certifications, products */
-const statsLine = m => {
-  const parts = [(m.caps?.Y || []).length && `${m.caps.Y.length} listed capabilities`, (m.certs || m.details?.certs || []).length && `${(m.certs || m.details.certs).length} certifications`,
-    (m.details?.products || []).length && `${m.details.products.length} products`].filter(Boolean);
-  return parts.length ? `<p class="small muted stats">${parts.join(' · ')}</p>` : '';
-};
+/* a result: a photo when they have one, then name, place, rating, what they make, minimum order, why shown, and the actions */
 function card({ m, moq, fit }) {
   listed.set(m.id, { m, moq });
-  return `<li>${whoHead(m)}
-    ${shotsOf(m)}
-    ${cardBody(m, moq, typesOf(m, { types: kindTypes() }))}
-    ${statsLine(m)}
-    ${fit && (fit.hits.length || fit.misses.length) ? `<p class="small muted fit">${esc(fitLine(fit))}</p>` : ''}
-    <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}${portfolioLink(m)}${contact(m)}</div></li>`;
+  const p = leadPhoto(m, filter), types = typesOf(m, { types: kindTypes() }), has = offers(m);
+  const why = fit && (fit.hits.length || fit.misses.length) ? fitLine(fit) : '';
+  return `<li>${p ? `<a class="cover" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>` : ''}
+    <div class="cbody">
+      <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div>
+        ${m.rating ? `<span class="rate">★ ${m.rating}<small> (${fmt(m.reviews)})</small></span>` : ''}</div>
+      ${types.length ? `<div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>` : ''}
+      ${moq ? `<p class="moq">Min order <b>${fmt(moq.v)}</b>${moq.stated ? '' : ' (est.)'}</p>` : ''}
+      ${has ? `<p class="has">${has}</p>` : ''}
+      ${m.warns.length ? `<p class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</p>` : ''}
+      ${why ? `<p class="why">${esc(why)}</p>` : ''}
+    </div>
+    <div class="card-acts">${contact(m, 'sm')}<div class="row2"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}</div></div></li>`;
 }
 /* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
    The photo is a box before it's their stock, machines or building; then one that stays sharp at this size; then one of

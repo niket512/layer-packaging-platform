@@ -215,7 +215,6 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .cities button[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); color: var(--ink); }
 .cities button span { color: var(--faint); margin-left: 4px; }
 /* the depth line under a list card */
-.stats { margin: 6px 0 0; }
 /* the profile keeps its name and main actions in view while it scrolls */
 
 
@@ -254,3 +253,26 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .caps dd span { font-weight: 400; }
 .caps dd span small { color: var(--faint); font-size: 12px; margin-right: 4px; }
 .src { margin: 22px 0 0; font-size: 12.5px; color: var(--faint); text-align: left; }
+
+/* result cards: one structure, equal heights, the photo edge to edge, actions pinned to the bottom */
+#list li { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
+#list li .cover { display: block; aspect-ratio: 16 / 9; background: var(--soft); }
+#list li .cover img { display: block; width: 100%; height: 100%; object-fit: contain; }
+#list .cbody { padding: 14px 14px 10px; display: grid; gap: 8px; align-content: start; flex: 1; }
+#list .ctop { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+#list .ctop b { display: block; font-size: 15px; line-height: 1.3; }
+#list .ctop .sub { display: block; font-size: 12.5px; color: var(--faint); margin-top: 2px; }
+#list .rate { flex: none; font-size: 13px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+#list .rate small { font-weight: 400; color: var(--faint); }
+#list .cats { display: flex; flex-wrap: wrap; gap: 6px; }
+#list .cats span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; font-size: 12px; color: var(--ink); }
+#list .moq, #list .has, #list .warn, #list .why { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--mid); }
+#list .moq b { color: var(--ink); }
+#list .has { color: var(--faint); }
+#list .warn { color: var(--warn); }
+#list .why { color: var(--mid); border-top: 1px solid var(--line); padding-top: 8px; }
+#list .card-acts { padding: 10px 14px 14px; display: grid; gap: 8px; }
+#list .card-acts .btn { justify-content: center; text-align: center; width: 100%; }
+#list .card-acts .btn.wa { background: #1daa61; border-color: #1daa61; color: #fff; }
+#list .card-acts .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#list .card-acts .row2 .btn { min-width: 0; white-space: nowrap; }
