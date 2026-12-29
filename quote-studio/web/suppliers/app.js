@@ -200,7 +200,9 @@ const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M
 let seeking = '';                                               // the words being looked up now
 let semantic = null;                                            // { key: the brief it was scored for, scores: {id: similarity} }
 /* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
-const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); return t && t.hit === false && unknownWord(t.you) ? t : null; };
+/* a message with no box type that the rules cannot place: an unknown word, or a generic box for something unnamed (“box for oil”);
+   bottles, jars, labels and the like keep their own reply */
+const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); return t && t.hit === false && (unknownWord(t.you) || (t.what && !NOT_BOX.test(t.you))) ? t : null; };
 const wordsOnly = () => !!lastTyped() && nameless();
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
    margin, not a fixed count or score, decides how many), at most 12 */
