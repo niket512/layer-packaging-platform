@@ -4,7 +4,7 @@
    Each search is a task, kept on this device only. */
 import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
-import { $, fmt, loadCatalog, readFiles, readText, rankBrief, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
+import { $, fmt, loadCatalog, readFiles, readText, rankBrief, understandText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
@@ -68,7 +68,9 @@ function cityTypo(text) {
     if (terms.some(t => w[0] === t[0] && edits(w, t) <= 1 && w !== t)) return { word: w, key };
   return null;
 }
-const unknownWord = text => WORDS(text).find(w => !KNOWN_WORDS.has(w)) || '';
+/* a word is known when it is a known word, or a close spelling of one (mnufacturers → manufacturers) */
+const knownWord = w => KNOWN_WORDS.has(w) || [...KNOWN_WORDS].some(k => k[0] === w[0] && edits(w, k) <= (w.length >= 8 ? 2 : 1));
+const unknownWord = text => WORDS(text).find(w => !knownWord(w)) || '';
 const MAX_FILES = 4;
 
 const kept = (k, v) => {
@@ -195,15 +197,46 @@ const nameless = () => { const last = turns.filter(t => !t.busy).at(-1); return 
 const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M || [])].some(k => k.startsWith('pouch.')))
   .map(m => ({ m, moq: m.moq || null })).sort((a, b) => turn(a.m.id) - turn(b.m.id));
 /* how close each maker is to the brief, from the server's embeddings: the order of the list once it arrives */
+let seeking = '';                                               // the words being looked up now
 let semantic = null;                                            // { key: the brief it was scored for, scores: {id: similarity} }
+/* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
+const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); return t && t.hit === false && unknownWord(t.you) ? t : null; };
+const wordsOnly = () => !!lastTyped() && nameless();
+/* the makers closest to those words, in the order the server scored them: at most 12 */
+function closestRows(anyCity) {
+  if (!wordsOnly() || !semantic || semantic.key !== briefText()) return [];
+  return every().filter(m => semantic.scores[m.id] !== undefined && (anyCity || !cityFilter || m.city === cityFilter))
+    .sort((a, b) => semantic.scores[b.id] - semantic.scores[a.id]).slice(0, 12)
+    .map(m => ({ m, moq: m.moq || null, fit: fitOf(m, 'all') }));
+}
 function briefText() {
+  if (wordsOnly()) { const t = lastTyped(); return t.understood?.enriched || t.you; }   // their words, as the AI put them for makers
   const d = ready?.designs.find(x => x.code === need.design);
   const said = turns.map(t => t.you).filter(Boolean).join('. ');
   return [need.pouch ? 'Pouches' : need.made && KINDS[need.made].label, d?.name, +need.qty >= 1 && `${fmt(+need.qty)} pieces`,
     sizeOk() && `${need.size.join(' x ')} ${need.unit} inside`, need.print && PRINTS[need.print],
     need.made === 'rigid' && need.wrap && WRAP_LABEL[need.wrap], need.city, said].filter(Boolean).join('. ');
 }
+/* no box type, but words: the AI says what they mean, then every maker is scored against that */
+async function rankClosest() {
+  const t = lastTyped();
+  if (!t) return;
+  if (!t.understood) {
+    seeking = t.you; draw();
+    const u = await understandText({ text: t.you }).catch(() => null);
+    if (lastTyped() !== t) return;                               // they moved on meanwhile
+    t.understood = u?.understanding || {};                       // {} when the AI is off: the reply keeps their words
+    seeking = ''; draw();
+  }
+  const key = briefText(), ids = every().map(m => m.id);            // the AI's words when it answered; their own words when it did not
+  seeking = key; draw();
+  const r = await rankBrief({ text: key, ids }).catch(() => null);
+  if (key !== briefText()) return;
+  semantic = { key, scores: r?.scores || {} };
+  seeking = ''; draw();
+}
 async function rankByBrief() {
+  if (nameless()) return wordsOnly() ? rankClosest() : undefined;
   const key = briefText(), ids = matching(filter).slice(0, 400).map(x => x.m.id);
   if (!key || !ids.length) return;
   const r = await rankBrief({ text: key, ids }).catch(() => null);
@@ -212,7 +245,7 @@ async function rankByBrief() {
   drawList();
 }
 function matching(kind, anyCity = false) {
-  if (nameless()) return [];
+  if (nameless()) return closestRows(anyCity);
   const qty = +need.qty, scores = semantic && semantic.key === briefText() ? semantic.scores : null;
   return (need.pouch ? pouchRows() : fitting(kind)).filter(({ m }) => anyCity || !cityFilter || m.city === cityFilter).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
     .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => {
@@ -234,7 +267,7 @@ function drawList() {
   const words = find.trim().toLowerCase();
   drawCities(filter);
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
-  $('count').textContent = fits.length ? named(filter, fits.length)
+  $('count').textContent = fits.length ? (nameless() ? `${fits.length} closest makers` : named(filter, fits.length))
     : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
   // one listing that cannot be drawn leaves itself out; the others still show
   $('list').innerHTML = fits.slice(0, shown).map(x => { try { return card(x); } catch (e) { console.error('maker card', e); return ''; } }).join('');
@@ -542,6 +575,7 @@ function openTask(id) {
   Object.assign(need, structuredClone(BLANK), next.need);
   kept('suppliers.task', id);
   draw(); toLast();
+  if (nameless() && wordsOnly()) rankByBrief();              // a saved lookup that never finished runs again
 }
 
 /* ---------- drawing the thread ---------- */
@@ -588,6 +622,16 @@ function reply(t, last) {
   const note = words ? `<p>${esc(words)}</p>` : '';
   const read = (t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '') + (t.typo ? `<p class="read">${esc(t.typo)}</p>` : '');   // what the AI made of their message or file
   if (!last) return `${read}${chips(t.said)}${note}`;
+  if (wordsOnly() && lastTyped() === t) {                       // their words, which no box type names: what the AI read, then the closest makers
+    if (!t.understood) return `${read}<p>Looking for makers close to “${esc(unknownWord(t.you))}”…</p><h2 id="count">&nbsp;</h2>`;
+    if (!t.understood.summary && semantic?.key === briefText() && Object.keys(semantic.scores).length)
+      return `${read}<p>No box type yet, so these are the makers closest to “${esc(unknownWord(t.you))}”. Name a box type to narrow them.</p><h2 id="count">&nbsp;</h2>`;
+    if (t.understood.summary) {
+      const kinds = (t.understood.box_types || []).map(b => `<p class="kind"><strong>${esc(b.label)}</strong><br><span class="muted">${esc(b.for)}</span></p>`).join('');
+      const n = closestRows(true).length;
+      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${kinds}<p class="muted next">${n ? `The ${n} makers closest to that are listed below. Name a box type to narrow them.` : 'Ranking the makers now…'}</p><h2 id="count">&nbsp;</h2>`;
+    }
+  }
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
   const talk = key && TALK[key];
   if (talk) {
