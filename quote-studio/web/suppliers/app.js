@@ -454,7 +454,15 @@ async function hear(text, list) {
       const sent = [];
       for (const f of list) sent.push(await prepare(f));
       const r = await readFiles(sent);
-      if (!r.read) turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
+      if (!r.read) {
+        turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
+        // the file names still say what the box is (rigid-box-dieline.png): read them with the rules, but not their numbers (IMG_2231 is a camera number)
+        const label = list.map(f => f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_.]+/g, ' ')).join(' ');
+        const named = parseText(label), kept = { material: named.material, design: named.design, ply: named.ply };
+        const kindWord = Object.keys(KIND_WORDS).find(x => KIND_WORDS[x].test(label));
+        if (kindWord && !kept.material) kept.material = kindWord;
+        if (ready && (kept.material || kept.design)) turn_.said = take(kept, 'cm');
+      }
       else if (at === visit) { turn_.said = readAs(r.read, 'mm'); turn_.what = r.read.what || null; }
     } else {
       // the same AI reads a typed message as it reads files; with the AI off, the rules read it
