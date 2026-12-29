@@ -59,11 +59,18 @@ let compare = kept('suppliers.compare') || [];        // makers picked to compar
 const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}WhatsApp</button>`
   : m.phone ? `<a class="btn ${sm} ghost" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
 const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
+/* the depth of a listing at a glance, the way B2B marketplaces show it: capabilities, certifications, products */
+const statsLine = m => {
+  const parts = [(m.caps?.Y || []).length && `${m.caps.Y.length} listed capabilities`, (m.certs || m.details?.certs || []).length && `${(m.certs || m.details.certs).length} certifications`,
+    (m.details?.products || []).length && `${m.details.products.length} products`].filter(Boolean);
+  return parts.length ? `<p class="small muted stats">${parts.join(' · ')}</p>` : '';
+};
 function card({ m, moq, fit }) {
   listed.set(m.id, { m, moq });
   return `<li>${whoHead(m)}
     ${shotsOf(m)}
     ${cardBody(m, moq, typesOf(m, { types: kindTypes() }))}
+    ${statsLine(m)}
     ${fit && (fit.hits.length || fit.misses.length) ? `<p class="small muted fit">${esc(fitLine(fit))}</p>` : ''}
     <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}${portfolioLink(m)}${contact(m)}</div></li>`;
 }
@@ -90,6 +97,8 @@ function peekCard({ m, moq }) {
     ${m.warns.length ? `<small class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</small>` : ''}
     <div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}${portfolioLink(m)}${contact(m)}</div></li>`;
 }
+let cityFilter = '';                                  // one city at a time, or every city ('')
+const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR'];
 const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
 const wordFor = kind => kind === 'all' ? 'box' : kind === 'carton' ? 'mono carton' : `${KINDS[kind].label.toLowerCase()} box`;
 const named = (kind, n) => need.pouch ? `${n} pouch manufacturer${n === 1 ? '' : 's'} ${AREA}`
@@ -135,19 +144,28 @@ function fitLine(fit) {
 }
 /* the list for this kind: a stated minimum above the quantity hides a maker; the rest, the most evidence first, the draw within each */
 /* a search that names no box type has no makers to show: the list stays empty instead of an unranked draw */
-const nameless = () => turns.some(t => !t.busy) && !need.made && !need.design && !need.pouch;
+/* the last thing asked was a message that names no box type; choosing a tab or "show all" is not such a message */
+const nameless = () => { const last = turns.filter(t => !t.busy).at(-1); return !!last && !last.quick && !need.made && !need.design && !need.pouch; };
 /* every maker with a pouch capability on its listing, whatever box types it makes */
 const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M || [])].some(k => k.startsWith('pouch.')))
   .map(m => ({ m, moq: m.moq || null })).sort((a, b) => turn(a.m.id) - turn(b.m.id));
-function matching(kind) {
+function matching(kind, anyCity = false) {
   if (nameless()) return [];
   const qty = +need.qty;
-  return (need.pouch ? pouchRows() : fitting(kind)).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
+  return (need.pouch ? pouchRows() : fitting(kind)).filter(({ m }) => anyCity || !cityFilter || m.city === cityFilter).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
     .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => b.fit.pts - a.fit.pts);
+}
+function drawCities(kind) {
+  const el = $('cities');
+  if (!el) return;
+  const all = matching(kind, true);
+  el.innerHTML = [['', 'All cities', all.length], ...CITIES.map(c => [c, c, all.filter(({ m }) => m.city === c).length])]
+    .map(([v, label, n]) => `<button type="button" data-act="city" data-v="${esc(v)}" aria-pressed="${cityFilter === v}">${esc(label)} <span>${n}</span></button>`).join('');
 }
 function drawList() {
   if (!$('list')) return;
   const words = find.trim().toLowerCase();
+  drawCities(filter);
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
   $('count').textContent = fits.length ? named(filter, fits.length)
     : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
@@ -176,7 +194,7 @@ function detailsOf(m) {
   return out ? `<h3 class="sec">Details</h3><dl class="rows details">${out}</dl><p class="small muted">From their website and listings. Not checked on a visit.</p>` : '';
 }
 /* ---------- compare: up to four makers side by side, from the list ---------- */
-const compareBtn = m => `<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}" aria-pressed="${compare.includes(m.id)}">${compare.includes(m.id) ? 'Added' : 'Compare'}</button>`;
+const compareBtn = m => `<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}" aria-pressed="${compare.includes(m.id)}">${compare.includes(m.id) ? '✓ Added' : '+ Compare'}</button>`;
 function toggleCompare(v) {
   const id = +v;
   compare = compare.includes(id) ? compare.filter(x => x !== id) : [...compare, id].slice(-4);
@@ -236,6 +254,7 @@ function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
   const box = $('profile');
   box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
+    <div class="prof-top"><b>${esc(m.name)}</b>${contact(m)}${compareBtn(m)}</div>
     ${whoHead(m)}${shotsOf(m)}${facts(m, moq)}
     ${profileRows(m, typesOf(m, { types: kindTypes() }), ready?.E || { print_method: {} })}
     ${detailsOf(m)}
@@ -391,7 +410,7 @@ function draw() {
     const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
       <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${reply(t, last)}</div>
-      ${last && !t.busy ? `<ol class="makers" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
+      ${last && !t.busy ? `<div class="cities" id="cities"></div><ol class="makers" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
   }).join('');
   drawList();
   document.querySelector('#composer .send').disabled = reading;
@@ -617,6 +636,7 @@ const ACT = {
   closeProfile: () => $('profile').close(),
   copyLink: v => copyLink(maker(+v)),
   compare: v => toggleCompare(v),
+  city: v => { cityFilter = v; shown = 9; drawList(); },
   openCompare: () => showCompare(),
   closeCompare: () => $('compare').close(),
   clearCompare: () => { compare = []; kept('suppliers.compare', compare); drawCompare(); drawList(); $('compare').close(); },

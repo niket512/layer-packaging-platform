@@ -201,3 +201,21 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .cmp thead th { font-size: 14px; }
 .cmp tbody th { color: var(--faint); font-weight: 500; min-width: 120px; width: 130px; }
 .cmp .mk-acts { flex-wrap: wrap; }
+
+/* a maker picked to compare shows as selected on its card */
+[data-act="compare"][aria-pressed="true"] { border-color: var(--ink); background: var(--soft); color: var(--ink); }
+
+/* cards in a row keep their own height: a card with a photo no longer stretches its neighbours */
+#peek, #list { align-items: start; }
+
+/* city filter above the list, with counts */
+.cities { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; }
+.cities:empty { display: none; }
+.cities button { border: 1px solid var(--line); background: none; border-radius: 999px; padding: 6px 12px; font-size: 13px; color: var(--mid); }
+.cities button[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); color: var(--ink); }
+.cities button span { color: var(--faint); margin-left: 4px; }
+/* the depth line under a list card */
+.stats { margin: 6px 0 0; }
+/* the profile keeps its name and main actions in view while it scrolls */
+.prof-top { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 10px 52px 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.prof-top b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
