@@ -29,6 +29,8 @@ const DESIGN_KEY = { TUCK: ['mono_carton', 'tuck_end', 'tuck-end'], WINDOW: ['mo
   'R-BOOK': ['rigid', 'book_magnetic', 'magnetic book box'], '0509': ['rigid', 'drawer', 'drawer box'] };
 /* a pouch in what they typed or a file's reading: searched on the pouch capabilities, not the box types */
 const POUCH = /pouch|sachet|doypack|doy pack|stand-?up bag/i;
+/* packaging we do not list, so a reply says so instead of showing other makers */
+const NOT_BOX = /\b(bags?|jars?|bottles?|labels?|stickers?|cups?|wraps?)\b/i;
 /* words that name a box kind or a city, for when the reader leaves them out */
 const KIND_WORDS = { corrugated: /corrugat|mailer|shipping carton|\brsc\b|e-?commerce box/i, carton: /mono ?carton|tuck[- ]end|folding carton|duplex/i, rigid: /rigid|magnetic|lid and base|drawer box|gift box/i };
 const CITY_WORDS = { Bengaluru: /bengaluru|bangalore|blr/i, Mumbai: /mumbai|bombay/i, 'Delhi NCR': /delhi|\bncr\b|noida|gurgaon|gurugram|faridabad/i };
@@ -317,10 +319,11 @@ function take(got, unit) {
   const design = ready.designs.find(d => d.code === got.design && d.family !== 'insert');
   const made = got.material || (design && materialFor(design.code));
   if (made && made !== need.made) { need.made = made; need.design = null; }
-  if (made) said.push(KINDS[made].label);
-  if (design && (!need.made || materialsOf(design.code).includes(need.made))) { need.design = design.code; said.push(design.name); }
-  if (got.city) { need.city = got.city === 'Delhi' ? 'Delhi NCR' : got.city; said.push(need.city); }
-  if (got.quantity) { need.qty = String(got.quantity); said.push(`${fmt(got.quantity)} boxes`); }
+  const kept = design && (!need.made || materialsOf(design.code).includes(need.made));
+  if (made && !(kept && design.name.toLowerCase().includes(KINDS[made].label.toLowerCase()))) said.push(KINDS[made].label);
+  if (kept) { need.design = design.code; said.push(design.name); }
+  if (got.city) { need.city = got.city === 'Delhi' ? 'Delhi NCR' : got.city; cityFilter = need.city; said.push(need.city); }
+  if (got.quantity) { need.qty = String(got.quantity); said.push(`${fmt(got.quantity)} pieces`); }
   if (got.inner_dims) {
     need.unit = got.unit || unit;
     need.size = got.inner_dims.map(v => trim(v / UNITS[need.unit]));
@@ -368,15 +371,21 @@ async function hear(text, list) {
       const r = await readText(text);
       if (r.read) { if (at === visit) { turn_.said = readAs(r.read, 'cm'); turn_.what = r.read.what || null; } }
       else turn_.said = take(parseText(text), 'cm');
+      if (r.read && at === visit) turn_.said = [...new Set([...turn_.said, ...take(parseText(text), 'cm')])];   // the rules also catch a count or kind the AI leaves out
     }
-  } catch (e) { turn_.failed = e.message || 'Something went wrong. Try again.'; }
+  } catch (e) {
+    turn_.failed = e.message || 'Something went wrong. Try again.';
+    if (!list && at === visit && ready) { turn_.said = take(parseText(text), 'cm'); if (turn_.said.length) turn_.failed = ''; }   // the rules still read the message when the AI cannot
+  }
   if (at !== visit) return;                                // they moved to another task meanwhile
   turn_.busy = false; reading = false;
   if (at === visit && !list) {                                 // words that name a kind or a city count, even when the reader missed them
     const k = Object.keys(KIND_WORDS).find(x => KIND_WORDS[x].test(text));
     if (k && k !== need.made && !POUCH.test(text)) { need.made = k; need.design = null; }
+    if (k && !POUCH.test(text) && !turn_.said.some(x => x.toLowerCase().includes(KINDS[k].label.toLowerCase()))) turn_.said.push(KINDS[k].label);
+    if (POUCH.test(text) && !turn_.said.includes('Pouches')) turn_.said.push('Pouches');
     const c = Object.keys(CITY_WORDS).filter(x => CITY_WORDS[x].test(text));
-    if (c.length === 1) cityFilter = c[0];
+    if (c.length === 1) { cityFilter = c[0]; if (!turn_.said.includes(c[0])) turn_.said.push(c[0]); }
   }
   if (need.made) filter = need.made;
   const said_ = `${text} ${turn_.what || ''}`;
@@ -408,7 +417,7 @@ function leave() {
 }
 function newTask() {
   leave();
-  task = null; turns = []; filter = 'all'; Object.assign(need, structuredClone(BLANK));
+  task = null; turns = []; filter = 'all'; cityFilter = ''; Object.assign(need, structuredClone(BLANK));
   kept('suppliers.task', null);
   draw(); window.scrollTo(0, 0);
 }
@@ -432,7 +441,7 @@ const chips = list => list.length ? `<div class="got">${list.map(x => `<span>${e
 /* their box as it stands: only what's known */
 function known() {
   const finish = [need.finish !== 'none' && ready?.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])];
-  return chips([need.made && KINDS[need.made].label, ready?.designs.find(d => d.code === need.design)?.name, need.city, +need.qty >= 1 && `${fmt(+need.qty)} boxes`,
+  return chips([need.made && KINDS[need.made].label, ready?.designs.find(d => d.code === need.design)?.name, need.city, +need.qty >= 1 && `${fmt(+need.qty)} ${need.made ? 'boxes' : 'pieces'}`,
     sizeOk() && `${need.size.join(' × ')} ${need.unit} inside`, need.print && PRINTS[need.print], need.made === 'corrugated' && need.ply && `${need.ply}-ply`,
     ...finish, need.usage && USED[need.usage]].filter(Boolean));
 }
@@ -451,11 +460,15 @@ function reply(t, last) {
   if (t.busy) return '<p class="reading">Reading…</p>';
   const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
   const box = last ? known() : '';
-  let words = t.failed || (!nothing ? '' : box || !last ? 'Nothing new in that.'
+  const price = /\b(price|prices|cost|rate|quote|how much)\b/i.test(t.you || '');
+  const unlisted = (t.what || NOT_BOX.test(t.you || '')) && !need.made && !need.pouch && !price;      // read as a thing we do not list
+  let words = t.failed || (price ? 'Prices come from each maker’s own rate card, so none is shown here. Tap WhatsApp on a maker with your size and quantity to get their quote.'
+    : unlisted ? `We don’t list makers for that yet. We cover rigid boxes, mono cartons, corrugated boxes and pouches.`
+    : !nothing ? '' : box || !last ? 'Nothing new in that.'
     : 'Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.');
   if (nothing && box && !need.made && !need.pouch) words += ' Your box so far:';   // or what's listed reads as if it came from this message
   const note = words ? `<p>${esc(words)}</p>` : '';
-  const read = t.what ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '';   // what the AI made of their message or file
+  const read = t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '';   // what the AI made of their message or file
   if (!last) return `${read}${chips(t.said)}${note}`;
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
   const talk = key && TALK[key];
