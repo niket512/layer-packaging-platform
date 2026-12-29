@@ -4,7 +4,7 @@
    Each search is a task, kept on this device only. */
 import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
-import { $, fmt, loadCatalog, readFiles, readText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
+import { $, fmt, loadCatalog, readFiles, readText, rankBrief, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
@@ -194,11 +194,32 @@ const nameless = () => { const last = turns.filter(t => !t.busy).at(-1); return 
 /* every maker with a pouch capability on its listing, whatever box types it makes */
 const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M || [])].some(k => k.startsWith('pouch.')))
   .map(m => ({ m, moq: m.moq || null })).sort((a, b) => turn(a.m.id) - turn(b.m.id));
+/* how close each maker is to the brief, from the server's embeddings: the order of the list once it arrives */
+let semantic = null;                                            // { key: the brief it was scored for, scores: {id: similarity} }
+function briefText() {
+  const d = ready?.designs.find(x => x.code === need.design);
+  const said = turns.map(t => t.you).filter(Boolean).join('. ');
+  return [need.pouch ? 'Pouches' : need.made && KINDS[need.made].label, d?.name, +need.qty >= 1 && `${fmt(+need.qty)} pieces`,
+    sizeOk() && `${need.size.join(' x ')} ${need.unit} inside`, need.print && PRINTS[need.print],
+    need.made === 'rigid' && need.wrap && WRAP_LABEL[need.wrap], need.city, said].filter(Boolean).join('. ');
+}
+async function rankByBrief() {
+  const key = briefText(), ids = matching(filter).slice(0, 400).map(x => x.m.id);
+  if (!key || !ids.length) return;
+  const r = await rankBrief({ text: key, ids }).catch(() => null);
+  if (!r?.scores || key !== briefText()) return;                // off, failed, or the brief changed meanwhile: keep the rules order
+  semantic = { key, scores: r.scores };
+  drawList();
+}
 function matching(kind, anyCity = false) {
   if (nameless()) return [];
-  const qty = +need.qty;
+  const qty = +need.qty, scores = semantic && semantic.key === briefText() ? semantic.scores : null;
   return (need.pouch ? pouchRows() : fitting(kind)).filter(({ m }) => anyCity || !cityFilter || m.city === cityFilter).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
-    .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => b.fit.pts - a.fit.pts);
+    .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => {
+      const x = scores?.[a.m.id], y = scores?.[b.m.id];
+      if (x !== undefined || y !== undefined) return x === undefined ? 1 : y === undefined ? -1 : y - x;
+      return b.fit.pts - a.fit.pts;
+    });
 }
 function drawCities(kind) {
   const el = $('cities');
@@ -474,6 +495,7 @@ async function hear(text, list) {
   const said_ = `${text} ${turn_.what || ''}`;
   if (at === visit) need.pouch = POUCH.test(said_) ? said_.toLowerCase() : need.made || need.design ? '' : need.pouch;
   keep(); draw(); toLast();
+  rankByBrief();                                               // the list re-orders once the server has scored it
 }
 
 /* ---------- tasks: each search, kept on this device ---------- */
@@ -500,7 +522,7 @@ function leave() {
 }
 function newTask() {
   leave();
-  task = null; turns = []; filter = 'all'; cityFilter = ''; Object.assign(need, structuredClone(BLANK));
+  task = null; turns = []; filter = 'all'; cityFilter = ''; semantic = null; Object.assign(need, structuredClone(BLANK));
   kept('suppliers.task', null);
   draw(); window.scrollTo(0, 0);
 }

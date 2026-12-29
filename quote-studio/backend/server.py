@@ -74,6 +74,7 @@ ADMIN_ROUTES = [
     (None, r"/api/quotes/.+"),          # the factory answers a quote
     ("GET", r"/api/asks"),
     ("PATCH", r"/api/asks/\d+"),
+    ("POST", r"/api/find/embeddings/sync"),   # re-embed changed maker profiles (find_market.py)
 ]
 
 
@@ -3389,6 +3390,17 @@ def market_warm():
     threading.Thread(target=run, daemon=True).start()
 
 
+def _embed_makers():
+    try:
+        import llm, maker_embed
+        if not llm.key():
+            print("  embeddings    off (no OPENAI_API_KEY): makers are ordered by the rules")
+            return
+        print("  embeddings    ", maker_embed.sync(), "(new or changed profiles)")
+    except Exception as e:
+        print(f"  embeddings    failed: {type(e).__name__}: {e}")
+
+
 def main():
     host = os.environ.get("HOST", "127.0.0.1").strip() or "127.0.0.1"
     port = int(os.environ.get("PORT", 8787))
@@ -3401,6 +3413,7 @@ def main():
     db.init()
     seed()
     market_warm()
+    threading.Thread(target=_embed_makers, daemon=True).start()     # maker profiles → embeddings, in the background
     srv = ThreadingHTTPServer((host, port), Handler)
     print(f"Snaplogo Quote Studio on http://{'localhost' if host in LOOPBACK else host}:{port}")
     print(f"  brand link    http://localhost:{port}/b/kaveri")

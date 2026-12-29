@@ -15,6 +15,8 @@ is never overridden. Only factories marked demo are listed.
 `any_maker: true` is the page that matches real makers itself: no factory is checked, no design or value is
 limited to what a demo factory runs, and `makers`, `limits` and `scarce` come back empty.
 
+POST /api/find/retrieve {text, ids} → {scores} the makers most like the brief (embeddings; null when off)
+POST /api/find/embeddings/sync  (admin) embed new or changed maker profiles
 POST /api/find/read  {files: [{name, data_url}]} → {read} what the brand's own dieline, artwork, sketch or sample
                      photos say about their box, or {read: null, why}. One AI call. The files are not stored.
                      {text} instead of files reads the brand's typed message the same way (typed numbers count).
@@ -344,6 +346,36 @@ def _options(H, factories):
         return {k: plain(x) for k, x in v.items()} if isinstance(v, dict) else v
 
     return plain(out)
+
+
+@_route("POST", r"/api/find/retrieve")
+def retrieve(_, body, H):
+    """{text, ids} → {scores: {id: similarity}} for the listed makers, embedded against the brief as it is now.
+    scores is null with why 'off' (no key) or 'failed' (the embeddings call did not answer); the page keeps its order."""
+    import maker_embed
+    body = body if isinstance(body, dict) else {}
+    brief = str(body.get("text") or "")
+    ids = [str(i) for i in (body.get("ids") or []) if isinstance(i, (int, str))][:400]
+    try:
+        scores = maker_embed.rank(brief, ids)
+    except maker_embed.Off:
+        return {"scores": None, "why": "off"}
+    except Exception as e:                                    # the search must still list makers
+        print(f"retrieve: {type(e).__name__}: {e}")
+        return {"scores": None, "why": "failed"}
+    if scores is None:
+        return {"scores": None, "why": "off"}
+    return {"scores": {k: round(v, 4) for k, v in scores.items()}, "model": maker_embed.model()}
+
+
+@_route("POST", r"/api/find/embeddings/sync")
+def embeddings_sync(_, __, H):
+    """Embed the profiles that are new or changed in makers-all.json (admin). Returns the counts."""
+    import maker_embed
+    try:
+        return maker_embed.sync()
+    except Exception as e:
+        raise H.ApiError(502, f"Embeddings failed: {type(e).__name__}")
 
 
 @_route("GET", r"/api/find/options")
