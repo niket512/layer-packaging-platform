@@ -69,7 +69,7 @@ function card({ m, moq, fit, kind = filter }) {
       <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div>
         ${m.rating ? `<span class="rate">★ ${m.rating}<small> (${fmt(m.reviews)})</small></span>` : ''}</div>
       ${types.length ? `<div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>` : ''}
-      ${moq ? `<p class="moq">Min order <b>${fmt(moq.v)}</b>${moq.stated ? '' : ' (est.)'}</p>` : ''}
+      ${moq ? `<p class="moq">Min order <b>${fmt(moq.v)} ${moq.v === 1 ? 'piece' : 'pieces'}</b>${moq.stated ? '' : ' (est.)'}</p>` : ''}
       ${has ? `<p class="has">${has}</p>` : ''}
       ${m.warns.length ? `<p class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</p>` : ''}
       ${why ? `<p class="why">${esc(why)}</p>` : ''}
@@ -174,7 +174,7 @@ function drawList() {
    Nothing is shown under a heading unless the data has something to say there. */
 const cleanAbout = t => {
   const parts = String(t || '').split(' | ').map(x => x.trim().replace(/^(yes|no)[.!]\s*/i, '')).filter(x => x.split(/\s+/).length >= 4);
-  return [...new Set(parts)].join(' ');
+  return [...new Set(parts)].join(' ').replace(/[\s/,;:&-]+$/, '').replace(/([^.!?])$/, '$1.');
 };
 const chipsOf = xs => xs.length ? `<div class="chips">${xs.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
 const sectionOf = (title, inner) => inner ? `<section class="psec"><h3>${esc(title)}</h3>${inner}</section>` : '';
@@ -250,7 +250,7 @@ function showCompare() {
   const rows = compare.map(id => listed.get(id)?.m || maker(id)).filter(Boolean);
   if (rows.length < 2) return toast('Add at least two makers to compare');
   const hasPouch = m => Object.keys(m.caps || {}).length && [...(m.caps.Y || []), ...(m.caps.M || [])].some(k => k.startsWith('pouch.'));
-  const moqOf = m => { const f = listed.get(m.id)?.moq || m.moq; return f?.v != null ? `${fmt(f.v)}${f.stated ? '' : ' (est.)'}` : 'Not stated'; };
+  const moqOf = m => { const f = listed.get(m.id)?.moq || m.moq; return f?.v != null ? `${fmt(f.v)} ${f.v === 1 ? 'piece' : 'pieces'}${f.stated ? '' : ' (est.)'}` : 'Not stated'; };
   const lines = [
     ['Area', m => [m.city, m.area].filter(Boolean).join(' · ') || '—'],
     ['Makes', m => Object.keys(m.types).map(MAKES).join(', ') || (hasPouch(m) ? 'Pouches' : '—')],
@@ -266,7 +266,9 @@ function showCompare() {
     ['Google rating', m => m.rating ? `${m.rating}/5 (${fmt(m.reviews)})` : '—'],
   ];
   const head = rows.map(m => `<th scope="col"><b>${nameLink(m)}</b></th>`).join('');
-  const body = lines.map(([k, f]) => `<tr><th scope="row">${k}</th>${rows.map(m => `<td>${esc(f(m))}</td>`).join('')}</tr>`).join('');
+  const empty = v => !v || v === '—' || v === 'Not stated' || v === 'Ask';
+  const body = lines.map(([k, f]) => [k, rows.map(f)]).filter(([, vs]) => vs.some(v => !empty(v)))
+    .map(([k, vs]) => `<tr><th scope="row">${k}</th>${vs.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
   const acts = rows.map(m => `<td><div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${contact(m)}<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}">Remove</button></div></td>`).join('');
   $('compare').innerHTML = `<div class="cmp-wrap"><button type="button" class="prof-x" data-act="closeCompare" aria-label="Close">✕</button>
     <h2>Compare ${rows.length} makers</h2>

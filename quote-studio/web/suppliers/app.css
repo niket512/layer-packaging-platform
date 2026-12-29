@@ -271,3 +271,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .cards .card-acts .row2 .btn { min-width: 0; white-space: nowrap; }
 .cards .card-acts .btn.wa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .cards .card-acts .btn.wa svg { flex: none; }
+
+/* the compare names read as names, not as links; the faint text clears contrast on the dark page */
+.cmp a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.sp-app { --faint: #8d8d96; }
