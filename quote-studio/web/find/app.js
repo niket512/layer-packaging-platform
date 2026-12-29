@@ -60,6 +60,10 @@ const FRESH = {
   kind: null,                                             // straight to the makers: rigid, corrugated or mono carton
 };
 if (DEMO) $('ownAttach').hidden = true;
+/* sent from the design picker: the file answers for this box, and what they've entered stays */
+const ownHere = Object.assign($('own').cloneNode(), { id: 'ownHere', tabIndex: -1 });
+ownHere.setAttribute('aria-hidden', 'true');
+document.body.append(ownHere);
 const S = structuredClone(FRESH);
 let orders = [{ id: 1, state: null }], current = 1, nextId = 2;
 
@@ -283,10 +287,13 @@ function start(text) {
 
 /* ---------- a design they already have: read it, ask only what's missing, then the makers ---------- */
 const ownFiles = new Map();                                // own id -> the files themselves, to send with the box
-async function readOwn(list) {
+async function readOwn(list, keep = false) {
   if (list.length > 4) return toast('Attach up to 4 files');
   if (!DEMO) track('find_click', { act: 'upload', v: [...new Set(list.map(f => f.type === 'application/pdf' ? 'PDF' : f.type.split('/')[0]))].join(', ') });
-  if (S.phase !== 'ask') addOrder(FRESH);
+  if (keep) {                                    // their shape replaces the pick; the cards come back once it's read
+    delete S.f.design; UI.picking = false; UI.family = null;
+    S.thread = S.thread.filter(e => !['need', 'rec', 'results'].includes(e.t));
+  } else if (S.phase !== 'ask') addOrder(FRESH);
   const id = `own-${Date.now()}`;
   ownFiles.set(id, list);
   S.phase = 'own';
@@ -311,7 +318,7 @@ async function readOwn(list) {
   }
   s.own.busy = false;
   // from here it is the same journey as typing: ask what only they know, then their choices and my recommendation
-  s.text = read?.for || '';
+  s.text = (keep && s.text) || read?.for || '';
   if (s === S) { begin(); return render(true); }
   s.phase = 'need'; s.thread.push({ t: 'need' });             // carried on when they open that box again
 }
@@ -600,7 +607,8 @@ function designPick(between = '') {
   const list = tab === 'suits' && !UI.allDesigns ? all.slice(0, 8) : all;
   const cards = `<div class="alts">${list.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${S.f.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b>${rare(d.code)}</button>`).join('')}</div>
     ${all.length ? '' : `<p class="small muted">None of these can be made at ${sized(dims())}.</p>`}
-    ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}`;
+    ${tab === 'suits' && all.length > 8 ? press('allDesigns', '', UI.allDesigns, UI.allDesigns ? 'Show fewer' : `Show all ${all.length}`, 'link') : ''}
+    ${DEMO ? '' : `<p class="small muted">Shape not here? ${press('ownDesign', '', false, 'Send a picture or file', 'link')}</p>`}`;
   return `<div class="sub-h">${hasDesign() ? 'Your design' : 'Your design: pick one'}</div>
     <div class="seg">${press('family', 'suits', tab === 'suits', 'Suits your box')}${chips.map(([k, label]) => press('family', k, tab === k, label)).join('')}</div>
     ${tab === 'suits' ? between + cards : cards + between}`;
@@ -1273,6 +1281,7 @@ const ACT = {
     UI.draft = null; specChanged();
   },
   allDesigns: () => { UI.allDesigns = !UI.allDesigns; render(); },
+  ownDesign: () => ownHere.click(),
   toggle: v => { const [k, x] = v.split(':'); const now = val(k) || []; setField(k, now.includes(x) ? now.filter(y => y !== x) : [...now, x]); },
   download: () => {
     if (!geo) return;
@@ -1431,7 +1440,7 @@ document.addEventListener('change', async e => {
   if (t.dataset.num === 'quantity') { const v = Math.round(+t.value); if (v > 0) setField('quantity', Math.min(1000000, v)); return; }
   if (t.dataset.city !== undefined) { if (!t.value) return; S.city = t.value; S.cityGiven = true; t.blur(); return render(); }
   if (t.dataset.days !== undefined) { S.days = +t.value; t.blur(); return render(); }
-  if (t.id === 'own') { const list = [...t.files]; t.value = ''; if (list.length) readOwn(list); return; }
+  if (t.id === 'own' || t.id === 'ownHere') { const list = [...t.files]; t.value = ''; if (list.length) readOwn(list, t.id === 'ownHere'); return; }
 });
 function grow() { const a = $('ask'); a.style.height = 'auto'; a.style.height = `${Math.min(120, a.scrollHeight)}px`; }
 $('composer').addEventListener('submit', e => { e.preventDefault(); submit($('ask').value); });

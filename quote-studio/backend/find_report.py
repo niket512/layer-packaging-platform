@@ -28,7 +28,7 @@ CLICKS = {
     "toggle": "Finish option", "sizeOf": "Size: box inside / product", "sizeMode": "Size not known", "unit": "Size unit",
     "rail": "Opened the box list", "newBox": "Started a new box", "open": "Switched box", "skipNeed": "Skipped a question",
     "family": "Picked a kind of design", "redesign": "Change design", "closeProfile": "Closed a profile", "useOurs": "Used our pick",
-    "dropMethod": "Removed print method", "allDesigns": "Show more designs", "product": "Picked what goes inside",
+    "dropMethod": "Removed print method", "ownDesign": "Shape not listed: send a file", "allDesigns": "Show more designs", "product": "Picked what goes inside",
     "ask": "Tapped WhatsApp on a supplier", "filter": "Filtered by made of",
     "link": "See the full list", "rigidTab": "Rigid dieline sheet", "pantone": "Pantone colour", "homeCity": "Use Bengaluru",
 }
