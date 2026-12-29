@@ -16,6 +16,7 @@ async function call(path, body) {
 export const loadCatalog = demo => Promise.all([call('/api/catalog'), call('/api/designs'), call(demo ? '/api/find/options' : '/api/find/catalogue')]);
 export const recommend = body => call('/api/find/recommend', body);
 export const readFiles = files => call('/api/find/read', { files });
+export const readText = text => call('/api/find/read', { text });
 export const quotesFor = body => call('/api/find/quotes', body);
 export const shareBox = body => call('/api/find/share', body);
 export const shareFile = (token, file) => call(`/api/find/share/${token}/file`, file);

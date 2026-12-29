@@ -363,6 +363,25 @@ class FindMarket(unittest.TestCase):
         self.assertEqual(find_report.report({"days": "0"})["totals"]["visits"], before)
 
 
+    def test_a_typed_message_is_read_like_files_and_needs_a_message(self):
+        sent = []
+
+        def fake(messages, **_kw):
+            sent.append(messages[0]["content"])
+            return ({"what": "Incense stick carton box", "material": "carton", "design": "TUCK", "type": "mono",
+                     "print": "full colour", "for": "18 incense sticks", "quantity": None,
+                     "size_mm": [230, 60, 60], "size_printed": True}, "test-model")
+        with mock.patch.object(llm, "available", return_value=True), mock.patch.object(llm, "chat_json", fake):
+            r = json.loads(self.call("/api/find/read", {"text": "lavender incense box, 18 sticks, full colour"})[1])["read"]
+            with self.assertRaises(urllib.error.HTTPError):
+                self.call("/api/find/read", {"text": "   "})
+        self.assertIn("lavender incense box", sent[0][1]["text"])
+        self.assertEqual((r["material"], r["design"], r["type"], r["print"]), ("carton", "TUCK", "mono", "full colour"))
+        self.assertEqual(r["size_mm"], [230.0, 60.0, 60.0])          # typed numbers count, as the note says
+        self.assertIsNone(r["quantity"])                             # "18 sticks" is not a number of boxes
+        with mock.patch.object(llm, "available", return_value=False):
+            self.assertEqual(json.loads(self.call("/api/find/read", {"text": "a box"})[1]), {"read": None, "why": "off"})
+
     def test_a_brands_own_files_are_read_once_and_only_plain_facts_come_back(self):
         pdf = "data:application/pdf;base64," + base64.b64encode(b"%PDF-1.4 test").decode()
         sent = []

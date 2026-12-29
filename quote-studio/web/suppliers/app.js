@@ -4,7 +4,7 @@
    Each search is a task, kept on this device only. */
 import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
-import { $, fmt, loadCatalog, readFiles, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
+import { $, fmt, loadCatalog, readFiles, readText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
@@ -179,6 +179,8 @@ function fromFile(r) {
   return { ...(design && { design }), ...(material && { material }), ...(size && { inner_dims: size }), ...(look && { print_look: look }),
     ...(r.quantity && { quantity: r.quantity }), ...fileFields(r, material, ready.options) };
 }
+/* what the AI read, as the page takes it: the box in words first, then the fields it set */
+const readAs = (read, unit) => take(fromFile(read), unit);
 async function hear(text, list) {
   text = text.trim();
   if (reading || (!text && !list)) return;
@@ -196,8 +198,13 @@ async function hear(text, list) {
       for (const f of list) sent.push(await prepare(f));
       const r = await readFiles(sent);
       if (!r.read) turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
-      else if (at === visit) turn_.said = take(fromFile(r.read), 'mm');
-    } else turn_.said = take(parseText(text), 'cm');
+      else if (at === visit) { turn_.said = readAs(r.read, 'mm'); turn_.what = r.read.what || null; }
+    } else {
+      // the same AI reads a typed message as it reads files; with the AI off, the rules read it
+      const r = await readText(text);
+      if (r.read) { if (at === visit) { turn_.said = readAs(r.read, 'cm'); turn_.what = r.read.what || null; } }
+      else turn_.said = take(parseText(text), 'cm');
+    }
   } catch (e) { turn_.failed = e.message || 'Something went wrong. Try again.'; }
   if (at !== visit) return;                                // they moved to another task meanwhile
   turn_.busy = false; reading = false;
@@ -265,10 +272,11 @@ function reply(t, last) {
     : 'Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.');
   if (nothing && box) words += ' Your box so far:';          // or what's listed reads as if it came from this message
   const note = words ? `<p>${esc(words)}</p>` : '';
-  if (!last) return `${chips(t.said)}${note}`;
+  const read = t.what ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '';   // what the AI made of their message or file
+  if (!last) return `${read}${chips(t.said)}${note}`;
   const next = !need.made ? 'Tap WhatsApp on one and I’ll ask what you need, or tell me what it’s made of.'
     : stillNeeded().length ? 'Tap WhatsApp on one. I’ll ask for the rest there.' : 'Tap WhatsApp on one. Your message is ready.';
-  return `${note}${box}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
+  return `${read}${note}${box}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
 }
 function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
