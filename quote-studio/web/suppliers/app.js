@@ -210,6 +210,26 @@ function heroOf(m, moq) {
   </div>`;
 }
 
+/* a photo goes under a product when its description names that product; the rest stay in the gallery.
+   Words that every product shares (box, carton, print…) do not count, so a photo must show the thing itself */
+const GENERIC_WORDS = /^(box|carton|print\w*|paper|pack|packag\w*|custom|luxury|mono|board|sheet|corrugat\w*|universal|product|material|plain|brown|flute|design|with|from|and|for|the|cardboard|kraft|shipper|ventilated|gift|style|type|size|partit\w*|insert\w*|fitment\w*|compartment\w*|lid|base|tray\w*)$/;
+const stemsOf = x => [...new Set((String(x).toLowerCase().match(/[a-z]{4,}/g) || []).map(w => w.replace(/(es|s)$/, '')))].filter(w => w.length >= 4 && !GENERIC_WORDS.test(w));
+function productPhotos(m) {
+  const products = (m.details?.products || []).filter(Boolean);
+  const groups = new Map(products.map(x => [x, []]));
+  const rest = [];
+  for (const p of m.photos || []) {
+    const shows = String(p.shows || '').toLowerCase();
+    const to = products.find(x => stemsOf(x).some(st => shows.includes(st)));
+    if (to) groups.get(to).push(p); else rest.push(p);
+  }
+  return { groups: [...groups].filter(([, ps]) => ps.length), rest };
+}
+function productsOf(m) {
+  const d = m.details || {}, names = (d.products || []).filter(Boolean), { groups } = productPhotos(m);
+  if (!names.length) return '';
+  return `${chipsOf(names)}${groups.length ? `<div class="pgrid">${groups.flatMap(([, ps]) => ps.map(p => `<figure><a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a><figcaption>${esc(p.shows || name)}</figcaption></figure>`)).join('')}</div>` : ''}`;
+}
 function profileBody(m, moq) {
   const d = m.details || {};
   const q = moq || m.moq;
@@ -240,7 +260,7 @@ function profileBody(m, moq) {
       ['Delivery', m.delivery], ['Samples', m.samples], ['Design', m.design]]),
     sectionOf('About', about ? `<p class="about">${esc(about)}</p>` : ''),
     sectionOf('Capabilities', caps ? `<div class="capgrid">${caps}</div>` : ''),
-    sectionOf('Products', chipsOf(list(d.products))),
+    sectionOf('Products', productsOf(m)),
     sectionOf('Equipment', equipment ? `<div class="rows">${equipment}</div>` : ''),
     sectionOf('Certifications', chipsOf(list(m.certs || d.certs))),
     sectionOf('Services', chipsOf(list(d.services))),
@@ -316,7 +336,7 @@ function showProfile(id) {
   box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
     <div class="prof-top"><b>${esc(m.name)}</b>${compareBtn(m)}<button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
     ${heroOf(m, moq)}
-    ${shotsOf(m)}
+    ${productPhotos(m).rest.length ? shotsOf({ ...m, photos: productPhotos(m).rest }) : ''}
     ${profileBody(m, moq)}</div></div>`;
   box.showModal(); box.scrollTop = 0;
   setMakerParam(m);

@@ -284,3 +284,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 /* the compare names read as names, not as links; the faint text clears contrast on the dark page */
 .cmp a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .sp-app { --faint: #8d8d96; }
+.prof .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+.prof .pgrid figure { margin: 0; min-width: 0; }
+.prof .pgrid a { display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--soft); position: relative; }
+.prof .pgrid img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.prof .pgrid figcaption { margin-top: 5px; font-size: 12.5px; color: var(--mid); line-height: 1.35; }
