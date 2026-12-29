@@ -31,9 +31,44 @@ const DESIGN_KEY = { TUCK: ['mono_carton', 'tuck_end', 'tuck-end'], WINDOW: ['mo
 const POUCH = /pouch|sachet|doypack|doy pack|stand-?up bag/i;
 /* packaging we do not list, so a reply says so instead of showing other makers */
 const NOT_BOX = /\b(bags?|jars?|bottles?|labels?|stickers?|cups?|wraps?)\b/i;
+const NOT_CONTAINER = /\b(bags?|jars?|bottles?|labels?|stickers?|cups?)\b/i;   // for wraps: “kraft wrap” is a wrap, “kraft paper bags” is not
 /* words that name a box kind or a city, for when the reader leaves them out */
 const KIND_WORDS = { corrugated: /corrugat|mailer|shipping carton|\brsc\b|e-?commerce box/i, carton: /mono ?carton|tuck[- ]end|folding carton|duplex/i, rigid: /rigid|magnetic|lid and base|drawer box|gift box/i };
 const CITY_WORDS = { Bengaluru: /bengaluru|bangalore|blr/i, Mumbai: /mumbai|bombay/i, 'Delhi NCR': /delhi|\bncr\b|noida|gurgaon|gurugram|faridabad/i };
+/* what a brand says the box is wrapped in */
+const WRAP_WORDS = [[/textur|texture/i, 'textured'], [/kraft/i, 'kraft'], [/velvet/i, 'velvet'], [/leather/i, 'leather'], [/colou?red paper|speciality paper|specialty paper/i, 'coloured paper'], [/printed art|art paper|art wrap/i, 'printed art']];
+const WRAP_LABEL = { textured: 'Textured wrap', kraft: 'Kraft wrap', velvet: 'Velvet wrap', leather: 'Leather wrap', 'coloured paper': 'Coloured paper wrap', 'printed art': 'Printed art wrap' };
+/* the same names spelled a little wrong (rigd, mailr, texured): read as that name, and say what was read */
+const KIND_TERMS = { corrugated: ['corrugated', 'mailer'], carton: ['carton', 'monocarton'], rigid: ['rigid', 'magnetic', 'drawer'] };
+const WRAP_TERMS = { textured: ['textured', 'texture'], kraft: ['kraft'], velvet: ['velvet'], leather: ['leather'] };
+const WORDS = text => String(text).toLowerCase().match(/[a-z]{4,}/g) || [];
+const edits = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { let diag = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const up = d[j]; d[j] = Math.min(up + 1, d[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1)); diag = up; } } return d[b.length]; };
+const near = (w, term) => w[0] === term[0] && edits(w, term) <= (term.length >= 8 ? 2 : term.length >= 5 ? 1 : 0);
+/* {word, key, exact} for the first word close to a name in the table; none for a pouch or a bag, which are not boxes we read this way */
+function fuzzyOf(text, table) {
+  if (POUCH.test(text) || NOT_CONTAINER.test(text)) return null;
+  for (const w of WORDS(text)) for (const [key, terms] of Object.entries(table)) {
+    const t = terms.find(x => near(w, x));
+    if (t) return { word: w, key, exact: w === t };
+  }
+  return null;
+}
+/* common words a brand types around a box; a longer word outside these is one we did not catch */
+const KNOWN_WORDS = new Set(`hello hi there thanks thank please okay yeah sure what when where which show tell need want make made have give send
+  packing packaging quote quotes price prices rate rates cost quantity minimum order orders lead time days sample samples design
+  custom print printed color colour colours box boxes carton cartons pieces piece units only instead back change another other more less
+  bigger smaller cheaper better with from that this about some many much size sizes mumbai bengaluru bangalore bombay delhi noida gurgaon
+  gurugram faridabad full mixed look help info information ready start ideas idea cheap best good great fine does would could should will
+  looking find makers maker manufacturer manufacturers pouch pouches lid base made`.split(/\s+/));
+/* a city name spelled a little wrong: only names of 6+ letters, so short words cannot match */
+const CITY_TERMS = { Bengaluru: ['bengaluru', 'bangalore'], Mumbai: ['mumbai', 'bombay'], 'Delhi NCR': ['gurgaon', 'gurugram', 'faridabad'] };
+function cityTypo(text) {
+  if (POUCH.test(text) || NOT_BOX.test(text)) return null;
+  for (const w of WORDS(text).filter(x => x.length >= 6)) for (const [key, terms] of Object.entries(CITY_TERMS))
+    if (terms.some(t => w[0] === t[0] && edits(w, t) <= 1 && w !== t)) return { word: w, key };
+  return null;
+}
+const unknownWord = text => WORDS(text).find(w => !KNOWN_WORDS.has(w)) || '';
 const MAX_FILES = 4;
 
 const kept = (k, v) => {
@@ -47,7 +82,7 @@ const turn = id => [...`${id}:${seed}`].reduce((h, c) => Math.imul(h ^ c.charCod
 
 const asked = new URLSearchParams(location.search).get('made');
 let filter = 'all', find = '';
-const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '', city: null, pouch: '' };
+const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '', city: null, pouch: '', wrap: null };
 const need = structuredClone(BLANK);
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
 const listed = new Map(), told = new Set();
@@ -414,12 +449,26 @@ async function hear(text, list) {
   if (at !== visit) return;                                // they moved to another task meanwhile
   turn_.busy = false; reading = false;
   if (at === visit && !list) {                                 // words that name a kind or a city count, even when the reader missed them
-    const k = Object.keys(KIND_WORDS).find(x => KIND_WORDS[x].test(text));
+    const exactK = Object.keys(KIND_WORDS).find(x => KIND_WORDS[x].test(text));
+    const fk = exactK ? null : fuzzyOf(text, KIND_TERMS);
+    const k = exactK || fk?.key;
+    if (fk && !fk.exact) turn_.typo = `Read “${fk.word}” as ${KINDS[k].label.toLowerCase()} boxes.`;
+    const wx = !NOT_CONTAINER.test(text) && WRAP_WORDS.find(([r]) => r.test(text));
+    const wr = wx ? { key: wx[1], exact: true } : fuzzyOf(text, WRAP_TERMS);
+    if (wr) {
+      need.wrap = wr.key;
+      if (wr.exact === false) turn_.typo = `${turn_.typo ? turn_.typo + ' ' : ''}Read “${wr.word}” as ${WRAP_LABEL[wr.key].toLowerCase()}.`;
+    }
     if (k && k !== need.made && !POUCH.test(text)) { need.made = k; need.design = null; }
     if (k && !POUCH.test(text) && !turn_.said.some(x => x.toLowerCase().includes(KINDS[k].label.toLowerCase()))) turn_.said.push(KINDS[k].label);
+    if (wr && (!need.made || need.made === 'rigid') && !turn_.said.includes(WRAP_LABEL[wr.key])) turn_.said.push(WRAP_LABEL[wr.key]);   // a wrap is only for rigid boxes
+    turn_.wrapKept = !!wr && !!need.made && need.made !== 'rigid';   // kept for when they pick rigid
     if (POUCH.test(text) && !turn_.said.includes('Pouches')) turn_.said.push('Pouches');
     const c = Object.keys(CITY_WORDS).filter(x => CITY_WORDS[x].test(text));
-    if (c.length === 1) { cityFilter = c[0]; if (!turn_.said.includes(c[0])) turn_.said.push(c[0]); }
+    const fc = c.length ? null : cityTypo(text);
+    if (fc) turn_.typo = `${turn_.typo ? turn_.typo + ' ' : ''}Read “${fc.word}” as ${fc.key}.`;
+    if (c.length === 1 || fc) { const city = c.length ? c[0] : fc.key; cityFilter = city; if (!turn_.said.includes(city)) turn_.said.push(city); }
+    turn_.hit = !!(exactK || fk || wr || c.length || fc || POUCH.test(text));   // the message named a kind, wrap, city or pouch
   }
   if (need.made) filter = need.made;
   const said_ = `${text} ${turn_.what || ''}`;
@@ -476,7 +525,7 @@ const chips = list => list.length ? `<div class="got">${list.map(x => `<span>${e
 function known() {
   const finish = [need.finish !== 'none' && ready?.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])];
   return chips([need.made && KINDS[need.made].label, ready?.designs.find(d => d.code === need.design)?.name, need.city, +need.qty >= 1 && `${fmt(+need.qty)} ${need.made ? 'boxes' : 'pieces'}`,
-    sizeOk() && `${need.size.join(' × ')} ${need.unit} inside`, need.print && PRINTS[need.print], need.made === 'corrugated' && need.ply && `${need.ply}-ply`,
+    sizeOk() && `${need.size.join(' × ')} ${need.unit} inside`, need.print && PRINTS[need.print], need.made === 'rigid' && need.wrap && WRAP_LABEL[need.wrap], need.made === 'corrugated' && need.ply && `${need.ply}-ply`,
     ...finish, need.usage && USED[need.usage]].filter(Boolean));
 }
 /* what each box kind is, and what to ask for next; shown under the box's result */
@@ -496,13 +545,18 @@ function reply(t, last) {
   const box = last ? known() : '';
   const price = /\b(price|prices|cost|rate|quote|how much)\b/i.test(t.you || '');
   const unlisted = (t.what || NOT_BOX.test(t.you || '')) && !need.made && !need.pouch && !price;      // read as a thing we do not list
+  const wrapOnly = !need.made && !!need.wrap && !nothing && !price;   // a wrap with no box yet
+  const odd = t.hit === false && !need.made && !need.pouch && !need.wrap && last ? unknownWord(t.you) : '';
   let words = t.failed || (price ? 'Prices come from each maker’s own rate card, so none is shown here. Tap WhatsApp on a maker with your size and quantity to get their quote.'
+    : wrapOnly ? 'Wrap noted. Tell me the box first, like “rigid box”, and the wrap will go with it.'
     : unlisted ? `We don’t list makers for that yet. We cover rigid boxes, mono cartons, corrugated boxes and pouches.`
+    : t.wrapKept ? 'Wrap is for rigid boxes. I’ve kept it, so say “rigid box” and it goes with it.'
+    : odd ? `I didn’t catch “${odd}”. Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.`
     : !nothing ? '' : box || !last ? 'Nothing new in that.'
     : 'Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.');
   if (nothing && box && !need.made && !need.pouch) words += ' Your box so far:';   // or what's listed reads as if it came from this message
   const note = words ? `<p>${esc(words)}</p>` : '';
-  const read = t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '';   // what the AI made of their message or file
+  const read = (t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '') + (t.typo ? `<p class="read">${esc(t.typo)}</p>` : '');   // what the AI made of their message or file
   if (!last) return `${read}${chips(t.said)}${note}`;
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
   const talk = key && TALK[key];
@@ -511,7 +565,7 @@ function reply(t, last) {
     const label = key === 'pouch' ? 'pouch' : KINDS[need.made].label.toLowerCase();
     const count = n ? `${fmt(n)} makers in ${where} cover ${label} ${key === 'pouch' ? 'packs' : 'boxes'}, so the list below is ranked for your brief.`
       : `No maker in ${where} covers ${label} ${key === 'pouch' ? 'packs' : 'boxes'} at this quantity yet.`;
-    return `${read}${chips(t.said)}${note}<p>${esc(talk.about)} ${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
+    return `${read}${chips(t.said.filter(x => key === 'pouch' || x !== KINDS[key].label))}${note}<p>${esc(talk.about)} ${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
   }
   const next = !need.made ? 'Tap WhatsApp on one and I’ll ask what you need, or tell me what it’s made of.'
     : stillNeeded().length ? 'Tap WhatsApp on one. I’ll ask for the rest there.' : 'Tap WhatsApp on one. Your message is ready.';
@@ -689,7 +743,7 @@ function rows() {
   const finish = [need.finish !== 'none' && ready.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])].filter(Boolean);
   return [['Box', d.name], ['Quantity', fmt(+need.qty)], need.usage && ['Used for', USED[need.usage]],
     ['Inside size', `${need.size.join(' × ')} ${need.unit}`], ['Material', KINDS[need.made].label],
-    need.made === 'corrugated' && need.ply && ['Board', `${need.ply}-ply`], ['Printing', PRINTS[need.print]],
+    need.made === 'corrugated' && need.ply && ['Board', `${need.ply}-ply`], ['Printing', PRINTS[need.print]], need.made === 'rigid' && need.wrap && ['Wrap', WRAP_LABEL[need.wrap]],
     finish.length && ['Finish', finish.join(', ')], need.note.trim() && ['Note', need.note.trim().replace(/\s+/g, ' ')]].filter(Boolean);
 }
 function send() {
