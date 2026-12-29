@@ -62,15 +62,15 @@ const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
 /* a result: a photo when they have one, then name, place, rating, what they make, minimum order, why shown, and the actions */
 function card({ m, moq, fit, kind = filter }) {
   listed.set(m.id, { m, moq });
-  const p = leadPhoto(m, kind), types = typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types }), has = offers(m);
-  const why = fit && (fit.hits.length || fit.misses.length) ? fitLine(fit) : '';
+  const p = leadPhoto(m, kind), types = typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types });
+  // the card says what matches the brief; what a maker does not state is read on the profile
+  const why = fit?.hits.length ? `${need.pouch ? 'Matches your pouch' : 'Matches your box'}: ${fit.hits.join(', ')}` : '';
   return `<li>${p ? `<a class="cover" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>` : ''}
     <div class="cbody">
       <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div>
         ${m.rating ? `<span class="rate">★ ${m.rating}<small> (${fmt(m.reviews)})</small></span>` : ''}</div>
       ${types.length ? `<div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>` : ''}
       ${moq ? `<p class="moq">Min order <b>${fmt(moq.v)} ${moq.v === 1 ? 'piece' : 'pieces'}</b>${moq.stated ? '' : ' (est.)'}</p>` : ''}
-      ${has ? `<p class="has">${has}</p>` : ''}
       ${m.warns.length ? `<p class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</p>` : ''}
       ${why ? `<p class="why">${esc(why)}</p>` : ''}
     </div>
