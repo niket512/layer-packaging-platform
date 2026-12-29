@@ -151,12 +151,28 @@ function drawList() {
   }
 }
 
+/* what the research and their website say beyond the box types; marked as not checked on a visit */
+function detailsOf(m) {
+  const d = m.details;
+  if (!d) return '';
+  const rows = [['About', d.about && esc(d.about)], ['Staff', d.staff && esc(d.staff)], ['Turnaround', d.turnaround && esc(d.turnaround)],
+    ['Capacity', d.capacity && esc(d.capacity)], ['Products', d.products?.map(esc).join(' · ')],
+    ['Machines', !m.machines && d.machines?.map(esc).join(' · ')], ['Finishes', d.finishes?.map(esc).join(' · ')],
+    ['Services', d.services?.map(esc).join(' · ')], ['Certificates', !m.certs && d.certs?.map(esc).join(' · ')],
+    ['Specs', [d.gsm && `GSM ${esc(d.gsm)}`, d.ply && `ply ${esc(d.ply)}`, d.flute && `flute ${esc(d.flute)}`, d.colours && `${esc(d.colours)} colours`].filter(Boolean).join(' · ')],
+    ['Catalogue', d.catalogue?.map(esc).join(' · ')]].filter(([, v]) => v);
+  const making = Object.entries(d.making || {}).flatMap(([fam, aspects]) =>
+    Object.entries(aspects).map(([a, xs]) => [`${fam} · ${a}`, xs.map(esc).join('<br>')]));
+  const out = [...rows, ...making].map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join('');
+  return out ? `<h3 class="sec">Details</h3><dl class="rows details">${out}</dl><p class="small muted">From their website and listings. Not checked on a visit.</p>` : '';
+}
 function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
   const box = $('profile');
   box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
     ${whoHead(m)}${shotsOf(m)}${facts(m, moq)}
     ${profileRows(m, typesOf(m, { types: kindTypes() }), ready?.E || { print_method: {} })}
+    ${detailsOf(m)}
     <div class="mk-acts">${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}${contact(m)}</div></div></div>`;
   box.showModal(); box.scrollTop = 0;
 }
