@@ -634,11 +634,8 @@ function reply(t, last) {
     if (!t.understood.summary && semantic?.key === briefText() && Object.keys(semantic.scores).length)
       return `${read}<p>No box type yet, so these are the makers closest to “${esc(unknownWord(t.you))}”. Name a box type to narrow them.</p>${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
-      const WORDS = { rigid: 'rigid boxes', corrugated: 'corrugated boxes', carton: 'printed cartons', pouch: 'pouches' };
-      const first = (t.understood.box_types || [])[0];
-      const ask = first ? `Let me recommend manufacturers who make ${WORDS[first.kind] || 'boxes'}${first.for ? ` for ${first.for}` : ''}.` : '';
       const ranking = closestRows(true).length ? '' : '<p class="muted next">Ranking the makers now…</p>';
-      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${ask ? `<p>${esc(ask)}</p>` : ''}${ranking}${debugQuery()}<h2 id="count">&nbsp;</h2>`;
+      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${ranking}${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     }
   }
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
