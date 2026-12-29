@@ -29,6 +29,9 @@ const DESIGN_KEY = { TUCK: ['mono_carton', 'tuck_end', 'tuck-end'], WINDOW: ['mo
   'R-BOOK': ['rigid', 'book_magnetic', 'magnetic book box'], '0509': ['rigid', 'drawer', 'drawer box'] };
 /* a pouch in what they typed or a file's reading: searched on the pouch capabilities, not the box types */
 const POUCH = /pouch|sachet|doypack|doy pack|stand-?up bag/i;
+/* words that name a box kind or a city, for when the reader leaves them out */
+const KIND_WORDS = { corrugated: /corrugat|mailer|shipping carton|\brsc\b|e-?commerce box/i, carton: /mono ?carton|tuck[- ]end|folding carton|duplex/i, rigid: /rigid|magnetic|lid and base|drawer box|gift box/i };
+const CITY_WORDS = { Bengaluru: /bengaluru|bangalore|blr/i, Mumbai: /mumbai|bombay/i, 'Delhi NCR': /delhi|\bncr\b|noida|gurgaon|gurugram|faridabad/i };
 const MAX_FILES = 4;
 
 const kept = (k, v) => {
@@ -93,8 +96,9 @@ let cityFilter = '';                                  // one city at a time, or 
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR'];
 const fitting = kind => findMakers(kind === 'all' ? EVERY : KINDS[kind].types, new Map(), turn);
 const wordFor = kind => kind === 'all' ? 'box' : kind === 'carton' ? 'mono carton' : `${KINDS[kind].label.toLowerCase()} box`;
-const named = (kind, n) => need.pouch ? `${n} pouch manufacturer${n === 1 ? '' : 's'} ${AREA}`
-  : `${n} ${wordFor(kind)} manufacturer${n === 1 ? '' : 's'} ${AREA}`;
+const areaNow = () => cityFilter ? `in ${cityFilter}` : AREA;
+const named = (kind, n) => need.pouch ? `${n} pouch manufacturer${n === 1 ? '' : 's'} ${areaNow()}`
+  : `${n} ${wordFor(kind)} manufacturer${n === 1 ? '' : 's'} ${areaNow()}`;
 /* the evidence a listing gives for these keys: 2 = stated, 1 = likely (from their site or what they list), 0 = none */
 function evidence(m, keys, families) {
   let best = 0;
@@ -368,6 +372,12 @@ async function hear(text, list) {
   } catch (e) { turn_.failed = e.message || 'Something went wrong. Try again.'; }
   if (at !== visit) return;                                // they moved to another task meanwhile
   turn_.busy = false; reading = false;
+  if (at === visit && !list) {                                 // words that name a kind or a city count, even when the reader missed them
+    const k = Object.keys(KIND_WORDS).find(x => KIND_WORDS[x].test(text));
+    if (k && k !== need.made && !POUCH.test(text)) { need.made = k; need.design = null; }
+    const c = Object.keys(CITY_WORDS).filter(x => CITY_WORDS[x].test(text));
+    if (c.length === 1) cityFilter = c[0];
+  }
   if (need.made) filter = need.made;
   const said_ = `${text} ${turn_.what || ''}`;
   if (at === visit) need.pouch = POUCH.test(said_) ? said_.toLowerCase() : need.made || need.design ? '' : need.pouch;
@@ -428,6 +438,8 @@ function known() {
 }
 /* what each box kind is, and what to ask for next; shown under the box's result */
 const TALK = {
+  pouch: { about: 'Pouches are flexible packs for food, powders and other products, with zip, matte or stand-up options.',
+    ahead: 'Next, tell me the size, the print and the quantity.' },
   rigid: { about: 'Rigid boxes are sturdy, lidded boxes for gifts, cosmetics and premium products.',
     ahead: 'Next, tell me the style (magnetic book, drawer, lid and base), the wrap (printed art paper or textured) and the quantity.' },
   corrugated: { about: 'Corrugated boxes are the strong shipping cartons, mailers and e-commerce boxes.',
@@ -437,22 +449,23 @@ const TALK = {
 };
 function reply(t, last) {
   if (t.busy) return '<p class="reading">Reading…</p>';
-  const talk = last && need.made && TALK[need.made];      // a box kind: say what it is, what the list holds, and what to tell us next
-  if (talk) {
-    const n = matching(need.made, true).length;
-    const label = KINDS[need.made].label.toLowerCase();
-    const count = n ? `${fmt(n)} makers in Bengaluru, Mumbai and Delhi NCR cover ${label} boxes, so the list below is ranked for your brief.`
-      : `No maker in our list covers ${label} boxes at this quantity yet.`;
-    return `<p>${esc(talk.about)} ${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
-  }
   const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
   const box = last ? known() : '';
   let words = t.failed || (!nothing ? '' : box || !last ? 'Nothing new in that.'
     : 'Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.');
-  if (nothing && box) words += ' Your box so far:';          // or what's listed reads as if it came from this message
+  if (nothing && box && !need.made && !need.pouch) words += ' Your box so far:';   // or what's listed reads as if it came from this message
   const note = words ? `<p>${esc(words)}</p>` : '';
   const read = t.what ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '';   // what the AI made of their message or file
   if (!last) return `${read}${chips(t.said)}${note}`;
+  const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
+  const talk = key && TALK[key];
+  if (talk) {
+    const n = matching(key === 'pouch' ? 'all' : need.made).length, where = cityFilter || 'Bengaluru, Mumbai and Delhi NCR';
+    const label = key === 'pouch' ? 'pouch' : KINDS[need.made].label.toLowerCase();
+    const count = n ? `${fmt(n)} makers in ${where} cover ${label} ${key === 'pouch' ? 'packs' : 'boxes'}, so the list below is ranked for your brief.`
+      : `No maker in ${where} covers ${label} ${key === 'pouch' ? 'packs' : 'boxes'} at this quantity yet.`;
+    return `${read}${chips(t.said)}${note}<p>${esc(talk.about)} ${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
+  }
   const next = !need.made ? 'Tap WhatsApp on one and I’ll ask what you need, or tell me what it’s made of.'
     : stillNeeded().length ? 'Tap WhatsApp on one. I’ll ask for the rest there.' : 'Tap WhatsApp on one. Your message is ready.';
   return `${read}${note}${box}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
