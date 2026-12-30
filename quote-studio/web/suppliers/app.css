@@ -281,3 +281,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .pending[hidden] { display: none; }
 .pending span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--ink); }
 .pending button { background: none; border: 0; color: inherit; cursor: pointer; padding: 0 0 0 4px; font-size: 14px; }
+/* the profile is the maker's own page: it fills the whole screen, not a box over the list */
+dialog.profile { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border: 0; border-radius: 0; background: var(--bg); }
+dialog.profile::backdrop { background: var(--bg); }
+dialog.profile .prof { padding: 0 clamp(16px, 5vw, 72px) 56px; min-height: 100%; }
