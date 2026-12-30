@@ -215,6 +215,7 @@ const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M
   .map(m => ({ m, moq: m.moq || null })).sort((a, b) => turn(a.m.id) - turn(b.m.id));
 /* how close each maker is to the brief, from the server's embeddings: the order of the list once it arrives */
 let seeking = '';                                               // the words being looked up now
+let working = 0;                                                // searches still ranking: the list waits for them, it never shows 0 meanwhile
 let semantic = null;                                            // { key: the brief it was scored for, scores: {id: similarity} }
 let semanticQ = null;                                           // closest makers: { key, byQuery: {query: {id: similarity}} }, one retrieval per query
 let pickedQ = null;                                             // the queries the brand has chosen to see; null means every query
@@ -291,7 +292,12 @@ async function rankClosest() {
   semanticQ = { key, byQuery };
   seeking = ''; draw();
 }
+/* the list is only drawn once the ranking is back: until then the brief shows as working, never as zero makers */
 async function rankByBrief() {
+  try { await rankByBriefNow(); }
+  finally { working = Math.max(0, working - 1); draw(); }
+}
+async function rankByBriefNow() {
   if (nameless()) return wordsOnly() ? rankClosest() : undefined;
   const key = briefText(), ids = matching(filter).slice(0, 400).map(x => x.m.id);
   if (!key || !ids.length) return;
@@ -319,6 +325,12 @@ function drawCities(kind) {
 }
 function drawList() {
   if (!$('list')) return;
+  if (reading || working > 0) {                                // still working: say so, with placeholders where the makers will be
+    if ($('count')) $('count').textContent = 'Finding makers for your box…';
+    $('queries').innerHTML = ''; $('cities').innerHTML = ''; $('more').innerHTML = '';
+    $('list').innerHTML = '<li class="skel" aria-hidden="true"></li><li class="skel" aria-hidden="true"></li><li class="skel" aria-hidden="true"></li>';
+    return;
+  }
   if (filter !== 'all' && !KINDS[filter]) filter = 'all';      // a saved task with a kind we no longer list shows every maker
   const words = find.trim().toLowerCase();
   drawQueries();
@@ -550,6 +562,7 @@ async function hear(text, list) {
   if (need.made) filter = need.made;
   const said_ = `${text} ${turn_.what || ''}`;
   if (at === visit) need.pouch = POUCH.test(said_) ? said_.toLowerCase() : need.made || need.design ? '' : need.pouch;
+  working++;                                                   // counted until the ranking is back, so the list never flashes 0
   keep(); draw(); toLast();
   rankByBrief();                                               // the list re-orders once the server has scored it
 }
@@ -590,7 +603,7 @@ function openTask(id) {
   Object.assign(need, structuredClone(BLANK), next.need);
   kept('suppliers.task', id);
   draw(); toLast();
-  if (nameless() && wordsOnly()) rankByBrief();              // a saved lookup that never finished runs again
+  if (nameless() && wordsOnly()) { working++; rankByBrief(); }   // a saved lookup that never finished runs again
 }
 
 /* ---------- drawing the thread ---------- */
@@ -619,7 +632,7 @@ const TALK = {
     ahead: 'Next, tell me the board (duplex or FBB), the finish and the quantity.' },
 };
 function reply(t, last) {
-  if (t.busy) return '<p class="reading">Reading…</p>';
+  if (t.busy) return '<p class="reading">Reading your message<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>';
   const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
   const box = last ? known() : '';
   const price = /\b(price|prices|cost|rate|quote|how much)\b/i.test(t.you || '');
