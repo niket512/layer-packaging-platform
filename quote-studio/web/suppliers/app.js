@@ -132,8 +132,9 @@ let pickedQ = null;                                             // the queries t
 /* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
 /* a message with no box type that the rules cannot place: an unknown word, or a generic box for something unnamed (“box for oil”);
    bottles, jars, labels and the like keep their own reply */
-const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); if (t?.media) return t.understood ? t : null; return t && t.hit === false && t.what ? t : null; };
-const wordsOnly = () => !!lastTyped() && (lastTyped().media || nameless());
+const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); if (!t || t.quick) return null; if (t.media) return t.understood ? t : null; return t; };   // every typed message, and every file, is ranked by the AI
+const wordsOnly = () => !!lastTyped();
+const lastFailed = () => !!turns.filter(t => !t.busy).at(-1)?.failed;   // the AI could not read the last message: no makers are shown for it                           // so every typed brief uses the AI query ranking
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
    margin, not a fixed count or score, decides how many), at most MAX_SHOWN */
 const CLOSE = 0.10;                                              // how far below the best score a maker can be and still count as relevant
@@ -256,7 +257,7 @@ function drawList() {
   const total = !nameless() && !wordsOnly() && filter !== 'all' && !need.pouch && +need.qty >= 1 && !words && !cityFilter ? fitting(filter).length : 0;
   $('count').textContent = fits.length ? ((nameless() || wordsOnly()) ? `${fits.length} closest makers`
     : total > fits.length ? `${fits.length} of ${total} ${wordFor(filter)} makers can take ${fmt(+need.qty)} pieces ${areaNow()}` : named(filter, fits.length))
-    : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
+    : lastFailed() ? 'Makers show once your message can be read.' : nameless() ? 'Describe your box to see makers.' : 'No manufacturer by that name or area.';
   // one listing that cannot be drawn leaves itself out; the others still show
   $('list').innerHTML = fits.slice(0, shown).map(x => { try { return card(x); } catch (e) { console.error('maker card', e); return ''; } }).join('');
   $('more').innerHTML = fits.length > shown ? `<button type="button" class="pill" data-act="more">View more manufacturers ›</button>` : '';
@@ -453,7 +454,6 @@ async function hear(text, list) {
     if (read && at === visit) {
       turn_.said = readAs(read, list ? 'mm' : 'cm');
       turn_.what = read.what || null;
-      turn_.hit = !!(read.material || read.type || read.design || read.city || read.pouch || read.wrap);   // the reading named a kind, city, pouch or wrap
     }
   } catch (e) {
     turn_.failed = e.message || 'Something went wrong. Try again.';
@@ -559,6 +559,7 @@ function reply(t, last) {
   const read = (t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '') + (t.typo ? `<p class="read">${esc(t.typo)}</p>` : '');   // what the AI made of their message or file
   if (!last) return `${read}${chips(t.said)}${note}`;
   if (wordsOnly() && lastTyped() === t) {                       // their words, which no box type names: what the AI read, then the closest makers
+    if (t.failed) return `${read}<p>${esc(t.failed)}</p><h2 id="count">&nbsp;</h2>`;   // the AI could not read it: say so, no makers, no guess
     if (!t.understood) return `${read}<p>Looking for makers close to “${esc(t.what || t.you)}”…</p><h2 id="count">&nbsp;</h2>`;
     if (!t.understood.summary && semanticQ?.key === briefText() && Object.keys(semanticQ.byQuery).length)
       return `${read}<p>No box type yet, so these are the makers closest to “${esc(t.what || t.you)}”. Name a box type to narrow them.</p>${debugQuery()}<h2 id="count">&nbsp;</h2>`;
