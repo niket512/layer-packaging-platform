@@ -311,7 +311,7 @@ const factsOf = pairs => { const ok = pairs.filter(([, v]) => v); return ok.leng
 function heroOf(m, moq) {
   const place = [m.city, m.area].filter(Boolean).join(' · ');
   const types = Object.keys(m.types || {}).map(MAKES);
-  const rating = m.rating ? `<span class="pstar">★ ${esc(m.rating)}${m.reviews ? ` <i>${fmt(m.reviews)} reviews</i>` : ''}</span>` : '';
+  const rating = m.rating ? `<span class="pstar"><b class="star">★</b> ${esc(m.rating)}${m.reviews ? ` <i>${fmt(m.reviews)} reviews</i>` : ''}</span>` : '';
   const since = m.since ? `<span>Since ${esc(m.since)}</span>` : '';
   return `<header class="phead">
     <span class="plogo" aria-hidden="true">${esc(initials(m.name))}</span>

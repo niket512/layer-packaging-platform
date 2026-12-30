@@ -12,6 +12,7 @@
 .mf-rail legend { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin-bottom: 6px; padding: 0; }
 .mf-rail label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; font-size: 14px; color: var(--ink); }
 .mf-rail label span { flex: 1; min-width: 0; }
+.mf-rail label:has(input[type=checkbox]:checked) span, .mf-rail label:has(input[type=radio]:checked:not([value=""])) span { color: var(--accent); font-weight: 600; }
 .mf-rail label em { font-style: normal; font-size: 12px; color: var(--faint); }
 .mf-rail input[type="checkbox"], .mf-rail input[type="radio"] { margin: 0; accent-color: var(--ink); }
 .mf-rail .mf-search { margin-bottom: 18px; }

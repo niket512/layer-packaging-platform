@@ -56,7 +56,7 @@ export function makerCard({ m, moq = null, kind = '', types = [], why = '', cont
   return `<li>${media}
     <div class="cbody">
       <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div></div>
-      ${kpis.length ? `<dl class="kpis n${kpis.length}">${kpis.map(([l, v, n]) => `<div><dt>${l}</dt><dd>${esc(v)}${n ? ` <i>${esc(n)}</i>` : ''}</dd></div>`).join('')}</dl>` : ''}
+      ${kpis.length ? `<dl class="kpis n${kpis.length}">${kpis.map(([l, v, n]) => `<div><dt>${l}</dt><dd>${esc(v).replace('★', '<b class="star">★</b>')}${n ? ` <i>${esc(n)}</i>` : ''}</dd></div>`).join('')}</dl>` : ''}
       ${types.length ? `<div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>` : ''}
       ${about ? `<p class="about">${esc(about)}</p>` : ''}
       ${served.length ? `<p class="served"><b>Brands served:</b> ${esc(served.slice(0, 4).join(', '))}${served.length > 4 ? ` +${served.length - 4} more` : ''}</p>` : ''}
