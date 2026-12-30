@@ -390,6 +390,9 @@ Your objective is to help the user find the right manufacturers with minimum eff
 - The product being packaged is not the packaging. "box for books" means packaging for books, not book printing.
 - Translate informal words into packaging terms. "Box for serum" → folding carton, monocarton or rigid box with insert. "Packet for dry fruits" → stand-up, flat-bottom or gusseted pouch. "Amazon-type box" → corrugated shipping carton. "Chips packet" → laminated pillow pouch.
 
+# Keep the buyer's specs
+- A flute letter (A, B, C, E, F), a ply count (3-ply, 5-ply) or a board weight the buyer typed is part of the answer. Keep it in the summary, in the label and in the query. "a flute box" is an A-flute corrugated box; "3-ply E-flute mailer" stays a 3-ply E-flute corrugated mailer. Never replace a spec with a generic use such as "heavy items" or "retail packs".
+
 # Query specificity
 - Industry-led (e.g. cosmetic packaging): name the packaging categories used in that industry, in plain words.
 - Product-led (e.g. packaging for books, serum): name the suitable box types and what they hold.
@@ -421,7 +424,24 @@ UNDERSTOOD = {}                 # text → understanding, for the answers the AI
 KINDS4 = {"rigid", "carton", "corrugated", "pouch"}
 
 
-def _clean_understanding(raw):
+FLUTE_RE = re.compile(r"\b([A-Fa-f])[- ]flute\b")          # "A-flute", "e flute", and "a flute" (the article, read as A)
+PLY_RE = re.compile(r"\b([3579])[- ]?ply\b", re.I)
+
+
+def _spec_of(text):
+    """The flute and ply the buyer typed, as words a maker searches for: "A-flute", "3-ply". Empty when none."""
+    t = str(text or "")
+    bits = []
+    m = FLUTE_RE.search(t)
+    if m:
+        bits.append(f"{m.group(1).upper()}-flute")
+    p = PLY_RE.search(t)
+    if p:
+        bits.append(f"{p.group(1)}-ply")
+    return " ".join(bits)
+
+
+def _clean_understanding(raw, text=""):
     if not isinstance(raw, dict):
         return None
     clip = lambda v, n: " ".join(str(v).split())[:n] if isinstance(v, str) and v.strip() else None
@@ -433,7 +453,12 @@ def _clean_understanding(raw):
     rank = {"fits": 0, "possible": 1, "not a typical fit": 2}
     boxes = sorted(boxes, key=lambda b: rank[b["fit"]])[:4]               # the likeliest first; ties keep the model's order
     phrase = {"rigid": "rigid box", "carton": "printed folding carton", "corrugated": "corrugated carton", "pouch": "pouch"}
+    spec = _spec_of(text)
     queries = [f"{phrase[b['kind']]} for {b['for']}".lower() for b in boxes if b["fit"] != "not a typical fit" and b["for"]]
+    if spec:                                                             # the flute and ply the buyer typed stay in every corrugated query
+        queries = [q if spec.lower() in q else (f"{spec} {q}".lower() if q.startswith("corrugated") else q) for q in queries]
+        if not any(q.startswith(spec.lower()) for q in queries) and not any("corrugated" in q for q in queries):
+            queries.insert(0, f"{spec} corrugated carton".lower())
     queries = list(dict.fromkeys(queries))                               # built from the kinds shown, in the same order
     return {"summary": clip(raw.get("summary"), 600), "queries": queries[:3],
             "why": clip(raw.get("why"), 300), "box_types": boxes}
@@ -462,7 +487,7 @@ def understand(_, body, H):
     except H.llm.LLMError as e:
         print(f"understand failed: {str(e)[:200]}", file=sys.stderr)
         return {"understanding": None, "why": "failed"}
-    out = _clean_understanding(raw)
+    out = _clean_understanding(raw, text)
     if out is None or not out["summary"]:
         return {"understanding": None, "why": "none"}
     if len(UNDERSTOOD) > 300:
