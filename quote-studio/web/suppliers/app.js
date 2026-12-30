@@ -217,9 +217,11 @@ function closestRows(anyCity) {
     .map(m => ({ m, moq: m.moq || null, fit: fitOf(m, 'all') }));
 }
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
-const debugQuery = () => wordsOnly() ? `<p class="muted debug">Expanded query: “${esc(briefText())}”</p>` : '';
+/* the short queries searched for the closest makers: one per kind that fits or is possible, each searched on its own */
+const searchTexts = () => { const t = lastTyped(); return t.understood?.queries?.length ? t.understood.queries : [t.you]; };
+const debugQuery = () => wordsOnly() ? `<p class="muted debug">Searched: ${searchTexts().map(q => `“${esc(q)}”`).join(', ')}</p>` : '';
 function briefText() {
-  if (wordsOnly()) { const t = lastTyped(); return t.understood?.expanded || t.you; }   // the expanded packaging requirement, as the AI wrote it for makers
+  if (wordsOnly()) return searchTexts().join('; ');             // the short queries, as the AI wrote them for makers
   const d = ready?.designs.find(x => x.code === need.design);
   const said = turns.map(t => t.you).filter(Boolean).join('. ');
   return [need.pouch ? 'Pouches' : need.made && KINDS[need.made].label, d?.name, +need.qty >= 1 && `${fmt(+need.qty)} pieces`,
@@ -239,9 +241,11 @@ async function rankClosest() {
   }
   const key = briefText(), ids = every().map(m => m.id);            // the AI's words when it answered; their own words when it did not
   seeking = key; draw();
-  const r = await rankBrief({ text: key, ids }).catch(() => null);
+  const parts = await Promise.all(searchTexts().map(text => rankBrief({ text, ids }).catch(() => null)));
   if (key !== briefText()) return;
-  semantic = { key, scores: r?.scores || {} };
+  const scores = {};                                            // each query is searched on its own; a maker keeps its best score
+  for (const r of parts) for (const [id, v] of Object.entries(r?.scores || {})) scores[id] = Math.max(scores[id] ?? -Infinity, v);
+  semantic = { key, scores };
   seeking = ''; draw();
 }
 async function rankByBrief() {
