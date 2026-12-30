@@ -245,8 +245,8 @@ function drawCities(kind) {
   const el = $('cities');
   if (!el) return;
   const all = matching(kind, true, true);                  // the counts are the whole list, not the 50 shown
-  el.innerHTML = [['', 'All cities', all.length], ...CITIES.map(c => [c, c, all.filter(({ m }) => m.city === c).length])]
-    .map(([v, label, n]) => `<button type="button" data-act="city" data-v="${esc(v)}" aria-pressed="${cityFilter === v}">${esc(label)} <span>${n}</span></button>`).join('');
+  el.innerHTML = `<select id="citypick" aria-label="City">${[['', 'All cities', all.length], ...CITIES.map(c => [c, c, all.filter(({ m }) => m.city === c).length])]
+    .map(([v, label, n]) => `<option value="${esc(v)}"${cityFilter === v ? ' selected' : ''}>${esc(label)} (${n})</option>`).join('')}</select>`;
 }
 function drawList() {
   if (!$('list')) return;
@@ -829,7 +829,6 @@ const ACT = {
   ptab: v => $('profile').querySelector(`#${v}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   closeProfile: () => $('profile').close(),
   copyLink: v => copyLink(maker(+v)),
-  city: v => { cityFilter = v; shown = MAX_SHOWN; drawList(); },
   query: v => { const all = searchTexts(), cur = picked(), next = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
     if (!next.length) return;                                    // at least one query stays on
     pickedQ = next.length === all.length ? null : next; shown = MAX_SHOWN; drawList(); },
@@ -872,6 +871,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.ply !== undefined) { need.ply = t.value; keep(); }
   if (t.dataset.finish !== undefined) { need.finish = t.value; keep(); }
+  if (t.id === 'citypick') { cityFilter = t.value; shown = MAX_SHOWN; return drawList(); }
   if (t.id === 'upload') { const picked = [...t.files]; t.value = ''; if (picked.length) addPending(picked); }
   if (t.dataset.files !== undefined) {
     files = [...t.files].slice(0, MAX_FILES);
