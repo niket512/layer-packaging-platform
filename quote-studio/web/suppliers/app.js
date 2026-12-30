@@ -95,7 +95,8 @@ const store = (k, v) => {
   return null;
 };
 let tasks = store('suppliers.tasks') || [], task = null, turns = [];
-let reading = false, visit = 0, shown = 9;
+const MAX_SHOWN = 50;                                           // the most makers on one search
+let reading = false, visit = 0, shown = MAX_SHOWN;
 let contacted = store('suppliers.contacted') || [];
 
 /* ---------- the makers in a reply ---------- */
@@ -176,10 +177,10 @@ let pickedQ = null;                                             // the queries t
 const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); if (t?.media) return t.understood ? t : null; return t && t.hit === false && (unknownWord(t.you) || (t.what && !NOT_BOX.test(t.you))) ? t : null; };
 const wordsOnly = () => !!lastTyped() && (lastTyped().media || nameless());
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
-   margin, not a fixed count or score, decides how many), at most 12 */
-const CLOSE = 0.05;
+   margin, not a fixed count or score, decides how many), at most MAX_SHOWN */
+const CLOSE = 0.10;                                              // how far below the best score a maker can be and still count as relevant
 const picked = () => { const all = searchTexts(); return pickedQ ? all.filter(q => pickedQ.includes(q)) : all; };
-/* the closest makers for the picked queries: each query keeps the makers within CLOSE of its own best score (at most 12),
+/* the closest makers for the picked queries: each query keeps the makers within CLOSE of its own best score (at most MAX_SHOWN),
    a maker found by several queries appears once, with every query that found it */
 function closestRows(anyCity, qs = picked()) {
   if (!wordsOnly() || !semanticQ || semanticQ.key !== briefText()) return [];
@@ -189,7 +190,7 @@ function closestRows(anyCity, qs = picked()) {
     const cand = pool.filter(m => sc[m.id] !== undefined).sort((a, b) => sc[b.id] - sc[a.id]);
     if (!cand.length) continue;
     const best = sc[cand[0].id];
-    for (const m of cand.filter(m => sc[m.id] >= best - CLOSE).slice(0, 12)) {
+    for (const m of cand.filter(m => sc[m.id] >= best - CLOSE).slice(0, MAX_SHOWN)) {
       const row = rows.get(m.id) || { m, moq: m.moq || null, fit: fitOf(m, 'all'), via: [], score: -Infinity };
       row.via.push(q); row.score = Math.max(row.score, sc[m.id]); row.rank = Math.min(row.rank ?? Infinity, searchTexts().indexOf(q)); rows.set(m.id, row);
     }
@@ -261,12 +262,16 @@ async function rankByBriefNow() {
 function matching(kind, anyCity = false) {
   if (nameless() || wordsOnly()) return closestRows(anyCity);
   const qty = +need.qty, scores = semantic && semantic.key === briefText() ? semantic.scores : null;
-  return (need.pouch ? pouchRows() : fitting(kind)).filter(({ m }) => anyCity || !cityFilter || m.city === cityFilter).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
+  const rows = (need.pouch ? pouchRows() : fitting(kind)).filter(({ m }) => anyCity || !cityFilter || m.city === cityFilter).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
     .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => {
       const x = scores?.[a.m.id], y = scores?.[b.m.id];
       if (x !== undefined || y !== undefined) return x === undefined ? 1 : y === undefined ? -1 : y - x;
       return b.fit.pts - a.fit.pts;
     });
+  // relevance decides how many: with the server's scores, makers well below the best of these stop the list; never more than MAX_SHOWN
+  const known = scores ? rows.map(r => scores[r.m.id]).filter(x => x !== undefined) : [];
+  const best = known.length ? Math.max(...known) : null;
+  return rows.filter(r => best === null || scores[r.m.id] === undefined || scores[r.m.id] >= best - CLOSE).slice(0, MAX_SHOWN);
 }
 function drawCities(kind) {
   const el = $('cities');
@@ -545,7 +550,7 @@ function keep() {
 function push(t) {
   if (!task) task = { id: `${Date.now()}`, title: t.you };
   turns.push(t); if (turns.length > 8) turns.shift();
-  shown = 9; find = ''; $('search').value = '';
+  shown = MAX_SHOWN; find = ''; $('search').value = '';
   keep(); draw(); toLast();
 }
 const toLast = () => [...$('thread').children].at(-1)?.scrollIntoView({ block: 'start' });
@@ -553,7 +558,7 @@ const toLast = () => [...$('thread').children].at(-1)?.scrollIntoView({ block: '
 function leave() {
   turns.forEach(t => { if (t.busy) { t.busy = false; t.failed = 'Stopped.'; } });
   keep();
-  visit++; reading = false; files = []; pendingFiles = []; drawPending(); find = ''; shown = 9; $('say').value = $('search').value = '';
+  visit++; reading = false; files = []; pendingFiles = []; drawPending(); find = ''; shown = MAX_SHOWN; $('say').value = $('search').value = '';
   $('app').classList.remove('open');
 }
 function newTask() {
@@ -874,15 +879,15 @@ const ACT = {
   tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again
   upload: () => $('upload').click(),
   dropFile: v => { pendingFiles = pendingFiles.filter((_, i) => i !== +v); drawPending(); },
-  more: () => { shown += 12; drawList(); },
+  more: () => { shown += MAX_SHOWN; drawList(); },
   profile: v => showProfile(+v),
   ptab: v => $('profile').querySelector(`#${v}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   closeProfile: () => $('profile').close(),
   copyLink: v => copyLink(maker(+v)),
-  city: v => { cityFilter = v; shown = 9; drawList(); },
+  city: v => { cityFilter = v; shown = MAX_SHOWN; drawList(); },
   query: v => { const all = searchTexts(), cur = picked(), next = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
     if (!next.length) return;                                    // at least one query stays on
-    pickedQ = next.length === all.length ? null : next; shown = 9; drawList(); },
+    pickedQ = next.length === all.length ? null : next; shown = MAX_SHOWN; drawList(); },
   ask: v => ask(+v),
   closeAsk: () => $('need').close(),
   made: v => { need.made = v; need.design = null; allDesigns = false; redraw(); },

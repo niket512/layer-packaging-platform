@@ -17,7 +17,7 @@ const CERTS = ['Food-grade', 'ISO', 'FSC'];
 const ORDER = [['100', 'Up to 100 pieces'], ['500', 'Up to 500 pieces'], ['1000', 'Up to 1,000 pieces'], ['10000', 'Up to 10,000 pieces']];
 const RATING = [['4', '4.0 and above'], ['4.5', '4.5 and above']];
 const STAFF = ['Upto 10 People', '11 to 25 People', '26 to 50 People', '51 to 100 People', '101 to 500 People'];
-const PAGE = 24;
+const PAGE = 50;                                                  // makers per page on this filter list
 
 const state = { box: new Set(), city: new Set(), cert: new Set(), staff: new Set(), order: '', rating: '', q: '', sort: 'rating' };
 let all = [], shown = PAGE;
