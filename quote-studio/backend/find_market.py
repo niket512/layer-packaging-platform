@@ -391,7 +391,7 @@ Your objective is to help the user find the right manufacturers with minimum eff
 - Translate informal words into packaging terms. "Box for serum" → folding carton, monocarton or rigid box with insert. "Packet for dry fruits" → stand-up, flat-bottom or gusseted pouch. "Amazon-type box" → corrugated shipping carton. "Chips packet" → laminated pillow pouch.
 
 # Keep the buyer's specs
-- A flute letter (A, B, C, E, F), a ply count (3-ply, 5-ply) or a board weight the buyer typed is part of the answer. Keep it in the summary, in the label and in the query. "a flute box" is an A-flute corrugated box; "3-ply E-flute mailer" stays a 3-ply E-flute corrugated mailer. Never replace a spec with a generic use such as "heavy items" or "retail packs".
+- On a corrugated box, a flute letter (A, B, C, E, F) or a ply count (3-ply, 5-ply) the buyer typed is part of the answer: keep it in the summary, the label and the query. "a flute box" is an A-flute corrugated box; "3-ply E-flute mailer" stays a 3-ply E-flute corrugated mailer. Other box types keep the buyer's own words, and never get a flute or ply added. Never replace a spec with a generic use such as "heavy items" or "retail packs".
 
 # Query specificity
 - Industry-led (e.g. cosmetic packaging): name the packaging categories used in that industry, in plain words.
@@ -424,7 +424,8 @@ UNDERSTOOD = {}                 # text → understanding, for the answers the AI
 KINDS4 = {"rigid", "carton", "corrugated", "pouch"}
 
 
-FLUTE_RE = re.compile(r"\b([A-Fa-f])[- ]flute\b")          # "A-flute", "e flute", and "a flute" (the article, read as A)
+# "E-flute" always; a bare "a flute" only when a box word follows, so "a flute player" is not a box
+FLUTE_RE = re.compile(r"\b([A-Fa-f])-flute\b|\b([A-Fa-f]) flute\b(?=\s+(?:box|boxes|carton|cartons|mailer|mailers|shipper|shippers|board|packaging)\b)")
 PLY_RE = re.compile(r"\b([3579])[- ]?ply\b", re.I)
 
 
@@ -434,7 +435,7 @@ def _spec_of(text):
     bits = []
     m = FLUTE_RE.search(t)
     if m:
-        bits.append(f"{m.group(1).upper()}-flute")
+        bits.append(f"{(m.group(1) or m.group(2)).upper()}-flute")
     p = PLY_RE.search(t)
     if p:
         bits.append(f"{p.group(1)}-ply")
@@ -448,17 +449,22 @@ def _clean_understanding(raw, text=""):
     boxes, fits = [], {"fits", "possible", "not a typical fit"}
     for b in raw.get("box_types") or []:
         if isinstance(b, dict) and b.get("kind") in KINDS4 and clip(b.get("label"), 40):
+            label = clip(b["label"], 40)
+            if b["kind"] != "corrugated":                                 # a flute or ply is a corrugated spec: never on another box
+                label = " ".join(re.sub(r"\b\d-ply\b|\b[A-Fa-f]-flute\b", "", label).split()) or label
             boxes.append({"kind": b["kind"], "fit": b.get("fit") if b.get("fit") in fits else "possible",
-                          "label": clip(b["label"], 40), "for": clip(b.get("for"), 80) or ""})
+                          "label": label, "for": clip(b.get("for"), 80) or ""})
     rank = {"fits": 0, "possible": 1, "not a typical fit": 2}
     boxes = sorted(boxes, key=lambda b: rank[b["fit"]])[:4]               # the likeliest first; ties keep the model's order
     phrase = {"rigid": "rigid box", "carton": "printed folding carton", "corrugated": "corrugated carton", "pouch": "pouch"}
-    spec = _spec_of(text)
     queries = [f"{phrase[b['kind']]} for {b['for']}".lower() for b in boxes if b["fit"] != "not a typical fit" and b["for"]]
-    if spec:                                                             # the flute and ply the buyer typed stay in every corrugated query
-        queries = [q if spec.lower() in q else (f"{spec} {q}".lower() if q.startswith("corrugated") else q) for q in queries]
-        if not any(q.startswith(spec.lower()) for q in queries) and not any("corrugated" in q for q in queries):
-            queries.insert(0, f"{spec} corrugated carton".lower())
+    # the flute and ply the buyer typed are a corrugated spec: they go on corrugated queries only, never on pouches or cartons
+    spec = _spec_of(text)
+    # a ply alone says nothing about a pouch or a carton: the spec is corrugated only when a flute is typed or corrugated is the top box
+    if spec and ("-flute" in spec or (boxes and boxes[0]["kind"] == "corrugated")):
+        queries = [f"{spec} {q}".lower() if q.startswith("corrugated") and spec.lower() not in q else q for q in queries]
+        if "-flute" in spec and not any(q.startswith(spec.lower()) for q in queries):
+            queries.insert(0, f"{spec} corrugated carton".lower())   # a flute is corrugated by definition
     queries = list(dict.fromkeys(queries))                               # built from the kinds shown, in the same order
     return {"summary": clip(raw.get("summary"), 600), "queries": queries[:3],
             "why": clip(raw.get("why"), 300), "box_types": boxes}
