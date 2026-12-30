@@ -2,6 +2,7 @@
    state uses the accent tint everywhere, so the controls read the same across the chat, the list and the menus. The /find/
    tool keeps its own tokens. */
 :root {
+  --wa: #15803f; --wa-hover: #106b36; --line-strong: #3a414e;
   --bg: #0e1014; --rail: #13161b; --panel: #181b21; --soft: #20242c; --field: #353b46; --line: #2a303a;
   --ink: #eceef2; --mid: #adb4c0; --faint: #8a92a0; --on-ink: #111318;
   --accent: #34d399; --on-accent: #04150d; --tint: #0f2a20;
@@ -55,7 +56,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .dock { width: min(800px, calc(100% - 28px)); margin: 0 auto; }
 .dock { position: sticky; bottom: 0; z-index: 7; padding: 6px 0 12px; background: linear-gradient(transparent, var(--bg) 30%); }
 .sp-app .composer { grid-area: auto; width: 100%; margin: 0; padding: 12px 12px 10px 18px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); box-shadow: none; }
-.sp-app .composer:focus-within { border-color: #55555e; }
+.sp-app .composer:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--tint); }
 .sp-app .composer textarea { min-height: 52px; font-size: 16px; }
 .composer .attach { margin-right: auto; }
 .sp-app .send:disabled { opacity: .35; cursor: default; }
@@ -148,7 +149,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 
 /* the thread: who said what, the words in one column, the cards the full width */
 .who { display: flex; align-items: center; gap: 9px; font-weight: 600; }
-.who i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; font-style: normal; background: #9fdc86; color: #10240f; }
+.who i { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; font-style: normal; background: var(--tint); color: var(--accent); }
 .who.me { justify-self: end; }
 .who.me i { background: var(--soft); color: var(--ink); }
 .turn > .who, .turn > .bubble, .turn > .said, .turn > .follow { width: min(800px, 100%); justify-self: center; }
@@ -182,7 +183,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .more > div { display: grid; gap: 14px; padding-top: 12px; }
 .more .drop summary { display: inline-block; }
 .ask-f { border-top: 1px solid var(--line); padding: 12px 16px; display: grid; gap: 7px; }
-.ask-f .btn { display: flex; justify-content: center; align-items: center; gap: 8px; background: #15803f; border-color: #15803f; color: #fff; padding: 12px; font-size: 15px; text-decoration: none; }
+.ask-f .btn { display: flex; justify-content: center; align-items: center; gap: 8px; background: var(--wa); border-color: var(--wa); color: #fff; padding: 12px; font-size: 15px; text-decoration: none; }
 .ask-f p { text-align: center; }
 
 /* the panel: down the right on a wide screen, up from the bottom on a phone */
@@ -239,7 +240,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .src { margin: 22px 0 0; font-size: 12.5px; color: var(--faint); text-align: left; }
 
 /* result cards: one structure, equal heights, the photo edge to edge, actions pinned to the bottom */
-.cards li { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; }
+.cards li { display: flex; flex-direction: column; align-items: stretch; gap: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); transition: border-color .15s, box-shadow .15s; }
+.cards li:hover { border-color: var(--line-strong); box-shadow: 0 10px 28px rgba(0, 0, 0, .28); }
 .cards li .cover { display: block; aspect-ratio: 3 / 2; background: var(--soft); }
 .cards li .cover { position: relative; overflow: hidden; }
 .cards li .cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
@@ -270,15 +272,13 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .cards .why { color: var(--mid); border-top: 1px solid var(--line); padding-top: 8px; }
 .cards .card-acts { padding: 10px 14px 14px; display: grid; gap: 8px; }
 .cards .card-acts .btn { justify-content: center; text-align: center; width: 100%; }
-.cards .card-acts .btn.wa { background: #15803f; border-color: #15803f; color: #fff; }
-.cards .card-acts .btn.wa:hover { background: #106b36; border-color: #106b36; }
+.cards .card-acts .btn.wa { background: var(--wa); border-color: var(--wa); color: #fff; }
+.cards .card-acts .btn.wa:hover { background: var(--wa-hover); border-color: var(--wa-hover); }
 .cards .card-acts .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .cards .card-acts .row2 .btn { min-width: 0; white-space: nowrap; }
 .cards .card-acts .btn.wa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .cards .card-acts .btn.wa svg { flex: none; }
 
-/* the faint text clears contrast on the dark page */
-.sp-app { --faint: #8d8d96; }
 .prof .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
 .prof .pgrid figure { margin: 0; min-width: 0; }
 .prof .pgrid a { display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--soft); position: relative; }
@@ -325,8 +325,8 @@ dialog.profile .prof { padding: 0 0 56px; min-height: 100%; }
 .pstar i { font-style: normal; color: var(--faint); }
 .phead-main .chips { margin-top: 12px; }
 .pcta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; max-width: 460px; }
-.pcta .btn.wa { padding: 10px 18px; font-size: 15px; background: #15803f; border-color: #15803f; color: #fff; }
-.pcta .btn.wa:hover { background: #106b36; border-color: #106b36; }
+.pcta .btn.wa { padding: 10px 18px; font-size: 15px; background: var(--wa); border-color: var(--wa); color: #fff; }
+.pcta .btn.wa:hover { background: var(--wa-hover); border-color: var(--wa-hover); }
 
 .ptabs { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 4px 0 24px; scrollbar-width: none; }
 .ptabs button { flex: none; border: 0; background: none; color: var(--mid); padding: 12px 14px; cursor: pointer; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
