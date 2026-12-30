@@ -278,7 +278,11 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .how { margin: 6px 0; font-size: 12.5px; color: var(--mid); }
 .how summary { cursor: pointer; color: var(--mid); text-decoration: underline; text-underline-offset: 2px; }
 .how[open] summary { margin-bottom: 4px; }
-#queries button { display: inline-flex; align-items: center; gap: 6px; }
+#queries { align-items: center; margin: 0 0 4px; }
+#queries::before { content: 'Searching for'; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
+#queries button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); padding: 4px 12px; font-size: 13px; color: var(--mid); text-align: left; }
+#queries button[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); color: var(--ink); font-weight: 600; }
+#queries button > span:last-child { color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
 #queries button img { width: 22px; height: 22px; border-radius: 4px; object-fit: cover; flex: none; }
 .pending { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--mid); }
 .pending[hidden] { display: none; }

@@ -138,7 +138,8 @@ const lastFailed = () => !!turns.filter(t => !t.busy).at(-1)?.failed;   // the A
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
    margin, not a fixed count or score, decides how many), at most MAX_SHOWN */
 const CLOSE = 0.10;                                              // how far below the best score a maker can be and still count as relevant
-const picked = () => { const all = searchTexts(); return pickedQ ? all.filter(q => pickedQ.includes(q)) : all; };
+/* the queries on show: the brand's own choice, or by default only the AI's most likely one (the first it wrote); the rest are a tap away */
+const picked = () => { const all = searchTexts(); const kept = pickedQ ? all.filter(q => pickedQ.includes(q)) : []; return kept.length ? kept : all.slice(0, 1); };
 /* the closest makers for the picked queries: each query keeps the makers within CLOSE of its own best score (at most MAX_SHOWN),
    a maker found by several queries appears once, with every query that found it */
 function closestRows(anyCity, qs = picked()) {
@@ -843,7 +844,7 @@ const ACT = {
   copyLink: v => copyLink(maker(+v)),
   query: v => { const all = searchTexts(), cur = picked(), next = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
     if (!next.length) return;                                    // at least one query stays on
-    pickedQ = next.length === all.length ? null : next; shown = MAX_SHOWN; drawList(); },
+    pickedQ = next; shown = MAX_SHOWN; drawList(); },
   ask: v => ask(+v),
   closeAsk: () => $('need').close(),
   starter: v => { const box = $('say'); box.value = v; box.focus(); box.setSelectionRange(v.length, v.length); },
