@@ -318,3 +318,6 @@ dialog.profile .prof { padding: 0 0 56px; min-height: 100%; }
 .whats-opts { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
 .whats-opts button { border: 1px solid var(--line); border-radius: 999px; background: var(--panel); padding: 6px 14px; font-size: 13px; color: var(--ink); }
 .whats-opts button[aria-pressed="true"], .whats-opts button:hover { border-color: var(--ink); }
+.earlier { margin-top: 6px; }
+.earlier summary { cursor: pointer; font-size: 14px; color: var(--mid); }
+.earlier[open] summary { margin-bottom: 8px; }

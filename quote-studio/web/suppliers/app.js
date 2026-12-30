@@ -189,6 +189,15 @@ function readingWords(t) {
   const earlier = turns.slice(0, turns.indexOf(t)).filter(x => !x.busy && !x.quick && !x.failed && !x.media && x.you).map(x => x.you);
   return [...earlier.slice(-4), t.media ? (t.what || t.you) : t.you].join('. ');   // a file goes in as what the AI read in it, not its file name
 }
+function readLine(t) {
+  return (t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '') + (t.typo ? `<p class="read">${esc(t.typo)}</p>` : '');
+}
+/* an earlier search keeps its result in the thread, collapsed; opening it shows what was read and what it said */
+function earlier(t) {
+  const count = t.found != null ? ` · ${fmt(t.found)} makers` : '';
+  const sum = t.understood?.summary ? `<p>${esc(t.understood.summary)}</p>` : '';
+  return `<details class="earlier"><summary>Earlier result${count}</summary>${readLine(t)}${chips(t.said)}${sum}</details>`;
+}
 /* no box type, but words: the AI says what they mean, then every maker is scored against that */
 async function rankClosest() {
   const t = lastTyped();
@@ -562,11 +571,12 @@ function reply(t, last) {
     : unlisted ? `We don’t list makers for that yet. We cover rigid boxes, mono cartons, corrugated boxes and pouches.`
     : t.wrapKept ? 'Wrap is for rigid boxes. I’ve kept it, so say “rigid box” and it goes with it.'
     : odd ? `I didn’t catch “${odd}”. Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.`
-    : !nothing ? '' : box || !last ? 'Nothing new in that.'
+    : !nothing || !last ? ''
+    : box ? 'Nothing new in that.'
     : 'Tell me what it’s made of, how many or the size, like “500 rigid magnetic boxes”.');
   if (nothing && box && !need.made && !need.pouch) words += ' Your box so far:';   // or what's listed reads as if it came from this message
   const note = words ? `<p>${esc(words)}</p>` : '';
-  const read = (t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '') + (t.typo ? `<p class="read">${esc(t.typo)}</p>` : '');   // what the AI made of their message or file
+  const read = readLine(t);                                  // what the AI made of their message or file
   if (!last) return `${read}${chips(t.said)}${note}`;
   if (wordsOnly() && lastTyped() === t) {                       // their words, which no box type names: what the AI read, then the closest makers
     if (t.failed) return `${read}<p>${esc(t.failed)}</p><h2 id="count">&nbsp;</h2>`;   // the AI could not read it: say so, no makers, no guess
@@ -601,12 +611,13 @@ function draw() {
   $('title').textContent = task && turns.length ? task.title : '';
   $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'Tell us your box, like “500 mailer boxes, full colour”';
   $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
-  const lastI = turns.reduce((a, t, i) => (t.wa ? a : i), -1);    // the list and starters sit under the last search, not under a WhatsApp tap
+  const lastI = turns.reduce((a, t, i) => (t.wa ? a : i), -1);
+  if (lastTyped()?.understood && semanticQ?.key === briefText()) lastTyped().found = closestRows(true).length;    // the list and starters sit under the last search, not under a WhatsApp tap
   $('thread').innerHTML = turns.map((t, i) => {
     if (t.wa) return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p></div>`;
     const last = i === lastI;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
-      <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${reply(t, last)}</div>
+      <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${!last && !t.quick && !t.busy && t.understood ? earlier(t) : reply(t, last)}</div>
       ${last && !t.busy ? `<div class="cities" id="queries"></div><div class="cities" id="cities"></div><ol class="makers cards" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
   }).join('') + whatsBar();
   drawList();
