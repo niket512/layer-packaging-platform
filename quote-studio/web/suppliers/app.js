@@ -222,10 +222,10 @@ function closestRows(anyCity, qs = picked()) {
     const best = sc[cand[0].id];
     for (const m of cand.filter(m => sc[m.id] >= best - CLOSE).slice(0, 12)) {
       const row = rows.get(m.id) || { m, moq: m.moq || null, fit: fitOf(m, 'all'), via: [], score: -Infinity };
-      row.via.push(q); row.score = Math.max(row.score, sc[m.id]); rows.set(m.id, row);
+      row.via.push(q); row.score = Math.max(row.score, sc[m.id]); row.rank = Math.min(row.rank ?? Infinity, searchTexts().indexOf(q)); rows.set(m.id, row);
     }
   }
-  return [...rows.values()].sort((a, b) => b.score - a.score);
+  return [...rows.values()].sort((a, b) => a.rank - b.rank || b.score - a.score);       // the likeliest query's makers first
 }
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
 /* the short queries searched for the closest makers: one per kind that fits or is possible, each searched on its own */
@@ -236,6 +236,7 @@ const drawQueries = () => {
   const qs = wordsOnly() && semanticQ && semanticQ.key === briefText() ? searchTexts() : [];
   el.innerHTML = qs.length > 1 ? qs.map(q => `<button type="button" data-act="query" data-v="${esc(q)}" aria-pressed="${picked().includes(q)}">${esc(q)} <span>${closestRows(true, [q]).length}</span></button>`).join('') : '';
 };
+const DEBUG = new URLSearchParams(location.search).has('debug');   // the internal lines show only with ?debug=1
 const debugQuery = () => wordsOnly() ? `<p class="muted debug">Searched: ${searchTexts().map(q => `“${esc(q)}”`).join(', ')}</p>` : '';
 function briefText() {
   if (wordsOnly()) return searchTexts().join('; ');             // the short queries, as the AI wrote them for makers
@@ -299,7 +300,10 @@ function drawList() {
   drawQueries();
   drawCities(filter);
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
-  $('count').textContent = fits.length ? (nameless() ? `${fits.length} closest makers` : named(filter, fits.length))
+  // with a quantity, say how many of all the makers for this box can take it (the menu counts all of them)
+  const total = !nameless() && filter !== 'all' && !need.pouch && +need.qty >= 1 && !words && !cityFilter ? fitting(filter).length : 0;
+  $('count').textContent = fits.length ? (nameless() ? `${fits.length} closest makers`
+    : total > fits.length ? `${fits.length} of ${total} ${wordFor(filter)} makers can take ${fmt(+need.qty)} pieces ${areaNow()}` : named(filter, fits.length))
     : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
   // one listing that cannot be drawn leaves itself out; the others still show
   $('list').innerHTML = fits.slice(0, shown).map(x => { try { return card(x); } catch (e) { console.error('maker card', e); return ''; } }).join('');
@@ -661,9 +665,10 @@ function reply(t, last) {
     if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
       const ranking = closestRows(true).length ? '' : '<p class="muted next">Ranking the makers now…</p>';
       const why = t.understood.why ? `<p class="muted why">Why: ${esc(t.understood.why)}</p>` : '';
-      const NAME = { carton: 'Carton', corrugated: 'Corrugated', rigid: 'Rigid', pouch: 'Pouch' };     // all four kinds, one line each
-      const kinds = (t.understood.box_types || []).map(b => `<p class="kind"><strong>${esc(NAME[b.kind] || b.kind)}:</strong> ${esc(b.label)}${b.fit === 'fits' ? '' : ` <span class="muted">(${esc(b.fit)})</span>`} — ${esc(b.for)}</p>`).join('');
-      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${kinds}${why}${ranking}${debugQuery()}<h2 id="count">&nbsp;</h2>`;
+      const NAME = { carton: 'Carton', corrugated: 'Corrugated', rigid: 'Rigid', pouch: 'Pouch' };
+      const kinds = (t.understood.box_types || []).filter(b => b.fit !== 'not a typical fit')       // the likeliest first; kinds that do not fit are not shown
+        .map(b => `<p class="kind"><strong>${esc(NAME[b.kind] || b.kind)}:</strong> ${esc(b.label)}${b.fit === 'possible' ? ' <span class="muted">(possible)</span>' : ''} — ${esc(b.for)}</p>`).join('');
+      return `${chips(t.said)}<p>${esc(t.understood.summary)}</p>${kinds}${why}${ranking}${DEBUG ? debugQuery() : ''}<h2 id="count">&nbsp;</h2>`;
     }
   }
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
