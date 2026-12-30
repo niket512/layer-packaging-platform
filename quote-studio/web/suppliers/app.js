@@ -102,11 +102,11 @@ const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn
   : m.phone ? `<a class="btn ${sm} ghost" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
 const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
 /* a result: a photo when they have one, then name, place, rating, what they make, minimum order, why shown, and the actions */
-function card({ m, moq, fit, kind = filter }) {
+function card({ m, moq, fit, kind = filter, via }) {
   listed.set(m.id, { m, moq });
   const photos = rankedPhotos(m, kind), types = typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types });
   // the card says what matches the brief; what a maker does not state is read on the profile
-  const why = fit?.hits.length ? `${need.pouch ? 'Matches your pouch' : 'Matches your box'}: ${fit.hits.join(', ')}` : '';
+  const why = via?.length ? `Found for: ${via.join(' and ')}` : fit?.hits.length ? `${need.pouch ? 'Matches your pouch' : 'Matches your box'}: ${fit.hits.join(', ')}` : '';
   // a row of what the listing gives: rating, minimum order, standard certificates. A cell appears only when it has a value
   const certs = [...new Set((m.certs || m.details?.certs || []).map(c => c.match(STD_CERT)?.[1].toUpperCase()).filter(Boolean))];
   const kpis = [
@@ -199,6 +199,8 @@ const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M
 /* how close each maker is to the brief, from the server's embeddings: the order of the list once it arrives */
 let seeking = '';                                               // the words being looked up now
 let semantic = null;                                            // { key: the brief it was scored for, scores: {id: similarity} }
+let semanticQ = null;                                           // closest makers: { key, byQuery: {query: {id: similarity}} }, one retrieval per query
+let pickedQ = null;                                             // the queries the brand has chosen to see; null means every query
 /* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
 /* a message with no box type that the rules cannot place: an unknown word, or a generic box for something unnamed (“box for oil”);
    bottles, jars, labels and the like keep their own reply */
@@ -207,18 +209,33 @@ const wordsOnly = () => !!lastTyped() && nameless();
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
    margin, not a fixed count or score, decides how many), at most 12 */
 const CLOSE = 0.05;
-function closestRows(anyCity) {
-  if (!wordsOnly() || !semantic || semantic.key !== briefText()) return [];
-  const scored = every().filter(m => semantic.scores[m.id] !== undefined && (anyCity || !cityFilter || m.city === cityFilter))
-    .sort((a, b) => semantic.scores[b.id] - semantic.scores[a.id]);
-  if (!scored.length) return [];
-  const best = semantic.scores[scored[0].id];
-  return scored.filter(m => semantic.scores[m.id] >= best - CLOSE).slice(0, 12)
-    .map(m => ({ m, moq: m.moq || null, fit: fitOf(m, 'all') }));
+const picked = () => { const all = searchTexts(); return pickedQ ? all.filter(q => pickedQ.includes(q)) : all; };
+/* the closest makers for the picked queries: each query keeps the makers within CLOSE of its own best score (at most 12),
+   a maker found by several queries appears once, with every query that found it */
+function closestRows(anyCity, qs = picked()) {
+  if (!wordsOnly() || !semanticQ || semanticQ.key !== briefText()) return [];
+  const pool = every().filter(m => anyCity || !cityFilter || m.city === cityFilter), rows = new Map();
+  for (const q of qs) {
+    const sc = semanticQ.byQuery[q] || {};
+    const cand = pool.filter(m => sc[m.id] !== undefined).sort((a, b) => sc[b.id] - sc[a.id]);
+    if (!cand.length) continue;
+    const best = sc[cand[0].id];
+    for (const m of cand.filter(m => sc[m.id] >= best - CLOSE).slice(0, 12)) {
+      const row = rows.get(m.id) || { m, moq: m.moq || null, fit: fitOf(m, 'all'), via: [], score: -Infinity };
+      row.via.push(q); row.score = Math.max(row.score, sc[m.id]); rows.set(m.id, row);
+    }
+  }
+  return [...rows.values()].sort((a, b) => b.score - a.score);
 }
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
 /* the short queries searched for the closest makers: one per kind that fits or is possible, each searched on its own */
 const searchTexts = () => { const t = lastTyped(); return t.understood?.queries?.length ? t.understood.queries : [t.you]; };
+const drawQueries = () => {
+  const el = $('queries');
+  if (!el) return;
+  const qs = wordsOnly() && semanticQ && semanticQ.key === briefText() ? searchTexts() : [];
+  el.innerHTML = qs.length > 1 ? qs.map(q => `<button type="button" data-act="query" data-v="${esc(q)}" aria-pressed="${picked().includes(q)}">${esc(q)} <span>${closestRows(true, [q]).length}</span></button>`).join('') : '';
+};
 const debugQuery = () => wordsOnly() ? `<p class="muted debug">Searched: ${searchTexts().map(q => `“${esc(q)}”`).join(', ')}</p>` : '';
 function briefText() {
   if (wordsOnly()) return searchTexts().join('; ');             // the short queries, as the AI wrote them for makers
@@ -239,13 +256,14 @@ async function rankClosest() {
     t.understood = u?.understanding || {};                       // {} when the AI is off: the reply keeps their words
     seeking = ''; draw();
   }
-  const key = briefText(), ids = every().map(m => m.id);            // the AI's words when it answered; their own words when it did not
+  const key = briefText(), ids = every().map(m => m.id), qs = searchTexts();
   seeking = key; draw();
-  const parts = await Promise.all(searchTexts().map(text => rankBrief({ text, ids }).catch(() => null)));
+  const parts = await Promise.all(qs.map(text => rankBrief({ text, ids }).catch(() => null)));   // one retrieval per query
   if (key !== briefText()) return;
-  const scores = {};                                            // each query is searched on its own; a maker keeps its best score
-  for (const r of parts) for (const [id, v] of Object.entries(r?.scores || {})) scores[id] = Math.max(scores[id] ?? -Infinity, v);
-  semantic = { key, scores };
+  const byQuery = {};
+  qs.forEach((q, k) => { byQuery[q] = parts[k]?.scores || {}; });
+  if (!semanticQ || semanticQ.key !== key) pickedQ = null;      // a new brief starts with every query shown
+  semanticQ = { key, byQuery };
   seeking = ''; draw();
 }
 async function rankByBrief() {
@@ -278,6 +296,7 @@ function drawList() {
   if (!$('list')) return;
   if (filter !== 'all' && !KINDS[filter]) filter = 'all';      // a saved task with a kind we no longer list shows every maker
   const words = find.trim().toLowerCase();
+  drawQueries();
   drawCities(filter);
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
   $('count').textContent = fits.length ? (nameless() ? `${fits.length} closest makers` : named(filter, fits.length))
@@ -576,7 +595,7 @@ function leave() {
 }
 function newTask() {
   leave();
-  task = null; turns = []; filter = 'all'; cityFilter = ''; semantic = null; Object.assign(need, structuredClone(BLANK));
+  task = null; turns = []; filter = 'all'; cityFilter = ''; semantic = null; semanticQ = null; pickedQ = null; Object.assign(need, structuredClone(BLANK));
   kept('suppliers.task', null);
   draw(); window.scrollTo(0, 0);
 }
@@ -637,7 +656,7 @@ function reply(t, last) {
   if (!last) return `${read}${chips(t.said)}${note}`;
   if (wordsOnly() && lastTyped() === t) {                       // their words, which no box type names: what the AI read, then the closest makers
     if (!t.understood) return `${read}<p>Looking for makers close to “${esc(unknownWord(t.you))}”…</p><h2 id="count">&nbsp;</h2>`;
-    if (!t.understood.summary && semantic?.key === briefText() && Object.keys(semantic.scores).length)
+    if (!t.understood.summary && semanticQ?.key === briefText() && Object.keys(semanticQ.byQuery).length)
       return `${read}<p>No box type yet, so these are the makers closest to “${esc(unknownWord(t.you))}”. Name a box type to narrow them.</p>${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
       const ranking = closestRows(true).length ? '' : '<p class="muted next">Ranking the makers now…</p>';
@@ -669,7 +688,7 @@ function draw() {
     const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
       <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${reply(t, last)}</div>
-      ${last && !t.busy ? `<div class="cities" id="cities"></div><ol class="makers cards" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
+      ${last && !t.busy ? `<div class="cities" id="queries"></div><div class="cities" id="cities"></div><ol class="makers cards" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
   }).join('');
   drawList();
   document.querySelector('#composer .send').disabled = reading;
@@ -896,6 +915,9 @@ const ACT = {
   copyLink: v => copyLink(maker(+v)),
   compare: v => toggleCompare(v),
   city: v => { cityFilter = v; shown = 9; drawList(); },
+  query: v => { const all = searchTexts(), cur = picked(), next = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
+    if (!next.length) return;                                    // at least one query stays on
+    pickedQ = next.length === all.length ? null : next; shown = 9; drawList(); },
   openCompare: () => showCompare(),
   closeCompare: () => $('compare').close(),
   clearCompare: () => { compare = []; kept('suppliers.compare', compare); drawCompare(); drawList(); $('compare').close(); },
