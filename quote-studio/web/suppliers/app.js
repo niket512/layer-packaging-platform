@@ -143,7 +143,7 @@ const picked = () => { const all = searchTexts(); return pickedQ ? all.filter(q 
    a maker found by several queries appears once, with every query that found it */
 function closestRows(anyCity, qs = picked()) {
   if (!wordsOnly() || !semanticQ || semanticQ.key !== briefText()) return [];
-  const pool = every().filter(m => anyCity || !cityFilter || m.city === cityFilter), rows = new Map();
+  const pool = every(), rows = new Map();                  // the cut-off is set over every city, so a city's list and its button count agree
   for (const q of qs) {
     const sc = semanticQ.byQuery[q] || {};
     const cand = pool.filter(m => sc[m.id] !== undefined).sort((a, b) => sc[b.id] - sc[a.id]);
@@ -154,7 +154,8 @@ function closestRows(anyCity, qs = picked()) {
       row.via.push(q); row.score = Math.max(row.score, sc[m.id]); row.rank = Math.min(row.rank ?? Infinity, searchTexts().indexOf(q)); rows.set(m.id, row);
     }
   }
-  return [...rows.values()].sort((a, b) => a.rank - b.rank || b.score - a.score);       // the likeliest query's makers first
+  return [...rows.values()].filter(r => anyCity || !cityFilter || r.m.city === cityFilter)
+    .sort((a, b) => a.rank - b.rank || b.score - a.score);       // the likeliest query's makers first
 }
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
 /* the short queries searched for the closest makers: one per kind that fits or is possible, each searched on its own */
