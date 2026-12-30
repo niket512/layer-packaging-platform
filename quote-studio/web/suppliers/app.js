@@ -217,9 +217,9 @@ function closestRows(anyCity) {
     .map(m => ({ m, moq: m.moq || null, fit: fitOf(m, 'all') }));
 }
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
-const debugQuery = () => wordsOnly() ? `<p class="muted debug">Retrieval query: “${esc(briefText())}”</p>` : '';
+const debugQuery = () => wordsOnly() ? `<p class="muted debug">Expanded query: “${esc(briefText())}”</p>` : '';
 function briefText() {
-  if (wordsOnly()) { const t = lastTyped(); return t.understood?.query || t.you; }   // the box types and what they hold, as the AI wrote them for makers
+  if (wordsOnly()) { const t = lastTyped(); return t.understood?.expanded || t.you; }   // the expanded packaging requirement, as the AI wrote it for makers
   const d = ready?.designs.find(x => x.code === need.design);
   const said = turns.map(t => t.you).filter(Boolean).join('. ');
   return [need.pouch ? 'Pouches' : need.made && KINDS[need.made].label, d?.name, +need.qty >= 1 && `${fmt(+need.qty)} pieces`,
@@ -637,7 +637,8 @@ function reply(t, last) {
       return `${read}<p>No box type yet, so these are the makers closest to “${esc(unknownWord(t.you))}”. Name a box type to narrow them.</p>${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
       const ranking = closestRows(true).length ? '' : '<p class="muted next">Ranking the makers now…</p>';
-      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${ranking}${debugQuery()}<h2 id="count">&nbsp;</h2>`;
+      const why = t.understood.why ? `<p class="muted why">Why: ${esc(t.understood.why)}</p>` : '';
+      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${why}${ranking}${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     }
   }
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
