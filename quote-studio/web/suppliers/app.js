@@ -510,7 +510,7 @@ function openTask(id) {
   Object.assign(need, structuredClone(BLANK), next.need);
   kept('suppliers.task', id);
   draw(); toLast();
-  if (nameless() && wordsOnly()) { working++; rankByBrief(); }   // a saved lookup that never finished runs again
+  if (wordsOnly()) { working++; rankByBrief(); }                  // a saved search is ranked again: the ranking is not saved with it
 }
 
 /* ---------- drawing the thread ---------- */
