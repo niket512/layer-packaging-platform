@@ -291,7 +291,18 @@ def read(_, body, H):
     except H.llm.LLMError as e:
         print(f"find read failed: {str(e)[:300]}", file=sys.stderr)
         return {"read": None, "why": "failed"}
-    return {"read": _clean_read(raw, typed, H)}
+    return {"read": _flute_kind(words, _clean_read(raw, typed, H)) if words else _clean_read(raw, typed, H)}
+
+
+def _flute_kind(words, out):
+    """A typed flute ("a flute box", "E-flute mailer") is a corrugated box. When the reading did not name a box type or
+    design, the flute makes it corrugated, so the page switches to corrugated boxes instead of keeping the last box."""
+    spec = _spec_of(words)
+    if "-flute" in spec and not out.get("material") and not out.get("design"):
+        out["material"] = "corrugated"
+        out["board"] = out.get("board") or spec
+        out["what"] = out.get("what") or f"{spec} corrugated box"
+    return out
 
 
 WITH_FILES_NOTE = """The brand sent these files with a message. Read the files first, filling the same fields, with sizes in
