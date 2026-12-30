@@ -638,7 +638,9 @@ function reply(t, last) {
     if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
       const ranking = closestRows(true).length ? '' : '<p class="muted next">Ranking the makers now…</p>';
       const why = t.understood.why ? `<p class="muted why">Why: ${esc(t.understood.why)}</p>` : '';
-      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${why}${ranking}${debugQuery()}<h2 id="count">&nbsp;</h2>`;
+      const NAME = { carton: 'Carton', corrugated: 'Corrugated', rigid: 'Rigid', pouch: 'Pouch' };     // all four kinds, one line each
+      const kinds = (t.understood.box_types || []).map(b => `<p class="kind"><strong>${esc(NAME[b.kind] || b.kind)}:</strong> ${esc(b.label)}${b.fit === 'fits' ? '' : ` <span class="muted">(${esc(b.fit)})</span>`} — ${esc(b.for)}</p>`).join('');
+      return `${read}${chips(t.said)}<p>${esc(t.understood.summary)}</p>${kinds}${why}${ranking}${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     }
   }
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
