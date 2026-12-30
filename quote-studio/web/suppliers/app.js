@@ -86,6 +86,7 @@ const asked = new URLSearchParams(location.search).get('made');
 let filter = 'all', find = '';
 const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '', city: null, pouch: '', wrap: null };
 const need = structuredClone(BLANK);
+let pendingFiles = [];                                 // picked with the box; they go out with the next message, not on their own
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
@@ -487,7 +488,8 @@ async function hear(text, list) {
   text = text.trim();
   if (reading || (!text && !list)) return;
   if (list && list.length > MAX_FILES) return toast(`Up to ${MAX_FILES} files`);
-  const turn_ = { you: list ? list.map(f => f.name).join(', ') : text, busy: true, said: [], failed: '' };
+  const names = list ? list.map(f => f.name).join(', ') : '';
+  const turn_ = { you: list ? [text, names].filter(Boolean).join(' · ') : text, busy: true, said: [], failed: '' };
   const at = visit;
   reading = true;
   push(turn_);
@@ -498,7 +500,7 @@ async function hear(text, list) {
       files = list;                                        // they go to the maker with the box
       const sent = [];
       for (const f of list) sent.push(await prepare(f));
-      const r = await readFiles(sent);
+      const r = await readFiles(sent, text || undefined);
       if (!r.read) {
         turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
         // the file names still say what the box is (rigid-box-dieline.png): read them with the rules, but not their numbers (IMG_2231 is a camera number)
@@ -509,6 +511,7 @@ async function hear(text, list) {
         if (ready && (kept.material || kept.design)) turn_.said = take(kept, 'cm');
       }
       else if (at === visit) { turn_.said = readAs(r.read, 'mm'); turn_.what = r.read.what || null; }
+      if (text && at === visit) turn_.said = [...new Set([...turn_.said, ...take(parseText(text), 'cm')])];   // the words add what the files leave out
     } else {
       // the same AI reads a typed message as it reads files; with the AI off, the rules read it
       const r = await readText(text);
@@ -570,7 +573,7 @@ const toLast = () => [...$('thread').children].at(-1)?.scrollIntoView({ block: '
 function leave() {
   turns.forEach(t => { if (t.busy) { t.busy = false; t.failed = 'Stopped.'; } });
   keep();
-  visit++; reading = false; files = []; find = ''; shown = 9; $('say').value = $('search').value = '';
+  visit++; reading = false; files = []; pendingFiles = []; drawPending(); find = ''; shown = 9; $('say').value = $('search').value = '';
   $('app').classList.remove('open');
 }
 function newTask() {
@@ -891,6 +894,7 @@ const ACT = {
   try: v => hear(v),
   tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again
   upload: () => $('upload').click(),
+  dropFile: v => { pendingFiles = pendingFiles.filter((_, i) => i !== +v); drawPending(); },
   more: () => { shown += 12; drawList(); },
   profile: v => showProfile(+v),
   closeProfile: () => $('profile').close(),
@@ -938,19 +942,35 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.ply !== undefined) { need.ply = t.value; keep(); }
   if (t.dataset.finish !== undefined) { need.finish = t.value; keep(); }
-  if (t.id === 'upload') { const picked = [...t.files]; t.value = ''; if (picked.length) hear('', picked); }
+  if (t.id === 'upload') { const picked = [...t.files]; t.value = ''; if (picked.length) addPending(picked); }
   if (t.dataset.files !== undefined) {
     files = [...t.files].slice(0, MAX_FILES);
     if (t.files.length > MAX_FILES) toast(`Up to ${MAX_FILES} files`);
     moreOpen = true; redraw();
   }
 });
+/* a picked file waits in the composer until the brand writes a message and clicks Find makers */
+function addPending(list) {
+  if (list.length > MAX_FILES) return toast(`Up to ${MAX_FILES} files`);
+  pendingFiles = list;
+  drawPending();
+  $('say').focus();
+}
+function drawPending() {
+  const el = $('pending');
+  if (!el) return;
+  el.hidden = !pendingFiles.length;
+  el.innerHTML = pendingFiles.map((f, i) => `<span>${esc(f.name)} <button type="button" data-act="dropFile" data-v="${i}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
+}
 $('composer').addEventListener('submit', e => {
   e.preventDefault();
   if (reading) return;
-  const text = $('say').value;
+  const text = $('say').value.trim(), list = pendingFiles;
+  if (!text && !list.length) return;
   $('say').value = '';
-  hear(text);
+  pendingFiles = [];
+  drawPending();
+  hear(text, list.length ? list : null);
 });
 $('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } });
 $('need').addEventListener('toggle', e => { if (e.target.classList?.contains('more')) moreOpen = e.target.open; }, true);

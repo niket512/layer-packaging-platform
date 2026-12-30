@@ -17,7 +17,7 @@ async function call(path, body) {
 /* real makers can be asked for anything the studio knows; the sample factories only for what they run */
 export const loadCatalog = demo => Promise.all([call('/api/catalog'), call('/api/designs'), call(demo ? '/api/find/options' : '/api/find/catalogue')]);
 export const recommend = body => call('/api/find/recommend', body);
-export const readFiles = files => call('/api/find/read', { files });
+export const readFiles = (files, text) => call('/api/find/read', text ? { files, text } : { files });   // a message sent with the files goes with them
 export const readText = text => call('/api/find/read', { text });
 export const quotesFor = body => call('/api/find/quotes', body);
 export const rankBrief = body => call('/api/find/retrieve', body);
