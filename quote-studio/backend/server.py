@@ -2995,7 +2995,8 @@ STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/in
           "/admin/factory/": "admin/factory.html",
           "/admin/marketplace/": "admin/marketplace.html",
           "/find/": "find/index.html",       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
-          "/suppliers/": "suppliers/index.html"}      # manufacturers first: pick a maker, then say what is needed
+          "/suppliers/": "suppliers/index.html",      # manufacturers first: pick a maker, then say what is needed
+          "/manufacturers/": "manufacturers/index.html"}   # the filter page: pick the box, city, order size and certificates
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
 # The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
@@ -3233,7 +3234,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
-        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find", "/suppliers"):
+        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find", "/suppliers", "/manufacturers"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         if path == "/market/":                         # 22 Dec: the marketplace: the brand page in market mode (one codebase)
             page = brand_html((WEB / "brand" / "index.html").read_text())
@@ -3281,8 +3282,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
-        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/suppliers/")))) if target.suffix == ".html" else {}
-        if path.startswith(("/find/", "/suppliers/")):
+        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/suppliers/", "/manufacturers/")))) if target.suffix == ".html" else {}
+        if path.startswith(("/find/", "/suppliers/", "/manufacturers/")):
             extra["X-Robots-Tag"] = "noindex"       # demo factories only: not for search yet
         if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
             ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
