@@ -1,8 +1,12 @@
 /* Find manufacturers by filter (/manufacturers/): a rail of filters on the left, the manufacturers that match on the right.
-   The same maker data as /suppliers/. Filters inside a group are OR (any box type, any city); across groups they are AND. */
+   The same maker data and the same card as /suppliers/. Filters inside a group are OR (any box type, any city); across
+   groups they are AND. */
+import { esc } from '/shared/util.js';
+import { fmt } from '/find/model.js';
+import { typesOf, WA_ICON } from '/find/card.js';
+import { makerCard } from '/suppliers/maker-card.js';
+
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fmt = n => Number(n).toLocaleString('en-IN');
 
 const BOXES = [['rigid', 'Rigid boxes'], ['mailer', 'Mailer boxes'], ['shipping', 'Shipping cartons'], ['mono', 'Mono cartons'],
   ['die_cut', 'Die-cut boxes'], ['tray_sleeve', 'Trays or sleeves'], ['inserts', 'Inserts'], ['food', 'Food boxes'],
@@ -58,14 +62,14 @@ function buildRail() {
   const staff = s => `<label><input type="checkbox" data-g="staff" value="${esc(s)}"${state.staff.has(s) ? ' checked' : ''}><span>${esc(s)}</span><em>${count(m => m.details?.staff === s)}</em></label>`;
   const radio = (g, v, label, on) => `<label><input type="radio" name="${g}" data-g="${g}" value="${v}"${on === v ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   $('rail').innerHTML = `
-    <div class="search"><input type="search" id="q" placeholder="Name or area" value="${esc(state.q)}" aria-label="Search by name or area"></div>
+    <div class="mf-search"><input type="search" id="q" placeholder="Name or area" value="${esc(state.q)}" aria-label="Search by name or area"></div>
     <fieldset><legend>Box type</legend>${BOXES.map(([v, l]) => box(v, l)).join('')}</fieldset>
     <fieldset><legend>City</legend>${CITIES.map(city).join('')}</fieldset>
     <fieldset><legend>Minimum order</legend>${[['', 'Any'], ...ORDER].map(([v, l]) => radio('order', v, l, state.order)).join('')}</fieldset>
     <fieldset><legend>Certified</legend>${CERTS.map(cert).join('')}</fieldset>
     <fieldset><legend>Rating</legend>${[['', 'Any'], ...RATING].map(([v, l]) => radio('rating', v, l, state.rating)).join('')}</fieldset>
     <fieldset><legend>Team size</legend>${STAFF.map(staff).join('')}</fieldset>
-    <button type="button" class="btn ghost clear" id="clear">Clear all filters</button>`;
+    <button type="button" class="btn ghost mf-clear" id="clear">Clear all filters</button>`;
 }
 
 const LABEL = { box: v => BOX_LABEL[v], city: v => v, cert: v => v, staff: v => v };
@@ -75,28 +79,13 @@ function chips() {
   if (state.order) out.push(['order', '', `Up to ${fmt(state.order)} pieces`]);
   if (state.rating) out.push(['rating', '', `${state.rating}+ rating`]);
   if (state.q.trim()) out.push(['q', '', `“${state.q.trim()}”`]);
-  $('chips').innerHTML = out.map(([g, v, label]) => `<button type="button" class="chip" data-unset="${g}" data-v="${esc(v)}">${esc(label)} <span aria-hidden="true">×</span></button>`).join('');
+  $('chips').innerHTML = out.map(([g, v, label]) => `<button type="button" class="mf-chip" data-unset="${g}" data-v="${esc(v)}">${esc(label)} <span aria-hidden="true">×</span></button>`).join('');
 }
 
+/* the same card as /suppliers/: the WhatsApp button and the profile link are what this page can give */
 function card(m) {
-  const mo = minOrder(m), boxes = Object.keys(m.types || {}).map(k => BOX_LABEL[k]).filter(Boolean);
-  const certs = (m.certs || []).filter(stated);
-  const place = [m.city, m.area].filter(Boolean).join(' · ');
-  return `<li class="card">
-    <h2>${m.website ? `<a href="${esc(m.website)}" target="_blank" rel="noopener">${esc(m.name)}</a>` : esc(m.name)}</h2>
-    <p class="place">${esc(place)}</p>
-    <dl class="facts">
-      <div><dt>Minimum order</dt><dd>${mo ? `${fmt(mo.v)} pieces${mo.stated ? '' : ' <i>(estimated)</i>'}` : 'Not stated'}</dd></div>
-      ${m.details?.staff ? `<div><dt>Team</dt><dd>${esc(m.details.staff)}</dd></div>` : ''}
-      ${m.rating ? `<div><dt>Rating</dt><dd>★ ${esc(m.rating)}${m.reviews ? ` <i>${fmt(m.reviews)} reviews</i>` : ''}</dd></div>` : ''}
-    </dl>
-    ${boxes.length ? `<p class="makes">${boxes.slice(0, 4).map(b => `<span>${esc(b)}</span>`).join('')}</p>` : ''}
-    ${certs.length ? `<p class="certs">Certified: ${esc(certs.slice(0, 3).join(' · '))}</p>` : ''}
-    <div class="acts">
-      <a class="btn" href="/suppliers/?maker=${slug(m)}" target="_blank" rel="noopener">Profile</a>
-      ${m.whatsapp ? `<a class="btn primary" href="https://wa.me/${esc(m.whatsapp)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}
-    </div>
-  </li>`;
+  const contact = m.whatsapp ? `<a class="btn sm wa" href="https://wa.me/${esc(m.whatsapp)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>` : '';
+  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/?maker=${slug(m)}` });
 }
 
 function render() {
@@ -121,7 +110,8 @@ function changed(e) {
 
 async function start() {
   try {
-    all = (await (await fetch('/suppliers/makers-all.json')).json()).makers;
+    // the same makers as the menu's 'All manufacturers': those with at least one box type
+    all = (await (await fetch('/suppliers/makers-all.json')).json()).makers.filter(m => Object.keys(m.types || {}).length);
   } catch {
     $('failed').hidden = false; $('count').textContent = '';
     return;

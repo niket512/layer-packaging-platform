@@ -5,22 +5,24 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Snaplogo · Find box manufacturers by filter</title>
   <link rel="icon" href="/favicon.ico">
+  <link rel="stylesheet" href="/find/app.css">
+  <link rel="stylesheet" href="/suppliers/app.css">
   <link rel="stylesheet" href="/manufacturers/app.css">
 </head>
-<body>
-  <header class="top">
-    <a class="brand" href="/">snaplogo</a>
-    <nav class="tabs" aria-label="Pages">
+<body class="sp-app">
+  <header class="mf-top">
+    <a class="mf-brand" href="/">snaplogo</a>
+    <nav class="mf-tabs" aria-label="Pages">
       <a href="/manufacturers/" aria-current="page">Manufacturers</a>
       <a href="/suppliers/">Box finder</a>
     </nav>
   </header>
-  <div class="layout">
-    <aside class="rail" id="rail" aria-label="Filters"><p class="muted">Loading filters…</p></aside>
-    <main class="results">
-      <div class="bar">
+  <div class="mf-layout">
+    <aside class="mf-rail" id="rail" aria-label="Filters"><p class="muted">Loading filters…</p></aside>
+    <main class="mf-results">
+      <div class="mf-bar">
         <h1 id="count">Loading manufacturers…</h1>
-        <label class="sort">Sort by
+        <label class="mf-sort">Sort by
           <select id="sort">
             <option value="rating">Rating</option>
             <option value="moq">Minimum order, low to high</option>
@@ -28,11 +30,11 @@
           </select>
         </label>
       </div>
-      <div class="chips" id="chips"></div>
-      <p class="failed" id="failed" hidden>Couldn’t load the manufacturers. Reload the page.</p>
-      <ol class="list" id="list"></ol>
-      <div class="more"><button type="button" class="btn" id="more" hidden>Show more</button></div>
-      <p class="foot">Details come from each manufacturer’s website and listings. Check them before you order.</p>
+      <div class="mf-chips" id="chips"></div>
+      <p class="mf-failed" id="failed" hidden>Couldn’t load the manufacturers. Reload the page.</p>
+      <ol class="makers cards" id="list"></ol>
+      <div class="mf-more"><button type="button" class="btn" id="more" hidden>Show more</button></div>
+      <p class="mf-foot">Details come from each manufacturer’s website and listings. Check them before you order.</p>
     </main>
   </div>
   <script type="module" src="/manufacturers/app.js"></script>

@@ -10,6 +10,7 @@ import { share, shared } from '/find/share.js';
 import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
 import { track, trackVisit, sendNow } from '/find/track.js';
 import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows, MAKES, initials, offers, SHOWN } from '/find/card.js';
+import { makerCard, pic, large, rankedPhotos, cleanAbout } from '/suppliers/maker-card.js';
 
 const HERE = 'https://studio.snaplogo.in/suppliers/';
 const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
@@ -104,59 +105,9 @@ const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
 /* a result: a photo when they have one, then name, place, rating, what they make, minimum order, why shown, and the actions */
 function card({ m, moq, fit, kind = filter, via }) {
   listed.set(m.id, { m, moq });
-  const photos = rankedPhotos(m, kind), types = typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types });
   // the card says what matches the brief; what a maker does not state is read on the profile
   const why = via?.length ? `Found for: ${via.join(' and ')}` : fit?.hits.length ? `${need.pouch ? 'Matches your pouch' : 'Matches your box'}: ${fit.hits.join(', ')}` : '';
-  // a row of what the listing gives: rating, minimum order, standard certificates. A cell appears only when it has a value
-  const certs = [...new Set((m.certs || m.details?.certs || []).map(c => c.match(STD_CERT)?.[1].toUpperCase()).filter(Boolean))];
-  // what the listing states, in the order a buyer reads it: rating, minimum order, staff, capacity, certificates
-  const d = m.details || {};
-  const kpis = [
-    m.rating ? ['Rating', `★ ${m.rating}`, m.reviews ? `${fmt(m.reviews)} reviews` : ''] : null,
-    moq ? ['Min order', `${fmt(moq.v)} ${moq.v === 1 ? 'piece' : 'pieces'}`, moq.stated ? '' : 'est.'] : null,
-    d.staff ? ['Staff', d.staff, ''] : null,
-    d.capacity ? ['Capacity', d.capacity, ''] : null,
-    certs.length ? ['Certified', certs.join(' · '), ''] : null,
-  ].filter(Boolean);
-  const about = cardAbout(d.about);
-  const served = (m.clients || []).filter(Boolean);
-  // two or more photos of their work make a strip of three; one photo fills the frame
-  const media = photos.length >= 2 ? `<div class="strip">${photos.slice(0, 3).map(q => pic(q)).join('')}</div>` : photos.length ? pic(photos[0], 'cover') : '';
-  return `<li>${media}
-    <div class="cbody">
-      <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div></div>
-      ${kpis.length ? `<dl class="kpis n${kpis.length}">${kpis.map(([l, v, n]) => `<div><dt>${l}</dt><dd>${esc(v)}${n ? ` <i>${esc(n)}</i>` : ''}</dd></div>`).join('')}</dl>` : ''}
-      ${types.length ? `<div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>` : ''}
-      ${about ? `<p class="about">${esc(about)}</p>` : ''}
-      ${served.length ? `<p class="served"><b>Brands served:</b> ${esc(served.slice(0, 4).join(', '))}${served.length > 4 ? ` +${served.length - 4} more` : ''}</p>` : ''}
-      ${m.praise ? `<p class="praise"><b>Buyers praise:</b> ${esc(m.praise)}</p>` : ''}
-      ${m.warns.length ? `<p class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</p>` : ''}
-      ${why ? `<p class="why">${esc(why)}</p>` : ''}
-    </div>
-    <div class="card-acts">${contact(m, 'sm')}<div class="row2"><a class="btn sm${m.whatsapp ? ' ghost' : ''}" href="${esc(linkOf(m))}" target="_blank" rel="noopener">Profile</a></div></div></li>`;
-}
-/* the first sentence or two of what they say about themselves, cut at a word */
-const cardAbout = t => {
-  const s = cleanAbout(t).replace(/\s+/g, ' ').trim();                 // the same cleaning as the profile
-  if (!s) return '';
-  if (s.length <= 220) return s;
-  const cut = s.slice(0, 220), end = cut.lastIndexOf('. ');
-  return end > 80 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, '') + '…';
-};
-const STD_CERT = /\b(ISO|FSC|FSSAI|BRC|SEDEX|BIS|GMP|Halal)\b/i;
-const pic = (p, cls = '') => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>`;
-/* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
-   The photo is a box before it's their stock, machines or building; then one that stays sharp at this size; then one of
-   the kind picked */
-const PREMISES = /machine|building|corrugat(?:or|ion line|ion machine)|printer-slotter|platen|signboard|shop floor|print floor|sample-cutting|paper reels|in their (?:plant|shed)/i;
-const STOCK = /stacks? of flat|stacked|on their floor|factory floor|in their (?:store|factory)/i;
-const OF_KIND = { rigid: /rigid|magnetic|drawer/i, corrugated: /corrugat|mailer|shipping|kraft/i, carton: /(?<!shipping )carton/i };
-const large = p => /=w320-h320-c$/.test(p.small || '') ? p.small.replace(/=w320-h320-c$/, '=w720-h360-c-rw-l70')
-  : /\.(?:jpe?g|webp)(?:$|\?)/i.test(p.url) ? p.url : '';            // a maker's own PNG can weigh megabytes
-/* a maker's photos, best first */
-function rankedPhotos(m, kind) {
-  const rank = p => (PREMISES.test(p.shows) ? 8 : STOCK.test(p.shows) ? 4 : 0) + (large(p) ? 0 : 2) + (OF_KIND[kind]?.test(p.shows) === false ? 1 : 0);
-  return [...m.photos || []].sort((a, b) => rank(a) - rank(b));
+  return makerCard({ m, moq, kind, types: typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types }), why, contact: contact(m, 'sm'), link: linkOf(m) });
 }
 function leadPhoto(m, kind) { return rankedPhotos(m, kind)[0]; }
 function peekCard({ m, moq }) { return card({ m, moq, kind: peek }); }
@@ -353,22 +304,24 @@ function drawList() {
 
 /* the profile: a header with the decision facts, then only the sections the listing actually supports.
    Nothing is shown under a heading unless the data has something to say there. */
-const cleanAbout = t => {
-  const parts = String(t || '').split(' | ').map(x => x.trim().replace(/^(yes|no)[.!]\s*/i, '')).filter(x => x.split(/\s+/).length >= 4);
-  return [...new Set(parts)].join(' ').replace(/[\s/,;:&-]+$/, '').replace(/([^.!?])$/, '$1.');
-};
 const chipsOf = xs => xs.length ? `<div class="chips">${xs.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
-const sectionOf = (title, inner) => inner ? `<section class="psec"><h3>${esc(title)}</h3>${inner}</section>` : '';
+const sectionOf = (title, inner) => inner ? `<section class="psec" id="s-${title.toLowerCase().replace(/[^a-z]+/g, '-')}"><h3>${esc(title)}</h3>${inner}</section>` : '';
 const factsOf = pairs => { const ok = pairs.filter(([, v]) => v); return ok.length ? `<dl class="facts">${ok.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
 
 function heroOf(m, moq) {
-  const meta = [m.city || m.area, m.since && `Since ${m.since}`, m.rating && `★ ${m.rating}${m.reviews ? ` · ${fmt(m.reviews)} reviews` : ''}`].filter(Boolean);
+  const place = [m.city, m.area].filter(Boolean).join(' · ');
   const types = Object.keys(m.types || {}).map(MAKES);
-  return `<div class="phero">
-    <span class="logo" aria-hidden="true">${esc(initials(m.name))}</span>
-    <div class="phero-main"><h2>${nameLink(m)}</h2>${meta.length ? `<p class="sub">${meta.map(esc).join(' · ')}</p>` : ''}${chipsOf(types)}</div>
-    <div class="phero-acts">${contact(m)}${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button></div>
-  </div>`;
+  const rating = m.rating ? `<span class="pstar">★ ${esc(m.rating)}${m.reviews ? ` <i>${fmt(m.reviews)} reviews</i>` : ''}</span>` : '';
+  const since = m.since ? `<span>Since ${esc(m.since)}</span>` : '';
+  return `<header class="phead">
+    <span class="plogo" aria-hidden="true">${esc(initials(m.name))}</span>
+    <div class="phead-main">
+      <h2 class="pname">${nameLink(m)}</h2>
+      <p class="pmeta">${[place && `<span>${esc(place)}</span>`, since, rating].filter(Boolean).join(' <b aria-hidden="true">·</b> ')}</p>
+      ${chipsOf(types)}
+    </div>
+    <div class="pcta">${contact(m)}${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button></div>
+  </header>`;
 }
 
 /* a photo goes under a product when its description names that product; the rest stay in the gallery.
@@ -394,6 +347,8 @@ function productsOf(m) {
 function profileBody(m, moq) {
   const d = m.details || {};
   const q = moq || m.moq;
+  const side = factsOf([['Minimum order', q?.v != null ? `${fmt(q.v)} ${q.v === 1 ? 'piece' : 'pieces'}${q.stated ? '' : ' (estimated)'}` : ''], ['Turnaround', d.turnaround], ['Staff', d.staff],
+    ['Delivery', m.delivery], ['Samples', m.samples], ['Design', m.design]]);
   const list = xs => (xs || []).filter(Boolean);
   // ply and flute: one union of what the research read and what the capability list names, shown once in Specifications
   const isPlyOrFlute = x => /^(ply count|flute type)\b/i.test(x);
@@ -416,9 +371,7 @@ function profileBody(m, moq) {
   const feedback = [!none(m.praise) && `<div class="row"><dt>Praised for</dt><dd>${esc(m.praise)}</dd></div>`,
     !none(m.complaints) && `<div class="row"><dt>Complaints</dt><dd>${esc(m.complaints)}</dd></div>`,
     m.warns?.length && `<div class="row"><dt>Watch for</dt><dd>${chipsOf(m.warns)}</dd></div>`].filter(Boolean).join('');
-  return [
-    factsOf([['Minimum order', q?.v != null ? `${fmt(q.v)} ${q.v === 1 ? 'piece' : 'pieces'}${q.stated ? '' : ' (estimated)'}` : ''], ['Turnaround', d.turnaround], ['Staff', d.staff],
-      ['Delivery', m.delivery], ['Samples', m.samples], ['Design', m.design]]),
+  const main = [
     sectionOf('About', about ? `<p class="about">${esc(about)}</p>` : ''),
     sectionOf('Capabilities', caps ? `<div class="capgrid">${caps}</div>` : ''),
     sectionOf('Products', productsOf(m)),
@@ -427,8 +380,8 @@ function profileBody(m, moq) {
     sectionOf('Services', chipsOf(list(d.services))),
     sectionOf('Specifications', factsOf([['GSM', d.gsm], ['Ply', plies.join(', ')], ['Flute', flutes.join(', ')], ['Colours', d.colours], ['Capacity', d.capacity]])),
     sectionOf('Buyer feedback', feedback ? `<div class="rows">${feedback}</div>` : ''),
-    `<p class="src">From their website and public listings. Not checked on a visit.</p>`,
   ].join('');
+  return { main, side };
 }
 
 /* every maker has a link to its profile: /suppliers/?maker=<name and city>; the link opens that profile */
@@ -448,11 +401,21 @@ function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
   const box = $('profile');
   box.onscroll = () => box.querySelector('.prof-top')?.classList.toggle('on', box.scrollTop > 180);
+  const { main, side } = profileBody(m, moq);
+  const photos = productPhotos(m).rest;
+  const tabs = [...(photos.length ? [['s-work', 'Their work']] : []), ...[...main.matchAll(/id="(s-[a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(([, id, title]) => [id, title])]
+    .map(([id, title]) => `<button type="button" data-act="ptab" data-v="${id}">${title}</button>`);
   box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
     <div class="prof-top"><b>${esc(m.name)}</b><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
-    ${heroOf(m, moq)}
-    ${productPhotos(m).rest.length ? shotsOf({ ...m, photos: productPhotos(m).rest }) : ''}
-    ${profileBody(m, moq)}</div></div>`;
+    <div class="pwrap">
+      ${heroOf(m, moq)}
+      ${tabs.length ? `<nav class="ptabs" aria-label="Sections">${tabs.join('')}</nav>` : ''}
+      <div class="pbody">
+        <div class="pmain">${photos.length ? `<section class="psec" id="s-work"><h3>Their work</h3>${shotsOf({ ...m, photos })}</section>` : ''}${main}
+          <p class="src">From their website and public listings. Not checked on a visit.</p></div>
+        <aside class="pside">${side ? `<section class="pcard"><h3>At a glance</h3>${side}</section>` : ''}</aside>
+      </div>
+    </div></div></div>`;
   box.showModal(); box.scrollTop = 0;
   setMakerParam(m);
 }
@@ -914,6 +877,7 @@ const ACT = {
   dropFile: v => { pendingFiles = pendingFiles.filter((_, i) => i !== +v); drawPending(); },
   more: () => { shown += 12; drawList(); },
   profile: v => showProfile(+v),
+  ptab: v => $('profile').querySelector(`#${v}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
   closeProfile: () => $('profile').close(),
   copyLink: v => copyLink(maker(+v)),
   city: v => { cityFilter = v; shown = 9; drawList(); },
