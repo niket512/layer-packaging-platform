@@ -95,7 +95,6 @@ const store = (k, v) => {
 let tasks = store('suppliers.tasks') || [], task = null, turns = [];
 let reading = false, visit = 0, shown = 9;
 let contacted = store('suppliers.contacted') || [];
-let compare = kept('suppliers.compare') || [];        // makers picked to compare side by side, up to four
 
 /* ---------- the makers in a reply ---------- */
 const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}WhatsApp</button>`
@@ -133,7 +132,7 @@ function card({ m, moq, fit, kind = filter, via }) {
       ${m.warns.length ? `<p class="warn">Buyer reviews warn: ${esc(m.warns.join(', ').toLowerCase())}</p>` : ''}
       ${why ? `<p class="why">${esc(why)}</p>` : ''}
     </div>
-    <div class="card-acts">${contact(m, 'sm')}<div class="row2"><button type="button" class="btn sm${m.whatsapp ? ' ghost' : ''}" data-act="profile" data-v="${m.id}">Profile</button>${compareBtn(m)}</div></div></li>`;
+    <div class="card-acts">${contact(m, 'sm')}<div class="row2"><a class="btn sm${m.whatsapp ? ' ghost' : ''}" href="${esc(linkOf(m))}" target="_blank" rel="noopener">Profile</a></div></div></li>`;
 }
 /* the first sentence or two of what they say about themselves, cut at a word */
 const cardAbout = t => {
@@ -247,11 +246,18 @@ function closestRows(anyCity, qs = picked()) {
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
 /* the short queries searched for the closest makers: one per kind that fits or is possible, each searched on its own */
 const searchTexts = () => { const t = lastTyped(); return t.understood?.queries?.length ? t.understood.queries : [t.you]; };
+/* which kind a short query is for, from how the server writes it */
+const kindOfQuery = q => /pouch/i.test(q) ? 'pouch' : /rigid/i.test(q) ? 'rigid' : /corrugated/i.test(q) ? 'corrugated' : /carton/i.test(q) ? 'carton' : null;
 const drawQueries = () => {
   const el = $('queries');
   if (!el) return;
   const qs = wordsOnly() && semanticQ && semanticQ.key === briefText() ? searchTexts() : [];
-  el.innerHTML = qs.length > 1 ? qs.map(q => `<button type="button" data-act="query" data-v="${esc(q)}" aria-pressed="${picked().includes(q)}">${esc(q)} <span>${closestRows(true, [q]).length}</span></button>`).join('') : '';
+  el.innerHTML = qs.length > 1 ? qs.map(q => {
+    const rows = closestRows(true, [q]), kind = kindOfQuery(q);
+    const ph = kind && rows.map(r => leadPhoto(r.m, kind)).find(Boolean);     // the first close maker with a picture
+    const thumb = ph ? `<img src="${esc(ph.small || ph.url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
+    return `<button type="button" data-act="query" data-v="${esc(q)}" aria-pressed="${picked().includes(q)}">${thumb}<span class="qt">${esc(q)}</span> <span>${rows.length}</span></button>`;
+  }).join('') : '';
 };
 const DEBUG = new URLSearchParams(location.search).has('debug');   // the internal lines show only with ?debug=1
 const debugQuery = () => wordsOnly() ? `<p class="muted debug">Searched: ${searchTexts().map(q => `“${esc(q)}”`).join(', ')}</p>` : '';
@@ -325,7 +331,6 @@ function drawList() {
   // one listing that cannot be drawn leaves itself out; the others still show
   $('list').innerHTML = fits.slice(0, shown).map(x => { try { return card(x); } catch (e) { console.error('maker card', e); return ''; } }).join('');
   $('more').innerHTML = fits.length > shown ? `<button type="button" class="pill" data-act="more">View more manufacturers ›</button>` : '';
-  drawCompare();
   if (fits.length && !words && !told.has(filter)) {                 // for the admin page: listed once a visit
     told.add(filter);
     track('find_shown', { ids: fits.map(f => f.m.id), quoting: [], box_no: filter, box: filter === 'all' ? '' : KINDS[filter].label });
@@ -348,7 +353,7 @@ function heroOf(m, moq) {
   return `<div class="phero">
     <span class="logo" aria-hidden="true">${esc(initials(m.name))}</span>
     <div class="phero-main"><h2>${nameLink(m)}</h2>${meta.length ? `<p class="sub">${meta.map(esc).join(' · ')}</p>` : ''}${chipsOf(types)}</div>
-    <div class="phero-acts">${compareBtn(m)}${contact(m)}${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button></div>
+    <div class="phero-acts">${contact(m)}${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button></div>
   </div>`;
 }
 
@@ -412,52 +417,6 @@ function profileBody(m, moq) {
   ].join('');
 }
 
-/* ---------- compare: up to four makers side by side, from the list ---------- */
-const compareBtn = m => `<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}" aria-pressed="${compare.includes(m.id)}">${compare.includes(m.id) ? '✓ Added' : '+ Compare'}</button>`;
-function toggleCompare(v) {
-  const id = +v;
-  compare = compare.includes(id) ? compare.filter(x => x !== id) : [...compare, id].slice(-4);
-  kept('suppliers.compare', compare);
-  drawCompare(); drawList();
-  if ($('compare').open) compare.length < 2 ? $('compare').close() : showCompare();
-}
-function drawCompare() {
-  const bar = $('cmpbar');
-  if (!bar) return;
-  bar.hidden = compare.length === 0;
-  $('cmpcount').textContent = `${compare.length} maker${compare.length === 1 ? '' : 's'} to compare`;
-  $('cmpgo').disabled = compare.length < 2;
-}
-function showCompare() {
-  const rows = compare.map(id => listed.get(id)?.m || maker(id)).filter(Boolean);
-  if (rows.length < 2) return toast('Add at least two makers to compare');
-  const hasPouch = m => Object.keys(m.caps || {}).length && [...(m.caps.Y || []), ...(m.caps.M || [])].some(k => k.startsWith('pouch.'));
-  const moqOf = m => { const f = listed.get(m.id)?.moq || m.moq; return f?.v != null ? `${fmt(f.v)} ${f.v === 1 ? 'piece' : 'pieces'}${f.stated ? '' : ' (est.)'}` : 'Not stated'; };
-  const lines = [
-    ['Area', m => [m.city, m.area].filter(Boolean).join(' · ') || '—'],
-    ['Makes', m => Object.keys(m.types).map(MAKES).join(', ') || (hasPouch(m) ? 'Pouches' : '—')],
-    ['Why shown', m => fitLine(fitOf(m, filter)) || '—'],
-    ['Min order', moqOf],
-    ['Lead time', m => days(m.lead)],
-    ['Samples', m => m.samples || m.details?.samples || '—'],
-    ['Design help', m => m.design || '—'],
-    ['Delivery', m => m.delivery || '—'],
-    ['Certificates', m => (m.certs || m.details?.certs || []).join(', ') || '—'],
-    ['Machines', m => (m.machines || m.details?.machines || []).slice(0, 5).join(' · ') || '—'],
-    ['Since', m => m.since || '—'],
-    ['Google rating', m => m.rating ? `${m.rating}/5 (${fmt(m.reviews)})` : '—'],
-  ];
-  const head = rows.map(m => `<th scope="col"><b>${nameLink(m)}</b></th>`).join('');
-  const empty = v => !v || v === '—' || v === 'Not stated' || v === 'Ask';
-  const body = lines.map(([k, f]) => [k, rows.map(f)]).filter(([, vs]) => vs.some(v => !empty(v)))
-    .map(([k, vs]) => `<tr><th scope="row">${k}</th>${vs.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
-  const acts = rows.map(m => `<td><div class="mk-acts"><button type="button" class="btn sm ghost" data-act="profile" data-v="${m.id}">Profile</button>${contact(m)}<button type="button" class="btn sm ghost" data-act="compare" data-v="${m.id}">Remove</button></div></td>`).join('');
-  $('compare').innerHTML = `<div class="cmp-wrap"><button type="button" class="prof-x" data-act="closeCompare" aria-label="Close">✕</button>
-    <h2>Compare ${rows.length} makers</h2>
-    <div class="cmp-scroll"><table class="cmp"><thead><tr><td></td>${head}</tr></thead><tbody>${body}<tr><th scope="row"></th>${acts}</tr></tbody></table></div>
-    <p class="small muted">From their website and listings. Not checked on a visit.</p></div>`;
-  if (!$('compare').open) $('compare').showModal();
-}
 /* every maker has a link to its profile: /suppliers/?maker=<name and city>; the link opens that profile */
 const slugOf = m => `${m.name} ${m.city}`.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const linkOf = m => `${location.origin}/suppliers/?maker=${slugOf(m)}`;
@@ -476,7 +435,7 @@ function showProfile(id) {
   const box = $('profile');
   box.onscroll = () => box.querySelector('.prof-top')?.classList.toggle('on', box.scrollTop > 180);
   box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
-    <div class="prof-top"><b>${esc(m.name)}</b>${compareBtn(m)}<button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
+    <div class="prof-top"><b>${esc(m.name)}</b><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
     ${heroOf(m, moq)}
     ${productPhotos(m).rest.length ? shotsOf({ ...m, photos: productPhotos(m).rest }) : ''}
     ${profileBody(m, moq)}</div></div>`;
@@ -936,14 +895,10 @@ const ACT = {
   profile: v => showProfile(+v),
   closeProfile: () => $('profile').close(),
   copyLink: v => copyLink(maker(+v)),
-  compare: v => toggleCompare(v),
   city: v => { cityFilter = v; shown = 9; drawList(); },
   query: v => { const all = searchTexts(), cur = picked(), next = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
     if (!next.length) return;                                    // at least one query stays on
     pickedQ = next.length === all.length ? null : next; shown = 9; drawList(); },
-  openCompare: () => showCompare(),
-  closeCompare: () => $('compare').close(),
-  clearCompare: () => { compare = []; kept('suppliers.compare', compare); drawCompare(); drawList(); $('compare').close(); },
   ask: v => ask(+v),
   closeAsk: () => $('need').close(),
   made: v => { need.made = v; need.design = null; allDesigns = false; redraw(); },
