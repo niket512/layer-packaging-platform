@@ -259,7 +259,7 @@ async function rankByBriefNow() {
   semantic = { key, scores: r.scores };
   drawList();
 }
-function matching(kind, anyCity = false) {
+function matching(kind, anyCity = false, uncapped = false) {
   if (nameless() || wordsOnly()) return closestRows(anyCity);
   const qty = +need.qty, scores = semantic && semantic.key === briefText() ? semantic.scores : null;
   const rows = (need.pouch ? pouchRows() : fitting(kind)).filter(({ m }) => anyCity || !cityFilter || m.city === cityFilter).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
@@ -271,12 +271,12 @@ function matching(kind, anyCity = false) {
   // relevance decides how many: with the server's scores, makers well below the best of these stop the list; never more than MAX_SHOWN
   const known = scores ? rows.map(r => scores[r.m.id]).filter(x => x !== undefined) : [];
   const best = known.length ? Math.max(...known) : null;
-  return rows.filter(r => best === null || scores[r.m.id] === undefined || scores[r.m.id] >= best - CLOSE).slice(0, MAX_SHOWN);
+  return rows.filter(r => best === null || scores[r.m.id] === undefined || scores[r.m.id] >= best - CLOSE).slice(0, uncapped ? undefined : MAX_SHOWN);
 }
 function drawCities(kind) {
   const el = $('cities');
   if (!el) return;
-  const all = matching(kind, true);
+  const all = matching(kind, true, true);                  // the counts are the whole list, not the 50 shown
   el.innerHTML = [['', 'All cities', all.length], ...CITIES.map(c => [c, c, all.filter(({ m }) => m.city === c).length])]
     .map(([v, label, n]) => `<button type="button" data-act="city" data-v="${esc(v)}" aria-pressed="${cityFilter === v}">${esc(label)} <span>${n}</span></button>`).join('');
 }
