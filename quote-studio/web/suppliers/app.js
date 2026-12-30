@@ -222,8 +222,8 @@ let pickedQ = null;                                             // the queries t
 /* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
 /* a message with no box type that the rules cannot place: an unknown word, or a generic box for something unnamed (“box for oil”);
    bottles, jars, labels and the like keep their own reply */
-const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); return t && t.hit === false && (unknownWord(t.you) || (t.what && !NOT_BOX.test(t.you))) ? t : null; };
-const wordsOnly = () => !!lastTyped() && nameless();
+const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); if (t?.media) return t.understood ? t : null; return t && t.hit === false && (unknownWord(t.you) || (t.what && !NOT_BOX.test(t.you))) ? t : null; };
+const wordsOnly = () => !!lastTyped() && (lastTyped().media || nameless());
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
    margin, not a fixed count or score, decides how many), at most 12 */
 const CLOSE = 0.05;
@@ -247,7 +247,7 @@ function closestRows(anyCity, qs = picked()) {
 }
 /* debugging: the exact text sent to the retrieval layer for the closest makers */
 /* the short queries searched for the closest makers: one per kind that fits or is possible, each searched on its own */
-const searchTexts = () => { const t = lastTyped(); return t.understood?.queries?.length ? t.understood.queries : [t.you]; };
+const searchTexts = () => { const t = lastTyped(); return t.understood?.queries?.length ? t.understood.queries : [t.media && t.what ? t.what : t.you]; };
 /* which kind a short query is for, from how the server writes it */
 const kindOfQuery = q => /pouch/i.test(q) ? 'pouch' : /rigid/i.test(q) ? 'rigid' : /corrugated/i.test(q) ? 'corrugated' : /carton/i.test(q) ? 'carton' : null;
 const drawQueries = () => {
@@ -298,7 +298,8 @@ async function rankByBrief() {
   finally { working = Math.max(0, working - 1); draw(); }
 }
 async function rankByBriefNow() {
-  if (nameless()) return wordsOnly() ? rankClosest() : undefined;
+  if (wordsOnly()) return rankClosest();
+  if (nameless()) return undefined;
   const key = briefText(), ids = matching(filter).slice(0, 400).map(x => x.m.id);
   if (!key || !ids.length) return;
   const r = await rankBrief({ text: key, ids }).catch(() => null);
@@ -307,7 +308,7 @@ async function rankByBriefNow() {
   drawList();
 }
 function matching(kind, anyCity = false) {
-  if (nameless()) return closestRows(anyCity);
+  if (nameless() || wordsOnly()) return closestRows(anyCity);
   const qty = +need.qty, scores = semantic && semantic.key === briefText() ? semantic.scores : null;
   return (need.pouch ? pouchRows() : fitting(kind)).filter(({ m }) => anyCity || !cityFilter || m.city === cityFilter).filter(({ moq }) => !(moq?.stated && qty >= 1 && moq.v > qty))
     .map(row => ({ ...row, fit: fitOf(row.m, kind) })).sort((a, b) => {
@@ -337,8 +338,8 @@ function drawList() {
   drawCities(filter);
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
   // with a quantity, say how many of all the makers for this box can take it (the menu counts all of them)
-  const total = !nameless() && filter !== 'all' && !need.pouch && +need.qty >= 1 && !words && !cityFilter ? fitting(filter).length : 0;
-  $('count').textContent = fits.length ? (nameless() ? `${fits.length} closest makers`
+  const total = !nameless() && !wordsOnly() && filter !== 'all' && !need.pouch && +need.qty >= 1 && !words && !cityFilter ? fitting(filter).length : 0;
+  $('count').textContent = fits.length ? ((nameless() || wordsOnly()) ? `${fits.length} closest makers`
     : total > fits.length ? `${fits.length} of ${total} ${wordFor(filter)} makers can take ${fmt(+need.qty)} pieces ${areaNow()}` : named(filter, fits.length))
     : nameless() ? 'Name a box type, like “mailer” or “tuck-end carton”, to see makers.' : 'No manufacturer by that name or area.';
   // one listing that cannot be drawn leaves itself out; the others still show
@@ -501,7 +502,7 @@ async function hear(text, list) {
   if (reading || (!text && !list)) return;
   if (list && list.length > MAX_FILES) return toast(`Up to ${MAX_FILES} files`);
   const names = list ? list.map(f => f.name).join(', ') : '';
-  const turn_ = { you: list ? [text, names].filter(Boolean).join(' · ') : text, busy: true, said: [], failed: '' };
+  const turn_ = { you: list ? [text, names].filter(Boolean).join(' · ') : text, busy: true, said: [], failed: '', media: !!list };
   const at = visit;
   reading = true;
   push(turn_);
@@ -524,6 +525,9 @@ async function hear(text, list) {
       }
       else if (at === visit) { turn_.said = readAs(r.read, 'mm'); turn_.what = r.read.what || null; }
       if (text && at === visit) turn_.said = [...new Set([...turn_.said, ...take(parseText(text), 'cm')])];   // the words add what the files leave out
+      // what the words and the files show go through the same understanding as typed words, so the layout is the same
+      const words = [text, turn_.what].filter(Boolean).join('. ');
+      if (words && at === visit) turn_.understood = (await understandText({ text: words }).catch(() => null))?.understanding || {};
     } else {
       // the same AI reads a typed message as it reads files; with the AI off, the rules read it
       const r = await readText(text);
