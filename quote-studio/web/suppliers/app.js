@@ -182,13 +182,20 @@ function briefText() {
     sizeOk() && `${need.size.join(' x ')} ${need.unit} inside`, need.print && PRINTS[need.print],
     need.made === 'rigid' && need.wrap && WRAP_LABEL[need.wrap], need.city, said].filter(Boolean).join('. ');
 }
+/* the words the AI reads for a message: the earlier messages of this search come first, so a follow-up such as “in Mumbai”
+   keeps the brief it follows (“packaging for shoes”). A new search still starts from its own message: the AI sees what was said. */
+function readingWords(t) {
+  if (t.media) return t.you;
+  const earlier = turns.slice(0, turns.indexOf(t)).filter(x => !x.busy && !x.quick && !x.failed && !x.media && x.you).map(x => x.you);
+  return [...earlier.slice(-4), t.you].join('. ');
+}
 /* no box type, but words: the AI says what they mean, then every maker is scored against that */
 async function rankClosest() {
   const t = lastTyped();
   if (!t) return;
   if (!t.understood) {
     seeking = t.you; draw();
-    const u = await understandText({ text: t.you }).catch(() => null);
+    const u = await understandText({ text: readingWords(t) }).catch(() => null);
     if (lastTyped() !== t) return;                               // they moved on meanwhile
     t.understood = u?.understanding || {};                       // {} when the AI is off: the reply keeps their words
     seeking = ''; draw();
