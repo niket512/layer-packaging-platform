@@ -152,6 +152,8 @@ def quotes(_, body, H):
 
 # ---------------------------------------------------------------- a brand's own files
 READ_TYPES = ("mailer", "shipping", "mono", "rigid", "food", "tray_sleeve", "die_cut")     # the makers' box types
+READ_CITIES = ("Bengaluru", "Mumbai", "Delhi NCR")
+READ_WRAPS = ("textured", "kraft", "velvet", "leather", "coloured paper", "printed art")
 FILE_MAGIC = {"application/pdf": b"%PDF", "image/jpeg": b"\xff\xd8", "image/png": b"\x89PNG", "image/webp": b"RIFF"}
 MAX_FILES, MAX_BYTES = 4, 15 * 1024 * 1024
 READ_PROMPT = """A brand sends these files to a box maker to ask for a quote: dielines, artwork, hand sketches, photos,
@@ -175,7 +177,10 @@ inside them. Reply with JSON only, filling "seen" first and deciding the rest fr
  "finish": lamination, foil or other finish, only if written, or null,
  "insert": only if written or shown, or null,
  "features": carrying parts and cut-outs you can see, such as ["handle", "window"],
- "quantity": only if written, or null}
+ "quantity": only if written, or null,
+ "city": "Bengaluru" | "Mumbai" | "Delhi NCR" | null: only when the brand names one of these places or a spelling of it (Bangalore, Bombay, Gurgaon, Noida, Delhi),
+ "pouch": true when the brand asks for a pouch, sachet, stand-up bag or doy pack, otherwise false,
+ "wrap": when the brand names the paper a rigid box is wrapped in: "textured" | "kraft" | "velvet" | "leather" | "coloured paper" | "printed art" | null}
 Never guess a size, a paper weight or a finish: use null when the files do not say. Do not read handwriting into
 size_mm. Leave out brand contact details and prices.
 type: rigid = thick greyboard wrapped in paper; mono = folding carton from one sheet of card; mailer and shipping =
@@ -267,6 +272,9 @@ def _clean_read(raw, typed, H=None):
                features=[x for x in (_said(f, 30) for f in feats[:4]) if x],
                quantity=q if isinstance(q, int) and 1 <= q <= 1000000 else None)
     out["design"], out["material"] = _read_design(H, raw.get("design"), raw.get("material")) if H else (None, None)
+    out.update(city=raw.get("city") if raw.get("city") in READ_CITIES else None,
+               pouch=raw.get("pouch") is True,
+               wrap=raw.get("wrap") if raw.get("wrap") in READ_WRAPS else None)
     return out
 
 

@@ -7,7 +7,7 @@ import { drawBox } from '/shared/boxart.js';
 import { $, fmt, loadCatalog, readFiles, readText, rankBrief, understandText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
-import { parseText, prepare, fileFields, lookIn } from '/find/read.js';
+import { prepare, fileFields, lookIn } from '/find/read.js';
 import { track, trackVisit, sendNow } from '/find/track.js';
 import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows, MAKES, initials, offers, SHOWN } from '/find/card.js';
 import { makerCard, pic, large, rankedPhotos, cleanAbout } from '/suppliers/maker-card.js';
@@ -28,50 +28,8 @@ const FINISH_WORDS = { matte_lam: 'matte', gloss_lam: 'gloss', varnish: 'varnish
 const DESIGN_KEY = { TUCK: ['mono_carton', 'tuck_end', 'tuck-end'], WINDOW: ['mono_carton', 'window', 'window carton'],
   '0427': ['corrugated', 'mailer', 'mailer'], '0201': ['corrugated', 'rsc', 'shipping carton'], '0300': ['rigid', 'lid_base', 'lid and base'],
   'R-BOOK': ['rigid', 'book_magnetic', 'magnetic book box'], '0509': ['rigid', 'drawer', 'drawer box'] };
-/* a pouch in what they typed or a file's reading: searched on the pouch capabilities, not the box types */
-const POUCH = /pouch|sachet|doypack|doy pack|stand-?up bag/i;
-/* packaging we do not list, so a reply says so instead of showing other makers */
-const NOT_BOX = /\b(bags?|jars?|bottles?|labels?|stickers?|cups?|wraps?)\b/i;
-const NOT_CONTAINER = /\b(bags?|jars?|bottles?|labels?|stickers?|cups?)\b/i;   // for wraps: “kraft wrap” is a wrap, “kraft paper bags” is not
-/* words that name a box kind or a city, for when the reader leaves them out */
-const KIND_WORDS = { corrugated: /corrugat|mailer|shipping carton|\brsc\b|e-?commerce box/i, carton: /mono ?carton|tuck[- ]end|folding carton|duplex/i, rigid: /rigid|magnetic|lid and base|drawer box|gift box/i };
-const CITY_WORDS = { Bengaluru: /bengaluru|bangalore|blr/i, Mumbai: /mumbai|bombay/i, 'Delhi NCR': /delhi|\bncr\b|noida|gurgaon|gurugram|faridabad/i };
 /* what a brand says the box is wrapped in */
-const WRAP_WORDS = [[/textur|texture/i, 'textured'], [/kraft/i, 'kraft'], [/velvet/i, 'velvet'], [/leather/i, 'leather'], [/colou?red paper|speciality paper|specialty paper/i, 'coloured paper'], [/printed art|art paper|art wrap/i, 'printed art']];
 const WRAP_LABEL = { textured: 'Textured wrap', kraft: 'Kraft wrap', velvet: 'Velvet wrap', leather: 'Leather wrap', 'coloured paper': 'Coloured paper wrap', 'printed art': 'Printed art wrap' };
-/* the same names spelled a little wrong (rigd, mailr, texured): read as that name, and say what was read */
-const KIND_TERMS = { corrugated: ['corrugated', 'mailer'], carton: ['carton', 'monocarton'], rigid: ['rigid', 'magnetic', 'drawer'] };
-const WRAP_TERMS = { textured: ['textured', 'texture'], kraft: ['kraft'], velvet: ['velvet'], leather: ['leather'] };
-const WORDS = text => String(text).toLowerCase().match(/[a-z]{4,}/g) || [];
-const edits = (a, b) => { const d = Array.from({ length: b.length + 1 }, (_, j) => j); for (let i = 1; i <= a.length; i++) { let diag = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const up = d[j]; d[j] = Math.min(up + 1, d[j - 1] + 1, diag + (a[i - 1] === b[j - 1] ? 0 : 1)); diag = up; } } return d[b.length]; };
-const near = (w, term) => w[0] === term[0] && edits(w, term) <= (term.length >= 8 ? 2 : term.length >= 5 ? 1 : 0);
-/* {word, key, exact} for the first word close to a name in the table; none for a pouch or a bag, which are not boxes we read this way */
-function fuzzyOf(text, table) {
-  if (POUCH.test(text) || NOT_CONTAINER.test(text)) return null;
-  for (const w of WORDS(text)) for (const [key, terms] of Object.entries(table)) {
-    const t = terms.find(x => near(w, x));
-    if (t) return { word: w, key, exact: w === t };
-  }
-  return null;
-}
-/* common words a brand types around a box; a longer word outside these is one we did not catch */
-const KNOWN_WORDS = new Set(`hello hi there thanks thank please okay yeah sure what when where which show tell need want make made have give send
-  packing packaging quote quotes price prices rate rates cost quantity minimum order orders lead time days sample samples design
-  custom print printed color colour colours box boxes carton cartons pieces piece units only instead back change another other more less
-  bigger smaller cheaper better with from that this about some many much size sizes mumbai bengaluru bangalore bombay delhi noida gurgaon
-  gurugram faridabad full mixed look help info information ready start ideas idea cheap best good great fine does would could should will
-  looking find makers maker manufacturer manufacturers pouch pouches lid base made`.split(/\s+/));
-/* a city name spelled a little wrong: only names of 6+ letters, so short words cannot match */
-const CITY_TERMS = { Bengaluru: ['bengaluru', 'bangalore'], Mumbai: ['mumbai', 'bombay'], 'Delhi NCR': ['gurgaon', 'gurugram', 'faridabad'] };
-function cityTypo(text) {
-  if (POUCH.test(text) || NOT_BOX.test(text)) return null;
-  for (const w of WORDS(text).filter(x => x.length >= 6)) for (const [key, terms] of Object.entries(CITY_TERMS))
-    if (terms.some(t => w[0] === t[0] && edits(w, t) <= 1 && w !== t)) return { word: w, key };
-  return null;
-}
-/* a word is known when it is a known word, or a close spelling of one (mnufacturers → manufacturers) */
-const knownWord = w => KNOWN_WORDS.has(w) || [...KNOWN_WORDS].some(k => k[0] === w[0] && edits(w, k) <= (w.length >= 8 ? 2 : 1));
-const unknownWord = text => WORDS(text).find(w => !knownWord(w)) || '';
 const MAX_FILES = 4;
 
 const kept = (k, v) => {
@@ -174,7 +132,7 @@ let pickedQ = null;                                             // the queries t
 /* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
 /* a message with no box type that the rules cannot place: an unknown word, or a generic box for something unnamed (“box for oil”);
    bottles, jars, labels and the like keep their own reply */
-const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); if (t?.media) return t.understood ? t : null; return t && t.hit === false && (unknownWord(t.you) || (t.what && !NOT_BOX.test(t.you))) ? t : null; };
+const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); if (t?.media) return t.understood ? t : null; return t && t.hit === false && t.what ? t : null; };
 const wordsOnly = () => !!lastTyped() && (lastTyped().media || nameless());
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
    margin, not a fixed count or score, decides how many), at most MAX_SHOWN */
@@ -234,6 +192,7 @@ async function rankClosest() {
     t.understood = u?.understanding || {};                       // {} when the AI is off: the reply keeps their words
     seeking = ''; draw();
   }
+  if (t.understood?.box_types?.length && t.understood.box_types.every(b => b.fit === 'not a typical fit')) { draw(); return; }   // none of our box kinds fit: no makers to show
   const key = briefText(), ids = every().map(m => m.id), qs = searchTexts();
   seeking = key; draw();
   const parts = await Promise.all(qs.map(text => rankBrief({ text, ids }).catch(() => null)));   // one retrieval per query
@@ -461,7 +420,7 @@ function fromFile(r) {
   const material = r.material && ready.options.materials[r.material] && (!design || materialsOf(design).includes(r.material)) ? r.material : null;
   const size = r.size_mm?.every(v => v >= 10 && v <= 1500) ? r.size_mm : null, look = lookIn(r.print);
   return { ...(design && { design }), ...(material && { material }), ...(size && { inner_dims: size }), ...(look && { print_look: look }),
-    ...(r.quantity && { quantity: r.quantity }), ...fileFields(r, material, ready.options) };
+    ...(r.quantity && { quantity: r.quantity }), ...(r.city && { city: r.city }), ...fileFields(r, material, ready.options) };
 }
 /* what the AI read, as the page takes it: the box in words first, then the fields it set */
 const readAs = (read, unit) => take(fromFile(read), unit);
@@ -475,65 +434,41 @@ async function hear(text, list) {
   reading = true;
   push(turn_);
   track('find_click', list ? { act: 'upload', v: [...new Set(list.map(f => f.type === 'application/pdf' ? 'PDF' : f.type.split('/')[0]))].join(', ') } : { act: 'message' });
+  let read = null;
   try {
     await studio();
+    // every request is read by the AI, typed or sent with files: the reading decides the box, the city, the pouch and the wrap
     if (list) {
       files = list;                                        // they go to the maker with the box
       const sent = [];
       for (const f of list) sent.push(await prepare(f));
-      const r = await readFiles(sent, text || undefined);
-      if (!r.read) {
-        turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
-        // the file names still say what the box is (rigid-box-dieline.png): read them with the rules, but not their numbers (IMG_2231 is a camera number)
-        const label = list.map(f => f.name.replace(/\.[a-z0-9]+$/i, '').replace(/[-_.]+/g, ' ')).join(' ');
-        const named = parseText(label), kept = { material: named.material, design: named.design, ply: named.ply };
-        const kindWord = Object.keys(KIND_WORDS).find(x => KIND_WORDS[x].test(label));
-        if (kindWord && !kept.material) kept.material = kindWord;
-        if (ready && (kept.material || kept.design)) turn_.said = take(kept, 'cm');
-      }
-      else if (at === visit) { turn_.said = readAs(r.read, 'mm'); turn_.what = r.read.what || null; }
-      if (text && at === visit) turn_.said = [...new Set([...turn_.said, ...take(parseText(text), 'cm')])];   // the words add what the files leave out
-      // what the words and the files show go through the same understanding as typed words, so the layout is the same
-      const words = [text, turn_.what].filter(Boolean).join('. ');
-      if (words && at === visit) turn_.understood = (await understandText({ text: words }).catch(() => null))?.understanding || {};
+      const r = await readFiles(sent, text || undefined);   // the words, if any, go with the files
+      read = r.read || null;
+      if (!read) turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
     } else {
-      // the same AI reads a typed message as it reads files; with the AI off, the rules read it
       const r = await readText(text);
-      if (r.read) { if (at === visit) { turn_.said = readAs(r.read, 'cm'); turn_.what = r.read.what || null; } }
-      else turn_.said = take(parseText(text), 'cm');
-      if (r.read && at === visit) turn_.said = [...new Set([...turn_.said, ...take(parseText(text), 'cm')])];   // the rules also catch a count or kind the AI leaves out
+      read = r.read || null;
+      if (!read) turn_.failed = r.why === 'off' ? 'I can’t read messages right now. Try again in a moment.' : 'I couldn’t read that. Try again.';
+    }
+    if (read && at === visit) {
+      turn_.said = readAs(read, list ? 'mm' : 'cm');
+      turn_.what = read.what || null;
+      turn_.hit = !!(read.material || read.type || read.design || read.city || read.pouch || read.wrap);   // the reading named a kind, city, pouch or wrap
     }
   } catch (e) {
     turn_.failed = e.message || 'Something went wrong. Try again.';
-    if (!list && at === visit && ready) { turn_.said = take(parseText(text), 'cm'); if (turn_.said.length) turn_.failed = ''; }   // the rules still read the message when the AI cannot
   }
   if (at !== visit) return;                                // they moved to another task meanwhile
   turn_.busy = false; reading = false;
-  if (at === visit && !list) {                                 // words that name a kind or a city count, even when the reader missed them
-    const exactK = Object.keys(KIND_WORDS).find(x => KIND_WORDS[x].test(text));
-    const fk = exactK ? null : fuzzyOf(text, KIND_TERMS);
-    const k = exactK || fk?.key;
-    if (fk && !fk.exact) turn_.typo = `Read “${fk.word}” as ${KINDS[k].label.toLowerCase()} boxes.`;
-    const wx = !NOT_CONTAINER.test(text) && WRAP_WORDS.find(([r]) => r.test(text));
-    const wr = wx ? { key: wx[1], exact: true } : fuzzyOf(text, WRAP_TERMS);
-    if (wr) {
-      need.wrap = wr.key;
-      if (wr.exact === false) turn_.typo = `${turn_.typo ? turn_.typo + ' ' : ''}Read “${wr.word}” as ${WRAP_LABEL[wr.key].toLowerCase()}.`;
-    }
-    if (k && k !== need.made && !POUCH.test(text)) { need.made = k; need.design = null; }
-    if (k && !POUCH.test(text) && !turn_.said.some(x => x.toLowerCase().includes(KINDS[k].label.toLowerCase()))) turn_.said.push(KINDS[k].label);
-    if (wr && (!need.made || need.made === 'rigid') && !turn_.said.includes(WRAP_LABEL[wr.key])) turn_.said.push(WRAP_LABEL[wr.key]);   // a wrap is only for rigid boxes
+  if (at === visit && read) {
+    const wr = read.wrap || null;                          // a wrap is only for rigid boxes
+    if (wr) { need.wrap = wr; if (!need.made || need.made === 'rigid') { if (!turn_.said.includes(WRAP_LABEL[wr])) turn_.said.push(WRAP_LABEL[wr]); } }
     turn_.wrapKept = !!wr && !!need.made && need.made !== 'rigid';   // kept for when they pick rigid
-    if (POUCH.test(text) && !turn_.said.includes('Pouches')) turn_.said.push('Pouches');
-    const c = Object.keys(CITY_WORDS).filter(x => CITY_WORDS[x].test(text));
-    const fc = c.length ? null : cityTypo(text);
-    if (fc) turn_.typo = `${turn_.typo ? turn_.typo + ' ' : ''}Read “${fc.word}” as ${fc.key}.`;
-    if (c.length === 1 || fc) { const city = c.length ? c[0] : fc.key; cityFilter = city; if (!turn_.said.includes(city)) turn_.said.push(city); }
-    turn_.hit = !!(exactK || fk || wr || c.length || fc || POUCH.test(text));   // the message named a kind, wrap, city or pouch
+    if (read.pouch && !turn_.said.includes('Pouches')) turn_.said.push('Pouches');
   }
   if (need.made) filter = need.made;
   const said_ = `${text} ${turn_.what || ''}`;
-  if (at === visit) need.pouch = POUCH.test(said_) ? said_.toLowerCase() : need.made || need.design ? '' : need.pouch;
+  if (at === visit) need.pouch = read?.pouch ? said_.toLowerCase() : need.made || need.design ? '' : need.pouch;
   working++;                                                   // counted until the ranking is back, so the list never flashes 0
   keep(); draw(); toLast();
   rankByBrief();                                               // the list re-orders once the server has scored it
@@ -608,9 +543,10 @@ function reply(t, last) {
   const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
   const box = last ? known() : '';
   const price = /\b(price|prices|cost|rate|quote|how much)\b/i.test(t.you || '');
-  const unlisted = (t.what || NOT_BOX.test(t.you || '')) && !need.made && !need.pouch && !price;      // read as a thing we do not list
+  const bt = t.understood?.box_types || [];
+  const unlisted = bt.length > 0 && bt.every(b => b.fit === 'not a typical fit') && !need.made && !need.pouch && !price;   // the AI says none of our box kinds fit
   const wrapOnly = !need.made && !!need.wrap && !nothing && !price;   // a wrap with no box yet
-  const odd = t.hit === false && !need.made && !need.pouch && !need.wrap && last ? unknownWord(t.you) : '';
+  const odd = '';                                            // the AI reads every message; there is no word list to say what it missed
   let words = t.failed || (price ? 'Prices come from each maker’s own rate card, so none is shown here. Tap WhatsApp on a maker with your size and quantity to get their quote.'
     : wrapOnly ? 'Wrap noted. Tell me the box first, like “rigid box”, and the wrap will go with it.'
     : unlisted ? `We don’t list makers for that yet. We cover rigid boxes, mono cartons, corrugated boxes and pouches.`
@@ -623,9 +559,9 @@ function reply(t, last) {
   const read = (t.what && !/^(the )?(box|boxes|it|this)$/i.test(t.what) ? `<p class="read">Read as “${esc(t.what)}”.</p>` : '') + (t.typo ? `<p class="read">${esc(t.typo)}</p>` : '');   // what the AI made of their message or file
   if (!last) return `${read}${chips(t.said)}${note}`;
   if (wordsOnly() && lastTyped() === t) {                       // their words, which no box type names: what the AI read, then the closest makers
-    if (!t.understood) return `${read}<p>Looking for makers close to “${esc(unknownWord(t.you))}”…</p><h2 id="count">&nbsp;</h2>`;
+    if (!t.understood) return `${read}<p>Looking for makers close to “${esc(t.what || t.you)}”…</p><h2 id="count">&nbsp;</h2>`;
     if (!t.understood.summary && semanticQ?.key === briefText() && Object.keys(semanticQ.byQuery).length)
-      return `${read}<p>No box type yet, so these are the makers closest to “${esc(unknownWord(t.you))}”. Name a box type to narrow them.</p>${debugQuery()}<h2 id="count">&nbsp;</h2>`;
+      return `${read}<p>No box type yet, so these are the makers closest to “${esc(t.what || t.you)}”. Name a box type to narrow them.</p>${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
       const ranking = closestRows(true).length ? '' : '<p class="muted next">Ranking the makers now…</p>';
       const why = t.understood.why ? `<p class="muted why">Why: ${esc(t.understood.why)}</p>` : '';
