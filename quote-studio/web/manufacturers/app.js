@@ -88,12 +88,21 @@ function card(m) {
   return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/?maker=${slug(m)}` });
 }
 
+/* on phones the rail is hidden behind the Filters button: the button says how many filters are on */
+function filterButton() {
+  const open = $('rail').classList.contains('open');
+  const n = state.box.size + state.city.size + state.cert.size + state.staff.size + (state.order ? 1 : 0) + (state.rating ? 1 : 0) + (state.q.trim() ? 1 : 0);
+  $('filterBtn').setAttribute('aria-expanded', String(open));
+  $('filterBtn').textContent = open ? 'Hide filters' : `Filters${n ? ` (${n})` : ''}`;
+}
+
 function render() {
   const rows = sorted(all.filter(matches));
   const where = state.city.size ? [...state.city].join(', ') : 'Bengaluru, Mumbai and Delhi NCR';
   $('count').textContent = rows.length
     ? `${fmt(rows.length)} manufacturer${rows.length === 1 ? '' : 's'} in ${where}`
     : 'No manufacturer matches these filters';
+  filterButton();
   chips();
   $('list').innerHTML = rows.slice(0, shown).map(card).join('');
   $('more').hidden = rows.length <= shown;
@@ -126,6 +135,7 @@ async function start() {
     if (g === 'order' || g === 'rating') state[g] = ''; else if (g === 'q') state.q = ''; else state[g].delete(b.dataset.v);
     buildRail(); shown = PAGE; render();
   });
+  $('filterBtn').addEventListener('click', () => { $('rail').classList.toggle('open'); filterButton(); });
   $('sort').addEventListener('change', e => { state.sort = e.target.value; render(); });
   $('more').addEventListener('click', () => { shown += PAGE; render(); });
 }

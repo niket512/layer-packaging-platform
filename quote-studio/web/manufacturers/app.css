@@ -32,8 +32,14 @@
 .mf-more { display: flex; justify-content: center; margin-top: 22px; }
 .mf-foot { margin: 28px 0 0; font-size: 12.5px; color: var(--faint); }
 
+/* the Filters button only shows on phones and tablets, where the rail is hidden until it is opened */
+.mf-filter-btn { display: none; padding: 7px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--soft); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; }
+
 @media (max-width: 860px) {
   .mf-layout { grid-template-columns: 1fr; }
-  .mf-rail { position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
+  .mf-rail { display: none; position: static; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); }
+  .mf-rail.open { display: block; }
   .mf-rail fieldset { display: inline-block; vertical-align: top; margin-right: 22px; }
+  .mf-filter-btn { display: inline-flex; align-items: center; }
+  .mf-sort { margin-left: auto; }
 }
