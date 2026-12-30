@@ -647,18 +647,13 @@ const PEEK = 4;
 const KIND_ART = { rigid: [{ r: 'rigid', kind: 'lid', lidDepth: 0.3 }, [2, 1.5, 0.75]], corrugated: [{ r: 'mailer' }, [3, 2.2, 0.9]],
   carton: [{ r: 'carton', seam: true }, [1, 1, 2.6]] };
 let peek = 'all';
-const TRIES = {
-  all: ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '1,000 matte pouches with zipper', '500 rigid magnetic boxes'],
-  rigid: ['500 rigid magnetic boxes', '300 rigid boxes, 30 × 20 × 8 cm, full colour'],
-  corrugated: ['1,000 corrugated mailer boxes, full colour', '500 corrugated shipping boxes, 12 × 9 × 4 in'],
-  carton: ['2,000 mono cartons, logo only', '1,000 tuck-end mono cartons, full colour, matte'],
-};
+/* the first screen shows prompts, not makers: the makers appear once a brief is sent */
+const TRIES = ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '1,000 matte pouches with zipper', '500 rigid magnetic boxes', '2,000 mono cartons, logo only'];
 function rowsFor(kind) {
   peek = kind;
-  $('peek').innerHTML = fitting(kind).slice(0, PEEK).map(peekCard).join('');
-  document.querySelectorAll('.kinds button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === kind));
-  $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)}`],
-    ...TRIES[kind].map(x => ['try', x, x]), ['upload', '', 'Upload a picture or design of your box']]
+  $('peek').innerHTML = '';
+  $('tries').innerHTML = TRIES.map(x => follow('try', x, x)).join('');
+  $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)}`], ['upload', '', 'Upload a picture or design of your box']]
     .map(([act, v, label]) => follow(act, v, label)).join('');
 }
 
