@@ -685,7 +685,8 @@ function reply(t, last) {
       const NAME = { carton: 'Carton', corrugated: 'Corrugated', rigid: 'Rigid', pouch: 'Pouch' };
       const kinds = (t.understood.box_types || []).filter(b => b.fit !== 'not a typical fit')       // the likeliest first; kinds that do not fit are not shown
         .map(b => `<p class="kind"><strong>${esc(NAME[b.kind] || b.kind)}:</strong> ${esc(b.label)}${b.fit === 'possible' ? ' <span class="muted">(possible)</span>' : ''} — ${esc(b.for)}</p>`).join('');
-      return `${chips(t.said)}<p>${esc(t.understood.summary)}</p>${kinds}${why}${ranking}${DEBUG ? debugQuery() : ''}<h2 id="count">&nbsp;</h2>`;
+      const how = kinds || why ? `<details class="how"><summary>How I read this</summary>${kinds}${why}</details>` : '';   // hidden until the brand opens it
+      return `${chips(t.said)}<p>${esc(t.understood.summary)}</p>${how}${ranking}${DEBUG ? debugQuery() : ''}<h2 id="count">&nbsp;</h2>`;
     }
   }
   const key = need.pouch ? 'pouch' : need.made;               // a box kind or pouches: say what it is, what the list holds, what to tell us next
