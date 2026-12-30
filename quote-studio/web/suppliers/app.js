@@ -46,7 +46,7 @@ let filter = 'all', find = '';
 const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '', print: null, ply: '', usage: null, finish: 'none', extras: [], features: [], note: '', city: null, pouch: '', wrap: null };
 const need = structuredClone(BLANK);
 let pendingFiles = [];                                 // picked with the box; they go out with the next message, not on their own
-let files = [], who = null, sending = false, ready = null, went = true, waUrl = null;   // who: the maker whose WhatsApp is open in the chat; waUrl: its ready link
+let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
@@ -119,7 +119,7 @@ function fitLine(fit) {
 /* the list for this kind: a stated minimum above the quantity hides a maker; the rest, the most evidence first, the draw within each */
 /* a search that names no box type has no makers to show: the list stays empty instead of an unranked draw */
 /* the last thing asked was a message that names no box type; choosing a tab or "show all" is not such a message */
-const nameless = () => { const last = turns.filter(t => !t.busy && !t.wa).at(-1); return !!last && !last.quick && !need.made && !need.design && !need.pouch; };
+const nameless = () => { const last = turns.filter(t => !t.busy).at(-1); return !!last && !last.quick && !need.made && !need.design && !need.pouch; };
 /* every maker with a pouch capability on its listing, whatever box types it makes */
 const pouchRows = () => every().filter(m => [...(m.caps?.Y || []), ...(m.caps?.M || [])].some(k => k.startsWith('pouch.')))
   .map(m => ({ m, moq: m.moq || null })).sort((a, b) => turn(a.m.id) - turn(b.m.id));
@@ -132,9 +132,9 @@ let pickedQ = null;                                             // the queries t
 /* the last message, when it has words the page cannot place (“cosmetics”) and no box type */
 /* a message with no box type that the rules cannot place: an unknown word, or a generic box for something unnamed (“box for oil”);
    bottles, jars, labels and the like keep their own reply */
-const lastTyped = () => { const t = turns.filter(t => !t.busy && !t.wa).at(-1); if (!t || t.quick) return null; return t; };   // every typed message, and every file, is ranked by the AI
+const lastTyped = () => { const t = turns.filter(t => !t.busy).at(-1); if (!t || t.quick) return null; return t; };   // every typed message, and every file, is ranked by the AI
 const wordsOnly = () => !!lastTyped();
-const lastFailed = () => !!turns.filter(t => !t.busy && !t.wa).at(-1)?.failed;   // the AI could not read the last message: no makers are shown for it                           // so every typed brief uses the AI query ranking
+const lastFailed = () => !!turns.filter(t => !t.busy).at(-1)?.failed;   // the AI could not read the last message: no makers are shown for it                           // so every typed brief uses the AI query ranking
 /* the makers closest to those words, best first: those within CLOSE of the best score (scores bunch together, so the
    margin, not a fixed count or score, decides how many), at most MAX_SHOWN */
 const CLOSE = 0.10;                                              // how far below the best score a maker can be and still count as relevant
@@ -514,7 +514,7 @@ function leave() {
 }
 function newTask() {
   leave();
-  task = null; turns = []; filter = 'all'; cityFilter = ''; who = null; waUrl = null; semantic = null; semanticQ = null; pickedQ = null; Object.assign(need, structuredClone(BLANK));
+  task = null; turns = []; filter = 'all'; cityFilter = ''; semantic = null; semanticQ = null; pickedQ = null; Object.assign(need, structuredClone(BLANK));
   kept('suppliers.task', null);
   draw(); window.scrollTo(0, 0);
 }
@@ -522,7 +522,7 @@ function openTask(id) {
   const next = tasks.find(t => t.id === id);
   if (!next) return;
   leave();
-  task = next; turns = structuredClone(next.turns || []); filter = next.filter || 'all'; who = null; waUrl = null;
+  task = next; turns = structuredClone(next.turns || []); filter = next.filter || 'all';
   Object.assign(need, structuredClone(BLANK), next.need);
   kept('suppliers.task', id);
   draw(); toLast();
@@ -557,7 +557,6 @@ const TALK = {
     ahead: 'Next, tell me the board (duplex or FBB), the finish and the quantity.' },
 };
 function reply(t, last) {
-  if (t.wa) return '';
   if (t.busy) return '<p class="reading">Reading your message<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>';
   const nothing = !t.said.length && !t.quick;                // this message added nothing to their box
   const box = last ? known() : '';
@@ -602,8 +601,8 @@ function reply(t, last) {
       : `No maker in ${where} covers ${label} ${key === 'pouch' ? 'packs' : 'boxes'} at this quantity yet.`;
     return `${read}${chips(t.said.filter(x => key === 'pouch' || x !== KINDS[key].label))}${note}<p>${esc(talk.about)} ${esc(count)}</p><p class="muted next">${esc(talk.ahead)}</p><h2 id="count">&nbsp;</h2>`;
   }
-  const next = !need.made ? 'Tap WhatsApp on one and I’ll ask here for what’s missing, or tell me what it’s made of.'
-    : stillNeeded().length ? 'Tap WhatsApp on one and I’ll ask here for the rest.' : 'Tap WhatsApp on one. Your message is ready.';
+  const next = !need.made ? 'Tap WhatsApp on one and I’ll ask what you need, or tell me what it’s made of.'
+    : stillNeeded().length ? 'Tap WhatsApp on one. I’ll ask for the rest there.' : 'Tap WhatsApp on one. Your message is ready.';
   return `${read}${note}${box}<h2 id="count">&nbsp;</h2><p class="muted next">${esc(next)}</p>`;
 }
 function draw() {
@@ -611,15 +610,13 @@ function draw() {
   $('title').textContent = task && turns.length ? task.title : '';
   $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'Tell us your box, like “500 mailer boxes, full colour”';
   $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
-  const lastI = turns.reduce((a, t, i) => (t.wa ? a : i), -1);
-  if (lastTyped()?.understood && semanticQ?.key === briefText()) lastTyped().found = closestRows(true).length;    // the list and starters sit under the last search, not under a WhatsApp tap
+  if (lastTyped()?.understood && semanticQ?.key === briefText()) lastTyped().found = closestRows(true).length;
   $('thread').innerHTML = turns.map((t, i) => {
-    if (t.wa) return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p></div>`;
-    const last = i === lastI;
+    const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
       <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${!last && !t.quick && !t.busy && t.understood ? earlier(t) : reply(t, last)}</div>
       ${last && !t.busy ? `<div class="cities" id="queries"></div><div class="cities" id="cities"></div><ol class="makers cards" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
-  }).join('') + whatsBar();
+  }).join('');
   drawList();
   document.querySelector('#composer .send').disabled = reading;
   drawSide();
@@ -685,44 +682,94 @@ const missing = () => [!need.made && ['made', 'material'], !need.design && ['des
   !sizeOk() && ['size', need.size.every(Boolean) ? 'size from 1 to 150 cm a side' : 'size'],
   !(+need.qty >= 1) && ['qty', 'how many boxes'], !need.print && ['print', 'print']].filter(Boolean);
 const stillNeeded = () => missing().map(([, words]) => words);
-/* WhatsApp is asked for in the chat: the bar at the foot of the thread names what's still missing (the brand types it in the
-   message box, and the AI reads it), and Open WhatsApp appears once it's all in. Nothing opens over the page */
-const unanswered = () => missing().map(([k]) => k).join(' ');
-function leftPanel() {
-  if (went || sending) return;                               // they reached WhatsApp, or are on their way
-  went = true;                                               // once for each time the bar is opened
-  track('find_click', { act: 'left', v: unanswered() });
+/* after a tap with something left out: those questions stay marked until they're answered */
+function point() {
+  const left = new Set(pointing ? missing().map(([k]) => k) : []);
+  $('need').querySelectorAll('[data-q]').forEach(el => el.classList.toggle('left', left.has(el.dataset.q)));
 }
-function whatsBar() {
-  const m = who && listed.get(who)?.m;
-  if (!m) return '';
+
+const chip = (act, v, on, label) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${!!on}">${label}</button>`;
+const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>${label}</span>${inner}</div>`;
+function addOns() {
+  const all = [...ready.options.extras.map(v => ['extras', v, EXTRAS[v]]), ...Object.keys(FEATURES).map(v => ['features', v, FEATURES[v]])];
+  const on = all.filter(([k, v]) => need[k].includes(v)).map(a => a[2]);
+  return `<details class="drop" data-k="addons"><summary>${esc(on.join(', ') || 'None')}</summary>
+    <div class="drop-list">${all.map(([k, v, label]) => `<button type="button" class="tick" data-act="addon" data-v="${k}:${v}" aria-pressed="${need[k].includes(v)}">${label}</button>`).join('')}</div></details>`;
+}
+function footer(url) {
   const left = stillNeeded();
-  // no box type yet: the box types for the material, as buttons, the way the form showed them
-  const pick = !need.design && need.made && ready ? designsFor(m, need.made).slice(0, 6) : [];
-  const options = pick.length ? `<div class="whats-opts">${pick.map(d => `<button type="button" data-act="design" data-v="${d.code}">${esc(d.name)}</button>`).join('')}</div>` : '';
-  const action = waUrl ? `<a class="btn" href="${esc(waUrl)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
-    : `<button type="button" class="btn" data-act="send" ${sending || !ready ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
-  return `<div class="turn"><div class="whats">
-    <div class="whats-h"><b>WhatsApp ${esc(m.name)}</b><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>
-    <p>${left.length ? `Still needed: ${esc(left.join(', '))}. Type it in the message box, like “500 mailer boxes, 12 × 9 × 4 in, full colour”.` : 'Your message is ready. It has your box details.'}</p>
-    ${options}
-    <div class="whats-f">${action}</div></div></div>`;
+  return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
+    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
 }
+function sheet() {
+  const box = $('need'), { m } = listed.get(who);
+  const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
+  if (!ready) { box.innerHTML = `${head}<div class="ask-body"><p class="muted">Loading…</p></div>`; return; }
+  const mats = madeBy(m);
+  if (!mats.includes(need.made)) need.made = mats.includes(filter) ? filter : mats.length === 1 ? mats[0] : need.design && mats.find(k => materialsOf(need.design).includes(k)) || null;
+  let designs = need.made ? designsFor(m, need.made) : [];
+  if (need.design && need.made && !materialsOf(need.design).includes(need.made)) need.design = null;
+  // the one they asked for stays, even if this maker doesn't list that kind: they can say no
+  const wanted = need.made && ready.designs.find(d => d.code === need.design);
+  if (wanted && !designs.includes(wanted)) designs = [wanted, ...designs];
+  const shown = allDesigns ? designs : designs.slice(0, 6);
+  const picked = designs.find(d => d.code === need.design);
+  if (picked && !shown.includes(picked)) shown.splice(shown.length - 1, 1, picked);
+  const top = box.querySelector('.ask-body')?.scrollTop || 0;
+  box.innerHTML = `${head}<div class="ask-body">
+    ${q('Made of', `<div class="seg">${mats.map(k => chip('made', k, need.made === k, KINDS[k].label)).join('')}</div>`, 'made')}
+    ${need.made ? q('Box type', `<div class="alts">${shown.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${need.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b></button>`).join('')}</div>
+      ${designs.length > 6 ? `<button type="button" class="link" data-act="allDesigns" data-v="">${allDesigns ? 'Show fewer' : `Show all ${designs.length}`}</button>` : ''}`, 'design') : ''}
+    ${q('Inside size', `<div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input type="number" inputmode="decimal" min="0" step="any" data-size="${i}" placeholder="${n}" aria-label="${n}" value="${esc(need.size[i])}">`).join('')}</div>
+      <div class="seg units">${Object.keys(UNITS).map(u => chip('unit', u, need.unit === u, u)).join('')}</div>`, 'size')}
+    ${q('How many boxes', `<input type="number" inputmode="numeric" min="1" step="1" data-qty aria-label="How many boxes" value="${esc(need.qty)}">`, 'qty')}
+    ${q('Print', `<div class="seg">${Object.entries(PRINTS).map(([k, label]) => chip('print', k, need.print === k, label)).join('')}</div>`, 'print')}
+    ${need.made === 'corrugated' ? q('Board ply', `<select data-ply aria-label="Board ply">${[['', 'Not sure'], ['3', '3-ply'], ['5', '5-ply'], ['7', '7-ply']].map(([v, label]) => `<option value="${v}" ${need.ply === v ? 'selected' : ''}>${label}</option>`).join('')}</select>`) : ''}
+    <details class="more" ${moreOpen ? 'open' : ''}><summary>Add a file, finish or note</summary><div>
+      ${q('Design or picture', `<input type="file" data-files multiple accept="application/pdf,image/png,image/jpeg,image/webp,video/*">${files.length ? `<p class="small muted">${files.map(f => esc(f.name)).join(', ')}</p>` : ''}`)}
+      ${q('Used for', `<div class="seg">${Object.entries(USED).map(([k, label]) => chip('usage', k, need.usage === k, label)).join('')}</div>`)}
+      ${q('Finish', `<select data-finish aria-label="Finish">${ready.options.finishes.map(v => `<option value="${v}" ${need.finish === v ? 'selected' : ''}>${esc(v === 'none' ? 'No finish' : ready.E.finish[v])}</option>`).join('')}</select>`)}
+      ${q('Add-ons', addOns())}
+      ${q('Anything else', `<textarea rows="2" maxlength="300" data-note aria-label="Anything else">${esc(need.note)}</textarea>`)}
+    </div></details>
+  </div><div class="ask-f">${footer()}</div>`;
+  box.querySelectorAll('[data-thumb]').forEach(el => el.append(thumb(el.dataset.thumb)));
+  box.querySelector('.ask-body').scrollTop = top;
+  point();
+}
+const thumbs = new Map();
+function thumb(code) {
+  if (!thumbs.has(code)) { const d = ready.designs.find(x => x.code === code); thumbs.set(code, drawBox(d.art_recipe, d.art_dims, { colour: 'kraft', sw: 1.3 })); }
+  return thumbs.get(code).cloneNode(true);
+}
+/* redraw keeps the add-ons list open while several are ticked */
+function redraw() {
+  const open = !!$('need').querySelector('details.drop[open]');
+  keep(); sheet();
+  if (open) { const d = $('need').querySelector('details.drop'); if (d) d.open = true; }
+}
+/* typed fields only update the button and what's still needed, so the field being typed in stays */
+const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
+
 function ask(id) {
-  who = id; sending = false; went = false; waUrl = null;
+  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
   const from = turns.length ? filter : peek;                  // the list they came from
   if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
-  push({ you: `WhatsApp ${listed.get(id)?.m.name || ''}`.trim(), said: [], failed: '', quick: true, wa: true });
-  studio().then(() => {
-    const m = who === id && listed.get(id)?.m;
-    if (!m) return;
-    const mats = madeBy(m);                                    // a maker in one material only: that's the box they're asking for
-    if (!mats.includes(need.made)) need.made = mats.includes(filter) ? filter : mats.length === 1 ? mats[0] : null;
-    draw();
-  }).catch(() => { if (who === id) toast('Couldn’t load the box options. Try again.'); });
+  sheet(); $('need').showModal();
+  studio().then(() => who === id && sheet()).catch(() => {
+    const body = $('need').querySelector('.ask-body');
+    if (body) body.innerHTML = '<p>Couldn’t load the box options. Close this and try again.</p>';
+  });
 }
-function closeWhats() { leftPanel(); who = null; waUrl = null; draw(); }
+
+/* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
+const unanswered = () => missing().map(([k]) => k).join(' ');
+function leftPanel() {
+  if (went || sending) return;                               // they reached WhatsApp, or are on their way
+  went = true;                                               // once for each time the panel is opened
+  track('find_click', { act: 'left', v: unanswered() });
+}
 
 /* ---------- the message ---------- */
 function rows() {
@@ -737,6 +784,8 @@ function send() {
   if (sending) return;
   if (stillNeeded().length) {
     track('find_click', { act: 'blocked', v: unanswered() });
+    pointing = true; point();
+    $('need').querySelector('.ask-q.left')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return toast(`Still needed: ${stillNeeded().join(', ')}`);
   }
   const m = maker(who), said = rows(), mine = [...files];
@@ -752,19 +801,21 @@ function send() {
   const tab = mine.length ? null : window.open('', '_blank');
   if (tab) { tab.opener = null; tab.document.title = 'WhatsApp'; tab.document.body.textContent = 'Adding your box details…'; }
   const at = who;
-  sending = true; draw();
+  sending = true; typed();
   share(key, { rows: said, words: [], spec }, mine).catch(() => null).then(link => {
     sending = false;
     const url = write(link);
     if (link?.missed) toast('Some files didn’t fit the link. Send them in the chat');
     if (!link) toast('Couldn’t add the link. Your details are in the message');
     if (tab) { tab.location.replace(url); done(); }
-    if (who === at) waUrl = tab ? null : url;
-    draw();
+    if (who !== at || !$('need').open) return;
+    $('need').querySelector('.ask-f').innerHTML = tab ? footer() : footer(url);
   });
 }
-const warning = $('toast');
+const warning = $('toast');                       // held here: redrawing the sheet takes it out of the page
 function toast(msg) {
+  // inside the open sheet, or it would sit behind it
+  ($('need').open ? $('need') : document.body).append(warning);
   warning.textContent = msg; warning.classList.add('show');
   clearTimeout(toast.timer); toast.timer = setTimeout(() => warning.classList.remove('show'), 2600);
 }
@@ -794,9 +845,15 @@ const ACT = {
     if (!next.length) return;                                    // at least one query stays on
     pickedQ = next.length === all.length ? null : next; shown = MAX_SHOWN; drawList(); },
   ask: v => ask(+v),
-  closeAsk: closeWhats,
-  design: v => { need.design = v; keep(); draw(); },
+  closeAsk: () => $('need').close(),
   starter: v => { const box = $('say'); box.value = v; box.focus(); box.setSelectionRange(v.length, v.length); },
+  made: v => { need.made = v; need.design = null; allDesigns = false; redraw(); },
+  design: v => { need.design = v; redraw(); },
+  allDesigns: () => { allDesigns = !allDesigns; redraw(); },
+  unit: v => { need.unit = v; redraw(); },
+  print: v => { need.print = v; redraw(); },
+  usage: v => { need.usage = need.usage === v ? null : v; redraw(); },
+  addon: v => { const [k, x] = v.split(':'); need[k] = need[k].includes(x) ? need[k].filter(y => y !== x) : [...need[k], x]; redraw(); },
   send,
   openedWhatsApp: () => reached('whatsapp', who),
 };
@@ -819,11 +876,21 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'search') { find = t.value; return drawList(); }
+  if (t.dataset.size !== undefined) { need.size[+t.dataset.size] = t.value; return typed(); }
+  if (t.dataset.qty !== undefined) { need.qty = t.value; return typed(); }
+  if (t.dataset.note !== undefined) { need.note = t.value; keep(); }
 });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.dataset.ply !== undefined) { need.ply = t.value; keep(); }
+  if (t.dataset.finish !== undefined) { need.finish = t.value; keep(); }
   if (t.id === 'citypick') { cityFilter = t.value; shown = MAX_SHOWN; return drawList(); }
   if (t.id === 'upload') { const picked = [...t.files]; t.value = ''; if (picked.length) addPending(picked); }
+  if (t.dataset.files !== undefined) {
+    files = [...t.files].slice(0, MAX_FILES);
+    if (t.files.length > MAX_FILES) toast(`Up to ${MAX_FILES} files`);
+    moreOpen = true; redraw();
+  }
 });
 /* a picked file waits in the composer until the brand writes a message and clicks Find makers */
 function addPending(list) {
@@ -849,8 +916,10 @@ $('composer').addEventListener('submit', e => {
   hear(text, list.length ? list : null);
 });
 $('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } });
-addEventListener('pagehide', () => { if (who) { leftPanel(); sendNow(); } });     // the bar is open when they leave: record it, and send the tracking now
-$('profile').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('need').addEventListener('toggle', e => { if (e.target.classList?.contains('more')) moreOpen = e.target.open; }, true);
+$('need').addEventListener('close', () => { leftPanel(); if (turns.length && !reading) draw(); });
+addEventListener('pagehide', () => { if ($('need').open) { leftPanel(); sendNow(); } });     // or the page is closed on it
+for (const id of ['need', 'profile']) $(id).addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close(); });
 $('profile').addEventListener('close', () => setMakerParam(null));
 document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.target.parentElement.remove(); }, true);
 
