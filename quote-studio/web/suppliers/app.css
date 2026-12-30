@@ -1,3 +1,12 @@
+/* Box finder theme: one neutral dark scale with a single green accent. Text meets WCAG AA on every surface, and the selected
+   state uses the accent tint everywhere, so the controls read the same across the chat, the list and the menus. The /find/
+   tool keeps its own tokens. */
+:root {
+  --bg: #0e1014; --rail: #13161b; --panel: #181b21; --soft: #20242c; --field: #353b46; --line: #2a303a;
+  --ink: #eceef2; --mid: #adb4c0; --faint: #8a92a0; --on-ink: #111318;
+  --accent: #34d399; --on-accent: #04150d; --tint: #0f2a20;
+  --good: #34d399; --good-soft: #0f2a20; --bad: #ff8d73; --bad-soft: #3a1d16; --warn: #f2bc5c; --warn-soft: #33290f;
+}
 /* /suppliers/ on top of /find/'s styles, laid out as Accio's workspace is: a side menu of makers and past searches, a home
    screen with the promise, a few makers and example rows over one box at the foot, then a thread whose replies carry what was read and the
    makers. Also the panel that asks what's still needed */
@@ -339,3 +348,10 @@ dialog.profile .prof { padding: 0 0 56px; min-height: 100%; }
 .earlier { margin-top: 6px; }
 .earlier summary { cursor: pointer; font-size: 14px; color: var(--mid); }
 .earlier[open] summary { margin-bottom: 8px; }
+
+/* the selected state is the accent everywhere; the unselected state stays quiet */
+#queries button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); color: var(--ink); }
+#queries button[aria-pressed="true"] > span:last-child { color: var(--accent); }
+#queries::before { color: var(--mid); }
+.whats-opts button[aria-pressed="true"], .whats-opts button:hover { border-color: var(--accent); }
+:focus-visible { outline-color: var(--accent); }
