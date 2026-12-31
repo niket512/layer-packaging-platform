@@ -1,5 +1,7 @@
 /* The project page (/project/): pick the packaging kind, the inputs for it come from the AI (/api/project/fields),
    fill them in and save the project on this device. Saved projects are listed in the box finder's menu. */
+import { getFiles, setFiles, fitProblem, MAX_FILES } from './project-files.js';
+
 const KINDS = [['boxes', 'Boxes'], ['pouches', 'Pouches'], ['jars', 'Jars'], ['labels', 'Labels'], ['bottles', 'Bottles'], ['other', 'Other']];
 const UNITS = { in: 25.4, cm: 10, mm: 1 };
 const PRINT_OLD = { none: 'No print', logo: 'Logo', full: 'Full colour' };            // projects saved before the AI inputs
@@ -11,7 +13,6 @@ const DEFAULT = [
   { key: 'material', label: 'Material', type: 'text', hint: 'e.g. paper, glass, plastic' },
   { key: 'print', label: 'Print', type: 'choice', options: ['No print', 'Logo', 'Full colour'] },
   { key: 'finish', label: 'Finish', type: 'text', hint: 'optional' },
-  { key: 'note', label: 'Anything else', type: 'text' },
 ];
 const STORE = 'suppliers.projects', RECENT = 5;
 const $ = id => document.getElementById(id);
@@ -39,6 +40,8 @@ const blank = () => ({ id: null, kind: null, other: '', fields: [], values: {} }
 let projects = read();
 let proj = blank();
 let reqId = 0;
+let files = [], pending = [];                        // the open project's files; pending before it is first saved
+const current = () => (proj.id ? files : pending);
 
 const kindName = p => p.kind === 'other' ? (p.other || '').trim() : (KINDS.find(([k]) => k === p.kind)?.[1] || '');
 function titleOf(p) {
@@ -74,6 +77,32 @@ function renderFields(message) {
   if (message) { $('fields').innerHTML = `<p class="pj-note">${esc(message)}</p>`; return; }
   $('fields').innerHTML = proj.fields.map(fieldHtml).join('');
 }
+const size = n => n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`;
+function renderFiles(error = '') {
+  const list = current();
+  $('fileList').innerHTML = list.map((f, i) => `<li>${f.type.startsWith('image/') ? `<img alt="" src="${URL.createObjectURL(f)}">` : ''}<span class="nm">${esc(f.name)}</span><span class="kb">${size(f.size)}</span><button type="button" data-rm="${i}" aria-label="Remove ${esc(f.name)}">×</button></li>`).join('');
+  $('fileHint').textContent = error || `Up to ${MAX_FILES} files, 18 MB each. They go with the project and to the maker on WhatsApp.`;
+  $('fileHint').className = error ? 'pj-error' : 'pj-hint';
+}
+async function persistFiles() {
+  if (proj.id) await setFiles(proj.id, files).catch(() => {});
+}
+$('files').addEventListener('change', async () => {
+  const add = [...$('files').files];
+  $('files').value = '';
+  if (!add.length) return;
+  const problem = fitProblem(current(), add);
+  if (problem) { renderFiles(problem); return; }
+  if (proj.id) { files = [...files, ...add]; await persistFiles(); } else pending = [...pending, ...add];
+  renderFiles();
+});
+$('fileList').addEventListener('click', async e => {
+  const b = e.target.closest('[data-rm]'); if (!b) return;
+  const i = +b.dataset.rm;
+  if (proj.id) { files = files.filter((_, k) => k !== i); await persistFiles(); } else pending = pending.filter((_, k) => k !== i);
+  renderFiles();
+});
+
 function updateSave() {
   const ok = ready();
   $('save').disabled = !ok;
@@ -133,12 +162,13 @@ $('fields').addEventListener('input', e => {
   else return;
   updateSave();
 });
-$('save').addEventListener('click', () => {
+$('save').addEventListener('click', async () => {
   if (!ready()) return;
   const isNew = !proj.id;
   const rec = { id: proj.id || String(Date.now()), kind: proj.kind, other: proj.other.trim(), fields: proj.fields,
     values: proj.values, at: Date.now() };
   rec.title = titleOf(rec);
+  if (isNew) { files = pending; pending = []; await setFiles(rec.id, files).catch(() => {}); }
   projects = [rec, ...projects.filter(p => p.id !== rec.id)].slice(0, RECENT);
   write(projects);
   proj = fromSaved(rec);
@@ -153,4 +183,6 @@ if (found) proj = fromSaved(found);
 renderKinds();
 if (proj.kind) renderFields(); else renderFields('Choose a packaging type to see its questions.');
 if (proj.kind === 'other') $('other').value = proj.other;
+if (proj.id) files = await getFiles(proj.id);
+renderFiles();
 updateSave();

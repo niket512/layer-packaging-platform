@@ -55,6 +55,12 @@ class CleanFields(unittest.TestCase):
             {"key": "ok_three", "label": "Third", "type": "text"}]})
         self.assertEqual([f["key"] for f in out], ["ok_one", "ok_two", "ok_three"])
 
+    def test_never_more_than_six_questions(self):
+        many = [{"key": f"q_{i}", "label": f"Question {i}", "type": "text"} for i in range(12)]
+        out = P.clean_fields({"fields": many})
+        self.assertEqual(len(out), 6)
+        self.assertEqual(len(P.DEFAULT), 6)
+
     def test_too_few_fields_is_none(self):
         self.assertIsNone(P.clean_fields({"fields": [{"key": "a", "label": "x", "type": "text"}]}))
         self.assertIsNone(P.clean_fields({"nope": []}))

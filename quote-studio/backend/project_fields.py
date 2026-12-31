@@ -15,6 +15,7 @@ import sys
 
 ROUTES = []
 TYPES = ("text", "number", "choice", "dimensions")
+MAX_FIELDS = 6                                     # a project asks at most this many questions (files are separate)
 DEFAULT = [
     {"key": "item", "label": "What goes in it", "type": "text", "hint": "e.g. food, cosmetics, gifts"},
     {"key": "size", "label": "Size", "type": "dimensions"},
@@ -22,14 +23,13 @@ DEFAULT = [
     {"key": "material", "label": "Material", "type": "text", "hint": "e.g. paper, glass, plastic"},
     {"key": "print", "label": "Print", "type": "choice", "options": ["No print", "Logo", "Full colour"]},
     {"key": "finish", "label": "Finish", "type": "text", "hint": "optional"},
-    {"key": "note", "label": "Anything else", "type": "text"},
 ]
 PROMPT = """You help a buyer of packaging in India describe what they need to a manufacturer.
 The buyer chose this packaging kind: {kind}
 
 Write the questions a manufacturer would need answered before quoting this packaging. Reason from the kind itself;
 include only questions that matter for that kind, and leave out questions that do not apply to it.
-Return 4 to 9 questions in the order a buyer should answer them. Each question:
+Return 4 to 6 questions, no more, in the order a buyer should answer them. Each question:
 - key: short snake_case name, unique in the list
 - label: the question in plain words, under 60 characters
 - type: one of "text", "number", "choice", "dimensions"
@@ -66,7 +66,7 @@ def clean_fields(raw):
             field["options"] = opts
         out.append(field)
         keys.add(key)
-        if len(out) == 9:
+        if len(out) == MAX_FIELDS:
             break
     return out if len(out) >= 3 else None
 

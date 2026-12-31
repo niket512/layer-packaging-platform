@@ -29,6 +29,16 @@
 
   <section class="pj-sec" id="fields" aria-live="polite"></section>
 
+  <section class="pj-sec">
+    <h2>Design, picture or file</h2>
+    <label class="pj-file">
+      <input type="file" id="files" multiple accept="application/pdf,image/*,video/*">
+      <span>Add a file</span>
+    </label>
+    <ul class="pj-files" id="fileList"></ul>
+    <p class="pj-hint" id="fileHint">Up to 4 files, 18 MB each. They go with the project and to the maker on WhatsApp.</p>
+  </section>
+
   <div class="pj-foot">
     <p class="pj-hint" id="hint"></p>
     <button type="button" class="btn" id="save" disabled>Add project</button>

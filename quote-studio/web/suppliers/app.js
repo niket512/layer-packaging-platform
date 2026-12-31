@@ -5,6 +5,7 @@
 import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
 import { $, fmt, loadCatalog, readFiles, readText, rankBrief, understandText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
+import { getFiles, setFiles } from './project-files.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { prepare, fileFields, lookIn } from '/find/read.js';
@@ -47,6 +48,7 @@ const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '
 const need = structuredClone(BLANK);
 let pendingFiles = [];                                 // picked with the box; they go out with the next message, not on their own
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
+let addedProj = new Set(), addedFiles = new Map();                // saved projects added to this message, and their files
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
@@ -710,7 +712,7 @@ function addOns() {
 function footer(url) {
   const left = stillNeeded();
   return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
-    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
+    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button><button type="button" class="btn ghost" data-act="saveProject" ${sending ? 'disabled' : ''}>Save project</button>`;
 }
 function sheet() {
   const box = $('need'), { m } = listed.get(who) || { m: maker(who) };   // a profile opened from its link is not in the list
@@ -728,6 +730,7 @@ function sheet() {
   if (picked && !shown.includes(picked)) shown.splice(shown.length - 1, 1, picked);
   const top = box.querySelector('.ask-body')?.scrollTop || 0;
   box.innerHTML = `${head}<div class="ask-body">
+    ${projects.length ? q('Saved projects', `<div class="seg">${projects.map(p => chip('pickProject', p.id, addedProj.has(p.id), esc(p.title))).join('')}</div>`, 'saved') : ''}
     ${q('Made of', `<div class="seg">${mats.map(k => chip('made', k, need.made === k, KINDS[k].label)).join('')}</div>`, 'made')}
     ${need.made ? q('Box type', `<div class="alts">${shown.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${need.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b></button>`).join('')}</div>
       ${designs.length > 6 ? `<button type="button" class="link" data-act="allDesigns" data-v="">${allDesigns ? 'Show fewer' : `Show all ${designs.length}`}</button>` : ''}`, 'design') : ''}
@@ -764,6 +767,7 @@ const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHT
 
 function ask(id) {
   who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
+  addedProj = new Set(); addedFiles = new Map();
   const from = turns.length ? filter : peek;                  // the list they came from
   if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
@@ -791,6 +795,40 @@ function rows() {
     need.made === 'corrugated' && need.ply && ['Board', `${need.ply}-ply`], ['Printing', PRINTS[need.print]], need.made === 'rigid' && need.wrap && ['Wrap', WRAP_LABEL[need.wrap]],
     finish.length && ['Finish', finish.join(', ')], need.note.trim() && ['Note', need.note.trim().replace(/\s+/g, ' ')]].filter(Boolean);
 }
+/* a saved project's answers, as the message's lines: the same words the project page shows */
+const valueText = (f, v) => f.type === 'dimensions' ? (v?.dims?.some(Boolean) ? `${v.dims.filter(Boolean).join(' × ')} ${v.unit}` : '') : String(v ?? '').trim();
+function projectRows() {
+  const rows = projects.filter(p => addedProj.has(p.id)).flatMap(p => [['Saved project', p.title],
+    ...p.fields.map(f => [f.label, valueText(f, p.values?.[f.key])]).filter(([, v]) => v)]);
+  return rows.slice(0, 20);
+}
+/* the answers in this sheet, kept as a saved project (its files too) */
+function saveSheetProject() {
+  const d = ready.designs.find(x => x.code === need.design);
+  const note = need.note.trim();
+  const fields = [d && { key: 'box', label: 'Box type', type: 'text' }, need.made && { key: 'made', label: 'Made of', type: 'text' },
+    { key: 'size', label: 'Inside size', type: 'dimensions' }, { key: 'qty', label: 'How many', type: 'number' },
+    need.print && { key: 'print', label: 'Print', type: 'text' }, need.made === 'corrugated' && need.ply && { key: 'ply', label: 'Board', type: 'text' },
+    need.finish !== 'none' && { key: 'finish', label: 'Finish', type: 'text' }, note && { key: 'note', label: 'Anything else', type: 'text' }].filter(Boolean);
+  const values = { box: d?.name || '', made: need.made ? KINDS[need.made].label : '', size: { dims: [...need.size], unit: need.unit },
+    qty: need.qty, print: need.print ? PRINTS[need.print] : '', ply: need.ply ? `${need.ply}-ply` : '',
+    finish: need.finish !== 'none' ? ready.E.finish[need.finish] || '' : '', note };
+  if (!fields.some(f => f.type === 'dimensions' ? values.size.dims.some(Boolean) : !!values[f.key])) return toast('Answer a question first, then save');
+  const id = String(Date.now());
+  const rec = { id, kind: 'boxes', other: '', fields, values, at: Date.now() };
+  rec.title = ['Boxes', d?.name, +need.qty ? `${fmt(+need.qty)} pcs` : ''].filter(Boolean).join(' · ');
+  projects = [rec, ...projects].slice(0, RECENT);
+  store('suppliers.projects', projects);
+  setFiles(id, [...files]).catch(() => {});
+  drawSide();
+  sheet();
+  toast('Project saved. Open WhatsApp when you are ready');
+}
+async function pickProject(id) {
+  if (addedProj.has(id)) { addedProj.delete(id); addedFiles.delete(id); }
+  else { addedProj.add(id); addedFiles.set(id, await getFiles(id)); }
+  sheet();
+}
 function send() {
   if (sending) return;
   if (stillNeeded().length) {
@@ -799,7 +837,7 @@ function send() {
     $('need').querySelector('.ask-q.left')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return toast(`Still needed: ${stillNeeded().join(', ')}`);
   }
-  const m = maker(who), said = rows(), mine = [...files];
+  const m = maker(who), said = [...rows(), ...projectRows()], mine = [...files, ...[...addedFiles.values()].flat()];
   const spec = { design: need.design, material: need.made, inner_dims: sizeMm(), ...(need.made === 'corrugated' && need.ply && { ply: +need.ply }) };
   const key = JSON.stringify([said, mine.map(f => [f.name, f.size])]);
   const write = link => `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent([`Hi ${m.name} team, I found you on ${HERE}`, 'I’d like a quote for custom boxes:',
@@ -868,6 +906,8 @@ const ACT = {
   print: v => { need.print = v; redraw(); },
   usage: v => { need.usage = need.usage === v ? null : v; redraw(); },
   addon: v => { const [k, x] = v.split(':'); need[k] = need[k].includes(x) ? need[k].filter(y => y !== x) : [...need[k], x]; redraw(); },
+  pickProject,
+  saveProject: saveSheetProject,
   send,
   openedWhatsApp: () => reached('whatsapp', who),
 };
