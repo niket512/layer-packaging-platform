@@ -682,7 +682,7 @@ function drawSide() {
   document.querySelectorAll('#nav [data-act=filter]').forEach(b => b.setAttribute('aria-current', turns.length > 0 && b.dataset.v === filter));
   const past = (id, rows) => { $(id).previousElementSibling.hidden = !rows.length; $(id).innerHTML = rows.length ? `<div class="past">${rows.join('')}</div>` : ''; };
   past('history', tasks.slice(0, RECENT).map(t => `<button type="button" data-act="open" data-v="${t.id}" aria-current="${t.id === task?.id}"><b>${esc(t.title)}</b><span>${ago(t.at)}</span></button>`));
-  past('projects', projects.slice(0, RECENT).map(p => `<button type="button" data-act="openProject" data-v="${p.id}"><b>${esc(p.title)}</b><span>${ago(p.at)}</span></button>`));
+  $('projects').innerHTML = projects.length ? `<div class="past">${projects.slice(0, RECENT).map(p => `<button type="button" data-act="openProject" data-v="${p.id}"><b>${esc(p.title)}</b><span>${ago(p.at)}</span></button>`).join('')}</div>` : '';
 }
 function seen(id) {
   contacted = [id, ...contacted.filter(x => x !== id)].slice(0, 8);
