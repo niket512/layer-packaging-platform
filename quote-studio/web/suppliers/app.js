@@ -269,9 +269,7 @@ function drawCities(kind) {
 function drawList() {
   if (!$('list')) return;
   if (reading || working > 0) {                                // still working: say so, with placeholders where the makers will be
-    if ($('count')) $('count').textContent = 'Finding the manufacturers…';
-    $('queries').innerHTML = ''; $('cities').innerHTML = ''; $('more').innerHTML = '';
-    $('list').innerHTML = '<li class="skel" aria-hidden="true"></li><li class="skel" aria-hidden="true"></li><li class="skel" aria-hidden="true"></li>';
+    $('queries').innerHTML = ''; $('cities').innerHTML = ''; $('more').innerHTML = ''; $('list').innerHTML = '';   // the one waiting line is in the reply above
     return;
   }
   if (filter !== 'all' && !KINDS[filter]) filter = 'all';      // a saved task with a kind we no longer list shows every maker
@@ -592,11 +590,11 @@ function reply(t, last) {
   if (!last) return `${read}${chips(t.said)}${note}`;
   if (wordsOnly() && lastTyped() === t) {                       // their words, which no box type names: what the AI read, then the closest makers
     if (t.failed) return `${read}<p>${esc(t.failed)}</p><h2 id="count">&nbsp;</h2>`;   // the AI could not read it: say so, no makers, no guess
-    if (!t.understood) return `${read}<p>Finding the manufacturers…</p><h2 id="count">&nbsp;</h2>`;
+    if (!t.understood) return `${read}<p class="finding">Finding manufacturers relevant to “${esc(t.what || t.you)}”…</p>`;
     if (!t.understood.summary && semanticQ?.key === briefText() && Object.keys(semanticQ.byQuery).length)
       return `${read}<p>No box type yet, so these are the makers closest to “${esc(t.what || t.you)}”. Name a box type to narrow them.</p>${debugQuery()}<h2 id="count">&nbsp;</h2>`;
     if (t.understood.summary) {                                  // what the box is for, then who we recommend for it
-      const ranking = closestRows(true).length ? '' : '<p class="muted next">Finding the manufacturers…</p>';
+      const ranking = closestRows(true).length ? '' : `<p class="finding">Finding manufacturers relevant to “${esc(t.what || t.you)}”…</p>`;
       const why = t.understood.why ? `<p class="muted why">Why: ${esc(t.understood.why)}</p>` : '';
       const NAME = { carton: 'Carton', corrugated: 'Corrugated', rigid: 'Rigid', pouch: 'Pouch' };
       const kinds = (t.understood.box_types || []).filter(b => b.fit !== 'not a typical fit')       // the likeliest first; kinds that do not fit are not shown
