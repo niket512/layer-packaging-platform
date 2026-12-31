@@ -394,3 +394,16 @@ header.phead { display: grid; }   /* the general .makers header rule is flex; th
 #queries::before { color: var(--mid); }
 .whats-opts button[aria-pressed="true"], .whats-opts button:hover { border-color: var(--accent); }
 :focus-visible { outline-color: var(--accent); }
+
+/* phones: the Yellow phone designs (home, profile, results) */
+@media (max-width: 640px) {
+  [data-view=home] .hero h1 { font-size: 28px; line-height: 1.15; }
+  [data-view=home] .bar .pill { height: 44px; padding: 0 14px; white-space: nowrap; }
+  [data-view=home] .hero .promise, [data-view=home] .hero .about { font-size: 14px; }
+  [data-view=home] .starters .seg { display: flex; justify-self: stretch; width: 100%; box-sizing: border-box; }
+  [data-view=home] .starters .seg button { flex: 1; height: 48px; padding: 0 12px; }
+  .plogo { width: 64px; height: 64px; border-radius: 14px; font-size: 22px; }
+  .pleft .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pleft .facts > div, .pleft .facts > div:first-child { border: 1px solid var(--line-strong); border-top: 1px solid var(--line-strong); border-radius: 12px; padding: 12px; }
+  .caps > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
