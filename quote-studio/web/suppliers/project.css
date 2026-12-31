@@ -1,0 +1,26 @@
+/* The project page: a plain page in the box finder's colours (the colours and buttons come from app.css). */
+body { margin: 0; background: var(--bg, #fff); color: var(--ink, #141A17); font-family: var(--font, system-ui), system-ui, sans-serif; }
+.pj-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line, #F0E4BC); }
+.pj-back { color: var(--accent-ink, #7A5A00); font-weight: 600; text-decoration: none; font-size: 14px; }
+.pj { max-width: 680px; margin: 0 auto; padding: 22px 20px 48px; }
+.pj h1 { font-size: 26px; line-height: 1.2; margin: 0 0 6px; letter-spacing: -.3px; }
+.pj-lead { margin: 0 0 22px; color: var(--mid, #47524D); font-size: 15px; line-height: 1.5; }
+.pj-sec { margin: 0 0 22px; }
+.pj-sec > h2 { font-size: 13px; font-weight: 700; color: var(--mid, #47524D); margin: 0 0 8px; text-transform: none; }
+.pj-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pj-chip { border: 1px solid var(--line-strong, #E3D6AA); background: var(--panel, #fff); color: var(--ink, #141A17); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+.pj-chip[aria-pressed="true"] { background: var(--accent, #FFC928); border-color: var(--accent, #FFC928); color: var(--on-accent, #231A00); font-weight: 600; }
+.pj-other[hidden] { display: none; }
+.pj-other { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--mid, #47524D); }
+.pj-other input, .pj-field input, .pj-field textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line, #F0E4BC); border-radius: 10px; background: var(--panel, #fff); color: var(--ink, #141A17); font: inherit; font-size: 16px; padding: 10px 12px; }
+.pj-field { display: grid; gap: 8px; margin: 0 0 16px; }
+.pj-label { font-size: 13px; font-weight: 700; color: var(--mid, #47524D); }
+.pj-field .pj-hint { font-size: 12px; color: var(--faint, #5F6B65); margin-top: -6px; }
+.pj-dims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.pj-dims input { width: 100%; box-sizing: border-box; border: 1px solid var(--line, #F0E4BC); border-radius: 10px; font: inherit; font-size: 16px; padding: 10px 12px; }
+.pj-note { color: var(--mid, #47524D); font-size: 14px; background: var(--cream, #FFFBEC); border: 1px dashed var(--line-strong, #E3D6AA); border-radius: 12px; padding: 14px; margin: 0; }
+.pj-foot { position: sticky; bottom: 0; background: var(--bg, #fff); border-top: 1px solid var(--line, #F0E4BC); padding: 14px 0 0; display: grid; gap: 8px; }
+.pj-foot .btn { width: 100%; justify-content: center; box-sizing: border-box; padding: 13px 16px; border-radius: 12px; border: 1px solid var(--accent, #FFC928); background: var(--accent, #FFC928); color: var(--on-accent, #231A00); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
+.pj-foot .btn:hover:not([disabled]) { background: var(--wa-hover, #F5BA00); border-color: var(--wa-hover, #F5BA00); }
+.pj-foot .btn[disabled] { opacity: .5; cursor: not-allowed; }
+.pj-hint { margin: 0; color: var(--faint, #5F6B65); font-size: 13px; }

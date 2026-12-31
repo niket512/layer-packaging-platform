@@ -54,7 +54,7 @@ const store = (k, v) => {
 };
 const RECENT = 5;                                             // recent searches kept on this device
 let tasks = (store('suppliers.tasks') || []).slice(0, RECENT), task = null, turns = [];
-let projects = store('suppliers.projects') || [], proj = null;   // projects: what someone is buying, any packaging; proj is the one open
+let projects = store('suppliers.projects') || [];                // projects: what someone is buying (project.html)
 const MAX_SHOWN = 50;                                           // the most makers on one search
 let reading = false, visit = 0, shown = MAX_SHOWN;
 let contacted = store('suppliers.contacted') || [];
@@ -524,54 +524,6 @@ function newTask() {
   kept('suppliers.task', null);
   draw(); window.scrollTo(0, 0);
 }
-/* ---------- projects: what someone is buying, for any packaging ---------- */
-const PACK_KINDS = [['boxes', 'Boxes'], ['pouches', 'Pouches'], ['jars', 'Jars'], ['labels', 'Labels'], ['bottles', 'Bottles'], ['other', 'Other']];
-const kindName = p => p.kind === 'other' ? p.other.trim() : PACK_KINDS.find(([k]) => k === p.kind)?.[1] || '';
-const projectTitle = p => [kindName(p), p.item.trim(), +p.qty ? `${fmt(+p.qty)} pcs` : ''].filter(Boolean).join(' · ') || 'Project';
-const projectValid = () => !!proj && !!proj.kind && (proj.kind !== 'other' || !!proj.other.trim());
-function showProject(p) {
-  proj = p ? structuredClone(p) : { id: null, kind: null, other: '', item: '', size: ['', '', ''], unit: 'in', qty: '', material: '', print: null, finish: '', note: '' };
-  leaveMenu();
-  projectSheet(); if (!$('need').open) $('need').showModal();
-}
-function projectFooter() {
-  const hint = projectValid() ? '' : `<p class="small muted" id="left">${proj.kind === 'other' ? 'Name the packaging to save.' : 'Pick a packaging type to save.'}</p>`;
-  return `${hint}<button type="button" class="btn" data-act="saveProject" ${projectValid() ? '' : 'disabled'}>${proj.id ? 'Save changes' : 'Add project'}</button>`;
-}
-function projectSheet() {
-  const box = $('need'), top = box.querySelector('.ask-body')?.scrollTop || 0;
-  const head = `<div class="ask-h"><div><span class="small muted">${proj.id ? 'Project' : 'New project'}</span><b>${esc(proj.id ? projectTitle(proj) : 'What you are buying')}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
-  box.innerHTML = `${head}<div class="ask-body">
-    ${q('Packaging type', `<div class="seg">${PACK_KINDS.map(([k, label]) => chip('pkind', k, proj.kind === k, label)).join('')}</div>${proj.kind === 'other' ? `<input type="text" data-pj="other" maxlength="60" placeholder="Which packaging" aria-label="Which packaging" value="${esc(proj.other)}">` : ''}`, 'kind')}
-    ${q('What goes in it', `<input type="text" data-pj="item" maxlength="80" placeholder="e.g. honey, tea, sweets, cosmetics" aria-label="What goes in it" value="${esc(proj.item)}">`)}
-    ${q('Size', `<div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input type="number" inputmode="decimal" min="0" step="any" data-pjsize="${i}" placeholder="${n}" aria-label="${n}" value="${esc(proj.size[i])}">`).join('')}</div>
-      <div class="seg units">${Object.keys(UNITS).map(u => chip('punit', u, proj.unit === u, u)).join('')}</div>`)}
-    ${q('How many', `<input type="number" inputmode="numeric" min="1" step="1" data-pj="qty" aria-label="How many" value="${esc(proj.qty)}">`)}
-    ${q('Material', `<input type="text" data-pj="material" maxlength="60" placeholder="e.g. kraft, glass, PET, paper" aria-label="Material" value="${esc(proj.material)}">`)}
-    ${q('Print', `<div class="seg">${Object.entries(PRINTS).map(([k, label]) => chip('pprint', k, proj.print === k, label)).join('')}</div>`)}
-    ${q('Finish', `<input type="text" data-pj="finish" maxlength="60" placeholder="Optional, e.g. matte, gloss, lamination" aria-label="Finish" value="${esc(proj.finish)}">`)}
-    ${q('Anything else', `<textarea rows="2" maxlength="300" data-pj="note" aria-label="Anything else">${esc(proj.note)}</textarea>`)}
-  </div><div class="ask-f">${projectFooter()}</div>`;
-  box.querySelector('.ask-body').scrollTop = top;
-}
-/* typing keeps the form as it is: only the saved answer and the button change */
-document.addEventListener('input', e => {
-  const t = e.target;
-  if (!proj || !(t.dataset.pj || t.dataset.pjsize !== undefined)) return;
-  if (t.dataset.pjsize !== undefined) proj.size[+t.dataset.pjsize] = t.value; else proj[t.dataset.pj] = t.value;
-  $('need').querySelector('.ask-f').innerHTML = projectFooter();
-});
-function saveProject() {
-  if (!projectValid()) return;
-  const isNew = !proj.id;
-  const rec = { ...structuredClone(proj), id: proj.id || `${Date.now()}`, title: projectTitle(proj), at: Date.now() };
-  projects = [rec, ...projects.filter(p => p.id !== rec.id)].slice(0, RECENT);
-  store('suppliers.projects', projects);
-  proj = null;
-  $('need').close();
-  drawSide();
-  toast(isNew ? 'Project added' : 'Project saved');
-}
 function openTask(id) {
   const next = tasks.find(t => t.id === id);
   if (!next) return;
@@ -890,12 +842,8 @@ const ACT = {
   },
   rail: () => $('app').classList.toggle(matchMedia('(max-width: 899px)').matches ? 'open' : 'slim'),
   newTask,
-  addProject: () => showProject(null),
-  openProject: id => showProject(projects.find(p => p.id === id)),
-  saveProject,
-  pkind: v => { proj.kind = v; projectSheet(); },
-  punit: v => { proj.unit = v; projectSheet(); },
-  pprint: v => { proj.print = v; projectSheet(); },
+  addProject: () => { location.href = '/project/'; },
+  openProject: id => { location.href = `/project/?id=${encodeURIComponent(id)}`; },
   open: openTask,
   try: v => hear(v),
   tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again

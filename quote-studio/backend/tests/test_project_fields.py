@@ -1,0 +1,93 @@
+"""The project inputs: the model's answer is checked for shape, and the page gets the default questions when AI is off."""
+import sys
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import project_fields as P  # noqa: E402
+
+
+class ApiError(Exception):
+    def __init__(self, status, msg):
+        super().__init__(msg)
+        self.status = status
+
+
+class Llm:
+    LLMError = RuntimeError
+
+    def __init__(self, ok=True, reply=None):
+        self.ok, self.reply, self.calls = ok, reply, 0
+
+    def available(self):
+        return self.ok
+
+    def key(self):
+        return "k" if self.ok else ""
+
+    def chat_json(self, messages, **kw):
+        self.calls += 1
+        return self.reply, "m"
+
+
+def H(llm):
+    return SimpleNamespace(llm=llm, ApiError=ApiError)
+
+
+class CleanFields(unittest.TestCase):
+    def test_keeps_valid_fields_in_order(self):
+        out = P.clean_fields({"fields": [
+            {"key": "item", "label": "What goes in it", "type": "text"},
+            {"key": "print", "label": "Print", "type": "choice", "options": ["No print", "Logo"]},
+            {"key": "size", "label": "Size", "type": "dimensions", "hint": "in mm"}]})
+        self.assertEqual([f["key"] for f in out], ["item", "print", "size"])
+        self.assertEqual(out[1]["options"], ["No print", "Logo"])
+
+    def test_drops_bad_keys_types_and_single_option_choices(self):
+        out = P.clean_fields({"fields": [
+            {"key": "Bad Key", "label": "x", "type": "text"},
+            {"key": "ok_one", "label": "Fine", "type": "text"},
+            {"key": "ok_one", "label": "Dup", "type": "text"},
+            {"key": "wrong", "label": "x", "type": "price"},
+            {"key": "one_opt", "label": "x", "type": "choice", "options": ["only"]},
+            {"key": "ok_two", "label": "Also fine", "type": "number"},
+            {"key": "ok_three", "label": "Third", "type": "text"}]})
+        self.assertEqual([f["key"] for f in out], ["ok_one", "ok_two", "ok_three"])
+
+    def test_too_few_fields_is_none(self):
+        self.assertIsNone(P.clean_fields({"fields": [{"key": "a", "label": "x", "type": "text"}]}))
+        self.assertIsNone(P.clean_fields({"nope": []}))
+        self.assertIsNone(P.clean_fields(None))
+
+
+class Route(unittest.TestCase):
+    def call(self, llm, body):
+        return P.fields_route(None, body, H(llm))
+
+    def test_default_questions_when_ai_is_off(self):
+        out = self.call(Llm(ok=False), {"kind": "jars"})
+        self.assertEqual(out["source"], "default")
+        self.assertEqual(out["fields"], P.DEFAULT)
+
+    def test_ai_answer_is_used_and_cached_per_kind(self):
+        reply = {"fields": [{"key": "a_one", "label": "A", "type": "text"}, {"key": "b_two", "label": "B", "type": "number"},
+                            {"key": "c_three", "label": "C", "type": "text"}]}
+        llm = Llm(reply=reply)
+        self.assertEqual(self.call(llm, {"kind": "labels"})["source"], "ai")
+        self.assertEqual(self.call(llm, {"kind": "labels"})["source"], "ai")
+        self.assertEqual(llm.calls, 1)
+
+    def test_bad_answer_falls_back_to_defaults(self):
+        out = self.call(Llm(reply={"fields": []}), {"kind": "bottles"})
+        self.assertEqual(out["source"], "default")
+
+    def test_other_needs_words_and_a_known_kind(self):
+        with self.assertRaises(ApiError):
+            self.call(Llm(), {"kind": "other", "other": "   "})
+        with self.assertRaises(ApiError):
+            self.call(Llm(), {"kind": "furniture"})
+
+
+if __name__ == "__main__":
+    unittest.main()

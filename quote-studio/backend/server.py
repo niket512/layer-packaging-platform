@@ -2939,7 +2939,7 @@ H = SimpleNamespace(ApiError=ApiError, db=db, spec=spec, market=market, pricing=
 
 def _module_routes():
     out = []
-    for name in ("level_board", "level_look", "ask", "maker_api", "level_product", "sheets", "find_market", "find_share"):
+    for name in ("level_board", "level_look", "ask", "maker_api", "level_product", "sheets", "find_market", "find_share", "project_fields"):
         try:
             mod = __import__(name)
         except ImportError:
@@ -2996,7 +2996,8 @@ STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/in
           "/admin/marketplace/": "admin/marketplace.html",
           "/find/": "find/index.html",       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
           "/suppliers/": "suppliers/index.html",      # manufacturers first: pick a maker, then say what is needed
-          "/manufacturers/": "manufacturers/index.html"}   # the filter page: pick the box, city, order size and certificates
+          "/manufacturers/": "manufacturers/index.html",   # the filter page: pick the box, city, order size and certificates
+          "/project/": "suppliers/project.html"}   # the Add project page: its inputs come from project_fields.py
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
 # The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
@@ -3282,8 +3283,8 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
-        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/suppliers/", "/manufacturers/")))) if target.suffix == ".html" else {}
-        if path.startswith(("/find/", "/suppliers/", "/manufacturers/")):
+        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/suppliers/", "/manufacturers/", "/project/")))) if target.suffix == ".html" else {}
+        if path.startswith(("/find/", "/suppliers/", "/manufacturers/", "/project/")):
             extra["X-Robots-Tag"] = "noindex"       # demo factories only: not for search yet
         if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
             ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
