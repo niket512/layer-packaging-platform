@@ -387,15 +387,18 @@ function showProfile(id) {
   const photos = productPhotos(m).rest;
   const tabs = [...(photos.length ? [['s-work', 'Their work']] : []), ...[...main.matchAll(/id="(s-[a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(([, id, title]) => [id, title])]
     .map(([id, title]) => `<button type="button" data-act="ptab" data-v="${id}">${title}</button>`);
-  box.innerHTML = `<div class="makers"><div class="prof"><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button>
+  box.innerHTML = `<div class="makers"><div class="prof">
     <div class="prof-top"><b>${esc(m.name)}</b><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
     <div class="pwrap">
-      ${heroOf(m, moq)}
-      ${tabs.length ? `<nav class="ptabs" aria-label="Sections">${tabs.join('')}</nav>` : ''}
-      <div class="pbody">
+      <div class="pleft">
+        <button type="button" class="prof-back" data-act="closeProfile">← Back to results</button>
+        ${heroOf(m, moq)}
+        ${side ? `<section class="pcard">${side}</section>` : ''}
+      </div>
+      <div class="pright">
+        ${tabs.length ? `<nav class="ptabs" aria-label="Sections">${tabs.join('')}</nav>` : ''}
         <div class="pmain">${photos.length ? `<section class="psec" id="s-work"><h3>Their work</h3>${shotsOf({ ...m, photos })}</section>` : ''}${main}
           <p class="src">From their website and public listings. Not checked on a visit.</p></div>
-        <aside class="pside">${side ? `<section class="pcard"><h3>At a glance</h3>${side}</section>` : ''}</aside>
       </div>
     </div></div></div>`;
   box.showModal(); box.scrollTop = 0;
