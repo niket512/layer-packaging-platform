@@ -465,11 +465,11 @@ async function hear(text, list) {
       for (const f of list) sent.push(await prepare(f));
       const r = await readFiles(sent, text || undefined);   // the words, if any, go with the files
       read = r.read || null;
-      if (!read) turn_.failed = r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
+      if (!read) turn_.failed = r.why === 'capped' ? 'You’ve used today’s reads. Try again tomorrow. Your files still go to the maker.' : r.why === 'off' ? 'I can’t read files right now. They’ll still go to the maker.' : 'I couldn’t read these files. They’ll still go to the maker.';
     } else {
       const r = await readText(text);
       read = r.read || null;
-      if (!read) turn_.failed = r.why === 'off' ? 'I can’t read messages right now. Try again in a moment.' : 'I couldn’t read that. Try again.';
+      if (!read) turn_.failed = r.why === 'capped' ? 'You’ve used today’s reads. Try again tomorrow.' : r.why === 'off' ? 'I can’t read messages right now. Try again in a moment.' : 'I couldn’t read that. Try again.';
     }
     if (read && at === visit) {
       turn_.said = readAs(read, list ? 'mm' : 'cm');

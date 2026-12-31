@@ -291,7 +291,7 @@ def read(_, body, H):
     else:
         parts, typed = [{"type": "text", "text": TEXT_NOTE.replace("{words}", words)}], True
     if not H.llm.available():
-        return {"read": None, "why": "off"}
+        return {"read": None, "why": "capped" if H.llm.key() else "off"}   # a key but no room left: the daily limit
     try:
         raw, _model = H.llm.chat_json([{"role": "user", "content": [{"type": "text", "text": READ_PROMPT.replace("{designs}", _designs_for_read(H))}, *parts]}],
                                       max_tokens=900, timeout=90, temperature=0,
@@ -503,7 +503,7 @@ def understand(_, body, H):
     if not parts and text in UNDERSTOOD:
         return {"understanding": UNDERSTOOD[text]}
     if not H.llm.available():
-        return {"understanding": None, "why": "off"}
+        return {"understanding": None, "why": "capped" if H.llm.key() else "off"}
     shown = text or "(no text: the buyer sent only the files below)"
     try:
         raw, _model = H.llm.chat_json([{"role": "user", "content": [{"type": "text", "text": UNDERSTAND_PROMPT.replace("{text}", shown)}, *parts]}],
