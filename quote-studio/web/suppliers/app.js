@@ -544,7 +544,7 @@ function openTask(id) {
 const follow = (act, v, label) => `<button type="button" data-act="${act}" data-v="${v}">${label}</button>`;
 /* starters fill the message box; the brand types the rest, and the AI reads it like any other message */
 function followUps() {
-  return filter === 'all' ? '' : follow('filter', 'all', 'Show every manufacturer');
+  return '';
 }
 const chips = list => list.length ? `<div class="got">${list.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
 /* their box as it stands: only what's known */
