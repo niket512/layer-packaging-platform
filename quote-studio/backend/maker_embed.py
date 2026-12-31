@@ -11,7 +11,7 @@ warnings and contact details are left out, so a number or a complaint never chan
                   POST /api/find/embeddings/sync.
   rank(brief, ids) embeds the brief now (cached per text) and scores the listed makers by cosine similarity.
 
-Config (llm.py): OPENAI_API_KEY, OPENAI_BASE_URL. EMBED_MODEL (default text-embedding-3-small).
+Config (llm.py): OPENAI_API_KEY, OPENAI_BASE_URL. EMBED_MODEL (default text-embedding-3-large; the index is rebuilt when the model changes).
 Without a key nothing is embedded: sync() reports why, and rank() returns None, so the page keeps its rules order.
 The index is kept at DATA_DIR/maker_embeddings.json.
 """
@@ -49,7 +49,7 @@ class Off(Exception):
 
 
 def model():
-    return os.environ.get("EMBED_MODEL", "text-embedding-3-small").strip()
+    return os.environ.get("EMBED_MODEL", "text-embedding-3-large").strip()
 
 
 def index_path():
@@ -185,7 +185,7 @@ def ensure_fresh():
         mtime = MAKERS.stat().st_mtime
     except OSError:
         return None
-    if mtime == _seen_mtime and _index is not None:
+    if mtime == _seen_mtime and _index is not None and _index["model"] == model():
         return None
     if not llm.key():
         _seen_mtime = mtime
@@ -216,7 +216,7 @@ def rank(brief, ids):
         return None
     ensure_fresh()
     idx = _index
-    if idx is None:                                 # nothing indexed yet (the first sync is still running)
+    if idx is None or idx["model"] != model():      # nothing indexed for this model yet (the sync is still running): rules order
         return None
     q = query_vector(brief)
     out = {}
