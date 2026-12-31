@@ -17,25 +17,11 @@
 </header>
 <main class="pj">
   <h1 id="pjTitle">New project</h1>
-  <p class="pj-lead">Tell us what you need, step by step. Save it, and it is ready to send to any maker.</p>
+  <p class="pj-lead">Start with a design if you have one, then choose the packaging and answer its questions. Save it, and it is ready to send to any maker.</p>
 
   <ol class="pj-steps">
     <li class="pj-step">
-      <header><span class="pj-num">1</span><h2>Packaging</h2></header>
-      <div class="seg" id="kinds"></div>
-      <label class="pj-other" id="otherWrap" hidden>
-        <span>Which packaging</span>
-        <input type="text" id="other" maxlength="60" placeholder="e.g. tubs, sachets, cups">
-      </label>
-    </li>
-
-    <li class="pj-step">
-      <header><span class="pj-num">2</span><h2>Details</h2></header>
-      <div id="fields" aria-live="polite"></div>
-    </li>
-
-    <li class="pj-step">
-      <header><span class="pj-num">3</span><h2>Design or files <em>optional</em></h2></header>
+      <header><span class="pj-num">1</span><h2>Design or files <em>optional</em></h2></header>
       <label class="pj-drop" id="drop">
         <input type="file" id="files" multiple accept="application/pdf,image/*,video/*">
         <b>Choose files</b>
@@ -44,6 +30,20 @@
       </label>
       <ul class="pj-files" id="fileList"></ul>
     </li>
+    <li class="pj-step">
+      <header><span class="pj-num">2</span><h2>Packaging</h2></header>
+      <div class="seg" id="kinds"></div>
+      <label class="pj-other" id="otherWrap" hidden>
+        <span>Which packaging</span>
+        <input type="text" id="other" maxlength="60" placeholder="e.g. tubs, sachets, cups">
+      </label>
+    </li>
+
+    <li class="pj-step">
+      <header><span class="pj-num">3</span><h2>Details</h2></header>
+      <div id="fields" aria-live="polite"></div>
+    </li>
+
   </ol>
 </main>
 

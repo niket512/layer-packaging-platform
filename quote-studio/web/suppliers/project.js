@@ -1,7 +1,7 @@
 /* The project page (/project/): pick the packaging, answer its questions (the AI writes them, /api/project/fields),
    add any files, and save the project on this device. Saved projects can be sent from a maker's WhatsApp sheet. */
 import { getFiles, setFiles, fitProblem, MAX_FILES } from './project-files.js';
-import { DEFAULT, UNITS, esc, answered, fieldHtml, valueText, fieldsFor } from './fields.js';
+import { DEFAULT, esc, answered, fieldHtml, fieldsFor } from './fields.js';
 
 const KINDS = [['boxes', 'Boxes'], ['pouches', 'Pouches'], ['jars', 'Jars'], ['labels', 'Labels'], ['bottles', 'Bottles'], ['other', 'Other']];
 const PRINT_OLD = { none: 'No print', logo: 'Logo', full: 'Full colour' };            // projects saved before the AI inputs
