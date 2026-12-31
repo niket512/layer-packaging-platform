@@ -7,9 +7,9 @@ body { margin: 0; background: var(--bg, #fff); color: var(--ink, #141A17); font-
 .pj-lead { margin: 0 0 22px; color: var(--mid, #47524D); font-size: 15px; line-height: 1.5; }
 .pj-sec { margin: 0 0 22px; }
 .pj-sec > h2 { font-size: 13px; font-weight: 700; color: var(--mid, #47524D); margin: 0 0 8px; text-transform: none; }
-.pj-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.pj-chip { border: 1px solid var(--line-strong, #E3D6AA); background: var(--panel, #fff); color: var(--ink, #141A17); border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
-.pj-chip[aria-pressed="true"] { background: var(--accent, #FFC928); border-color: var(--accent, #FFC928); color: var(--on-accent, #231A00); font-weight: 600; }
+.pj .seg { flex-wrap: wrap; justify-self: start; max-width: 100%; }
+.pj-pick { position: relative; cursor: pointer; }
+.pj-pick input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; margin: 0; }
 .pj-other[hidden] { display: none; }
 .pj-other { display: grid; gap: 6px; margin-top: 12px; font-size: 13px; font-weight: 700; color: var(--mid, #47524D); }
 .pj-other input, .pj-field input, .pj-field textarea { width: 100%; box-sizing: border-box; border: 1px solid var(--line, #F0E4BC); border-radius: 10px; background: var(--panel, #fff); color: var(--ink, #141A17); font: inherit; font-size: 16px; padding: 10px 12px; }
@@ -20,16 +20,17 @@ body { margin: 0; background: var(--bg, #fff); color: var(--ink, #141A17); font-
 .pj-dims input { width: 100%; box-sizing: border-box; border: 1px solid var(--line, #F0E4BC); border-radius: 10px; font: inherit; font-size: 16px; padding: 10px 12px; }
 .pj-note { color: var(--mid, #47524D); font-size: 14px; background: var(--cream, #FFFBEC); border: 1px dashed var(--line-strong, #E3D6AA); border-radius: 12px; padding: 14px; margin: 0; }
 .pj-foot { position: sticky; bottom: 0; background: var(--bg, #fff); border-top: 1px solid var(--line, #F0E4BC); padding: 14px 0 0; display: grid; gap: 8px; }
-.pj-foot .btn { width: 100%; justify-content: center; box-sizing: border-box; padding: 13px 16px; border-radius: 12px; border: 1px solid var(--accent, #FFC928); background: var(--accent, #FFC928); color: var(--on-accent, #231A00); font: inherit; font-size: 16px; font-weight: 700; cursor: pointer; }
-.pj-foot .btn:hover:not([disabled]) { background: var(--wa-hover, #F5BA00); border-color: var(--wa-hover, #F5BA00); }
-.pj-foot .btn[disabled] { opacity: .5; cursor: not-allowed; }
 .pj-hint { margin: 0; color: var(--faint, #5F6B65); font-size: 13px; }
-.pj-file { display: inline-flex; align-items: center; gap: 8px; border: 1px dashed var(--line-strong, #E3D6AA); border-radius: 12px; padding: 12px 14px; cursor: pointer; font-size: 14px; color: var(--mid, #47524D); background: var(--cream, #FFFBEC); }
-.pj-file input { font-size: 13px; max-width: 100%; }
+.pj-error { color: #b42318; font-size: 13px; margin: 6px 0 0; }
+.pj-foot .btn { width: 100%; justify-content: center; padding: 13px 16px; font-size: 15px; }
+.pj-foot .btn[disabled] { opacity: .35; }
 .pj-files { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
-.pj-files li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line, #F0E4BC); border-radius: 10px; padding: 8px 10px; font-size: 14px; }
+.pj-files li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line, #F0E4BC); border-radius: 10px; padding: 8px 10px; font-size: 14px; background: var(--panel, #fff); }
 .pj-files img { width: 40px; height: 40px; object-fit: cover; border-radius: 6px; flex: none; }
 .pj-files .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pj-files .kb { color: var(--faint, #5F6B65); font-size: 12px; flex: none; }
 .pj-files button { border: 0; background: none; color: var(--mid, #47524D); font-size: 18px; cursor: pointer; padding: 0 4px; }
-.pj-error { color: #b42318; font-size: 13px; margin: 6px 0 0; }
+.pj-skel { display: grid; gap: 14px; margin: 0 0 16px; }
+.pj-skel i { display: block; height: 44px; border-radius: 10px; background: linear-gradient(90deg, var(--soft, #FCEFC2) 25%, var(--cream, #FFFBEC) 50%, var(--soft, #FCEFC2) 75%); background-size: 200% 100%; animation: pj-shine 1.2s linear infinite; }
+@keyframes pj-shine { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@media (prefers-reduced-motion: reduce) { .pj-skel i { animation: none; } }

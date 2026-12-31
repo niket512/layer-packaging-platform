@@ -6,6 +6,7 @@
 <title>Snaplogo · New project</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.ico">
+<link rel="stylesheet" href="/find/app.css">
 <link rel="stylesheet" href="/suppliers/app.css">
 <link rel="stylesheet" href="/suppliers/project.css">
 </head>
@@ -20,7 +21,7 @@
 
   <section class="pj-sec">
     <h2>Packaging type</h2>
-    <div class="pj-chips" id="kinds"></div>
+    <div class="seg" id="kinds"></div>
     <label class="pj-other" id="otherWrap" hidden>
       <span>Which packaging</span>
       <input type="text" id="other" maxlength="60" placeholder="e.g. tubs, sachets, cups">
@@ -31,9 +32,9 @@
 
   <section class="pj-sec">
     <h2>Design, picture or file</h2>
-    <label class="pj-file">
+    <label class="btn ghost sm pj-pick">
       <input type="file" id="files" multiple accept="application/pdf,image/*,video/*">
-      <span>Add a file</span>
+      <span>+ Add files</span>
     </label>
     <ul class="pj-files" id="fileList"></ul>
     <p class="pj-hint" id="fileHint">Up to 4 files, 18 MB each. They go with the project and to the maker on WhatsApp.</p>

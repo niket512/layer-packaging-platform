@@ -53,7 +53,7 @@ function titleOf(p) {
 const ready = () => !!proj.kind && (proj.kind !== 'other' || !!proj.other.trim()) && proj.fields.length > 0;
 
 function renderKinds() {
-  $('kinds').innerHTML = KINDS.map(([k, label]) => `<button type="button" class="pj-chip" aria-pressed="${proj.kind === k}" data-kind="${k}">${esc(label)}</button>`).join('');
+  $('kinds').innerHTML = KINDS.map(([k, label]) => `<button type="button" aria-pressed="${proj.kind === k}" data-kind="${k}">${esc(label)}</button>`).join('');
   $('otherWrap').hidden = proj.kind !== 'other';
 }
 function fieldHtml(f) {
@@ -61,11 +61,11 @@ function fieldHtml(f) {
   const head = `<span class="pj-label">${esc(f.label)}</span>${f.hint ? `<small class="pj-hint">${esc(f.hint)}</small>` : ''}`;
   let body;
   if (f.type === 'choice') {
-    body = `<div class="pj-chips">${(f.options || []).map(o => `<button type="button" class="pj-chip" aria-pressed="${v === o}" data-choice="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+    body = `<div class="seg">${(f.options || []).map(o => `<button type="button" aria-pressed="${v === o}" data-choice="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
   } else if (f.type === 'dimensions') {
     const dims = v?.dims || ['', '', ''], unit = v?.unit || 'in';
     body = `<div class="pj-dims">${['Length', 'Width', 'Height'].map((n, i) => `<input type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n}" data-dim="${esc(f.key)}" data-i="${i}" value="${esc(dims[i])}">`).join('')}</div>
-      <div class="pj-chips">${Object.keys(UNITS).map(u => `<button type="button" class="pj-chip" aria-pressed="${unit === u}" data-unit="${esc(f.key)}" data-v="${u}">${u}</button>`).join('')}</div>`;
+      <div class="seg">${Object.keys(UNITS).map(u => `<button type="button" aria-pressed="${unit === u}" data-unit="${esc(f.key)}" data-v="${u}">${u}</button>`).join('')}</div>`;
   } else if (f.type === 'number') {
     body = `<input type="number" inputmode="numeric" min="0" step="any" data-val="${esc(f.key)}" value="${esc(v ?? '')}">`;
   } else {
@@ -120,7 +120,8 @@ async function loadFields() {
     return;
   }
   const mine = ++reqId;
-  renderFields('Setting up the questions for this packaging…');
+  const name = proj.kind === 'other' ? proj.other.trim() : (KINDS.find(([k]) => k === proj.kind) || [, 'this packaging'])[1].toLowerCase();
+  $('fields').innerHTML = `<p class="pj-note pj-wait">Writing the questions for ${esc(name)}…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`;
   let fields = DEFAULT;
   try {
     const r = await fetch('/api/project/fields', { method: 'POST', headers: { 'Content-Type': 'application/json' },

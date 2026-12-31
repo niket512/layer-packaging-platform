@@ -712,7 +712,7 @@ function addOns() {
 function footer(url) {
   const left = stillNeeded();
   return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
-    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button><button type="button" class="btn ghost" data-act="saveProject" ${sending ? 'disabled' : ''}>Save project</button>`;
+    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and open WhatsApp'}</button>`;
 }
 function sheet() {
   const box = $('need'), { m } = listed.get(who) || { m: maker(who) };   // a profile opened from its link is not in the list
@@ -802,7 +802,8 @@ function projectRows() {
     ...p.fields.map(f => [f.label, valueText(f, p.values?.[f.key])]).filter(([, v]) => v)]);
   return rows.slice(0, 20);
 }
-/* the answers in this sheet, kept as a saved project (its files too) */
+let savedKey = '';
+/* the answers in this sheet, kept as a project on this device, before the message goes to the maker */
 function saveSheetProject() {
   const d = ready.designs.find(x => x.code === need.design);
   const note = need.note.trim();
@@ -813,7 +814,9 @@ function saveSheetProject() {
   const values = { box: d?.name || '', made: need.made ? KINDS[need.made].label : '', size: { dims: [...need.size], unit: need.unit },
     qty: need.qty, print: need.print ? PRINTS[need.print] : '', ply: need.ply ? `${need.ply}-ply` : '',
     finish: need.finish !== 'none' ? ready.E.finish[need.finish] || '' : '', note };
-  if (!fields.some(f => f.type === 'dimensions' ? values.size.dims.some(Boolean) : !!values[f.key])) return toast('Answer a question first, then save');
+  const key = JSON.stringify([fields, values, files.map(f => [f.name, f.size])]);
+  if (key === savedKey) return;                       // these answers are already a project
+  savedKey = key;
   const id = String(Date.now());
   const rec = { id, kind: 'boxes', other: '', fields, values, at: Date.now() };
   rec.title = ['Boxes', d?.name, +need.qty ? `${fmt(+need.qty)} pcs` : ''].filter(Boolean).join(' · ');
@@ -821,8 +824,7 @@ function saveSheetProject() {
   store('suppliers.projects', projects);
   setFiles(id, [...files]).catch(() => {});
   drawSide();
-  sheet();
-  toast('Project saved. Open WhatsApp when you are ready');
+  toast('Project saved on this device');
 }
 async function pickProject(id) {
   if (addedProj.has(id)) { addedProj.delete(id); addedFiles.delete(id); }
@@ -837,6 +839,7 @@ function send() {
     $('need').querySelector('.ask-q.left')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     return toast(`Still needed: ${stillNeeded().join(', ')}`);
   }
+  saveSheetProject();
   const m = maker(who), said = [...rows(), ...projectRows()], mine = [...files, ...[...addedFiles.values()].flat()];
   const spec = { design: need.design, material: need.made, inner_dims: sizeMm(), ...(need.made === 'corrugated' && need.ply && { ply: +need.ply }) };
   const key = JSON.stringify([said, mine.map(f => [f.name, f.size])]);
@@ -846,8 +849,8 @@ function send() {
   const done = () => reached('whatsapp', m.id);
   const made = shared(key);
   if (made) { window.open(write(made), '_blank', 'noopener'); done(); return; }
-  // without files the link takes a moment: a tab opened now can't be blocked. With files, a button follows
-  const tab = mine.length ? null : window.open('', '_blank');
+  // the tab opens on this tap, so the browser lets it through; it goes to WhatsApp once the link is ready
+  const tab = window.open('', '_blank');
   if (tab) { tab.opener = null; tab.document.title = 'WhatsApp'; tab.document.body.textContent = 'Adding your box details…'; }
   const at = who;
   sending = true; typed();
@@ -858,7 +861,7 @@ function send() {
     if (!link) toast('Couldn’t add the link. Your details are in the message');
     if (tab) { tab.location.replace(url); done(); }
     if (who !== at || !$('need').open) return;
-    $('need').querySelector('.ask-f').innerHTML = tab ? footer() : footer(url);
+    $('need').querySelector('.ask-f').innerHTML = footer();
   });
 }
 const warning = $('toast');                       // held here: redrawing the sheet takes it out of the page
@@ -907,7 +910,6 @@ const ACT = {
   usage: v => { need.usage = need.usage === v ? null : v; redraw(); },
   addon: v => { const [k, x] = v.split(':'); need[k] = need[k].includes(x) ? need[k].filter(y => y !== x) : [...need[k], x]; redraw(); },
   pickProject,
-  saveProject: saveSheetProject,
   send,
   openedWhatsApp: () => reached('whatsapp', who),
 };
