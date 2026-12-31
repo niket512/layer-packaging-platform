@@ -5,7 +5,8 @@
 import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
 import { $, fmt, loadCatalog, readFiles, readText, rankBrief, understandText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
-import { getFiles, setFiles } from './project-files.js';
+import { getFiles, setFiles, fitProblem } from './project-files.js';
+import { fieldHtml, answered, valueText, fieldsFor } from './fields.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { prepare, fileFields, lookIn } from '/find/read.js';
@@ -703,65 +704,64 @@ function point() {
 
 const chip = (act, v, on, label) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${!!on}">${label}</button>`;
 const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>${label}</span>${inner}</div>`;
-function addOns() {
-  const all = [...ready.options.extras.map(v => ['extras', v, EXTRAS[v]]), ...Object.keys(FEATURES).map(v => ['features', v, FEATURES[v]])];
-  const on = all.filter(([k, v]) => need[k].includes(v)).map(a => a[2]);
-  return `<details class="drop" data-k="addons"><summary>${esc(on.join(', ') || 'None')}</summary>
-    <div class="drop-list">${all.map(([k, v, label]) => `<button type="button" class="tick" data-act="addon" data-v="${k}:${v}" aria-pressed="${need[k].includes(v)}">${label}</button>`).join('')}</div></details>`;
-}
+/* ---------- the WhatsApp sheet: one page, two options. "New quote" asks the six project questions; "Saved project" sends one of
+   the projects kept on this device. Only the chosen option's content shows, under both options. ---------- */
+let quote = { fields: [], values: {}, loaded: false };     // the questions for boxes, as the project page asks them
+const quoteAnswered = () => quote.fields.some(f => answered(f, quote.values[f.key]));
 function footer(url) {
-  if (mode === 'saved' && projects.length) {
-    const ready = projects.some(p => p.id === chosenProj) && !sending;
-    return `<button type="button" class="btn" data-act="send" ${ready ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>${ready ? '' : '<p class="small muted">Choose a project above to send it.</p>'}`;
+  if (url) return `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`;
+  if (mode === 'saved') {
+    const ok = projects.some(p => p.id === chosenProj) && !sending;
+    return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>${ok ? '' : '<p class="small muted">Choose a saved project to send it.</p>'}`;
   }
-  const left = stillNeeded();
-  return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
-    : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and open WhatsApp'}</button>`;
+  const ok = quoteAnswered() && !sending;
+  return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and open WhatsApp'}</button>${quoteAnswered() ? '' : '<p class="small muted">Answer at least one question to send it.</p>'}`;
 }
+const quoteBody = () => !quote.loaded
+  ? `<p class="pj-note">Writing the questions…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`
+  : `<div class="asked">${quote.fields.map((f, i) => fieldHtml(f, quote.values, i)).join('')}
+      <label class="file-add"><input type="file" data-quote-files multiple accept="application/pdf,image/*,video/*"><span>+ Add a design or picture</span></label>
+      ${files.length ? `<ul class="file-list">${files.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-act="dropQuoteFile" data-v="${i}" aria-label="Remove ${esc(f.name)}">×</button></li>`).join('')}</ul>` : ''}
+      <p class="small muted">Up to 4 files, 18 MB each. They go with the message.</p></div>`;
 function sheet() {
   const box = $('need'), { m } = listed.get(who) || { m: maker(who) };   // a profile opened from its link is not in the list
   const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
-  if (!ready) { box.innerHTML = `${head}<div class="ask-body"><p class="muted">Loading…</p></div>`; return; }
-  const mats = madeBy(m);
-  if (!mats.includes(need.made)) need.made = mats.includes(filter) ? filter : mats.length === 1 ? mats[0] : need.design && mats.find(k => materialsOf(need.design).includes(k)) || null;
-  let designs = need.made ? designsFor(m, need.made) : [];
-  if (need.design && need.made && !materialsOf(need.design).includes(need.made)) need.design = null;
-  // the one they asked for stays, even if this maker doesn't list that kind: they can say no
-  const wanted = need.made && ready.designs.find(d => d.code === need.design);
-  if (wanted && !designs.includes(wanted)) designs = [wanted, ...designs];
-  const shown = allDesigns ? designs : designs.slice(0, 6);
-  const picked = designs.find(d => d.code === need.design);
-  if (picked && !shown.includes(picked)) shown.splice(shown.length - 1, 1, picked);
   const top = box.querySelector('.ask-body')?.scrollTop || 0;
-  const questions = `
-    ${q('Made of', `<div class="seg">${mats.map(k => chip('made', k, need.made === k, KINDS[k].label)).join('')}</div>`, 'made')}
-    ${need.made ? q('Box type', `<div class="alts">${shown.map(d => `<button type="button" data-act="design" data-v="${d.code}" aria-pressed="${need.design === d.code}"><span class="thumb" data-thumb="${d.code}"></span><b>${esc(d.name)}</b></button>`).join('')}</div>
-      ${designs.length > 6 ? `<button type="button" class="link" data-act="allDesigns" data-v="">${allDesigns ? 'Show fewer' : `Show all ${designs.length}`}</button>` : ''}`, 'design') : ''}
-    ${q('Inside size', `<div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input type="number" inputmode="decimal" min="0" step="any" data-size="${i}" placeholder="${n}" aria-label="${n}" value="${esc(need.size[i])}">`).join('')}</div>
-      <div class="seg units">${Object.keys(UNITS).map(u => chip('unit', u, need.unit === u, u)).join('')}</div>`, 'size')}
-    ${q('How many boxes', `<input type="number" inputmode="numeric" min="1" step="1" data-qty aria-label="How many boxes" value="${esc(need.qty)}">`, 'qty')}
-    ${q('Print', `<div class="seg">${Object.entries(PRINTS).map(([k, label]) => chip('print', k, need.print === k, label)).join('')}</div>`, 'print')}
-    ${need.made === 'corrugated' ? q('Board ply', `<select data-ply aria-label="Board ply">${[['', 'Not sure'], ['3', '3-ply'], ['5', '5-ply'], ['7', '7-ply']].map(([v, label]) => `<option value="${v}" ${need.ply === v ? 'selected' : ''}>${label}</option>`).join('')}</select>`) : ''}
-    <details class="more" ${moreOpen ? 'open' : ''}><summary>Add a file, finish or note</summary><div>
-      ${q('Design or picture', `<input type="file" data-files multiple accept="application/pdf,image/png,image/jpeg,image/webp,video/*">${files.length ? `<p class="small muted">${files.map(f => esc(f.name)).join(', ')}</p>` : ''}`)}
-      ${q('Used for', `<div class="seg">${Object.entries(USED).map(([k, label]) => chip('usage', k, need.usage === k, label)).join('')}</div>`)}
-      ${q('Finish', `<select data-finish aria-label="Finish">${ready.options.finishes.map(v => `<option value="${v}" ${need.finish === v ? 'selected' : ''}>${esc(v === 'none' ? 'No finish' : ready.E.finish[v])}</option>`).join('')}</select>`)}
-      ${q('Add-ons', addOns())}
-      ${q('Anything else', `<textarea rows="2" maxlength="300" data-note aria-label="Anything else">${esc(need.note)}</textarea>`)}
-    </div></details>
-  `;
-  const switcher = projects.length ? `<div class="mode"><div class="seg">${chip('mode', 'saved', mode === 'saved', 'Saved project')}${chip('mode', 'new', mode === 'new', 'New quote')}</div></div>` : '';
-  box.innerHTML = `${head}<div class="ask-body${swapMode ? ' swap' : ''}">${switcher}${mode === 'saved' && projects.length ? savedList() : questions}</div><div class="ask-f">${footer()}</div>`;
+  const option = (id, title, sub) => `<button type="button" class="opt" data-act="mode" data-v="${id}" aria-pressed="${mode === id}"><b>${title}</b><span>${sub}</span></button>`;
+  const options = `<div class="opts">${option('new', 'New quote', 'Six quick questions')}${option('saved', 'Saved project', projects.length ? `${projects.length} saved on this device` : 'None saved yet')}</div>`;
+  const body = mode === 'saved'
+    ? (projects.length ? savedList() : '<p class="small muted">Nothing saved yet. Choose New quote, or <a class="more-link" href="/project/">create a project</a>.</p>')
+    : quoteBody();
+  box.innerHTML = `${head}<div class="ask-body${swapMode ? ' swap' : ''}">${options}${body}</div><div class="ask-f">${footer()}</div>`;
   swapMode = false;
-  box.querySelectorAll('[data-thumb]').forEach(el => el.append(thumb(el.dataset.thumb)));
   box.querySelector('.ask-body').scrollTop = top;
-  point();
 }
-const thumbs = new Map();
-function thumb(code) {
-  if (!thumbs.has(code)) { const d = ready.designs.find(x => x.code === code); thumbs.set(code, drawBox(d.art_recipe, d.art_dims, { colour: 'kraft', sw: 1.3 })); }
-  return thumbs.get(code).cloneNode(true);
-}
+// the new-quote answers, typed or picked, update the page without redrawing the field being typed in
+const $sheet = () => $('need');
+$sheet().addEventListener('click', e => {
+  const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]');
+  if (c) { quote.values[c.dataset.choice] = c.dataset.v; sheet(); }
+  else if (u) { const cur = quote.values[u.dataset.unit] || { dims: ['', '', ''] }; quote.values[u.dataset.unit] = { dims: cur.dims, unit: u.dataset.v }; sheet(); }
+});
+$sheet().addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.dim !== undefined) { const cur = quote.values[t.dataset.dim] || { dims: ['', '', ''], unit: 'in' }; const dims = [...cur.dims]; dims[+t.dataset.i] = t.value; quote.values[t.dataset.dim] = { dims, unit: cur.unit }; }
+  else if (t.dataset.val !== undefined) quote.values[t.dataset.val] = t.value;
+  else return;
+  $sheet().querySelector('.ask-f').innerHTML = footer();
+});
+$sheet().addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.quoteFiles === undefined) return;
+  const add = [...t.files];
+  t.value = '';
+  if (!add.length) return;
+  const problem = fitProblem(files, add);
+  if (problem) return toast(problem);
+  files = [...files, ...add];
+  sheet();
+});
+
 /* redraw keeps the add-ons list open while several are ticked */
 function redraw() {
   const open = !!$('need').querySelector('details.drop[open]');
@@ -772,18 +772,13 @@ function redraw() {
 const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
 
 function ask(id) {
-  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
-  // the newest saved project is chosen, so WhatsApp works at once; the card can be changed or cleared
-  chosenProj = projects[0]?.id || null; chosenFiles = []; mode = projects.length ? 'saved' : 'new';
+  who = id; sending = false; pointing = false; went = false;
+  // a new quote is the default; a saved project is one tap away, with the newest chosen when it is opened
+  mode = 'new'; swapMode = false; chosenProj = projects[0]?.id || null; chosenFiles = [];
   if (chosenProj) getFiles(chosenProj).then(list => { chosenFiles = list; });
-  const from = turns.length ? filter : peek;                  // the list they came from
-  if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
-  studio().then(() => who === id && sheet()).catch(() => {
-    const body = $('need').querySelector('.ask-body');
-    if (body) body.innerHTML = '<p>Couldn’t load the box options. Close this and try again.</p>';
-  });
+  if (!quote.loaded) fieldsFor('boxes').then(fields => { quote = { ...quote, fields, loaded: true }; if (who === id && $('need').open) sheet(); });
 }
 
 /* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
@@ -795,40 +790,25 @@ function leftPanel() {
 }
 
 /* ---------- the message ---------- */
-function rows() {
-  const d = ready.designs.find(x => x.code === need.design);
-  const finish = [need.finish !== 'none' && ready.E.finish[need.finish], ...need.extras.map(x => EXTRAS[x]), ...need.features.map(x => FEATURES[x])].filter(Boolean);
-  return [['Box', d.name], ['Quantity', fmt(+need.qty)], need.usage && ['Used for', USED[need.usage]],
-    ['Inside size', `${need.size.join(' × ')} ${need.unit}`], ['Material', KINDS[need.made].label],
-    need.made === 'corrugated' && need.ply && ['Board', `${need.ply}-ply`], ['Printing', PRINTS[need.print]], need.made === 'rigid' && need.wrap && ['Wrap', WRAP_LABEL[need.wrap]],
-    finish.length && ['Finish', finish.join(', ')], need.note.trim() && ['Note', need.note.trim().replace(/\s+/g, ' ')]].filter(Boolean);
-}
+/* the new quote's answers, as the message's lines */
+const quoteRows = () => quote.fields.map(f => [f.label, valueText(f, quote.values[f.key])]).filter(([, v]) => v).slice(0, 20);
 /* a saved project's answers, as the message's lines: the same words the project page shows */
-const valueText = (f, v) => f.type === 'dimensions' ? (v?.dims?.some(Boolean) ? `${v.dims.filter(Boolean).join(' × ')} ${v.unit}` : '') : String(v ?? '').trim();
 function projectRows() {
   const rows = projects.filter(p => p.id === chosenProj).flatMap(p => [['Saved project', p.title],
     ...p.fields.map(f => [f.label, valueText(f, p.values?.[f.key])]).filter(([, v]) => v)]);
   return rows.slice(0, 20);
 }
 let savedKey = '';
-/* the answers in this sheet, kept as a project on this device, before the message goes to the maker */
-function saveSheetProject() {
-  const d = ready.designs.find(x => x.code === need.design);
-  const note = need.note.trim();
-  const fields = [d && { key: 'box', label: 'Box type', type: 'text' }, need.made && { key: 'made', label: 'Made of', type: 'text' },
-    { key: 'size', label: 'Inside size', type: 'dimensions' }, { key: 'qty', label: 'How many', type: 'number' },
-    need.print && { key: 'print', label: 'Print', type: 'text' }, need.made === 'corrugated' && need.ply && { key: 'ply', label: 'Board', type: 'text' },
-    need.finish !== 'none' && { key: 'finish', label: 'Finish', type: 'text' }, note && { key: 'note', label: 'Anything else', type: 'text' }].filter(Boolean);
-  const values = { box: d?.name || '', made: need.made ? KINDS[need.made].label : '', size: { dims: [...need.size], unit: need.unit },
-    qty: need.qty, print: need.print ? PRINTS[need.print] : '', ply: need.ply ? `${need.ply}-ply` : '',
-    finish: need.finish !== 'none' ? ready.E.finish[need.finish] || '' : '', note };
-  const key = JSON.stringify([fields, values, files.map(f => [f.name, f.size])]);
-  if (key === savedKey) return;                       // these answers are already a project
+/* the new quote, kept as a project on this device before its message goes to the maker (once per set of answers) */
+function saveQuote() {
+  const key = JSON.stringify([quote.fields.map(f => f.key), quote.values, files.map(f => [f.name, f.size])]);
+  if (key === savedKey) return;
   savedKey = key;
-  const id = String(Date.now());
-  const rec = { id, kind: 'boxes', other: '', fields, values, at: Date.now() };
-  rec.files = files.length;
-  rec.title = ['Boxes', d?.name, +need.qty ? `${fmt(+need.qty)} pcs` : ''].filter(Boolean).join(' · ');
+  const id = String(Date.now()), values = { ...quote.values };
+  const word = quote.fields.find(f => (f.type === 'text' || f.type === 'choice') && valueText(f, values[f.key]));
+  const qty = quote.fields.find(f => f.type === 'number' && +values[f.key] > 0);
+  const rec = { id, kind: 'boxes', other: '', fields: quote.fields, values, at: Date.now(), files: files.length,
+    title: ['Boxes', word && valueText(word, values[word.key]), qty && `${fmt(+values[qty.key])} pcs`].filter(Boolean).join(' · ') };
   projects = [rec, ...projects].slice(0, RECENT);
   store('suppliers.projects', projects);
   setFiles(id, [...files]).catch(() => {});
@@ -851,30 +831,25 @@ async function pickProject(id) {
 function send() {
   if (sending) return;
   const usingProject = mode === 'saved' && projects.some(p => p.id === chosenProj);
+  if (mode === 'saved' && !usingProject) return toast('Choose a saved project to send');
   if (!usingProject) {
-    if (stillNeeded().length) {
-      track('find_click', { act: 'blocked', v: unanswered() });
-      pointing = true; point();
-      $('need').querySelector('.ask-q.left')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-      return toast(`Still needed: ${stillNeeded().join(', ')}`);
-    }
-    saveSheetProject();
+    if (!quoteAnswered()) return toast('Answer at least one question first');
+    saveQuote();
   }
-  const m = maker(who), said = usingProject ? projectRows() : rows(), mine = usingProject ? [...chosenFiles] : [...files];
-  const spec = usingProject ? null : { design: need.design, material: need.made, inner_dims: sizeMm(), ...(need.made === 'corrugated' && need.ply && { ply: +need.ply }) };
+  const m = maker(who), said = usingProject ? projectRows() : quoteRows(), mine = usingProject ? [...chosenFiles] : [...files];
   const key = JSON.stringify([said, mine.map(f => [f.name, f.size])]);
-  const write = link => `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent([`Hi ${m.name} team, I found you on ${HERE}`, usingProject ? 'I’d like a quote for my packaging project:' : 'I’d like a quote for custom boxes:',
-    ...said.map(([k, v]) => `• ${k}: ${v}`), 'Please share your rate per box, any die charge, your minimum order and lead time.'].join('\n')
-    + (link ? `\n\nAll my details${mine.length && !link.missed ? ', files' : ''} and dieline: ${link.url}` : ''))}`;
+  const write = link => `https://wa.me/91${m.whatsapp}?text=${encodeURIComponent([`Hi ${m.name} team, I found you on ${HERE}`, usingProject ? 'I’d like a quote for my packaging project:' : 'I’d like a quote for my packaging:',
+    ...said.map(([k, v]) => `• ${k}: ${v}`), 'Please share your rate per unit, any die or set-up charge, your minimum order and lead time.'].join('\n')
+    + (link ? `\n\nAll my details${mine.length && !link.missed ? ', files' : ''}: ${link.url}` : ''))}`;
   const done = () => reached('whatsapp', m.id);
   const made = shared(key);
   if (made) { window.open(write(made), '_blank', 'noopener'); done(); return; }
   // the tab opens on this tap, so the browser lets it through; it goes to WhatsApp once the link is ready
   const tab = window.open('', '_blank');
-  if (tab) { tab.opener = null; tab.document.title = 'WhatsApp'; tab.document.body.textContent = 'Adding your box details…'; }
+  if (tab) { tab.opener = null; tab.document.title = 'WhatsApp'; tab.document.body.textContent = 'Adding your details…'; }
   const at = who;
-  sending = true; typed();
-  share(key, { rows: said, words: [], spec }, mine).catch(() => null).then(link => {
+  sending = true; $('need').querySelector('.ask-f').innerHTML = footer();
+  share(key, { rows: said, words: [] }, mine).catch(() => null).then(link => {
     sending = false;
     const url = write(link);
     if (link?.missed) toast('Some files didn’t fit the link. Send them in the chat');
@@ -930,7 +905,12 @@ const ACT = {
   usage: v => { need.usage = need.usage === v ? null : v; redraw(); },
   addon: v => { const [k, x] = v.split(':'); need[k] = need[k].includes(x) ? need[k].filter(y => y !== x) : [...need[k], x]; redraw(); },
   pickProject,
-  mode: id => { mode = id; swapMode = true; sheet(); },
+  mode: id => {
+    mode = id; swapMode = true;
+    if (id === 'saved' && !projects.some(p => p.id === chosenProj)) { chosenProj = projects[0]?.id || null; chosenFiles = []; if (chosenProj) getFiles(chosenProj).then(l => { chosenFiles = l; }); }
+    sheet();
+  },
+  dropQuoteFile: v => { files = files.filter((_, i) => i !== +v); sheet(); },
   send,
   openedWhatsApp: () => reached('whatsapp', who),
 };

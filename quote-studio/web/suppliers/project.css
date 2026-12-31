@@ -21,7 +21,9 @@ body { margin: 0; background: var(--bg, #fff); color: var(--ink, #141A17); font-
 .pj-other input:focus, .pj-field input:focus { outline: none; border-color: var(--ink, #141A17); box-shadow: 0 0 0 3px rgba(255, 201, 40, .35); }
 
 /* each question eases in once when the packaging changes */
-.pj-field { display: grid; gap: 8px; margin: 0 0 18px; animation: pj-rise .22s ease-out both; animation-delay: calc(var(--i, 0) * 35ms); }
+.pj-field { display: grid; gap: 8px; margin: 0 0 18px; }
+/* only when the questions are new (a new packaging), not on every answer */
+.pj-field.in { animation: pj-rise .22s ease-out both; animation-delay: calc(var(--i, 0) * 35ms); }
 @keyframes pj-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 .pj-label { font-size: 14px; font-weight: 600; color: var(--ink, #141A17); }
 .pj-field .pj-hint, .pj-hint { font-size: 12.5px; color: var(--faint, #5F6B65); margin: 0; }
