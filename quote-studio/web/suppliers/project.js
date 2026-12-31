@@ -2,8 +2,9 @@
    add any files, and save the project on this device. Saved projects can be sent from a maker's WhatsApp sheet. */
 import { getFiles, setFiles, fitProblem, MAX_FILES } from './project-files.js';
 import { DEFAULT, esc, answered, fieldHtml, fieldsFor, isRequired, requiredDone } from './fields.js';
+import { categories } from '/shared/categories.js';
 
-const KINDS = [['boxes', 'Boxes'], ['pouches', 'Pouches'], ['jars', 'Jars'], ['labels', 'Labels'], ['bottles', 'Bottles'], ['other', 'Other']];
+let KINDS = [];                                                                       // the categories, from categories.json
 const PRINT_OLD = { none: 'No print', logo: 'Logo', full: 'Full colour' };            // projects saved before the AI inputs
 const STORE = 'suppliers.projects', RECENT = 5;
 const $ = id => document.getElementById(id);
@@ -167,6 +168,7 @@ $('save').addEventListener('click', async () => {
   updateSave();
 });
 
+KINDS = (await categories()).map(c => [c.key, c.label]);
 const id = new URLSearchParams(location.search).get('id');
 const found = id && projects.find(p => p.id === id);
 if (found) proj = fromSaved(found);

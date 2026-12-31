@@ -7,6 +7,7 @@ import { drawBox } from '/shared/boxart.js';
 import { $, fmt, loadCatalog, readFiles, readText, rankBrief, understandText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
 import { getFiles, setFiles, fitProblem } from './project-files.js';
 import { fieldHtml, answered, valueText, fieldsFor, requiredDone } from './fields.js';
+import { categories, categoryOf } from '/shared/categories.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { prepare, fileFields, lookIn } from '/find/read.js';
@@ -706,17 +707,20 @@ const chip = (act, v, on, label) => `<button type="button" data-act="${act}" dat
 const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>${label}</span>${inner}</div>`;
 /* ---------- the WhatsApp sheet: one frame. The saved projects sit on top, the new quote's six questions under them. A saved
    project chosen sends as it is; answers typed in the new quote send instead (and clear the choice). ---------- */
-let quote = { fields: [], values: {}, loaded: false };     // the questions for boxes, as the project page asks them
+let quote = { kind: null, fields: [], values: {}, loaded: false };   // the questions for the maker's category, as the project page asks them
+let CATS = [];                                             // the packaging categories (categories.json)
+categories().then(list => { CATS = list; });
+const categoryKey = id => (CATS.length && categoryOf(maker(id), CATS)?.key) || 'boxes';
 const quoteAnswered = () => quote.fields.length > 0 && requiredDone(quote.fields, quote.values);   // what goes in it, and how many
 const pickedProject = () => projects.find(p => p.id === chosenProj) || null;
 /* a saved project's questions and answers go into the form, so they can be read or changed there */
-const fillFrom = p => { if (p) quote = { ...quote, fields: p.fields, values: { ...p.values } }; };
+const fillFrom = p => { if (p) quote = { ...quote, kind: p.kind, fields: p.fields, values: { ...p.values } }; };
 /* what the search already read from the message goes into the form: quantity, size, print and box type. An answer typed
    in the form is kept; what goes in it is not in the search, so it stays for the buyer to write */
 const norm = s => String(s).toLowerCase().replace('color', 'colour');
 const PRINT_WORDS = { none: ['no print'], logo: ['logo'], full: ['full colour'] };
-function fromSearch(fields) {
-  const values = {}, kind = need.made && KINDS[need.made] ? norm(KINDS[need.made].label) : '';
+function fromSearch(fields, category) {
+  const values = {}, kind = category === 'boxes' && need.made && KINDS[need.made] ? norm(KINDS[need.made].label) : '';
   const print = need.print ? PRINT_WORDS[need.print] || [] : [];
   for (const f of fields) {
     if (f.key === 'qty' && +need.qty >= 1) values.qty = need.qty;
@@ -729,7 +733,7 @@ function fromSearch(fields) {
   return values;
 }
 /* the form starts with what the search read, unless a saved project's answers are already in it */
-const seedForm = () => { if (!pickedProject()) quote = { ...quote, values: { ...fromSearch(quote.fields), ...quote.values } }; };
+const seedForm = () => { if (!pickedProject()) quote = { ...quote, values: { ...fromSearch(quote.fields, quote.kind), ...quote.values } }; };
 /* a new answer means a new quote: any saved project chosen is cleared, without redrawing the field being typed in */
 function newAnswer() {
   if (!chosenProj) return;
@@ -798,12 +802,14 @@ const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHT
 function ask(id) {
   who = id; sending = false; pointing = false; went = false;
   // a new quote is the default; a saved project is one tap away, with the newest chosen when it is opened
+  const kind = categoryKey(id);
+  if (quote.kind !== kind) quote = { kind, fields: [], values: {}, loaded: false };   // another category: its own questions
   chosenProj = projects[0]?.id || null; chosenFiles = [];
   if (chosenProj) getFiles(chosenProj).then(list => { chosenFiles = list; });
   fillFrom(pickedProject()); seedForm();
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
-  if (!quote.loaded) fieldsFor('boxes').then(fields => { quote = { ...quote, fields: pickedProject()?.fields || fields, loaded: true }; seedForm(); if (who === id && $('need').open) sheet(); });
+  if (!quote.loaded) fieldsFor(kind).then(fields => { if (quote.kind !== kind) return; quote = { ...quote, fields: pickedProject()?.fields || fields, loaded: true }; seedForm(); if (who === id && $('need').open) sheet(); });
 }
 
 /* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
@@ -832,8 +838,9 @@ function saveQuote() {
   const id = String(Date.now()), values = { ...quote.values };
   const word = quote.fields.find(f => (f.type === 'text' || f.type === 'choice') && valueText(f, values[f.key]));
   const qty = quote.fields.find(f => f.type === 'number' && +values[f.key] > 0);
-  const rec = { id, kind: 'boxes', other: '', fields: quote.fields, values, at: Date.now(), files: files.length,
-    title: ['Boxes', word && valueText(word, values[word.key]), qty && `${fmt(+values[qty.key])} pcs`].filter(Boolean).join(' · ') };
+  const kind = quote.kind || 'boxes', label = CATS.find(c => c.key === kind)?.label || 'Packaging';
+  const rec = { id, kind, other: '', fields: quote.fields, values, at: Date.now(), files: files.length,
+    title: [label, word && valueText(word, values[word.key]), qty && `${fmt(+values[qty.key])} pcs`].filter(Boolean).join(' · ') };
   projects = [rec, ...projects].slice(0, RECENT);
   store('suppliers.projects', projects);
   setFiles(id, [...files]).catch(() => {});

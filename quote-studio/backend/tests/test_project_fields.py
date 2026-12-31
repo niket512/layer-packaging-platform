@@ -104,6 +104,16 @@ class Route(unittest.TestCase):
         out = self.call(Llm(reply={"fields": []}), {"kind": "bottles"})
         self.assertEqual(out["source"], "default")
 
+    def test_every_registered_category_is_accepted(self):
+        keys = [c["key"] for c in P.CATEGORIES]
+        self.assertIn("boxes", keys)
+        for key in keys:
+            if key == "other":
+                continue
+            out = self.call(Llm(reply={"fields": [{"key": "a_one", "label": "A", "type": "text"},
+                                                  {"key": "b_two", "label": "B", "type": "number"}]}), {"kind": key})
+            self.assertEqual(out["source"], "ai", key)
+
     def test_other_needs_words_and_a_known_kind(self):
         with self.assertRaises(ApiError):
             self.call(Llm(), {"kind": "other", "other": "   "})

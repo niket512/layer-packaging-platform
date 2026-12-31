@@ -1,19 +1,18 @@
 /* Find manufacturers by filter (/manufacturers/): a rail of filters on the left, the manufacturers that match on the right.
    The same maker data and the same card as /suppliers/. Filters inside a group are OR (any packaging type, any city);
-   across groups they are AND. To add a packaging category, add one line to PACK_TYPES below with the key the maker
-   data uses; its filter appears once at least one maker has it. */
+   across groups they are AND. The packaging types come from web/shared/categories.json: to add a category, add it
+   there with the key the maker data uses; its filter appears once at least one maker has it. */
 import { esc } from '/shared/util.js';
 import { fmt } from '/find/model.js';
 import { typesOf, WA_ICON } from '/find/card.js';
 import { makerCard } from '/suppliers/maker-card.js';
+import { categories } from '/shared/categories.js';
 
 const $ = id => document.getElementById(id);
 
-// every packaging category the platform covers; a filter shows only when at least one maker has that category
-const PACK_TYPES = [['rigid', 'Rigid boxes'], ['mailer', 'Mailer boxes'], ['shipping', 'Shipping cartons'], ['mono', 'Mono cartons'],
-  ['die_cut', 'Die-cut boxes'], ['tray_sleeve', 'Trays or sleeves'], ['inserts', 'Inserts'], ['food', 'Food boxes'],
-  ['paper_bag', 'Paper bags'], ['paper_tube', 'Paper tubes']];
-const PACK_LABEL = Object.fromEntries(PACK_TYPES);
+// every packaging type of every category (categories.json); a filter shows only when at least one maker has that type
+let PACK_TYPES = [];
+let PACK_LABEL = {};
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR'];
 const CERTS = ['Food-grade', 'ISO', 'FSC'];
 const ORDER = [['100', 'Up to 100 pieces'], ['500', 'Up to 500 pieces'], ['1000', 'Up to 1,000 pieces'], ['10000', 'Up to 10,000 pieces']];
@@ -123,6 +122,8 @@ async function start() {
   try {
     // the same makers as the menu's 'All manufacturers': those with at least one packaging type
     all = (await (await fetch('/suppliers/makers-all.json')).json()).makers.filter(m => Object.keys(m.types || {}).length);
+    PACK_TYPES = (await categories()).flatMap(c => c.types.map(t => [t.key, t.label]));
+    PACK_LABEL = Object.fromEntries(PACK_TYPES);
   } catch {
     $('failed').hidden = false; $('count').textContent = '';
     return;

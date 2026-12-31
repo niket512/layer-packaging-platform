@@ -1,0 +1,21 @@
+{
+  "categories": [
+    {"key": "boxes", "label": "Boxes", "types": [
+      {"key": "rigid", "label": "Rigid boxes"},
+      {"key": "mailer", "label": "Mailer boxes"},
+      {"key": "shipping", "label": "Shipping cartons"},
+      {"key": "mono", "label": "Mono cartons"},
+      {"key": "die_cut", "label": "Die-cut boxes"},
+      {"key": "tray_sleeve", "label": "Trays or sleeves"},
+      {"key": "inserts", "label": "Inserts"},
+      {"key": "food", "label": "Food boxes"}
+    ]},
+    {"key": "bags", "label": "Paper bags", "types": [{"key": "paper_bag", "label": "Paper bags"}]},
+    {"key": "tubes", "label": "Paper tubes", "types": [{"key": "paper_tube", "label": "Paper tubes"}]},
+    {"key": "pouches", "label": "Pouches", "types": []},
+    {"key": "jars", "label": "Jars", "types": []},
+    {"key": "labels", "label": "Labels", "types": []},
+    {"key": "bottles", "label": "Bottles", "types": []},
+    {"key": "other", "label": "Other", "types": []}
+  ]
+}

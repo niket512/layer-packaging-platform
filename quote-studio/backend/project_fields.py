@@ -1,7 +1,7 @@
 """The inputs for a packaging project (/project/): which questions to ask for the kind of packaging the buyer named.
 
 POST /api/project/fields  {kind, other?} → {fields, source}
-    kind   one of the packaging kinds the page offers, or 'other' with `other` = the buyer's own words
+    kind   one of the categories in web/shared/categories.json, or 'other' with `other` = the buyer's own words
     fields the questions to show, in order: {key, label, type, options?, hint?}; type is text, number, choice or
            dimensions. The first two are always the required ones: what goes in it, and how many. The rest are optional.
            source is 'ai' when the model wrote the optional ones, else 'default' (the same questions for any packaging).
@@ -11,10 +11,16 @@ per-kind rules here: the prompt asks it to reason from the kind. The answers it 
 (types, lengths, counts), not for content. Each kind's questions are cached for the day, so a kind costs one AI call.
 No prices, capacities or lead times are asked for or stored here.
 """
+import json
 import re
 import sys
+from pathlib import Path
 
 ROUTES = []
+# the packaging categories, the same list the pages read (web/shared/categories.json); a new category is added there
+CATEGORIES = json.loads((Path(__file__).resolve().parent.parent / "web" / "shared" / "categories.json")
+                        .read_text(encoding="utf-8"))["categories"]
+CATEGORY_LABEL = {c["key"]: c["label"] for c in CATEGORIES}
 TYPES = ("text", "number", "choice", "dimensions")
 MAX_FIELDS = 6                                     # a project asks at most this many questions (files are separate)
 # the only two required questions, for every packaging kind; the model never writes these
@@ -86,7 +92,7 @@ def fields_route(_, body, H):
     body = body if isinstance(body, dict) else {}
     kind = str(body.get("kind") or "").strip().lower()
     other = " ".join(str(body.get("other") or "").split())[:60]
-    if kind not in ("boxes", "pouches", "jars", "labels", "bottles", "other"):
+    if kind not in CATEGORY_LABEL:
         raise H.ApiError(400, "Choose a packaging type")
     if kind == "other" and not other:
         raise H.ApiError(400, "Say which packaging")
@@ -95,7 +101,7 @@ def fields_route(_, body, H):
         return {"fields": _CACHE[key], "source": "ai"}
     if not H.llm.available():
         return {"fields": DEFAULT, "source": "default"}
-    named = other if kind == "other" else kind
+    named = other if kind == "other" else CATEGORY_LABEL[kind].lower()
     try:
         raw, _model = H.llm.chat_json([{"role": "user", "content": PROMPT.replace("{kind}", named)}],
                                       max_tokens=900, timeout=45, temperature=0)
