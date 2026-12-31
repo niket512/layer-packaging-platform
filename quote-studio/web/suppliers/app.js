@@ -52,7 +52,8 @@ const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
   return null;
 };
-let tasks = store('suppliers.tasks') || [], task = null, turns = [];
+const RECENT = 5;                                             // recent searches kept on this device
+let tasks = (store('suppliers.tasks') || []).slice(0, RECENT), task = null, turns = [];
 let projects = store('suppliers.projects') || [], proj = null;   // projects: what someone is buying, any packaging; proj is the one open
 const MAX_SHOWN = 50;                                           // the most makers on one search
 let reading = false, visit = 0, shown = MAX_SHOWN;
@@ -499,7 +500,7 @@ async function hear(text, list) {
 function keep() {
   if (!task) return;
   Object.assign(task, { need: structuredClone(need), turns: turns.filter(t => !t.busy), filter, at: Date.now() });
-  tasks = [task, ...tasks.filter(t => t.id !== task.id)].slice(0, 12);
+  tasks = [task, ...tasks.filter(t => t.id !== task.id)].slice(0, RECENT);
   store('suppliers.tasks', tasks);
   kept('suppliers.task', task.id);
 }
