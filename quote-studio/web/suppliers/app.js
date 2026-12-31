@@ -47,13 +47,13 @@ const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '
 const need = structuredClone(BLANK);
 let pendingFiles = [];                                 // picked with the box; they go out with the next message, not on their own
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
-let projectMode = false;                                      // the same questions opened from Add project: no maker, saved instead of sent
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
   return null;
 };
 let tasks = store('suppliers.tasks') || [], task = null, turns = [];
+let projects = store('suppliers.projects') || [], proj = null;   // projects: what someone is buying, any packaging; proj is the one open
 const MAX_SHOWN = 50;                                           // the most makers on one search
 let reading = false, visit = 0, shown = MAX_SHOWN;
 let contacted = store('suppliers.contacted') || [];
@@ -523,28 +523,58 @@ function newTask() {
   kept('suppliers.task', null);
   draw(); window.scrollTo(0, 0);
 }
-/* Add project: the same questions as the WhatsApp sheet, for a project with no maker yet */
-function addProject() {
-  leave();
-  task = null; turns = []; filter = 'all'; cityFilter = ''; semantic = null; semanticQ = null; pickedQ = null;
-  Object.assign(need, structuredClone(BLANK));
-  kept('suppliers.task', null);
-  projectMode = true; who = null; allDesigns = false; moreOpen = false; sending = false; pointing = false;
+/* ---------- projects: what someone is buying, for any packaging ---------- */
+const PACK_KINDS = [['boxes', 'Boxes'], ['pouches', 'Pouches'], ['jars', 'Jars'], ['labels', 'Labels'], ['bottles', 'Bottles'], ['other', 'Other']];
+const kindName = p => p.kind === 'other' ? p.other.trim() : PACK_KINDS.find(([k]) => k === p.kind)?.[1] || '';
+const projectTitle = p => [kindName(p), p.item.trim(), +p.qty ? `${fmt(+p.qty)} pcs` : ''].filter(Boolean).join(' · ') || 'Project';
+const projectValid = () => !!proj && !!proj.kind && (proj.kind !== 'other' || !!proj.other.trim());
+function showProject(p) {
+  proj = p ? structuredClone(p) : { id: null, kind: null, other: '', item: '', size: ['', '', ''], unit: 'in', qty: '', material: '', print: null, finish: '', note: '' };
   leaveMenu();
-  studio().then(() => { sheet(); if (!$('need').open) $('need').showModal(); })
-    .catch(() => toast('Couldn’t load the options. Try again'));
+  projectSheet(); if (!$('need').open) $('need').showModal();
 }
-/* the project is kept on this device like a search, so it shows in the menu and opens again */
+function projectFooter() {
+  const hint = projectValid() ? '' : `<p class="small muted" id="left">${proj.kind === 'other' ? 'Name the packaging to save.' : 'Pick a packaging type to save.'}</p>`;
+  return `${hint}<button type="button" class="btn" data-act="saveProject" ${projectValid() ? '' : 'disabled'}>${proj.id ? 'Save changes' : 'Add project'}</button>`;
+}
+function projectSheet() {
+  const box = $('need'), top = box.querySelector('.ask-body')?.scrollTop || 0;
+  const head = `<div class="ask-h"><div><span class="small muted">${proj.id ? 'Project' : 'New project'}</span><b>${esc(proj.id ? projectTitle(proj) : 'What you are buying')}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
+  box.innerHTML = `${head}<div class="ask-body">
+    ${q('Packaging type', `<div class="seg">${PACK_KINDS.map(([k, label]) => chip('pkind', k, proj.kind === k, label)).join('')}</div>${proj.kind === 'other' ? `<input type="text" data-pj="other" maxlength="60" placeholder="Which packaging" aria-label="Which packaging" value="${esc(proj.other)}">` : ''}`, 'kind')}
+    ${q('What goes in it', `<input type="text" data-pj="item" maxlength="80" placeholder="e.g. honey, tea, sweets, cosmetics" aria-label="What goes in it" value="${esc(proj.item)}">`)}
+    ${q('Size', `<div class="dims">${['Length', 'Width', 'Height'].map((n, i) => `<input type="number" inputmode="decimal" min="0" step="any" data-pjsize="${i}" placeholder="${n}" aria-label="${n}" value="${esc(proj.size[i])}">`).join('')}</div>
+      <div class="seg units">${Object.keys(UNITS).map(u => chip('punit', u, proj.unit === u, u)).join('')}</div>`)}
+    ${q('How many', `<input type="number" inputmode="numeric" min="1" step="1" data-pj="qty" aria-label="How many" value="${esc(proj.qty)}">`)}
+    ${q('Material', `<input type="text" data-pj="material" maxlength="60" placeholder="e.g. kraft, glass, PET, paper" aria-label="Material" value="${esc(proj.material)}">`)}
+    ${q('Print', `<div class="seg">${Object.entries(PRINTS).map(([k, label]) => chip('pprint', k, proj.print === k, label)).join('')}</div>`)}
+    ${q('Finish', `<input type="text" data-pj="finish" maxlength="60" placeholder="Optional, e.g. matte, gloss, lamination" aria-label="Finish" value="${esc(proj.finish)}">`)}
+    ${q('Anything else', `<textarea rows="2" maxlength="300" data-pj="note" aria-label="Anything else">${esc(proj.note)}</textarea>`)}
+  </div><div class="ask-f">${projectFooter()}</div>`;
+  box.querySelector('.ask-body').scrollTop = top;
+}
+/* typing keeps the form as it is: only the saved answer and the button change */
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (!proj || !(t.dataset.pj || t.dataset.pjsize !== undefined)) return;
+  if (t.dataset.pjsize !== undefined) proj.size[+t.dataset.pjsize] = t.value; else proj[t.dataset.pj] = t.value;
+  $('need').querySelector('.ask-f').innerHTML = projectFooter();
+});
 function saveProject() {
-  if (!need.made) return;
-  const d = ready.designs.find(x => x.code === need.design);
-  const title = [KINDS[need.made].label, d?.name, +need.qty ? `${fmt(+need.qty)} pcs` : ''].filter(Boolean).join(' · ');
-  task = { id: `${Date.now()}`, title: title || 'Project', need: structuredClone(need), turns: [], filter: 'all', at: Date.now() };
-  keep();
-  projectMode = false;
+  if (!projectValid()) return;
+  const isNew = !proj.id;
+  const rec = { ...structuredClone(proj), id: proj.id || `${Date.now()}`, title: projectTitle(proj), at: Date.now() };
+  projects = [rec, ...projects.filter(p => p.id !== rec.id)].slice(0, 30);
+  store('suppliers.projects', projects);
+  proj = null;
   $('need').close();
-  draw();
-  toast('Project added');
+  drawSide();
+  toast(isNew ? 'Project added' : 'Project saved');
+}
+function drawProjects() {
+  const past = $('projects').previousElementSibling;
+  past.hidden = !projects.length;
+  $('projects').innerHTML = projects.length ? `<div class="past">${projects.map(p => `<button type="button" data-act="openProject" data-v="${p.id}"><b>${esc(p.title)}</b><span>${ago(p.at)}</span></button>`).join('')}</div>` : '';
 }
 function openTask(id) {
   const next = tasks.find(t => t.id === id);
@@ -653,6 +683,7 @@ function draw() {
 }
 const ago = at => { const min = Math.round((Date.now() - at) / 60000); return min < 1 ? 'now' : min < 60 ? `${min}m` : min < 1440 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`; };
 function drawSide() {
+  drawProjects();
   document.querySelectorAll('#nav [data-act=filter]').forEach(b => b.setAttribute('aria-current', turns.length > 0 && b.dataset.v === filter));
   const past = (id, rows) => { $(id).previousElementSibling.hidden = !rows.length; $(id).innerHTML = rows.length ? `<div class="past">${rows.join('')}</div>` : ''; };
   past('history', tasks.map(t => `<button type="button" data-act="open" data-v="${t.id}" aria-current="${t.id === task?.id}"><b>${esc(t.title)}</b><span>${ago(t.at)}</span></button>`));
@@ -708,7 +739,6 @@ function designsFor(m, mat) {
   const theirs = all.filter(d => typesFor({ family: d.family, code: d.code, material: mat, fluted: mat === 'corrugated' }).some(t => t in m.types));
   return theirs.length ? theirs : all;
 }
-const projectDesigns = mat => ready.designs.filter(d => d.family !== 'insert' && ready.options.materials[mat].designs.includes(d.code));
 const sizeMm = () => need.size.map(v => Math.round(parseFloat(v) * UNITS[need.unit] * 10) / 10);
 const sizeOk = () => sizeMm().every(v => v >= 10 && v <= 1500);
 const missing = () => [!need.made && ['made', 'material'], !need.design && ['design', 'box type'],
@@ -731,17 +761,16 @@ function addOns() {
 }
 function footer(url) {
   const left = stillNeeded();
-  if (projectMode) return `${need.made ? '' : '<p class="small muted" id="left">Pick a material to save.</p>'}<button type="button" class="btn" data-act="saveProject" ${need.made ? '' : 'disabled'}>Add project</button>`;
   return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
     : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
 }
 function sheet() {
-  const box = $('need'), m = projectMode ? null : (listed.get(who) || { m: maker(who) }).m;   // a profile opened from its link is not in the list
-  const head = `<div class="ask-h"><div>${m ? `<span class="small muted">WhatsApp</span><b>${esc(m.name)}</b>` : '<span class="small muted">New project</span><b>What you need</b>'}</div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
+  const box = $('need'), { m } = listed.get(who) || { m: maker(who) };   // a profile opened from its link is not in the list
+  const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
   if (!ready) { box.innerHTML = `${head}<div class="ask-body"><p class="muted">Loading…</p></div>`; return; }
-  const mats = m ? madeBy(m) : Object.keys(KINDS).filter(k => ready.options.materials[k]);
+  const mats = madeBy(m);
   if (!mats.includes(need.made)) need.made = mats.includes(filter) ? filter : mats.length === 1 ? mats[0] : need.design && mats.find(k => materialsOf(need.design).includes(k)) || null;
-  let designs = need.made ? (m ? designsFor(m, need.made) : projectDesigns(need.made)) : [];
+  let designs = need.made ? designsFor(m, need.made) : [];
   if (need.design && need.made && !materialsOf(need.design).includes(need.made)) need.design = null;
   // the one they asked for stays, even if this maker doesn't list that kind: they can say no
   const wanted = need.made && ready.designs.find(d => d.code === need.design);
@@ -786,7 +815,7 @@ function redraw() {
 const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
 
 function ask(id) {
-  projectMode = false; who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
+  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
   const from = turns.length ? filter : peek;                  // the list they came from
   if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
@@ -865,8 +894,12 @@ const ACT = {
   },
   rail: () => $('app').classList.toggle(matchMedia('(max-width: 899px)').matches ? 'open' : 'slim'),
   newTask,
-  addProject,
+  addProject: () => showProject(null),
+  openProject: id => showProject(projects.find(p => p.id === id)),
   saveProject,
+  pkind: v => { proj.kind = v; projectSheet(); },
+  punit: v => { proj.unit = v; projectSheet(); },
+  pprint: v => { proj.print = v; projectSheet(); },
   open: openTask,
   try: v => hear(v),
   tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again

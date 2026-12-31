@@ -186,7 +186,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .ask-h .x { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--soft); }
 .ask-body { overflow-y: auto; padding: 14px 16px 18px; display: grid; gap: 14px; min-height: 0; align-content: start; }
 .ask-q > span { display: block; font-size: 12px; font-weight: 700; color: var(--mid); margin-bottom: 5px; }
-.ask-q input[type=number], .ask-q select, .ask-q textarea { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 16px; padding: 7px 10px; max-width: 100%; }
+.ask-q input[type=number], .ask-q input[type=text], .ask-q select, .ask-q textarea { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 16px; padding: 7px 10px; max-width: 100%; }
+.ask-q input[type=text] { width: 100%; box-sizing: border-box; }
 .ask-q textarea { width: 100%; resize: vertical; }
 .ask-q .dims { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .ask-q .dims input { width: 100%; min-width: 0; }
