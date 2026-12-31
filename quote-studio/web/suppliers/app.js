@@ -653,8 +653,6 @@ function rowsFor(kind) {
   peek = kind;
   $('peek').innerHTML = '';
   $('tries').innerHTML = TRIES.map(x => follow('try', x, x)).join('');
-  $('rows').innerHTML = [['filter', kind, `Show all ${named(kind, fitting(kind).length)}`], ['upload', '', 'Upload a picture or design of your box']]
-    .map(([act, v, label]) => follow(act, v, label)).join('');
 }
 
 /* ---------- what they need ---------- */
