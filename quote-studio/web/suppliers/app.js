@@ -180,7 +180,7 @@ const drawQueries = () => {
     const ph = kind && rows.map(r => leadPhoto(r.m, kind)).find(Boolean);     // the first close maker with a picture
     const thumb = ph ? `<img src="${esc(ph.small || ph.url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
     const n = rows.length >= MAX_SHOWN ? `${MAX_SHOWN}+` : rows.length;
-    return `<button type="button" data-act="query" data-v="${esc(q)}" aria-pressed="${picked().includes(q)}"><span class="qdot" aria-hidden="true"></span>${thumb}<span class="qt"><b>${esc(label[0])}</b>${label[1] ? `<small>${esc(label[1])}</small>` : ''}</span><span class="qn">${n}</span></button>`;
+    return `<button type="button" data-act="query" data-v="${esc(q)}" title="${esc(label[1] ? `${label[0]}: ${label[1]}` : q)}" aria-pressed="${picked().includes(q)}">${thumb}<span class="qt">${esc(label[0])}</span><span class="qn">${n}</span></button>`;
   }).join('') : '';
 };
 const DEBUG = new URLSearchParams(location.search).has('debug');   // the internal lines show only with ?debug=1
