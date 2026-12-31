@@ -478,6 +478,7 @@ header.phead { display: grid; }   /* the general .makers header rule is flex; th
 #need .pj-field { gap: 5px; }
 #need .pj-label { font-size: 13px; }
 #need .pj-hint { display: none; }
+#need .pj-opt { font-size: 11.5px; font-weight: 500; color: var(--faint); }
 #need .pj-field input[type=text], #need .pj-field input[type=number], #need .pj-dims input { padding: 7px 10px; font-size: 15px; border-radius: 10px; }
 #need .pj-dims { gap: 6px; }
 #need .pj-field .seg { padding: 3px; gap: 2px; }

@@ -1,7 +1,7 @@
 /* The project page (/project/): pick the packaging, answer its questions (the AI writes them, /api/project/fields),
    add any files, and save the project on this device. Saved projects can be sent from a maker's WhatsApp sheet. */
 import { getFiles, setFiles, fitProblem, MAX_FILES } from './project-files.js';
-import { DEFAULT, esc, answered, fieldHtml, fieldsFor } from './fields.js';
+import { DEFAULT, esc, answered, fieldHtml, fieldsFor, isRequired, requiredDone } from './fields.js';
 
 const KINDS = [['boxes', 'Boxes'], ['pouches', 'Pouches'], ['jars', 'Jars'], ['labels', 'Labels'], ['bottles', 'Bottles'], ['other', 'Other']];
 const PRINT_OLD = { none: 'No print', logo: 'Logo', full: 'Full colour' };            // projects saved before the AI inputs
@@ -42,7 +42,7 @@ function titleOf(p) {
   const qty = p.fields.find(f => f.type === 'number' && +p.values[f.key] > 0);
   return [kindName(p), item, qty ? `${(+p.values[qty.key]).toLocaleString('en-IN')} pcs` : ''].filter(Boolean).join(' · ') || 'Project';
 }
-const ready = () => !!proj.kind && (proj.kind !== 'other' || !!proj.other.trim()) && proj.fields.length > 0;
+const ready = () => !!proj.kind && (proj.kind !== 'other' || !!proj.other.trim()) && proj.fields.length > 0 && requiredDone(proj.fields, proj.values);
 function renderKinds() {
   $('kinds').innerHTML = KINDS.map(([k, label]) => `<button type="button" aria-pressed="${proj.kind === k}" data-kind="${k}">${esc(label)}</button>`).join('');
   $('otherWrap').hidden = proj.kind !== 'other';
@@ -93,11 +93,11 @@ $('fileList').addEventListener('click', async e => {
 /* the status line and the one action; once saved, the bar offers where to go next */
 function updateSave() {
   const ok = ready();
-  const total = proj.fields.length, done = proj.fields.filter(f => answered(f, proj.values[f.key])).length, n = current().length;
+  const req = proj.fields.filter(isRequired), reqDone = req.filter(f => answered(f, proj.values[f.key])).length, n = current().length;
   $('pjTitle').textContent = proj.id ? titleOf(proj) : 'New project';
   const status = !proj.kind ? 'Choose a packaging to start.'
     : proj.kind === 'other' && !proj.other.trim() ? 'Name the packaging to see its questions.'
-    : `<b>${done} of ${total}</b> answered${n ? ` · ${n} file${n === 1 ? '' : 's'}` : ''}`;
+    : `<b>${reqDone} of ${req.length}</b> required answered${n ? ` · ${n} file${n === 1 ? '' : 's'}` : ''}`;
   $('status').innerHTML = saved ? 'Saved on this device. It is in the menu under Projects.' : status;
   $('save').hidden = saved;
   $('save').disabled = !ok;

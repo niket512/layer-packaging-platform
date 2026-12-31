@@ -6,7 +6,7 @@ import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
 import { $, fmt, loadCatalog, readFiles, readText, rankBrief, understandText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
 import { getFiles, setFiles, fitProblem } from './project-files.js';
-import { fieldHtml, answered, valueText, fieldsFor } from './fields.js';
+import { fieldHtml, answered, valueText, fieldsFor, requiredDone } from './fields.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
 import { prepare, fileFields, lookIn } from '/find/read.js';
@@ -707,7 +707,7 @@ const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>
 /* ---------- the WhatsApp sheet: one frame. The saved projects sit on top, the new quote's six questions under them. A saved
    project chosen sends as it is; answers typed in the new quote send instead (and clear the choice). ---------- */
 let quote = { fields: [], values: {}, loaded: false };     // the questions for boxes, as the project page asks them
-const quoteAnswered = () => quote.fields.some(f => answered(f, quote.values[f.key]));
+const quoteAnswered = () => quote.fields.length > 0 && requiredDone(quote.fields, quote.values);   // what goes in it, and how many
 const pickedProject = () => projects.find(p => p.id === chosenProj) || null;
 /* a new answer means a new quote: any saved project chosen is cleared, without redrawing the field being typed in */
 function newAnswer() {
@@ -722,7 +722,7 @@ function footer(url) {
   }
   const ok = quoteAnswered() && !sending;
   return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and open WhatsApp'}</button>`
-    + (ok || sending ? '' : '<p class="small muted">Choose a saved project, or answer a question to send a new quote.</p>');
+    + (ok || sending ? '' : '<p class="small muted">Choose a saved project, or answer what goes in it and how many.</p>');
 }
 const quoteBody = () => !quote.loaded
   ? `<p class="pj-note">Writing the questions…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`
@@ -835,7 +835,7 @@ function send() {
   if (sending) return;
   const usingProject = !!pickedProject();
   if (!usingProject) {
-    if (!quoteAnswered()) return toast('Choose a saved project, or answer a question first');
+    if (!quoteAnswered()) return toast('Choose a saved project, or answer what goes in it and how many');
     saveQuote();
   }
   const m = maker(who), said = usingProject ? projectRows() : quoteRows(), mine = usingProject ? [...chosenFiles] : [...files];

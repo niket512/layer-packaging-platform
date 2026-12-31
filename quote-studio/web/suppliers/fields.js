@@ -2,12 +2,15 @@
    The AI writes them per packaging (/api/project/fields); the standard six are used when it is off. */
 export const DEFAULT = [
   { key: 'item', label: 'What goes in it', type: 'text', hint: 'e.g. food, cosmetics, gifts' },
-  { key: 'size', label: 'Size', type: 'dimensions' },
   { key: 'qty', label: 'How many', type: 'number' },
+  { key: 'size', label: 'Size', type: 'dimensions' },
   { key: 'material', label: 'Material', type: 'text', hint: 'e.g. paper, glass, plastic' },
   { key: 'print', label: 'Print', type: 'choice', options: ['No print', 'Logo', 'Full colour'] },
-  { key: 'finish', label: 'Finish', type: 'text', hint: 'optional' },
+  { key: 'finish', label: 'Finish', type: 'text' },
 ];
+/* the only two questions a project must answer, for every packaging kind; the rest are optional */
+export const isRequired = f => f.key === 'item' || f.key === 'qty';
+export const requiredDone = (fields, values) => fields.filter(isRequired).every(f => answered(f, values[f.key]));
 const UNITS = { in: 25.4, cm: 10, mm: 1 };
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -25,7 +28,7 @@ export function valueText(f, v) {
 /* one question with its answer; `fresh` eases it in (only when the questions are new) */
 export function fieldHtml(f, values, i = 0, fresh = false) {
   const v = values[f.key];
-  const head = `<span class="pj-label">${esc(f.label)}</span>${f.hint ? `<small class="pj-hint">${esc(f.hint)}</small>` : ''}`;
+  const head = `<span class="pj-label">${esc(f.label)}${isRequired(f) ? '' : ' <small class="pj-opt">optional</small>'}</span>${f.hint ? `<small class="pj-hint">${esc(f.hint)}</small>` : ''}`;
   let body;
   if (f.type === 'choice') {
     body = `<div class="seg">${(f.options || []).map(o => `<button type="button" aria-pressed="${v === o}" data-choice="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;

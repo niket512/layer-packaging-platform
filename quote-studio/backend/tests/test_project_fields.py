@@ -41,8 +41,9 @@ class CleanFields(unittest.TestCase):
             {"key": "item", "label": "What goes in it", "type": "text"},
             {"key": "print", "label": "Print", "type": "choice", "options": ["No print", "Logo"]},
             {"key": "size", "label": "Size", "type": "dimensions", "hint": "in mm"}]})
-        self.assertEqual([f["key"] for f in out], ["item", "print", "size"])
-        self.assertEqual(out[1]["options"], ["No print", "Logo"])
+        self.assertEqual([f["key"] for f in out], ["item", "qty", "print", "size"])
+        self.assertEqual(out[2]["options"], ["No print", "Logo"])
+        self.assertEqual(out[0]["label"], "What goes in it")   # the required ones keep their own wording
 
     def test_drops_bad_keys_types_and_single_option_choices(self):
         out = P.clean_fields({"fields": [
@@ -53,7 +54,7 @@ class CleanFields(unittest.TestCase):
             {"key": "one_opt", "label": "x", "type": "choice", "options": ["only"]},
             {"key": "ok_two", "label": "Also fine", "type": "number"},
             {"key": "ok_three", "label": "Third", "type": "text"}]})
-        self.assertEqual([f["key"] for f in out], ["ok_one", "ok_two", "ok_three"])
+        self.assertEqual([f["key"] for f in out], ["item", "qty", "ok_one", "ok_two", "ok_three"])
 
     def test_never_more_than_six_questions(self):
         many = [{"key": f"q_{i}", "label": f"Question {i}", "type": "text"} for i in range(12)]
@@ -61,7 +62,22 @@ class CleanFields(unittest.TestCase):
         self.assertEqual(len(out), 6)
         self.assertEqual(len(P.DEFAULT), 6)
 
-    def test_too_few_fields_is_none(self):
+    def test_the_two_required_questions_are_always_first(self):
+        out = P.clean_fields({"fields": [{"key": "q_one", "label": "A", "type": "text"},
+                                         {"key": "q_two", "label": "B", "type": "text"}]})
+        self.assertEqual([f["key"] for f in out], ["item", "qty", "q_one", "q_two"])
+        self.assertEqual(P.DEFAULT[:2], P.REQUIRED)
+
+    def test_model_cannot_replace_or_drop_the_required_ones(self):
+        out = P.clean_fields({"fields": [{"key": "qty", "label": "Quantity?", "type": "text"},
+                                         {"key": "item", "label": "Contents", "type": "choice", "options": ["a", "b"]},
+                                         {"key": "q_one", "label": "A", "type": "text"},
+                                         {"key": "q_two", "label": "B", "type": "text"}]})
+        self.assertEqual(out[0], P.REQUIRED[0])
+        self.assertEqual(out[1], P.REQUIRED[1])
+        self.assertEqual([f["key"] for f in out], ["item", "qty", "q_one", "q_two"])
+
+    def test_too_few_optional_fields_is_none(self):
         self.assertIsNone(P.clean_fields({"fields": [{"key": "a", "label": "x", "type": "text"}]}))
         self.assertIsNone(P.clean_fields({"nope": []}))
         self.assertIsNone(P.clean_fields(None))
