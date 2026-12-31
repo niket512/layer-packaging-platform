@@ -4,7 +4,7 @@ One unit is one llm.chat_json call (a text read or a photo read). Counted per vi
 India time, in the ai_usage table (global row: visitor_id '*'). Over a cap, llm.available() turns false and
 chat_json refuses, so every caller takes its rules-only branch; an `ai_capped` event is logged once per request.
 
-  AI_CAP_VISITOR_DAY          AI calls per visitor per day          (default 500)
+  AI_CAP_VISITOR_DAY          AI calls per visitor per day          (default 1000)
   AI_CAP_VISITOR_PHOTOS_DAY   of which with photos                  (default 10)
   AI_CAP_GLOBAL_DAY           AI calls per day across everyone      (default 1500)
   0 or a negative number switches a cap off.
@@ -39,7 +39,7 @@ def _cap(name, default):
 
 
 def caps():
-    return {"visitor": _cap("AI_CAP_VISITOR_DAY", 500), "visitor_photos": _cap("AI_CAP_VISITOR_PHOTOS_DAY", 10),
+    return {"visitor": _cap("AI_CAP_VISITOR_DAY", 1000), "visitor_photos": _cap("AI_CAP_VISITOR_PHOTOS_DAY", 10),
             "global": _cap("AI_CAP_GLOBAL_DAY", 1500), "maker": _cap("AI_CAP_MAKER_DAY", 30),
             "maker_photos": _cap("AI_CAP_MAKER_PHOTOS_DAY", 10), "makers": _cap("AI_CAP_MAKERS_DAY", 500)}
 

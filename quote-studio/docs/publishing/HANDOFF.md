@@ -33,7 +33,7 @@ Kasif's Mac can't finish this. Meesho's Netskope proxy intercepts Railway traffi
    - `OPENAI_API_KEY`: a new key with a monthly budget, for example $10.
    - `ADMIN_KEY`: a new long random string. It guards the factory workspace, the console and analytics. Keep it private.
    - Leave `HOST=0.0.0.0` and `DATA_DIR=/data`. Railway sets `PORT`.
-   - Optional: `AI_CAP_VISITOR_DAY` (500), `AI_CAP_VISITOR_PHOTOS_DAY` (10), `AI_CAP_GLOBAL_DAY` (1500).
+   - Optional: `AI_CAP_VISITOR_DAY` (1000), `AI_CAP_VISITOR_PHOTOS_DAY` (10), `AI_CAP_GLOBAL_DAY` (1500).
    - Add `REQUIRE_CONTACT=1` only after Step 3 has shipped the form.
 4. **Settings → Networking → Generate Domain.** Note the `https://….up.railway.app` URL.
 5. **Optional:** a custom domain `studio.snaplogo.in`. Add it in Railway, then the CNAME it shows at GoDaddy.
