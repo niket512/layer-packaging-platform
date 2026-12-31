@@ -49,7 +49,7 @@ const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '
 const need = structuredClone(BLANK);
 let pendingFiles = [];                                 // picked with the box; they go out with the next message, not on their own
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
-let mode = 'new', chosenProj = null, chosenFiles = [], swapMode = false;   // the message comes from a saved project or from the box questions, never both
+let chosenProj = null, chosenFiles = [];                 // the saved project the message sends; typing a new quote clears it
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
@@ -704,18 +704,25 @@ function point() {
 
 const chip = (act, v, on, label) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${!!on}">${label}</button>`;
 const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>${label}</span>${inner}</div>`;
-/* ---------- the WhatsApp sheet: one page, two options. "New quote" asks the six project questions; "Saved project" sends one of
-   the projects kept on this device. Only the chosen option's content shows, under both options. ---------- */
+/* ---------- the WhatsApp sheet: one frame. The saved projects sit on top, the new quote's six questions under them. A saved
+   project chosen sends as it is; answers typed in the new quote send instead (and clear the choice). ---------- */
 let quote = { fields: [], values: {}, loaded: false };     // the questions for boxes, as the project page asks them
 const quoteAnswered = () => quote.fields.some(f => answered(f, quote.values[f.key]));
+const pickedProject = () => projects.find(p => p.id === chosenProj) || null;
+/* a new answer means a new quote: any saved project chosen is cleared, without redrawing the field being typed in */
+function newAnswer() {
+  if (!chosenProj) return;
+  chosenProj = null; chosenFiles = [];
+  $('need').querySelectorAll('.proj-card[aria-pressed="true"]').forEach(c => c.setAttribute('aria-pressed', 'false'));
+}
 function footer(url) {
   if (url) return `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`;
-  if (mode === 'saved') {
-    const ok = projects.some(p => p.id === chosenProj) && !sending;
-    return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>${ok ? '' : '<p class="small muted">Choose a saved project to send it.</p>'}`;
+  if (pickedProject()) {
+    return `<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
   }
   const ok = quoteAnswered() && !sending;
-  return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and open WhatsApp'}</button>${quoteAnswered() ? '' : '<p class="small muted">Answer at least one question to send it.</p>'}`;
+  return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and open WhatsApp'}</button>`
+    + (ok || sending ? '' : '<p class="small muted">Choose a saved project, or answer a question to send a new quote.</p>');
 }
 const quoteBody = () => !quote.loaded
   ? `<p class="pj-note">Writing the questions…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`
@@ -727,27 +734,22 @@ function sheet() {
   const box = $('need'), { m } = listed.get(who) || { m: maker(who) };   // a profile opened from its link is not in the list
   const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
   const top = box.querySelector('.ask-body')?.scrollTop || 0;
-  const option = (id, title, sub) => `<button type="button" class="opt" data-act="mode" data-v="${id}" aria-pressed="${mode === id}"><b>${title}</b><span>${sub}</span></button>`;
-  const options = `<div class="opts">${option('new', 'New quote', 'Six quick questions')}${option('saved', 'Saved project', projects.length ? `${projects.length} saved on this device` : 'None saved yet')}</div>`;
-  const body = mode === 'saved'
-    ? (projects.length ? savedList() : '<p class="small muted">Nothing saved yet. Choose New quote, or <a class="more-link" href="/project/">create a project</a>.</p>')
-    : quoteBody();
-  box.innerHTML = `${head}<div class="ask-body${swapMode ? ' swap' : ''}">${options}${body}</div><div class="ask-f">${footer()}</div>`;
-  swapMode = false;
+  const saved = projects.length ? `<section class="sec"><h3>Saved projects</h3>${savedList()}</section><div class="or-line"><span>or start a new quote</span></div>` : '';
+  box.innerHTML = `${head}<div class="ask-body">${saved}${quoteBody()}</div><div class="ask-f">${footer()}</div>`;
   box.querySelector('.ask-body').scrollTop = top;
 }
-// the new-quote answers, typed or picked, update the page without redrawing the field being typed in
 const $sheet = () => $('need');
 $sheet().addEventListener('click', e => {
   const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]');
-  if (c) { quote.values[c.dataset.choice] = c.dataset.v; sheet(); }
-  else if (u) { const cur = quote.values[u.dataset.unit] || { dims: ['', '', ''] }; quote.values[u.dataset.unit] = { dims: cur.dims, unit: u.dataset.v }; sheet(); }
+  if (c) { newAnswer(); quote.values[c.dataset.choice] = c.dataset.v; sheet(); }
+  else if (u) { newAnswer(); const cur = quote.values[u.dataset.unit] || { dims: ['', '', ''] }; quote.values[u.dataset.unit] = { dims: cur.dims, unit: u.dataset.v }; sheet(); }
 });
 $sheet().addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.dim !== undefined) { const cur = quote.values[t.dataset.dim] || { dims: ['', '', ''], unit: 'in' }; const dims = [...cur.dims]; dims[+t.dataset.i] = t.value; quote.values[t.dataset.dim] = { dims, unit: cur.unit }; }
   else if (t.dataset.val !== undefined) quote.values[t.dataset.val] = t.value;
   else return;
+  newAnswer();
   $sheet().querySelector('.ask-f').innerHTML = footer();
 });
 $sheet().addEventListener('change', e => {
@@ -758,6 +760,7 @@ $sheet().addEventListener('change', e => {
   if (!add.length) return;
   const problem = fitProblem(files, add);
   if (problem) return toast(problem);
+  newAnswer();
   files = [...files, ...add];
   sheet();
 });
@@ -774,7 +777,7 @@ const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHT
 function ask(id) {
   who = id; sending = false; pointing = false; went = false;
   // a new quote is the default; a saved project is one tap away, with the newest chosen when it is opened
-  mode = 'new'; swapMode = false; chosenProj = projects[0]?.id || null; chosenFiles = [];
+  chosenProj = projects[0]?.id || null; chosenFiles = [];
   if (chosenProj) getFiles(chosenProj).then(list => { chosenFiles = list; });
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
@@ -830,10 +833,9 @@ async function pickProject(id) {
 }
 function send() {
   if (sending) return;
-  const usingProject = mode === 'saved' && projects.some(p => p.id === chosenProj);
-  if (mode === 'saved' && !usingProject) return toast('Choose a saved project to send');
+  const usingProject = !!pickedProject();
   if (!usingProject) {
-    if (!quoteAnswered()) return toast('Answer at least one question first');
+    if (!quoteAnswered()) return toast('Choose a saved project, or answer a question first');
     saveQuote();
   }
   const m = maker(who), said = usingProject ? projectRows() : quoteRows(), mine = usingProject ? [...chosenFiles] : [...files];
@@ -905,11 +907,6 @@ const ACT = {
   usage: v => { need.usage = need.usage === v ? null : v; redraw(); },
   addon: v => { const [k, x] = v.split(':'); need[k] = need[k].includes(x) ? need[k].filter(y => y !== x) : [...need[k], x]; redraw(); },
   pickProject,
-  mode: id => {
-    mode = id; swapMode = true;
-    if (id === 'saved' && !projects.some(p => p.id === chosenProj)) { chosenProj = projects[0]?.id || null; chosenFiles = []; if (chosenProj) getFiles(chosenProj).then(l => { chosenFiles = l; }); }
-    sheet();
-  },
   dropQuoteFile: v => { files = files.filter((_, i) => i !== +v); sheet(); },
   send,
   openedWhatsApp: () => reached('whatsapp', who),
