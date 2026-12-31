@@ -47,6 +47,7 @@ const BLANK = { made: null, design: null, unit: 'in', size: ['', '', ''], qty: '
 const need = structuredClone(BLANK);
 let pendingFiles = [];                                 // picked with the box; they go out with the next message, not on their own
 let files = [], who = null, allDesigns = false, moreOpen = false, sending = false, ready = null, pointing = false, went = true;
+let projectMode = false;                                      // the same questions opened from Add project: no maker, saved instead of sent
 const listed = new Map(), told = new Set();
 const store = (k, v) => {
   try { if (v === undefined) return JSON.parse(localStorage.getItem(k)); localStorage.setItem(k, JSON.stringify(v)); } catch { /* blocked */ }
@@ -522,6 +523,29 @@ function newTask() {
   kept('suppliers.task', null);
   draw(); window.scrollTo(0, 0);
 }
+/* Add project: the same questions as the WhatsApp sheet, for a project with no maker yet */
+function addProject() {
+  leave();
+  task = null; turns = []; filter = 'all'; cityFilter = ''; semantic = null; semanticQ = null; pickedQ = null;
+  Object.assign(need, structuredClone(BLANK));
+  kept('suppliers.task', null);
+  projectMode = true; who = null; allDesigns = false; moreOpen = false; sending = false; pointing = false;
+  leaveMenu();
+  studio().then(() => { sheet(); if (!$('need').open) $('need').showModal(); })
+    .catch(() => toast('Couldn’t load the options. Try again'));
+}
+/* the project is kept on this device like a search, so it shows in the menu and opens again */
+function saveProject() {
+  if (!need.made) return;
+  const d = ready.designs.find(x => x.code === need.design);
+  const title = [KINDS[need.made].label, d?.name, +need.qty ? `${fmt(+need.qty)} pcs` : ''].filter(Boolean).join(' · ');
+  task = { id: `${Date.now()}`, title: title || 'Project', need: structuredClone(need), turns: [], filter: 'all', at: Date.now() };
+  keep();
+  projectMode = false;
+  $('need').close();
+  draw();
+  toast('Project added');
+}
 function openTask(id) {
   const next = tasks.find(t => t.id === id);
   if (!next) return;
@@ -684,6 +708,7 @@ function designsFor(m, mat) {
   const theirs = all.filter(d => typesFor({ family: d.family, code: d.code, material: mat, fluted: mat === 'corrugated' }).some(t => t in m.types));
   return theirs.length ? theirs : all;
 }
+const projectDesigns = mat => ready.designs.filter(d => d.family !== 'insert' && ready.options.materials[mat].designs.includes(d.code));
 const sizeMm = () => need.size.map(v => Math.round(parseFloat(v) * UNITS[need.unit] * 10) / 10);
 const sizeOk = () => sizeMm().every(v => v >= 10 && v <= 1500);
 const missing = () => [!need.made && ['made', 'material'], !need.design && ['design', 'box type'],
@@ -706,16 +731,17 @@ function addOns() {
 }
 function footer(url) {
   const left = stillNeeded();
+  if (projectMode) return `${need.made ? '' : '<p class="small muted" id="left">Pick a material to save.</p>'}<button type="button" class="btn" data-act="saveProject" ${need.made ? '' : 'disabled'}>Add project</button>`;
   return url ? `<a class="btn" href="${esc(url)}" target="_blank" rel="noopener" data-act="openedWhatsApp">${WA_ICON}Open WhatsApp</a>`
     : `${left.length ? `<p class="small muted" id="left">Still needed: ${left.join(', ')}.</p>` : ''}<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
 }
 function sheet() {
-  const box = $('need'), { m } = listed.get(who);
-  const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
+  const box = $('need'), m = projectMode ? null : (listed.get(who) || { m: maker(who) }).m;   // a profile opened from its link is not in the list
+  const head = `<div class="ask-h"><div>${m ? `<span class="small muted">WhatsApp</span><b>${esc(m.name)}</b>` : '<span class="small muted">New project</span><b>What you need</b>'}</div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
   if (!ready) { box.innerHTML = `${head}<div class="ask-body"><p class="muted">Loading…</p></div>`; return; }
-  const mats = madeBy(m);
+  const mats = m ? madeBy(m) : Object.keys(KINDS).filter(k => ready.options.materials[k]);
   if (!mats.includes(need.made)) need.made = mats.includes(filter) ? filter : mats.length === 1 ? mats[0] : need.design && mats.find(k => materialsOf(need.design).includes(k)) || null;
-  let designs = need.made ? designsFor(m, need.made) : [];
+  let designs = need.made ? (m ? designsFor(m, need.made) : projectDesigns(need.made)) : [];
   if (need.design && need.made && !materialsOf(need.design).includes(need.made)) need.design = null;
   // the one they asked for stays, even if this maker doesn't list that kind: they can say no
   const wanted = need.made && ready.designs.find(d => d.code === need.design);
@@ -760,7 +786,7 @@ function redraw() {
 const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
 
 function ask(id) {
-  who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
+  projectMode = false; who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
   const from = turns.length ? filter : peek;                  // the list they came from
   if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
@@ -839,6 +865,8 @@ const ACT = {
   },
   rail: () => $('app').classList.toggle(matchMedia('(max-width: 899px)').matches ? 'open' : 'slim'),
   newTask,
+  addProject,
+  saveProject,
   open: openTask,
   try: v => hear(v),
   tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again
