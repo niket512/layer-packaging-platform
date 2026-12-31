@@ -711,6 +711,25 @@ const quoteAnswered = () => quote.fields.length > 0 && requiredDone(quote.fields
 const pickedProject = () => projects.find(p => p.id === chosenProj) || null;
 /* a saved project's questions and answers go into the form, so they can be read or changed there */
 const fillFrom = p => { if (p) quote = { ...quote, fields: p.fields, values: { ...p.values } }; };
+/* what the search already read from the message goes into the form: quantity, size, print and box type. An answer typed
+   in the form is kept; what goes in it is not in the search, so it stays for the buyer to write */
+const norm = s => String(s).toLowerCase().replace('color', 'colour');
+const PRINT_WORDS = { none: ['no print'], logo: ['logo'], full: ['full colour'] };
+function fromSearch(fields) {
+  const values = {}, kind = need.made && KINDS[need.made] ? norm(KINDS[need.made].label) : '';
+  const print = need.print ? PRINT_WORDS[need.print] || [] : [];
+  for (const f of fields) {
+    if (f.key === 'qty' && +need.qty >= 1) values.qty = need.qty;
+    else if (f.type === 'dimensions' && !values[f.key] && sizeOk()) values[f.key] = { dims: [...need.size], unit: need.unit };
+    else if (f.type === 'choice' && f.options && !values[f.key]) {
+      const hit = f.options.find(o => print.some(w => norm(o).includes(w))) || (kind && f.options.find(o => norm(o).includes(kind)));
+      if (hit) values[f.key] = hit;
+    }
+  }
+  return values;
+}
+/* the form starts with what the search read, unless a saved project's answers are already in it */
+const seedForm = () => { if (!pickedProject()) quote = { ...quote, values: { ...fromSearch(quote.fields), ...quote.values } }; };
 /* a new answer means a new quote: any saved project chosen is cleared, without redrawing the field being typed in */
 function newAnswer() {
   if (!chosenProj) return;
@@ -781,10 +800,10 @@ function ask(id) {
   // a new quote is the default; a saved project is one tap away, with the newest chosen when it is opened
   chosenProj = projects[0]?.id || null; chosenFiles = [];
   if (chosenProj) getFiles(chosenProj).then(list => { chosenFiles = list; });
-  fillFrom(pickedProject());
+  fillFrom(pickedProject()); seedForm();
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
-  if (!quote.loaded) fieldsFor('boxes').then(fields => { quote = { ...quote, fields: pickedProject()?.fields || fields, loaded: true }; if (who === id && $('need').open) sheet(); });
+  if (!quote.loaded) fieldsFor('boxes').then(fields => { quote = { ...quote, fields: pickedProject()?.fields || fields, loaded: true }; seedForm(); if (who === id && $('need').open) sheet(); });
 }
 
 /* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
