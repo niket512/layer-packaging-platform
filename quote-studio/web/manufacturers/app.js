@@ -1,6 +1,7 @@
 /* Find manufacturers by filter (/manufacturers/): a rail of filters on the left, the manufacturers that match on the right.
-   The same maker data and the same card as /suppliers/. Filters inside a group are OR (any box type, any city); across
-   groups they are AND. */
+   The same maker data and the same card as /suppliers/. Filters inside a group are OR (any packaging type, any city);
+   across groups they are AND. To add a packaging category, add one line to PACK_TYPES below with the key the maker
+   data uses; its filter appears once at least one maker has it. */
 import { esc } from '/shared/util.js';
 import { fmt } from '/find/model.js';
 import { typesOf, WA_ICON } from '/find/card.js';
@@ -8,10 +9,11 @@ import { makerCard } from '/suppliers/maker-card.js';
 
 const $ = id => document.getElementById(id);
 
-const BOXES = [['rigid', 'Rigid boxes'], ['mailer', 'Mailer boxes'], ['shipping', 'Shipping cartons'], ['mono', 'Mono cartons'],
+// every packaging category the platform covers; a filter shows only when at least one maker has that category
+const PACK_TYPES = [['rigid', 'Rigid boxes'], ['mailer', 'Mailer boxes'], ['shipping', 'Shipping cartons'], ['mono', 'Mono cartons'],
   ['die_cut', 'Die-cut boxes'], ['tray_sleeve', 'Trays or sleeves'], ['inserts', 'Inserts'], ['food', 'Food boxes'],
   ['paper_bag', 'Paper bags'], ['paper_tube', 'Paper tubes']];
-const BOX_LABEL = Object.fromEntries(BOXES);
+const PACK_LABEL = Object.fromEntries(PACK_TYPES);
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR'];
 const CERTS = ['Food-grade', 'ISO', 'FSC'];
 const ORDER = [['100', 'Up to 100 pieces'], ['500', 'Up to 500 pieces'], ['1000', 'Up to 1,000 pieces'], ['10000', 'Up to 10,000 pieces']];
@@ -19,13 +21,13 @@ const RATING = [['4', '4.0 and above'], ['4.5', '4.5 and above']];
 const STAFF = ['Upto 10 People', '11 to 25 People', '26 to 50 People', '51 to 100 People', '101 to 500 People'];
 const PAGE = 50;                                                  // makers per page on this filter list
 
-const state = { box: new Set(), city: new Set(), cert: new Set(), staff: new Set(), order: '', rating: '', q: '', sort: 'rating' };
+const state = { type: new Set(), city: new Set(), cert: new Set(), staff: new Set(), order: '', rating: '', q: '', sort: 'rating' };
 let all = [], shown = PAGE;
 
 /* a certificate counts only when the listing states it: "(claimed)", tax and registration numbers do not count */
 const stated = x => !/claimed|udyam|gstin/i.test(x);
 const hasCert = (m, c) => (m.certs || []).some(x => stated(x) && (x === c || (c === 'ISO' && /^ISO\b/.test(x))));
-/* the minimum order: the listing's own figure when it has one, else the smallest figure for the box types it makes */
+/* the minimum order: the listing's own figure when it has one, else the smallest figure for the packaging types it makes */
 function minOrder(m) {
   if (m.moq?.v != null) return { v: m.moq.v, stated: !!m.moq.stated };
   const figs = Object.values(m.types || {}).filter(t => t?.v != null);
@@ -38,7 +40,7 @@ const slug = m => `${m.name} ${m.city}`.normalize('NFKD').toLowerCase().replace(
 function matches(m) {
   const q = state.q.trim().toLowerCase();
   if (q && !`${m.name} ${m.area || ''} ${m.city || ''}`.toLowerCase().includes(q)) return false;
-  if (state.box.size && ![...state.box].some(k => k in (m.types || {}))) return false;
+  if (state.type.size && ![...state.type].some(k => k in (m.types || {}))) return false;
   if (state.city.size && !state.city.has(m.city)) return false;
   if (state.cert.size && ![...state.cert].every(c => hasCert(m, c))) return false;
   if (state.staff.size && !state.staff.has(m.details?.staff)) return false;
@@ -56,14 +58,14 @@ function sorted(rows) {
 /* the filter rail: each option shows how many makers have it */
 function buildRail() {
   const count = test => all.filter(test).length;
-  const box = (v, label) => `<label><input type="checkbox" data-g="box" value="${v}"${state.box.has(v) ? ' checked' : ''}><span>${esc(label)}</span><em>${count(m => v in (m.types || {}))}</em></label>`;
+  const type = ([v, l]) => `<label><input type="checkbox" data-g="type" value="${v}"${state.type.has(v) ? ' checked' : ''}><span>${esc(l)}</span><em>${count(m => v in (m.types || {}))}</em></label>`;
   const city = c => `<label><input type="checkbox" data-g="city" value="${esc(c)}"${state.city.has(c) ? ' checked' : ''}><span>${esc(c)}</span><em>${count(m => m.city === c)}</em></label>`;
   const cert = c => `<label><input type="checkbox" data-g="cert" value="${esc(c)}"${state.cert.has(c) ? ' checked' : ''}><span>${esc(c)}</span><em>${count(m => hasCert(m, c))}</em></label>`;
   const staff = s => `<label><input type="checkbox" data-g="staff" value="${esc(s)}"${state.staff.has(s) ? ' checked' : ''}><span>${esc(s)}</span><em>${count(m => m.details?.staff === s)}</em></label>`;
   const radio = (g, v, label, on) => `<label><input type="radio" name="${g}" data-g="${g}" value="${v}"${on === v ? ' checked' : ''}><span>${esc(label)}</span></label>`;
   $('rail').innerHTML = `
     <div class="mf-search"><input type="search" id="q" placeholder="Name or area" value="${esc(state.q)}" aria-label="Search by name or area"></div>
-    <fieldset><legend>Box type</legend>${BOXES.map(([v, l]) => box(v, l)).join('')}</fieldset>
+    <fieldset><legend>Packaging type</legend>${PACK_TYPES.filter(([v]) => count(m => v in (m.types || {})) > 0).map(type).join('')}</fieldset>
     <fieldset><legend>City</legend>${CITIES.map(city).join('')}</fieldset>
     <fieldset><legend>Minimum order</legend>${[['', 'Any'], ...ORDER].map(([v, l]) => radio('order', v, l, state.order)).join('')}</fieldset>
     <fieldset><legend>Certified</legend>${CERTS.map(cert).join('')}</fieldset>
@@ -72,10 +74,10 @@ function buildRail() {
     <button type="button" class="btn ghost mf-clear" id="clear">Clear all filters</button>`;
 }
 
-const LABEL = { box: v => BOX_LABEL[v], city: v => v, cert: v => v, staff: v => v };
+const LABEL = { type: v => PACK_LABEL[v], city: v => v, cert: v => v, staff: v => v };
 function chips() {
   const out = [];
-  for (const g of ['box', 'city', 'cert', 'staff']) for (const v of state[g]) out.push([g, v, LABEL[g](v)]);
+  for (const g of ['type', 'city', 'cert', 'staff']) for (const v of state[g]) out.push([g, v, LABEL[g](v)]);
   if (state.order) out.push(['order', '', `Up to ${fmt(state.order)} pieces`]);
   if (state.rating) out.push(['rating', '', `${state.rating}+ rating`]);
   if (state.q.trim()) out.push(['q', '', `“${state.q.trim()}”`]);
@@ -91,7 +93,7 @@ function card(m) {
 /* on phones the rail is hidden behind the Filters button: the button says how many filters are on */
 function filterButton() {
   const open = $('rail').classList.contains('open');
-  const n = state.box.size + state.city.size + state.cert.size + state.staff.size + (state.order ? 1 : 0) + (state.rating ? 1 : 0) + (state.q.trim() ? 1 : 0);
+  const n = state.type.size + state.city.size + state.cert.size + state.staff.size + (state.order ? 1 : 0) + (state.rating ? 1 : 0) + (state.q.trim() ? 1 : 0);
   $('filterBtn').setAttribute('aria-expanded', String(open));
   $('filterBtn').textContent = open ? 'Hide filters' : `Filters${n ? ` (${n})` : ''}`;
 }
@@ -119,7 +121,7 @@ function changed(e) {
 
 async function start() {
   try {
-    // the same makers as the menu's 'All manufacturers': those with at least one box type
+    // the same makers as the menu's 'All manufacturers': those with at least one packaging type
     all = (await (await fetch('/suppliers/makers-all.json')).json()).makers.filter(m => Object.keys(m.types || {}).length);
   } catch {
     $('failed').hidden = false; $('count').textContent = '';
@@ -128,7 +130,7 @@ async function start() {
   buildRail(); render();
   $('rail').addEventListener('change', changed);
   $('rail').addEventListener('input', e => { if (e.target.id === 'q') { state.q = e.target.value; shown = PAGE; render(); } });
-  $('rail').addEventListener('click', e => { if (e.target.id === 'clear') { Object.assign(state, { box: new Set(), city: new Set(), cert: new Set(), staff: new Set(), order: '', rating: '', q: '' }); buildRail(); shown = PAGE; render(); } });
+  $('rail').addEventListener('click', e => { if (e.target.id === 'clear') { Object.assign(state, { type: new Set(), city: new Set(), cert: new Set(), staff: new Set(), order: '', rating: '', q: '' }); buildRail(); shown = PAGE; render(); } });
   $('chips').addEventListener('click', e => {
     const b = e.target.closest('[data-unset]'); if (!b) return;
     const g = b.dataset.unset;
