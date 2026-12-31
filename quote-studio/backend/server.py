@@ -3235,6 +3235,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def _static(self):
         path = urlparse(self.path).path
+        # manlink.in serves the suppliers page at its root (its assets are absolute paths, so this is enough)
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
+        if path in ("/", "") and host in ("manlink.in", "www.manlink.in"):
+            path = "/suppliers/"
         if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find", "/suppliers", "/manufacturers"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         if path == "/market/":                         # 22 Dec: the marketplace: the brand page in market mode (one codebase)
