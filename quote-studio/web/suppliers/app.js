@@ -709,6 +709,8 @@ const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>
 let quote = { fields: [], values: {}, loaded: false };     // the questions for boxes, as the project page asks them
 const quoteAnswered = () => quote.fields.length > 0 && requiredDone(quote.fields, quote.values);   // what goes in it, and how many
 const pickedProject = () => projects.find(p => p.id === chosenProj) || null;
+/* a saved project's questions and answers go into the form, so they can be read or changed there */
+const fillFrom = p => { if (p) quote = { ...quote, fields: p.fields, values: { ...p.values } }; };
 /* a new answer means a new quote: any saved project chosen is cleared, without redrawing the field being typed in */
 function newAnswer() {
   if (!chosenProj) return;
@@ -779,9 +781,10 @@ function ask(id) {
   // a new quote is the default; a saved project is one tap away, with the newest chosen when it is opened
   chosenProj = projects[0]?.id || null; chosenFiles = [];
   if (chosenProj) getFiles(chosenProj).then(list => { chosenFiles = list; });
+  fillFrom(pickedProject());
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
-  if (!quote.loaded) fieldsFor('boxes').then(fields => { quote = { ...quote, fields, loaded: true }; if (who === id && $('need').open) sheet(); });
+  if (!quote.loaded) fieldsFor('boxes').then(fields => { quote = { ...quote, fields: pickedProject()?.fields || fields, loaded: true }; if (who === id && $('need').open) sheet(); });
 }
 
 /* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
@@ -827,8 +830,9 @@ function savedList() {
     <a class="more-link" href="/project/">+ Create a new project</a>`;
 }
 async function pickProject(id) {
-  if (chosenProj === id) { chosenProj = null; chosenFiles = []; }
-  else { chosenProj = id; chosenFiles = await getFiles(id); }
+  if (chosenProj === id) { chosenProj = null; chosenFiles = []; sheet(); return; }
+  chosenProj = id; chosenFiles = await getFiles(id);
+  fillFrom(pickedProject());
   sheet();
 }
 function send() {
