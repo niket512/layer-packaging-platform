@@ -46,7 +46,7 @@
     <section class="hero" id="hero">
       <h1>Find the right manufacturer from all over India</h1>
       <p class="promise">No spam, no middlemen, no traders. Only verified manufacturers.</p>
-      <p class="about">Snaplogo is a powerful AI agent that helps you find the right manufacturer.</p>
+      <p class="about">Snaplogo AI reads your brief and shortlists verified box makers for you.</p>
       <p class="small muted" id="failed" hidden></p>
     </section>
     <div class="dock">
@@ -60,8 +60,12 @@
       </form>
     </div>
     <section class="starters" id="starters">
+      <div class="seg" id="homeTabs" role="group" aria-label="Start with">
+        <button type="button" data-act="htab" data-v="examples" aria-pressed="true">Examples</button>
+        <button type="button" data-act="htab" data-v="upload" aria-pressed="false">Upload a design</button>
+      </div>
       <div class="hint">
-        <p>Try one of these, or describe your box above</p>
+        <p id="hintText">Try one of these, or describe your box above</p>
         <div class="follow tries" id="tries" aria-label="Examples to try"></div>
       </div>
       <ol class="makers cards" id="peek" aria-label="Manufacturers"></ol>

@@ -652,7 +652,18 @@ const TRIES = ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '1,000 matte 
 function rowsFor(kind) {
   peek = kind;
   $('peek').innerHTML = '';
-  $('tries').innerHTML = TRIES.map(x => follow('try', x, x)).join('');
+  homeTab('examples');
+}
+/* the two ways in: the examples, or a picture or design of the box */
+function homeTab(v) {
+  document.querySelectorAll('#homeTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+  if (v === 'upload') {
+    $('hintText').textContent = 'Add a picture, design or video of the box, and we’ll read it.';
+    $('tries').innerHTML = follow('upload', '', '+ Upload a picture or design');
+  } else {
+    $('hintText').textContent = 'Try one of these, or describe your box above';
+    $('tries').innerHTML = TRIES.map(x => follow('try', x, x)).join('');
+  }
 }
 
 /* ---------- what they need ---------- */
@@ -829,6 +840,7 @@ const ACT = {
   try: v => hear(v),
   tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again
   upload: () => $('upload').click(),
+  htab: v => homeTab(v),
   dropFile: v => { pendingFiles = pendingFiles.filter((_, i) => i !== +v); drawPending(); },
   more: () => { shown += MAX_SHOWN; drawList(); },
   profile: v => showProfile(+v),
