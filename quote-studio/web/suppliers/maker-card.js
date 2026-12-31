@@ -2,7 +2,7 @@
    maker matched, the contact button and the profile link); the card shows what the listing states, and nothing else. */
 import { esc } from '/shared/util.js';
 import { fmt } from '/find/model.js';
-import { nameLink, MAKES, SHOWN } from '/find/card.js';
+import { MAKES, SHOWN } from '/find/card.js';
 
 const STD_CERT = /\b(ISO|FSC|FSSAI|BRC|SEDEX|BIS|GMP|Halal)\b/i;
 export const large = p => /=w320-h320-c$/.test(p.small || '') ? p.small.replace(/=w320-h320-c$/, '=w720-h360-c-rw-l70')
@@ -55,7 +55,7 @@ export function makerCard({ m, moq = null, kind = '', types = [], why = '', cont
   const media = photos.length >= 2 ? `<div class="strip">${photos.slice(0, 3).map(q => pic(q)).join('')}</div>` : photos.length ? pic(photos[0], 'cover') : '';
   return `<li>${media}
     <div class="cbody">
-      <div class="ctop"><div><b>${nameLink(m)}</b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div></div>
+      <div class="ctop"><div><b><button type="button" class="mname" data-act="profile" data-v="${m.id}">${esc(m.name)}</button></b><span class="sub">${esc([m.area, m.city].filter(Boolean).join(' · '))}</span></div></div>
       ${kpis.length ? `<dl class="kpis n${kpis.length}">${kpis.map(([l, v, n]) => `<div><dt>${l}</dt><dd>${esc(v).replace('★', '<b class="star">★</b>')}${n ? ` <i>${esc(n)}</i>` : ''}</dd></div>`).join('')}</dl>` : ''}
       ${types.length ? `<div class="cats">${types.slice(0, SHOWN).map(t => `<span>${MAKES(t)}</span>`).join('')}${types.length > SHOWN ? `<span>+${types.length - SHOWN}</span>` : ''}</div>` : ''}
       ${about ? `<p class="about">${esc(about)}</p>` : ''}
