@@ -17,34 +17,46 @@
 </header>
 <main class="pj">
   <h1 id="pjTitle">New project</h1>
-  <p class="pj-lead">Pick the packaging you are looking for. The questions change to suit it.</p>
+  <p class="pj-lead">Tell us what you need, step by step. Save it, and it is ready to send to any maker.</p>
 
-  <section class="pj-sec">
-    <h2>Packaging type</h2>
-    <div class="seg" id="kinds"></div>
-    <label class="pj-other" id="otherWrap" hidden>
-      <span>Which packaging</span>
-      <input type="text" id="other" maxlength="60" placeholder="e.g. tubs, sachets, cups">
-    </label>
-  </section>
+  <ol class="pj-steps">
+    <li class="pj-step">
+      <header><span class="pj-num">1</span><h2>Packaging</h2></header>
+      <div class="seg" id="kinds"></div>
+      <label class="pj-other" id="otherWrap" hidden>
+        <span>Which packaging</span>
+        <input type="text" id="other" maxlength="60" placeholder="e.g. tubs, sachets, cups">
+      </label>
+    </li>
 
-  <section class="pj-sec" id="fields" aria-live="polite"></section>
+    <li class="pj-step">
+      <header><span class="pj-num">2</span><h2>Details</h2></header>
+      <div id="fields" aria-live="polite"></div>
+    </li>
 
-  <section class="pj-sec">
-    <h2>Design, picture or file</h2>
-    <label class="btn ghost sm pj-pick">
-      <input type="file" id="files" multiple accept="application/pdf,image/*,video/*">
-      <span>+ Add files</span>
-    </label>
-    <ul class="pj-files" id="fileList"></ul>
-    <p class="pj-hint" id="fileHint">Up to 4 files, 18 MB each. They go with the project and to the maker on WhatsApp.</p>
-  </section>
-
-  <div class="pj-foot">
-    <p class="pj-hint" id="hint"></p>
-    <button type="button" class="btn" id="save" disabled>Add project</button>
-  </div>
+    <li class="pj-step">
+      <header><span class="pj-num">3</span><h2>Design or files <em>optional</em></h2></header>
+      <label class="pj-drop" id="drop">
+        <input type="file" id="files" multiple accept="application/pdf,image/*,video/*">
+        <b>Choose files</b>
+        <span>or drop them here</span>
+        <small id="fileHint">Up to 4 files, 18 MB each. They go with the project to the maker.</small>
+      </label>
+      <ul class="pj-files" id="fileList"></ul>
+    </li>
+  </ol>
 </main>
+
+<footer class="pj-bar">
+  <p class="pj-status" id="status" aria-live="polite"></p>
+  <div class="pj-actions">
+    <button type="button" class="btn" id="save" disabled>Save project</button>
+    <div class="pj-done" id="done" hidden>
+      <a class="btn" href="/suppliers/">Back to makers</a>
+      <a class="btn ghost" href="/project/">Add another</a>
+    </div>
+  </div>
+</footer>
 <script type="module" src="/suppliers/project.js"></script>
 </body>
 </html>

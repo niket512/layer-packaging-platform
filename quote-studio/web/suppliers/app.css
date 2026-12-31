@@ -184,7 +184,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .ask-h { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 14px 16px; border-bottom: 1px solid var(--line); }
 .ask-h b { display: block; line-height: 1.3; }
 .ask-h .x { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--soft); }
-.ask-body { overflow-y: auto; padding: 14px 16px 18px; display: grid; gap: 14px; min-height: 0; align-content: start; }
+.ask-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 16px 18px; display: grid; gap: 14px; min-height: 0; align-content: start; }
 .ask-q > span { display: block; font-size: 12px; font-weight: 700; color: var(--mid); margin-bottom: 5px; }
 .ask-q input[type=number], .ask-q input[type=text], .ask-q select, .ask-q textarea { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 16px; padding: 7px 10px; max-width: 100%; }
 .ask-q input[type=text] { width: 100%; box-sizing: border-box; }
@@ -408,4 +408,31 @@ header.phead { display: grid; }   /* the general .makers header rule is flex; th
   .pleft .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .pleft .facts > div, .pleft .facts > div:first-child { border: 1px solid var(--line-strong); border-top: 1px solid var(--line-strong); border-radius: 12px; padding: 12px; }
   .caps > div { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+}
+
+/* WhatsApp sheet: the message comes from a saved project or from the box questions. The switch sits on top. */
+.ask-body .mode { margin: 0 0 14px; }
+.ask-body .mode .seg { display: grid; grid-template-columns: 1fr 1fr; width: 100%; justify-self: stretch; }
+.ask-body .mode .seg button { padding: 8px 10px; font-weight: 600; text-align: center; }
+.saved-list { display: grid; gap: 8px; }
+.proj-card { position: relative; display: grid; gap: 3px; width: 100%; box-sizing: border-box; text-align: left; padding: 12px 40px 12px 14px; border: 1px solid var(--line-strong); border-radius: 14px; background: var(--panel); color: var(--ink); cursor: pointer; transition: border-color .15s, background .15s, transform .12s, box-shadow .15s; }
+.proj-card:hover { border-color: var(--ink); }
+.proj-card:active { transform: scale(.985); }
+.proj-card:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.proj-card b { font-size: 14.5px; line-height: 1.3; }
+.proj-card span { font-size: 13px; color: var(--mid); line-height: 1.4; }
+.proj-card small { font-size: 12px; color: var(--faint); }
+.proj-card i { position: absolute; right: 12px; top: 50%; width: 22px; height: 22px; margin-top: -11px; border-radius: 50%; background: var(--accent); color: var(--on-accent); font-style: normal; font-size: 12px; font-weight: 800; display: grid; place-items: center; opacity: 0; transform: scale(.5); transition: opacity .15s, transform .18s; }
+.proj-card[aria-pressed="true"] { border: 1.5px solid var(--ink); background: var(--cream); box-shadow: 0 0 0 3px rgba(255, 201, 40, .25); }
+.proj-card[aria-pressed="true"] i { opacity: 1; transform: none; }
+.more-link { display: inline-block; margin-top: 10px; color: var(--accent-ink); font-weight: 700; font-size: 13.5px; text-decoration: none; }
+.more-link:hover { text-decoration: underline; }
+.ask-f .btn:disabled { opacity: .4; cursor: not-allowed; }
+.ask-f .small.muted { text-align: center; margin: 0; }
+/* switching source fades the body in once; a re-render of the same source does not animate */
+.ask-body.swap > * { animation: ask-in .2s ease-out both; }
+@keyframes ask-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .ask-body.swap > * { animation: none; }
+  .proj-card, .proj-card i { transition: none; }
 }
