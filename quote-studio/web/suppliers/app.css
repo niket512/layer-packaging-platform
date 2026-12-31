@@ -216,7 +216,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 /* city filter above the list, with counts */
 .cities { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; }
 .cities:empty { display: none; }
-.cities select { border: 1px solid var(--line); border-radius: 999px; background: var(--panel); padding: 6px 12px; font-size: 14px; color: var(--ink); max-width: 100%; }
+.citybox { display: flex; flex-direction: column; gap: 4px; max-width: 280px; width: 100%; font-size: 13px; font-weight: 600; color: var(--ink); }
+.citybox select { width: 100%; border: 1px solid var(--line); border-radius: var(--radius, 8px); background: var(--panel); padding: 8px 12px; font-size: 14px; font-weight: 400; color: var(--ink); }
 /* the depth line under a list card */
 /* the profile keeps its name and main actions in view while it scrolls */
 
@@ -307,12 +308,19 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .how { margin: 6px 0; font-size: 12.5px; color: var(--mid); }
 .how summary { cursor: pointer; color: var(--mid); text-decoration: underline; text-underline-offset: 2px; }
 .how[open] summary { margin-bottom: 4px; }
-#queries { align-items: center; margin: 0 0 4px; }
-#queries::before { content: 'Searching for'; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint); }
-#queries button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); padding: 4px 12px; font-size: 13px; color: var(--mid); text-align: left; }
-#queries button[aria-pressed="true"] { border-color: var(--ink); background: var(--soft); color: var(--ink); font-weight: 600; }
-#queries button > span:last-child { color: var(--faint); font-weight: 400; font-variant-numeric: tabular-nums; }
-#queries button img { width: 22px; height: 22px; border-radius: 4px; object-fit: cover; flex: none; }
+/* the angles you can pick: a list of boxes, each with its reason and a count */
+#queries { display: flex; flex-direction: column; margin: 0 0 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); overflow: hidden; }
+#queries::before { content: none; }
+#queries button { display: flex; align-items: center; gap: 12px; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); background: transparent; padding: 10px 14px; font-size: 14px; color: var(--ink); text-align: left; }
+#queries button:last-child { border-bottom: 0; }
+#queries button:hover { background: var(--soft); }
+#queries .qdot { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--mid); flex: none; }
+#queries button[aria-pressed="true"] .qdot { border-color: var(--ink); box-shadow: inset 0 0 0 3px var(--panel); background: var(--ink); }
+#queries .qt { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+#queries .qt b { font-weight: 600; }
+#queries .qt small { font-size: 13px; color: var(--mid); font-weight: 400; margin-top: 1px; }
+#queries .qn { font-size: 13px; color: var(--mid); font-variant-numeric: tabular-nums; flex: none; }
+#queries button img { width: 26px; height: 26px; border-radius: 4px; object-fit: cover; flex: none; }
 .pending { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--mid); }
 .pending[hidden] { display: none; }
 .pending span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--ink); }
@@ -391,9 +399,9 @@ header.phead { display: grid; }   /* the general .makers header rule is flex; th
 .earlier[open] summary { margin-bottom: 8px; }
 
 /* the selected state is the accent everywhere; the unselected state stays quiet */
-#queries button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); color: var(--ink); }
-#queries button[aria-pressed="true"] > span:last-child { color: var(--accent-ink); }
-#queries::before { color: var(--mid); }
+#queries button[aria-pressed="true"] { background: var(--tint); }
+#queries button[aria-pressed="true"] .qn { color: var(--accent-ink); }
+#queries button[aria-pressed="true"] .qdot { border-color: var(--accent); box-shadow: inset 0 0 0 3px var(--tint); background: var(--accent); }
 .whats-opts button[aria-pressed="true"], .whats-opts button:hover { border-color: var(--accent); }
 :focus-visible { outline-color: var(--accent); }
 

@@ -169,15 +169,18 @@ function closestRows(anyCity, qs = picked()) {
 const searchTexts = () => { const t = lastTyped(); return t.understood?.queries?.length ? t.understood.queries : [t.media && t.what ? t.what : t.you]; };
 /* which kind a short query is for, from how the server writes it */
 const kindOfQuery = q => /pouch/i.test(q) ? 'pouch' : /rigid/i.test(q) ? 'rigid' : /corrugated/i.test(q) ? 'corrugated' : /carton/i.test(q) ? 'carton' : null;
+// what each kind of box is for, in the words a buyer reads (the box type, not any maker's claim)
+const KIND_LABEL = { corrugated: ['Corrugated carton', 'For large or heavy items'], carton: ['Printed folding carton', 'For lightweight items with full-colour print'], rigid: ['Rigid box', 'For gifts and premium packs'], pouch: ['Pouch', 'For light, flexible packs'] };
 const drawQueries = () => {
   const el = $('queries');
   if (!el) return;
   const qs = wordsOnly() && semanticQ && semanticQ.key === briefText() ? searchTexts() : [];
   el.innerHTML = qs.length > 1 ? qs.map(q => {
-    const rows = closestRows(true, [q]), kind = kindOfQuery(q);
+    const rows = closestRows(true, [q]), kind = kindOfQuery(q), label = KIND_LABEL[kind] || [q, ''];
     const ph = kind && rows.map(r => leadPhoto(r.m, kind)).find(Boolean);     // the first close maker with a picture
     const thumb = ph ? `<img src="${esc(ph.small || ph.url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
-    return `<button type="button" data-act="query" data-v="${esc(q)}" aria-pressed="${picked().includes(q)}">${thumb}<span class="qt">${esc(q)}</span> <span>${rows.length}</span></button>`;
+    const n = rows.length >= MAX_SHOWN ? `${MAX_SHOWN}+` : rows.length;
+    return `<button type="button" data-act="query" data-v="${esc(q)}" aria-pressed="${picked().includes(q)}"><span class="qdot" aria-hidden="true"></span>${thumb}<span class="qt"><b>${esc(label[0])}</b>${label[1] ? `<small>${esc(label[1])}</small>` : ''}</span><span class="qn">${n}</span></button>`;
   }).join('') : '';
 };
 const DEBUG = new URLSearchParams(location.search).has('debug');   // the internal lines show only with ?debug=1
@@ -260,8 +263,8 @@ function drawCities(kind) {
   const el = $('cities');
   if (!el) return;
   const all = matching(kind, true, true);                  // the counts are the whole list, not the 50 shown
-  el.innerHTML = `<select id="citypick" aria-label="City">${[['', 'All cities', all.length], ...CITIES.map(c => [c, c, all.filter(({ m }) => m.city === c).length])]
-    .map(([v, label, n]) => `<option value="${esc(v)}"${cityFilter === v ? ' selected' : ''}>${esc(label)} (${n})</option>`).join('')}</select>`;
+  el.innerHTML = `<label class="citybox"><span>City</span><select id="citypick">${[['', 'All cities', all.length], ...CITIES.map(c => [c, c, all.filter(({ m }) => m.city === c).length])]
+    .map(([v, label, n]) => `<option value="${esc(v)}"${cityFilter === v ? ' selected' : ''}>${esc(label)} (${n})</option>`).join('')}</select></label>`;
 }
 function drawList() {
   if (!$('list')) return;
