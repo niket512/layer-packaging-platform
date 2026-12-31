@@ -85,7 +85,7 @@ def _money_rows(rows, keys):
 
 def clean_phone(v):
     """The customer's WhatsApp number as digits with the country code (a 10-digit number gets 91); '' when blank.
-    10 to 13 digits, or a 400. Kept with the job only: it never goes to Snaplogo, the share page or the brand side."""
+    10 to 13 digits, or a 400. Kept with the job only: it never goes to Manlink, the share page or the brand side."""
     if v in (None, ""):
         return ""
     digits = re.sub(r"\D", "", str(v))
@@ -440,7 +440,7 @@ def share(mid, jid):
 
 
 def to_snaplogo(mid, jid, maker_name=None):
-    """Hand this lead to Snaplogo's inbox as a brief (source factory_lead). Only on the factory's tap; a second tap
+    """Hand this lead to Manlink's inbox as a brief (source factory_lead). Only on the factory's tap; a second tap
     returns the same brief. Kept out of the funnel (internal) since it is not a brand visit."""
     r = _get(mid, jid)
     d = r["data"]

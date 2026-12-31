@@ -690,7 +690,7 @@ def rules(text, level, b, H, shown, no):
 
 # ---------------------------------------------------------------- LLM
 
-SYSTEM = """You map what a brand types to options in Snaplogo's visual box studio. The brand can change anything \
+SYSTEM = """You map what a brand types to options in Manlink's visual box studio. The brand can change anything \
 from any step (family L1, design L2, material & size L3, look & order L4), or say what it is packing. You get every \
 option the factory makes (`shown`, ids grouped by step; `on_screen` is the current step), the ones it does not \
 (`not_offered`), the brand's current choices and its words (and maybe a photo).

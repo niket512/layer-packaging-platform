@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<title>Factories · Snaplogo admin</title>
+<title>Factories · Manlink admin</title>
 <link rel="stylesheet" href="/shared/base.css">
 <style>
   main { max-width: 1100px; margin: 0 auto; padding: 22px 20px 60px; }
@@ -116,7 +116,7 @@ const waTo = (phone, text) => `https://wa.me/${String(phone || '').replace(/\D/g
 function card(f) {
   const ws = abs(f.workspace_link), studio = abs(f.brand_link);
   const pw = fresh[f.id];
-  const invite = `Hi ${f.name}, this is your Snaplogo factory workspace: ${ws}\n`
+  const invite = `Hi ${f.name}, this is your Manlink factory workspace: ${ws}\n`
     + (pw ? `Password: ${pw}\nChange it after you sign in (Change password, top right).\n` : '')
     + 'Set your rates once and save. Brands then design boxes and see your price instantly, and you confirm each quote.';
   const pwNote = { 'changed by factory': 'Password set by the factory', starting: 'Starting password (not changed yet)', none: 'No password yet: reset to make one' }[f.password] || '';

@@ -96,13 +96,13 @@ export function renderOutputs(host, ctx, { form, result, adjustPct = 0, jobId = 
   }));
 
   const sendBtn = el('button', { class: 'mj-send', type: 'button', disabled: !priced, onclick: guard(async () => {
-    if (!confirm('Send this lead to Snaplogo? We find another factory for the customer. Only the box details and the lead message go; your price and rates stay with you.')) return;
+    if (!confirm('Send this lead to Manlink? We find another factory for the customer. Only the box details and the lead message go; your price and rates stay with you.')) return;
     if (!id) await save();
     const r = await ctx.req('POST', `${base(ctx)}/jobs/${id}/to-snaplogo`);
-    sendBtn.textContent = 'Sent to Snaplogo';
+    sendBtn.textContent = 'Sent to Manlink';
     sendBtn.disabled = true;
-    ctx.toast(r.already ? 'Already with Snaplogo' : 'Sent. Snaplogo will take it from here.');
-  }) }, "Can't take this job? Send it to Snaplogo");
+    ctx.toast(r.already ? 'Already with Manlink' : 'Sent. Manlink will take it from here.');
+  }) }, "Can't take this job? Send it to Manlink");
 
   host.replaceChildren(el('div', { class: 'mj-out' },
     pre,

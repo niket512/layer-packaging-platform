@@ -90,7 +90,7 @@ class Pricer:
         self.market = H.market.is_market(b)
         if self.market:                     # 22 Dec (market): options from the published factories' union, prices the lowest among them
             self.row, self.raw = None, None
-            self.meta = {"id": None, "name": "manufacturers on Snaplogo"}
+            self.meta = {"id": None, "name": "manufacturers on Manlink"}
             self.rc = H.market.union_card(H.db)
             self.cap = self.rc["capability"]
             self.eff, self.sug = H.spec.effective(b)

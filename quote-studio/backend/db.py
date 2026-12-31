@@ -159,7 +159,7 @@ def _m5(c):
 
 
 def _m6(c):
-    """17 Dec (FACTORY_SCREEN_MATRIX F1): a factory's saved draft: what it typed, kept on Snaplogo without publishing, so the
+    """17 Dec (FACTORY_SCREEN_MATRIX F1): a factory's saved draft: what it typed, kept on Manlink without publishing, so the
     same link opens where it stopped on any device. One per factory; brands never see it."""
     c.execute("""create table if not exists maker_drafts (
         maker_id text primary key, data text not null, saved_at int)""")

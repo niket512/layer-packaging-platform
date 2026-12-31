@@ -124,7 +124,7 @@ export async function renderBoard(host, ctx) {
     (() => {                           // say straight away when the size won't go through this factory's machines
       const e = ctx.brief.estimate || {};
       const big = e.ready && !e.can_make && (e.reasons || []).some(r => /larger than/i.test(r));
-      return big ? el('div', { class: 'why warn' }, (ctx.market ? 'Too big for the manufacturers on Snaplogo. Try smaller.' : `Too big for ${ctx.brief.maker?.name || 'the factory'}'s machines. Try smaller.`)) : null;
+      return big ? el('div', { class: 'why warn' }, (ctx.market ? 'Too big for the manufacturers on Manlink. Try smaller.' : `Too big for ${ctx.brief.maker?.name || 'the factory'}'s machines. Try smaller.`)) : null;
     })());
 
   // quantity is chosen on Review now (founder, 6 Dec): no "How many boxes" row here

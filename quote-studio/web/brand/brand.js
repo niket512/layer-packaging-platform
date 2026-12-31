@@ -391,10 +391,10 @@ const MATERIAL_LABEL = { corrugated: 'Corrugated', carton: 'Mono carton', rigid:
 // the top bar is the factory's own: its logo (set in admin) and name; its initials where it has no logo yet
 const initials = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('');
 function drawFactoryHead() {
-  if (MARKET) {                                    // 22 Dec: market: Snaplogo only, no factory logo, rating or GSTIN
+  if (MARKET) {                                    // 22 Dec: market: Manlink only, no factory logo, rating or GSTIN
     $('fmark').replaceChildren(el('span', {}, 'S')); $('fmark').classList.remove('img');
-    $('fname').textContent = 'Snaplogo';
-    document.querySelector('.top .logo')?.setAttribute('aria-label', 'Snaplogo box studio');
+    $('fname').textContent = 'Manlink';
+    document.querySelector('.top .logo')?.setAttribute('aria-label', 'Manlink box studio');
     return;
   }
   const m = S.makers.find(x => x.id === S.maker) || (LINK ? LINK : null);
@@ -406,7 +406,7 @@ function drawFactoryHead() {
   drawFactoryInfo(m);
 }
 
-// Beside the name: where the factory is, its Google rating (entered by Snaplogo's admin) and its GSTIN, each only
+// Beside the name: where the factory is, its Google rating (entered by Manlink's admin) and its GSTIN, each only
 // when saved. Inline on wide screens; below 1100 px a "★ 4.6 · Peenya ▾" summary opens them in a small panel.
 function drawFactoryInfo(m) {
   $('finfo')?.remove();
@@ -1312,7 +1312,7 @@ function designsView(des, fam, key) {
   ];
   // 20 Dec (phone bug): "Closest below" only when something is below; nothing at all says so plainly
   if (!des.fits.length) out.push(el('div', { class: 'empty' }, des.less.length ? 'None fits every filter. Closest below.'
-    : `${MARKET ? 'No manufacturer on Snaplogo' : (S.brief?.maker?.name || 'This factory')} makes no box like this yet. Try another box type or material.`));
+    : `${MARKET ? 'No manufacturer on Manlink' : (S.brief?.maker?.name || 'This factory')} makes no box like this yet. Try another box type or material.`));
   if (des.less.length) {
     const open = S.showLess || !des.fits.length;
     out.push(el('button', { type: 'button', class: 'linkbtn', 'aria-expanded': open, onclick: () => { S.showLess = !S.showLess; renderLevel(); } },
@@ -1626,7 +1626,7 @@ function renderQuotes(b) {
   host.replaceChildren();
   const list = b.quotes.length ? b.quotes : (b.estimate.quotes || []);
   if (!list.length) {
-    host.append(el('div', { class: 'empty' }, b.missing.length ? 'Pick a design to see the price.' : `${MARKET ? 'No manufacturer on Snaplogo' : (b.maker?.name || 'This factory')} can't make this exact box. Change the design or board.`));
+    host.append(el('div', { class: 'empty' }, b.missing.length ? 'Pick a design to see the price.' : `${MARKET ? 'No manufacturer on Manlink' : (b.maker?.name || 'This factory')} can't make this exact box. Change the design or board.`));
     return;
   }
   if (!b.quotes.length) host.append(el('p', { class: 'muted small' }, 'The factory\'s own price. Send it and they confirm within 6 hours.'));
@@ -1700,7 +1700,7 @@ function renderEstimate(b = S.brief) {
     return;
   }
   if (!e.can_make) {
-    host.append(el('div', {}, el('div', { class: 'need' }, `${MARKET ? 'No manufacturer on Snaplogo' : (b.maker?.name || 'This factory')} can't make this exact box`),
+    host.append(el('div', {}, el('div', { class: 'need' }, `${MARKET ? 'No manufacturer on Manlink' : (b.maker?.name || 'This factory')} can't make this exact box`),
       el('div', { class: 'sub' }, (e.reasons || []).join(' · '))));
     return;
   }
@@ -1776,7 +1776,7 @@ function renderBar() {
       el('div', { class: 'mprice' }, el('span', { class: 'mfrom' }, 'From'), el('b', { class: 'num' }, inr(e.landed_min, 2)), el('span', { class: 'small muted' }, 'a box')),
       mThumb(),
       el('button', { type: 'button', class: 'btn msend', disabled: st.disabled || !st.send ? true : null, onclick: () => st.send?.(), onpointerdown: ev => ev.preventDefault() },
-        st.busy ? 'Sending…' : st.sent ? 'Sent ✓' : st.none ? 'Send to Snaplogo' : `Request quotes (${st.n || 0})`)));
+        st.busy ? 'Sending…' : st.sent ? 'Sent ✓' : st.none ? 'Send to Manlink' : `Request quotes (${st.n || 0})`)));
     return;
   }
   if (onReview) {

@@ -106,7 +106,7 @@ def page(token):
   {f'<section class="card"><h2>Logo and pictures</h2><div>{gallery}</div></section>' if gallery else ''}
   {f'<section class="card"><h2>Artwork files</h2><ul>{files}</ul></section>' if files else ''}
   {f'<section class="card"><h2>Order and studio price</h2><dl class="kv">{pl}</dl><p class="note">The price '
-   f'Snaplogo Quote Studio showed the brand from your rate card. Please confirm it on WhatsApp.</p></section>'
+   f'Manlink Quote Studio showed the brand from your rate card. Please confirm it on WhatsApp.</p></section>'
    if pl else ''}
 </main><script src="/q/q.js" defer></script></body></html>"""
     return 200, (head + body).encode()

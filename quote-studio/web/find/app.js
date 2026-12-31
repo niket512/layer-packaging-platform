@@ -375,7 +375,7 @@ function quotesOf(ask) {                                  // undefined while we 
   return quotes.get(key);
 }
 let shown = new Map();                                    // the quotes on screen, by maker
-const BASIS = { factory: 'Their own rates', snaplogo: 'Snaplogo rates, they confirm' };
+const BASIS = { factory: 'Their own rates', snaplogo: 'Manlink rates, they confirm' };
 const rupees = v => v < 100 ? `₹${v.toFixed(2)}` : `₹${fmt(v)}`;
 const quoteTag = (p, n) => `<div class="quote"><span class="cap">Instant quote</span><b>${rupees(p.per_box)} <small>a box, all-in</small></b>
   <p>₹${fmt(p.order)} for ${fmt(n)} boxes + ${p.gst_pct}% GST</p>
@@ -954,7 +954,7 @@ function factoryPage() {
       <div class="acts">${btn('showDie', 'Show dieline', 'ghost')}${acts || btn('brand', 'Back to the brand', 'ghost')}</div></div>
     ${chosen ? `<div class="card"><div class="card-h"><b>Messages</b></div>${talk.length ? talk.map(e => `<p><b>${e.t === 'you' ? 'Brand' : 'You'}:</b> ${esc(e.text)}</p>`).join('') : '<p class="muted">No messages yet.</p>'}
       <div class="reply"><input id="reply" aria-label="Reply to the brand" placeholder="Reply to the brand">${btn('mReply', 'Send', 'sm')}</div></div>` : ''}
-    <p class="small muted">Snaplogo’s own factory is not in this marketplace, so it never competes for your requests.</p></div>`;
+    <p class="small muted">Manlink’s own factory is not in this marketplace, so it never competes for your requests.</p></div>`;
 }
 
 /* ---------- the box: 3D, dieline and every variable ---------- */
@@ -1038,14 +1038,14 @@ const titleOf = s => s.phase === 'ask' ? 'New box' : s.phase === 'browse' ? `${K
 
 function renderRail() {
   const list = orders.map(o => ({ id: o.id, s: o.id === current ? S : o.state })).filter(o => o.s && o.s.phase !== 'ask').reverse();
-  $('rail').innerHTML = `<span class="brand">snaplogo<i></i></span><button type="button" class="new" data-act="newBox">+ New box</button><h4>Your boxes</h4>
+  $('rail').innerHTML = `<span class="brand">manlink<i></i></span><button type="button" class="new" data-act="newBox">+ New box</button><h4>Your boxes</h4>
     ${list.length ? list.map(o => `<button type="button" class="order" data-act="open" data-v="${o.id}" aria-current="${o.id === current}">
       <b>${esc(titleOf(o.s))}</b><span>${statusOf(o.s)}</span>${yourTurn(o.s) ? '<i title="Your turn"></i>' : ''}</button>`).join('') : '<p class="small muted" style="padding:0 8px">Nothing yet.</p>'}`;
 }
 function renderTop() {
   const asking = S.phase === 'ask';
   if (asking) {
-    $('top').innerHTML = `<span class="brand">snaplogo<i></i></span>
+    $('top').innerHTML = `<span class="brand">manlink<i></i></span>
       <button type="button" class="icon-btn menu" data-act="rail">Your boxes</button>`;
     return;
   }
@@ -1055,7 +1055,7 @@ function renderTop() {
 }
 function threadHTML() {
   if (S.phase === 'ask') return `<div class="hero">${DEMO ? '<h1>What are you packing?</h1><p>I engineer the board and find factories that can make it. You pick the design.</p>'
-    : '<div class="ask-line"><span class="agent" aria-hidden="true"><i>✦</i>Snaplogo AI</span><h1>Discover manufacturers with AI and get instant quotes</h1></div>'}</div>`;
+    : '<div class="ask-line"><span class="agent" aria-hidden="true"><i>✦</i>Manlink AI</span><h1>Discover manufacturers with AI and get instant quotes</h1></div>'}</div>`;
   if (S.view === 'maker' && S.asks.length) return factoryPage();
   const stop = working() ? S.thread.findIndex(e => e.t === 'rec') : -1;           // the answer follows the work
   const list = stop < 0 ? [...S.thread] : S.thread.slice(0, stop);

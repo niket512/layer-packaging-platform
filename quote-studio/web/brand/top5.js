@@ -4,12 +4,12 @@
 import { tellParent, track } from './track.js';
 const fmtN = n => Number(n).toLocaleString('en-IN');
 const place = m => [...new Set([m?.area, m?.city].filter(Boolean))].join(', ');
-const BASIS = { factory: 'Factory’s own rates', snaplogo: 'Snaplogo rates, factory confirms' };
+const BASIS = { factory: 'Factory’s own rates', snaplogo: 'Manlink rates, factory confirms' };
 
 // kept across Review's redraws (a quantity or pick change redraws the step and asks /top again)
 const ticks = {};          // brief id -> { set: Set of maker ids, touched: bool }
 const sentTo = {};         // brief id -> [{ id, name }] already sent from this page
-const sentNone = {};       // brief id -> true once sent to the Snaplogo team (no manufacturer ticked)
+const sentNone = {};       // brief id -> true once sent to the Manlink team (no manufacturer ticked)
 const stateFor = {};       // brief id -> the state chip picked ('ALL' or a code); 22 Dec (user): a state filter
 
 export function renderTop(ctx, { id, commitTyped, typed } = {}) {
@@ -40,7 +40,7 @@ export function renderTop(ctx, { id, commitTyped, typed } = {}) {
     const cards = (top.cards || []).slice(0, 5);
     const body = [];
     const banner = () => (sent.length || sentNone[id]) ? el('p', { class: 'tp-sent', role: 'status' },
-      sentNone[id] ? 'Sent to the Snaplogo team. We’ll find a factory and keep you posted on WhatsApp.'
+      sentNone[id] ? 'Sent to the Manlink team. We’ll find a factory and keep you posted on WhatsApp.'
         : `Sent to ${sent.length} manufacturer${sent.length > 1 ? 's' : ''}: ${sent.map(s => s.name).join(', ')}. They’ll confirm their prices; we’ll keep you posted on WhatsApp.`) : null;
 
     if (!top.ready) {
@@ -52,8 +52,8 @@ export function renderTop(ctx, { id, commitTyped, typed } = {}) {
 
     if (!cards.length) {
       const already = !!sentNone[id];
-      const msg = el('p', { class: 'tp-none' }, top.message || 'No manufacturer on Snaplogo makes this yet. Send it to us: we\u2019ll find a factory.');
-      const btn = el('button', { type: 'button', class: 'btn lg tp-go', disabled: already ? true : null }, already ? 'Sent to Snaplogo \u2713' : 'Send it to Snaplogo');
+      const msg = el('p', { class: 'tp-none' }, top.message || 'No manufacturer on Manlink makes this yet. Send it to us: we\u2019ll find a factory.');
+      const btn = el('button', { type: 'button', class: 'btn lg tp-go', disabled: already ? true : null }, already ? 'Sent to Manlink \u2713' : 'Send it to Manlink');
       btn.addEventListener('click', () => submit([], btn, () => { sentNone[id] = true; ctx.toast('Sent. We\u2019ll find a factory and keep you posted.'); }));
       list.replaceChildren(...[banner(), msg, el('div', { class: 'tp-act' }, btn)].filter(Boolean));
       bar({ disabled: already, n: 0, none: true, sent: already, send: () => btn.click() });
@@ -123,7 +123,7 @@ export function renderTop(ctx, { id, commitTyped, typed } = {}) {
   }).catch(err => { list.replaceChildren(el('div', { class: 'error-box' }, err.message)); bar({ disabled: true, n: 0, send: null }); });
   load();
 
-  // one submit for the list and for "send it to Snaplogo" ({makers: []}); the server's "sent" names who got it
+  // one submit for the list and for "send it to Manlink" ({makers: []}); the server's "sent" names who got it
   async function submit(ids, btn, remember) {
     const prev = btn.textContent;
     btn.disabled = true; btn.textContent = 'Sending…';

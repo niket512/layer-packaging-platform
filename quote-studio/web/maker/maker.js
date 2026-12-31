@@ -1,5 +1,5 @@
 // Factory workspace: Factory & capability (slow-changing) and Quotation (fast-changing rates), both autosaved
-// in this browser and published to Snaplogo; box designs and dies the factory holds; quote a job (with calibration);
+// in this browser and published to Manlink; box designs and dies the factory holds; quote a job (with calibration);
 // the quote-request inbox and review.
 import '../shared/admin.js';               // admin key on every API call (ADMIN_KEY)
 import { api } from '../shared/api.js';
@@ -195,7 +195,7 @@ function changePassword() {
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { err.textContent = d.error || 'Could not change the password'; return; }
       dlg.close(); toast('Password changed. Other devices are signed out.');
-    } catch { err.textContent = 'Cannot reach Snaplogo'; }
+    } catch { err.textContent = 'Cannot reach Manlink'; }
   });
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);
@@ -279,7 +279,7 @@ async function loadMaker(id) {
   store('snaplogo.maker.current', id);
   S.server = await api.maker(id);
   let local = store(draftKey());
-  const sd = S.server.draft;                               // 17 Dec (F1): a draft saved on Snaplogo, newer than this browser's own copy
+  const sd = S.server.draft;                               // 17 Dec (F1): a draft saved on Manlink, newer than this browser's own copy
   if (sd && sd.data && (!local || !local.data || (local.saved_at || 0) < (sd.saved_at || 0) * 1000)) local = { data: sd.data, saved_at: (sd.saved_at || 0) * 1000 };
   S.draft = local && local.data ? local.data : clone(S.server.data);
   for (const p of Object.keys(RIGID_TICK_DEFAULTS)) {   // a draft saved before rigid existed: take the server's ticks
@@ -2832,7 +2832,7 @@ function uploadControl(label = 'Upload a PDF of your designs') {
       try {
         const body = await readFile(file);
         applyMaker(await req('POST', `/api/makers/${S.id}/files`, body));
-        toast('Uploaded. Snaplogo maps these to designs for you within a day.');
+        toast('Uploaded. Manlink maps these to designs for you within a day.');
         render();
       } catch (err) { toast(err.status === 404 ? 'Uploads are not open yet.' : err.message); if (err.status === 404) { S.makerApi = false; render(); } }
     } });
@@ -2843,7 +2843,7 @@ function uploadedFiles() {
   const files = S.draft.capability?.design_files || [];
   if (!files.length) return null;
   return el('div', { class: 'files' },
-    el('div', { class: 'muted small' }, 'Snaplogo maps these to designs for you within a day.'),
+    el('div', { class: 'muted small' }, 'Manlink maps these to designs for you within a day.'),
     el('ul', {}, files.map(f => el('li', {},
       f.url ? el('a', { href: f.url, target: '_blank', rel: 'noopener' }, f.name || 'File') : el('span', {}, f.name || 'File'),
       el('span', { class: 'muted small' }, f.at ? ago(f.at) : ''),
@@ -2902,11 +2902,11 @@ function designsView() {
     setDesigns(sel, mat);
     refresh();
   };
-  const pub = el('button', { type: 'button', class: 'btn', onclick: publish }, 'Publish to Snaplogo');
+  const pub = el('button', { type: 'button', class: 'btn', onclick: publish }, 'Publish to Manlink');
   const wrap = el('div', { class: 'dview' },
     el('button', { type: 'button', class: 'btn ghost sm', onclick: () => go('factory', back) }, '← Factory & capability'),
     el('h1', { style: { marginTop: '8px' } }, MAT_TITLE[mat]),
-    el('p', { class: 'lead' }, 'Tick every design you make. Brands only see the designs you tick. Rather not go through them? Upload a PDF of your boxes and Snaplogo maps them for you within a day.'),
+    el('p', { class: 'lead' }, 'Tick every design you make. Brands only see the designs you tick. Rather not go through them? Upload a PDF of your boxes and Manlink maps them for you within a day.'),
     designsChosen(mat) ? null : el('div', { class: 'readiness', style: { marginBottom: '12px' } },
       mat === 'rigid' ? 'All rigid designs are ticked until you change one. Change anything to save your own list.'
         : 'Preselected from the box styles you set up earlier. Change anything to save your own list.'),
@@ -2940,7 +2940,7 @@ function designsView() {
       el('div', { class: 'dgrid' }, cards)));
   }
   wrap.append(el('section', { class: 'panel-card famsec' }, el('h2', {}, 'Or send us your designs'),
-    el('p', { class: 'muted small' }, 'A PDF or photos of the boxes you make. Snaplogo maps these to designs for you within a day.'),
+    el('p', { class: 'muted small' }, 'A PDF or photos of the boxes you make. Manlink maps these to designs for you within a day.'),
     S.makerApi === false ? el('p', { class: 'muted small' }, 'Uploads are not open yet.') : uploadControl(), uploadedFiles()));
   wrap.append(el('div', { class: 'savebar sticky' }, total,
     el('button', { type: 'button', class: 'btn line', onclick: () => go('factory', back) }, 'Done'), pub));
@@ -4865,11 +4865,11 @@ function savebar(view) {
     el('button', { type: 'button', class: 'btn ghost sm' + (isDirty() ? '' : ' hidden'), 'data-discard': '1', onclick: discard,
       'aria-label': 'Discard changes', title: 'Discard changes' },
       el('span', { class: 'dicon', 'aria-hidden': 'true' }, '↺'), el('span', { class: 'dtext' }, 'Reset')),
-    el('button', { type: 'button', class: 'btn line', 'data-savedraft': '1', onclick: saveDraftServer, title: 'Keep what you typed on Snaplogo, without publishing. Open this link later to carry on.' }, 'Save draft'),
+    el('button', { type: 'button', class: 'btn line', 'data-savedraft': '1', onclick: saveDraftServer, title: 'Keep what you typed on Manlink, without publishing. Open this link later to carry on.' }, 'Save draft'),
     el('button', { type: 'button', class: 'btn', 'data-publish': '1', disabled: !!partsPublished()[viewPart()] && !partDirty(viewPart()), onclick: publish },
       ...(everPublished() ? publishNodes() : [`Publish ${partName(viewPart())}`])));
 }
-// 17 Dec (F1): Save draft: what's typed, kept on Snaplogo without publishing, so this link opens where it stopped on any device
+// 17 Dec (F1): Save draft: what's typed, kept on Manlink without publishing, so this link opens where it stopped on any device
 async function saveDraftServer() {
   try {
     await req('POST', `/api/makers/${S.id}/draft`, { data: S.draft });

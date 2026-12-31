@@ -1,4 +1,4 @@
-"""Snaplogo Quote Studio server: one process serving the API, the brand studio, the factory workspace
+"""Manlink Quote Studio server: one process serving the API, the brand studio, the factory workspace
 and the console. Python standard library only.
 
     python3 backend/server.py            # http://localhost:8787
@@ -323,7 +323,7 @@ def clean_gstin(v):
 
 
 def listing_meta(data):
-    """The factory's Google rating, entered by Snaplogo's admin (a factory cannot set its own)."""
+    """The factory's Google rating, entered by Manlink's admin (a factory cannot set its own)."""
     li = data.get("listing") or {}
     r = li.get("google_rating")
     if not isinstance(r, (int, float)) or isinstance(r, bool) or not 1 <= r <= 5:
@@ -573,7 +573,7 @@ def enrich_options(opts, b):
             p = cheapest(spec.effective(trial)[0], b.get("maker_id"))
             it["price"] = p
             if p is None:
-                it["hint"] = "No factory on Snaplogo makes this yet"
+                it["hint"] = "No factory on Manlink makes this yet"
             elif base:
                 it["delta_pct"] = round((p - base) / base * 100)
         opts["base_price"] = base
@@ -1613,7 +1613,7 @@ def h_maker_get(m, _):
 
 
 def h_maker_draft(m, body):
-    """17 Dec (FACTORY_SCREEN_MATRIX F1): Save draft: what the factory typed, kept on Snaplogo without publishing (brands see nothing)."""
+    """17 Dec (FACTORY_SCREEN_MATRIX F1): Save draft: what the factory typed, kept on Manlink without publishing (brands see nothing)."""
     get_maker(m[0])
     data = (body or {}).get("data")
     if not isinstance(data, dict):
@@ -2480,7 +2480,7 @@ def whatsapp_for(brief_id, sample=False):
     if not e:
         return None
     num = wa_number(((e["maker"].get("data") or {}).get("profile") or {}).get("phone"))
-    lines = [f"Hi {e['name']}, {'a sample request' if sample else 'a box enquiry'} from Snaplogo Quote Studio.",
+    lines = [f"Hi {e['name']}, {'a sample request' if sample else 'a box enquiry'} from Manlink Quote Studio.",
              f"Ref: {row['id']}", ""]
     lines += [f"{label}: {t}" for label, t in e["rows"]]
     lines.append("")
@@ -2527,9 +2527,9 @@ def h_f_login(_, body):
         raise ApiError(404, "No factory at this link")
     key = (row["id"], (track.ctx() or {}).get("ip"))
     if maker_auth.throttled(key):
-        raise ApiError(429, "Too many tries. Wait 15 minutes, or ask Snaplogo to reset your password.")
+        raise ApiError(429, "Too many tries. Wait 15 minutes, or ask Manlink to reset your password.")
     if not row.get("password_hash"):
-        raise ApiError(403, "No password yet. Ask Snaplogo for yours.")
+        raise ApiError(403, "No password yet. Ask Manlink for yours.")
     if not maker_auth.check_password(body.get("password"), row["password_hash"]):
         maker_auth.failed(key)
         raise ApiError(401, "That password is not right", {"field": "password"})
@@ -2704,7 +2704,7 @@ def h_brief_submit(m, body=None):
                 "brand_colour": bv["brand_colour"], "box_colour": bv["box_colour"]}
     scoped = db.maker_get(b["maker_id"]) if b.get("maker_id") else None
     pub = market.published(db)
-    if market.is_market(b):                           # 22 Dec (market): only the factories the brand ticked; none = to the Snaplogo team
+    if market.is_market(b):                           # 22 Dec (market): only the factories the brand ticked; none = to the Manlink team
         want = [str(x) for x in (body.get("makers") or []) if isinstance(x, str)]
         targets = [r for r in pub if r["id"] in want]
         b["market_sent"] = {"makers": [r["id"] for r in targets], "at": db.now(), "to_team": not targets}
@@ -2750,11 +2750,11 @@ def h_brief_submit(m, body=None):
         "unmet_count": len(b.get("unmet") or []),
         "contact_captured": bool(contact or db.contacts_for_brief(row["id"]))}, step="review")
     n = made
-    text = ("We've got your box. The Snaplogo team will find a factory for it and come back to you." if market.is_market(b) and not n else
-            f"Sent to {n} manufacturer{'' if n == 1 else 's'} on Snaplogo. Each starts from its own rates; a price turns green when they confirm it."
+    text = ("We've got your box. The Manlink team will find a factory for it and come back to you." if market.is_market(b) and not n else
+            f"Sent to {n} manufacturer{'' if n == 1 else 's'} on Manlink. Each starts from its own rates; a price turns green when they confirm it."
             if market.is_market(b) else None) or (f"Sent to {n} factor{'y' if n == 1 else 'ies'} that can make this box. Each one starts from its own rate "
             "card, so you already see a price; it turns green when the factory confirms it."
-            if n else "None of the factories on Snaplogo can make this exact box yet. Try another style or print, "
+            if n else "None of the factories on Manlink can make this exact box yet. Try another style or print, "
                       "or we'll find a factory for you.")
     if made and not b.get("after_done"):
         text += "\n\n" + spec.question("after", b).split(". ", 1)[1]
@@ -3172,7 +3172,7 @@ class Handler(BaseHTTPRequestHandler):
         extra = {**self._html_headers(False), "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
         if not row or not row["active"]:
             page = ("<!doctype html><meta charset=utf-8><title>Not found</title><p style='font:16px system-ui;margin:40px'>"
-                    "No factory at this link. Ask Snaplogo for yours.</p>").encode()
+                    "No factory at this link. Ask Manlink for yours.</p>").encode()
             return self._send(404, page, "text/html; charset=utf-8", extra)
         name = maker_meta(row)["name"]
         if row["id"] not in (maker_scope(self.headers) or ()):
@@ -3421,7 +3421,7 @@ def main():
     market_warm()
     threading.Thread(target=_embed_makers, daemon=True).start()     # maker profiles → embeddings, in the background
     srv = ThreadingHTTPServer((host, port), Handler)
-    print(f"Snaplogo Quote Studio on http://{'localhost' if host in LOOPBACK else host}:{port}")
+    print(f"Manlink Quote Studio on http://{'localhost' if host in LOOPBACK else host}:{port}")
     print(f"  brand link    http://localhost:{port}/b/kaveri")
     print(f"  admin key     {'required (ADMIN_KEY)' if os.environ.get('ADMIN_KEY') else 'off (local only)'}")
     print(f"  brand studio  http://localhost:{port}/brand/")

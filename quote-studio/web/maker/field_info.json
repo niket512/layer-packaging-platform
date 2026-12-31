@@ -1636,8 +1636,8 @@
  },
  {
   "key": "jobs.to_snaplogo",
-  "label": "Send to Snaplogo",
-  "text": "For a job you cannot take. Snaplogo gets the box details and the lead's message and finds the customer another factory. Your price and rates are not sent."
+  "label": "Send to Manlink",
+  "text": "For a job you cannot take. Manlink gets the box details and the lead's message and finds the customer another factory. Your price and rates are not sent."
  },
  {
   "key": "capability.press_sheets_in",
@@ -2527,7 +2527,7 @@
  {
   "key": "commercial.credit_days",
   "label": "Credit you give",
-  "text": "Days until the customer pays. Brands on Snaplogo pay upfront, so leave this at 0 unless you quote credit."
+  "text": "Days until the customer pays. Brands on Manlink pay upfront, so leave this at 0 unless you quote credit."
  },
  {
   "key": "commercial.interest_pct_year",

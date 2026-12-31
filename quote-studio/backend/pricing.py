@@ -29,7 +29,7 @@ INCH = 1000 / MM_PER_IN   # per inch (sheets bought "20 × 30 in", ₹/inch of d
 DEFAULT_RATE_CARD = {
     "qty_columns": [1, 1000, 5000, 10000],     # 13 Dec: the quantity breaks every "× Q" summary row uses (boxes)
     "profile": {"name": "", "city": "", "area": "", "pincode": "", "contact": "", "phone": "", "years": "", "gst": "",
-                # information only (13 Dec, phase 5): the engine never reads these; Snaplogo uses them to match briefs
+                # information only (13 Dec, phase 5): the engine never reads these; Manlink uses them to match briefs
                 "certifications": [],     # FSC, ISO 9001, food grade, pharma GMP, other
                 "testing_lab": False,     # BS, BCT and GSM tested in-house
                 "samples": []},           # plotter sample, printed sample, none

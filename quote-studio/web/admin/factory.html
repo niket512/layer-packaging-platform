@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<title>Factory tracking · Snaplogo admin</title>
+<title>Factory tracking · Manlink admin</title>
 <link rel="stylesheet" href="/shared/base.css">
 <style>
   main { max-width: 1180px; margin: 0 auto; padding: 20px 20px 70px; }
@@ -245,7 +245,7 @@ async function load() {
     d = await r.json();
     if (!r.ok) throw new Error(d?.error || `Request failed (${r.status})`);
   } catch (e) { $('out').replaceChildren(el('div', { class: 'err' }, e.message)); return; }
-  document.title = `${d.maker.name} · tracking · Snaplogo admin`;
+  document.title = `${d.maker.name} · tracking · Manlink admin`;
   $('title').textContent = d.maker.name;
   $('subtitle').replaceChildren('How brands use its box studio', d.maker.brand_link ? ' ' : '',
     d.maker.brand_link ? el('a', { href: d.maker.brand_link + '?internal=1', target: '_blank', rel: 'noopener' }, location.host + d.maker.brand_link) : '',

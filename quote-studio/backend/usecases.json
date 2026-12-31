@@ -1,6 +1,6 @@
 {
  "version": 1,
- "about": "Common Indian D2C products for the product-first funnel. Dimensions are the product in its own pack (mm, L x W x H as it sits in the box); weight_g is the packed product, per item. 'est' sources are Snaplogo estimates of typical sizes: confirm with the brand.",
+ "about": "Common Indian D2C products for the product-first funnel. Dimensions are the product in its own pack (mm, L x W x H as it sits in the box); weight_g is the packed product, per item. 'est' sources are Manlink estimates of typical sizes: confirm with the brand.",
  "usecases": [
   {
    "id": "candle_jar",
@@ -393,7 +393,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "Typical 100 / 200 ml diffuser bottles with 25 cm reeds packed alongside; Snaplogo estimate, confirm with the brand",
+   "source": "Typical 100 / 200 ml diffuser bottles with 25 cm reeds packed alongside; Manlink estimate, confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -602,7 +602,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Common cosmetic jar sizes: 50 g jar about 55-60 x 45 mm; Snaplogo estimate, confirm with the brand",
+   "source": "Common cosmetic jar sizes: 50 g jar about 55-60 x 45 mm; Manlink estimate, confirm with the brand",
    "noun": "jar",
    "weight_ask": false
   },
@@ -706,7 +706,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 2000,
-   "source": "Laminated tube sizes: 100 ml about 40-45 mm wide x 160-170 mm long; Snaplogo estimate, confirm with the brand",
+   "source": "Laminated tube sizes: 100 ml about 40-45 mm wide x 160-170 mm long; Manlink estimate, confirm with the brand",
    "noun": "tube",
    "weight_ask": false
   },
@@ -810,7 +810,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -894,7 +894,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "Kit footprints from 2-3 bottles or jars side by side; Snaplogo estimate, confirm with the brand",
+   "source": "Kit footprints from 2-3 bottles or jars side by side; Manlink estimate, confirm with the brand",
    "noun": "kit",
    "weight_ask": true
   },
@@ -1069,7 +1069,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "Attar bottles 3-12 ml, about 25-30 mm wide x 70-85 mm tall; Snaplogo estimate, confirm with the brand",
+   "source": "Attar bottles 3-12 ml, about 25-30 mm wide x 70-85 mm tall; Manlink estimate, confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -1162,7 +1162,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 2000,
-   "source": "Lipstick bullet cases about 22-25 mm x 80-90 mm; Snaplogo estimate, confirm with the brand",
+   "source": "Lipstick bullet cases about 22-25 mm x 80-90 mm; Manlink estimate, confirm with the brand",
    "noun": "lipstick",
    "weight_ask": false
   },
@@ -1246,7 +1246,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": true
   },
@@ -1349,7 +1349,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "PET hair-oil bottles 100-300 ml; Snaplogo estimate, confirm with the brand",
+   "source": "PET hair-oil bottles 100-300 ml; Manlink estimate, confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -1457,7 +1457,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "bar",
    "weight_ask": false
   },
@@ -1563,7 +1563,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "HDPE supplement bottles 120-250 cc; Snaplogo estimate, confirm with the brand",
+   "source": "HDPE supplement bottles 120-250 cc; Manlink estimate, confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -1772,7 +1772,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Stand-up pouch sizes laid flat; Snaplogo estimate, confirm with the brand",
+   "source": "Stand-up pouch sizes laid flat; Manlink estimate, confirm with the brand",
    "noun": "pouch",
    "weight_ask": false
   },
@@ -2241,7 +2241,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Folded denim about 32 x 25 x 5 cm; Snaplogo estimate, confirm with the brand",
+   "source": "Folded denim about 32 x 25 x 5 cm; Manlink estimate, confirm with the brand",
    "noun": "pair",
    "weight_ask": false
   },
@@ -2329,7 +2329,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "piece",
    "weight_ask": false
   },
@@ -2413,7 +2413,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": false
   },
@@ -2504,7 +2504,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pair",
    "weight_ask": false
   },
@@ -2660,7 +2660,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Pair packed sole to sole; Snaplogo estimate, confirm with the brand",
+   "source": "Pair packed sole to sole; Manlink estimate, confirm with the brand",
    "noun": "pair",
    "weight_ask": false
   },
@@ -2745,7 +2745,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "bag",
    "weight_ask": false
   },
@@ -2827,7 +2827,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "wallet",
    "weight_ask": false
   },
@@ -2896,7 +2896,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": false
   },
@@ -2967,7 +2967,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pair",
    "weight_ask": false
   },
@@ -3036,7 +3036,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "watch",
    "weight_ask": false
   },
@@ -3122,7 +3122,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "piece",
    "weight_ask": false
   },
@@ -3227,7 +3227,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Stand-up tea pouches laid flat; Snaplogo estimate, confirm with the brand",
+   "source": "Stand-up tea pouches laid flat; Manlink estimate, confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },
@@ -3330,7 +3330,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "tin",
    "weight_ask": false
   },
@@ -3434,7 +3434,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Flat-bottom valve pouch 250 g about 12-13 x 8 x 20 cm, laid flat; Snaplogo estimate, confirm with the brand",
+   "source": "Flat-bottom valve pouch 250 g about 12-13 x 8 x 20 cm, laid flat; Manlink estimate, confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },
@@ -3534,7 +3534,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "can",
    "weight_ask": false
   },
@@ -3637,7 +3637,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },
@@ -3735,7 +3735,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },
@@ -3817,7 +3817,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Round cakes: half kg about 6 in, 1 kg about 8 in, 2 kg about 10 in across; Snaplogo estimate, confirm with the brand",
+   "source": "Round cakes: half kg about 6 in, 1 kg about 8 in, 2 kg about 10 in across; Manlink estimate, confirm with the brand",
    "noun": "cake",
    "weight_ask": false
   },
@@ -3901,7 +3901,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Indian sweet-box sizes for 250 g / 500 g / 1 kg; Snaplogo estimate, confirm with the brand",
+   "source": "Indian sweet-box sizes for 250 g / 500 g / 1 kg; Manlink estimate, confirm with the brand",
    "noun": "box",
    "weight_ask": false
   },
@@ -4011,7 +4011,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },
@@ -4112,7 +4112,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },
@@ -4221,7 +4221,7 @@
    "insert": "insert",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Glass food jars 200-1000 g (e.g. 300 ml round jar about 70 x 100 mm); Snaplogo estimate, confirm with the brand",
+   "source": "Glass food jars 200-1000 g (e.g. 300 ml round jar about 70 x 100 mm); Manlink estimate, confirm with the brand",
    "noun": "jar",
    "weight_ask": false
   },
@@ -4328,7 +4328,7 @@
    "insert": "insert",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "jar",
    "weight_ask": false
   },
@@ -4436,7 +4436,7 @@
    "insert": "insert",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "jar",
    "weight_ask": false
   },
@@ -4555,7 +4555,7 @@
    "insert": "insert",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -4658,7 +4658,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -4759,7 +4759,7 @@
    "insert": "partition",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Standard 250 / 330 ml glass beverage bottles; Snaplogo estimate, confirm with the brand",
+   "source": "Standard 250 / 330 ml glass beverage bottles; Manlink estimate, confirm with the brand",
    "noun": "bottle",
    "weight_ask": false
   },
@@ -4854,7 +4854,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pouch",
    "weight_ask": false
   },
@@ -4936,7 +4936,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": false
   },
@@ -5029,7 +5029,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "case",
    "weight_ask": false
   },
@@ -5111,7 +5111,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": false
   },
@@ -5181,7 +5181,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": false
   },
@@ -5268,7 +5268,7 @@
    "insert": "insert",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": true
   },
@@ -5363,7 +5363,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "11 oz sublimation mug about 82 x 95 mm, 120 mm with handle; Snaplogo estimate, confirm with the brand",
+   "source": "11 oz sublimation mug about 82 x 95 mm, 120 mm with handle; Manlink estimate, confirm with the brand",
    "noun": "mug",
    "weight_ask": false
   },
@@ -5462,7 +5462,7 @@
    "insert": "partition",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "glass",
    "weight_ask": false
   },
@@ -5546,7 +5546,7 @@
    "insert": "insert",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "piece",
    "weight_ask": true
   },
@@ -5629,7 +5629,7 @@
    "insert": "diecut_tray",
    "print_look": "logo",
    "quantity": 500,
-   "source": "A4 210 x 297 mm and A3 297 x 420 mm plus frame border; Snaplogo estimate, confirm with the brand",
+   "source": "A4 210 x 297 mm and A3 297 x 420 mm plus frame border; Manlink estimate, confirm with the brand",
    "noun": "frame",
    "weight_ask": false
   },
@@ -5713,7 +5713,7 @@
    "insert": "insert",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Nursery pots 4 in / 6 in with plant height; Snaplogo estimate, confirm with the brand",
+   "source": "Nursery pots 4 in / 6 in with plant height; Manlink estimate, confirm with the brand",
    "features": [
     "vents"
    ],
@@ -5800,7 +5800,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": true
   },
@@ -5884,7 +5884,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": false
   },
@@ -5968,7 +5968,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": true
   },
@@ -6072,7 +6072,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "A5 216 x 140 mm (demy) paperback; Snaplogo estimate, confirm with the brand",
+   "source": "A5 216 x 140 mm (demy) paperback; Manlink estimate, confirm with the brand",
    "noun": "book",
    "weight_ask": false
   },
@@ -6176,7 +6176,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "notebook",
    "weight_ask": true
   },
@@ -6260,7 +6260,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "toy",
    "weight_ask": true
   },
@@ -6344,7 +6344,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": true
   },
@@ -6441,7 +6441,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },
@@ -6524,7 +6524,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": true
   },
@@ -6608,7 +6608,7 @@
    "insert": "insert",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "hamper",
    "weight_ask": true
   },
@@ -6690,7 +6690,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": "box",
    "weight_ask": true
   },
@@ -6773,7 +6773,7 @@
    "insert": "none",
    "print_look": "none",
    "quantity": 1000,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": true
   },
@@ -6845,7 +6845,7 @@
    "insert": "none",
    "print_look": "none",
    "quantity": 500,
-   "source": "Snaplogo estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
+   "source": "Manlink estimate from common Indian retail packs (typical sizes, not measured); confirm with the brand",
    "noun": null,
    "weight_ask": false
   },
@@ -6917,7 +6917,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Standard 24 in wide yoga mat rolled to about 12-16 cm across; Snaplogo estimate, confirm with the brand",
+   "source": "Standard 24 in wide yoga mat rolled to about 12-16 cm across; Manlink estimate, confirm with the brand",
    "noun": "mat",
    "weight_ask": false
   },
@@ -6989,7 +6989,7 @@
    "insert": "none",
    "print_look": "logo",
    "quantity": 500,
-   "source": "Hex dumbbell pairs packed side by side; Snaplogo estimate, confirm with the brand",
+   "source": "Hex dumbbell pairs packed side by side; Manlink estimate, confirm with the brand",
    "noun": "pair",
    "weight_ask": false
   },
@@ -7107,7 +7107,7 @@
    "insert": "none",
    "print_look": "full",
    "quantity": 2000,
-   "source": "Standard agarbatti packs: sticks about 22-24 cm long, 20-stick packs about 24 x 4.5 x 1.8 cm; Snaplogo estimate, confirm with the brand",
+   "source": "Standard agarbatti packs: sticks about 22-24 cm long, 20-stick packs about 24 x 4.5 x 1.8 cm; Manlink estimate, confirm with the brand",
    "noun": "pack",
    "weight_ask": false
   },

@@ -267,7 +267,7 @@ def top(db, b, H, n=5, state=None):
         f = out[0]
         f["reason"] = ("Lowest price, makes every pick" if f["exact"] else "Closest match at the lowest price") \
             if len(out) > 1 else ("Makes every pick" if f["exact"] else "The closest match")
-    msg = None if out else (f"No manufacturer in {STATE_NAMES.get(where['state'], where['state'])} on Snaplogo makes this yet. Try All India, or send it to us."
-                            if where["state"] else "No manufacturer on Snaplogo makes this yet. Send it to us: we'll find a factory.")
+    msg = None if out else (f"No manufacturer in {STATE_NAMES.get(where['state'], where['state'])} on Manlink makes this yet. Try All India, or send it to us."
+                            if where["state"] else "No manufacturer on Manlink makes this yet. Send it to us: we'll find a factory.")
     return {"ready": True, "missing": [], "qty": qty, "makers": len(rows), "exact": len(exact), "cards": out, "message": msg,
             "sent": b.get("market_sent"), **where}       # sent: {makers, at, to_team} once requested (the page shows it after a reload)

@@ -130,6 +130,6 @@ export async function renderProduct(host, ctx) {
       v.estimated ? el('p', { class: 'muted' }, el('em', { class: 'typ' }, 'Estimated'), ' change to yours') : null),
     el('div', { class: 'pcard-q' }, ...rows),
     cards.length ? el('div', { class: 'dgrid pgrid', 'data-key': 'design' }, ...cards)
-      : el('div', { class: 'empty' }, `${ctx.market ? 'No manufacturer on Snaplogo' : (ctx.brief.maker?.name || 'This factory')} can't make this. Pick a box type instead.`),
+      : el('div', { class: 'empty' }, `${ctx.market ? 'No manufacturer on Manlink' : (ctx.brief.maker?.name || 'This factory')} can't make this. Pick a box type instead.`),
     factsLine].filter(Boolean));
 }

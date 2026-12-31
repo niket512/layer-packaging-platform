@@ -618,13 +618,13 @@ function reply(t, last) {
 function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
   $('title').textContent = task && turns.length ? task.title : '';
-  $('say').placeholder = turns.length ? 'Ask Snaplogo AI: add size, quantity, print…' : 'Tell us your box, like “500 mailer boxes, full colour”';
+  $('say').placeholder = turns.length ? 'Tell us more about your requirement' : 'Tell us your box, like “500 mailer boxes, full colour”';
   $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
   if (lastTyped()?.understood && semanticQ?.key === briefText()) lastTyped().found = closestRows(true).length;
   $('thread').innerHTML = turns.map((t, i) => {
     const last = i === turns.length - 1;
     return `<div class="turn"><span class="who me">You<i aria-hidden="true">☺</i></span><p class="bubble">${esc(t.you)}</p>
-      <div class="said"><span class="who"><i aria-hidden="true">✦</i>Snaplogo AI</span>${!last && !t.quick && !t.busy && t.understood ? earlier(t) : reply(t, last)}</div>
+      <div class="said"><span class="who"><i aria-hidden="true">✦</i>Manlink AI</span>${!last && !t.quick && !t.busy && t.understood ? earlier(t) : reply(t, last)}</div>
       ${last && !t.busy ? `<div class="cities" id="queries"></div><div class="cities" id="cities"></div><ol class="makers cards" id="list"></ol><div class="more-row" id="more"></div><div class="follow">${followUps()}</div>` : ''}</div>`;
   }).join('');
   drawList();
@@ -957,6 +957,8 @@ document.addEventListener('click', e => {
 document.addEventListener('click', e => {
   if (!e.target.closest('details.drop')) document.querySelectorAll('details.drop[open]').forEach(d => { d.open = false; });
 });
+// “Search makers” opens the all manufacturers page, where the search and filters are
+document.addEventListener('click', e => { if (e.target.closest?.('#search')) location.href = '/manufacturers/'; });
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'search') { find = t.value; return drawList(); }

@@ -181,7 +181,7 @@ def page(token):
     files = "".join(pics + clips) + (f"<ul>{''.join(docs)}</ul>" if docs else "")
     body = f"""<title>Box request · {e(title)}</title></head><body>
 <main class="q">
-  <header class="qh"><div><p class="eyebrow">Box request · Snaplogo box marketplace</p><h1>{e(title)}</h1></div>
+  <header class="qh"><div><p class="eyebrow">Box request · Manlink box marketplace</p><h1>{e(title)}</h1></div>
     <div class="qmeta"><span>{_date(data["created"])}</span>
     <button class="pr" type="button" id="printBtn">Save as PDF</button></div></header>
   <section class="card"><h2>Box details</h2><dl class="kv">{rows}</dl></section>

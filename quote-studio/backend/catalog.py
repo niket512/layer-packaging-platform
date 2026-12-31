@@ -30,11 +30,11 @@ RIGID_MACHINE = "capability.rigid.make=machine|capability.rigid.make=both"
 RATE_SECTIONS = [
     # ---- Factory & capability: slow-changing, set once. Factory profile and What you make on top, then one tab per
     # box type made (the same tab bar and rule as Quotation), then the sections for every box type.
-    {"id": "profile", "view": "factory", "title": "Factory profile", "intro": "Who you are, and what you hold. Brands see your name and city on every quote; the rest helps Snaplogo match briefs to you and never changes your prices.",
+    {"id": "profile", "view": "factory", "title": "Factory profile", "intro": "Who you are, and what you hold. Brands see your name and city on every quote; the rest helps Manlink match briefs to you and never changes your prices.",
      "fields": [
          ("profile.name", "Factory name", "", "As brands will see it"),
          ("profile.contact", "Contact person", "", "Who approves quotes"),
-         ("profile.phone", "Mobile / WhatsApp", "", "Snaplogo's team calls you on this number"),
+         ("profile.phone", "Mobile / WhatsApp", "", "Manlink's team calls you on this number"),
          ("profile.city", "City", "", ""),
          ("profile.area", "Area / locality", "", "e.g. Peenya. Brands see it with your city"),
          ("profile.pincode", "Factory pincode", "", "6 digits"),

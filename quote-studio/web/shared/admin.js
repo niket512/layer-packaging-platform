@@ -23,7 +23,7 @@ let asking = null;                       // one prompt for many parallel 401s
 function ask(wrong) {
   if (!asking) {
     asking = Promise.resolve().then(() => {
-      const k = (prompt(wrong ? 'That admin key did not work. Admin key:' : 'Admin key for the Snaplogo workspace:') || '').trim();
+      const k = (prompt(wrong ? 'That admin key did not work. Admin key:' : 'Admin key for the Manlink workspace:') || '').trim();
       if (k) set(k);
       return k;
     }).finally(() => { setTimeout(() => { asking = null; }, 0); });
