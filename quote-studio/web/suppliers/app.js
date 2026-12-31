@@ -565,17 +565,12 @@ function saveProject() {
   if (!projectValid()) return;
   const isNew = !proj.id;
   const rec = { ...structuredClone(proj), id: proj.id || `${Date.now()}`, title: projectTitle(proj), at: Date.now() };
-  projects = [rec, ...projects.filter(p => p.id !== rec.id)].slice(0, 30);
+  projects = [rec, ...projects.filter(p => p.id !== rec.id)].slice(0, RECENT);
   store('suppliers.projects', projects);
   proj = null;
   $('need').close();
   drawSide();
   toast(isNew ? 'Project added' : 'Project saved');
-}
-function drawProjects() {
-  const past = $('projects').previousElementSibling;
-  past.hidden = !projects.length;
-  $('projects').innerHTML = projects.length ? `<div class="past">${projects.map(p => `<button type="button" data-act="openProject" data-v="${p.id}"><b>${esc(p.title)}</b><span>${ago(p.at)}</span></button>`).join('')}</div>` : '';
 }
 function openTask(id) {
   const next = tasks.find(t => t.id === id);
@@ -684,10 +679,10 @@ function draw() {
 }
 const ago = at => { const min = Math.round((Date.now() - at) / 60000); return min < 1 ? 'now' : min < 60 ? `${min}m` : min < 1440 ? `${Math.round(min / 60)}h` : `${Math.round(min / 1440)}d`; };
 function drawSide() {
-  drawProjects();
   document.querySelectorAll('#nav [data-act=filter]').forEach(b => b.setAttribute('aria-current', turns.length > 0 && b.dataset.v === filter));
   const past = (id, rows) => { $(id).previousElementSibling.hidden = !rows.length; $(id).innerHTML = rows.length ? `<div class="past">${rows.join('')}</div>` : ''; };
-  past('history', tasks.map(t => `<button type="button" data-act="open" data-v="${t.id}" aria-current="${t.id === task?.id}"><b>${esc(t.title)}</b><span>${ago(t.at)}</span></button>`));
+  past('history', tasks.slice(0, RECENT).map(t => `<button type="button" data-act="open" data-v="${t.id}" aria-current="${t.id === task?.id}"><b>${esc(t.title)}</b><span>${ago(t.at)}</span></button>`));
+  past('projects', projects.slice(0, RECENT).map(p => `<button type="button" data-act="openProject" data-v="${p.id}"><b>${esc(p.title)}</b><span>${ago(p.at)}</span></button>`));
 }
 function seen(id) {
   contacted = [id, ...contacted.filter(x => x !== id)].slice(0, 8);
