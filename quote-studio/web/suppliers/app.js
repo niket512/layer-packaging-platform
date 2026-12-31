@@ -773,7 +773,9 @@ const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHT
 
 function ask(id) {
   who = id; allDesigns = false; moreOpen = !!files.length; sending = false; pointing = false; went = false;
-  chosenProj = null; chosenFiles = []; mode = projects.length ? 'saved' : 'new';
+  // the newest saved project is chosen, so WhatsApp works at once; the card can be changed or cleared
+  chosenProj = projects[0]?.id || null; chosenFiles = []; mode = projects.length ? 'saved' : 'new';
+  if (chosenProj) getFiles(chosenProj).then(list => { chosenFiles = list; });
   const from = turns.length ? filter : peek;                  // the list they came from
   if (from in KINDS && need.made !== from) { need.made = from; need.design = null; }
   if ($('profile').open) $('profile').close();
