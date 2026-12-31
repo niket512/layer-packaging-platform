@@ -723,7 +723,7 @@ function footer(url) {
     return `<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
   }
   const ok = quoteAnswered() && !sending;
-  return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and open WhatsApp'}</button>`
+  return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save the project and share on WhatsApp'}</button>`
     + (ok || sending ? '' : '<p class="small muted">Choose a saved project, or answer what goes in it and how many.</p>');
 }
 const quoteBody = () => !quote.loaded
