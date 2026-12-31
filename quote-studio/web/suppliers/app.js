@@ -543,10 +543,8 @@ function openTask(id) {
 /* ---------- drawing the thread ---------- */
 const follow = (act, v, label) => `<button type="button" data-act="${act}" data-v="${v}">${label}</button>`;
 /* starters fill the message box; the brand types the rest, and the AI reads it like any other message */
-const starter = (label, text) => `<button type="button" data-act="starter" data-v="${esc(text)}">${label}</button>`;
 function followUps() {
-  return starter('Add size and quantity', 'Inside size and quantity: ') + starter('Add print or finish', 'Print and finish: ')
-    + follow('upload', '', '+ Add a photo or design') + (filter === 'all' ? '' : follow('filter', 'all', 'Show every manufacturer'));
+  return filter === 'all' ? '' : follow('filter', 'all', 'Show every manufacturer');
 }
 const chips = list => list.length ? `<div class="got">${list.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : '';
 /* their box as it stands: only what's known */
