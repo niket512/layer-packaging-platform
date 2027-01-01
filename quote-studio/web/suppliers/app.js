@@ -851,8 +851,7 @@ const projectSummary = p => p.fields.map(f => valueText(f, p.values?.[f.key])).f
 function savedList() {
   return `<div class="saved-list">${projects.map(p => `<button type="button" class="proj-card" data-act="pickProject" data-v="${esc(p.id)}" aria-pressed="${chosenProj === p.id}">
       <b>${esc(p.title)}</b>${projectSummary(p) ? `<span>${esc(projectSummary(p))}</span>` : ''}<small>${p.files ? `${p.files} file${p.files === 1 ? '' : 's'} to send` : 'No files'}</small><i aria-hidden="true">✓</i>
-    </button>`).join('')}</div>
-    <a class="more-link" href="/project/">+ Create a new project</a>`;
+    </button>`).join('')}</div>`;
 }
 async function pickProject(id) {
   if (chosenProj === id) { chosenProj = null; chosenFiles = []; sheet(); return; }
