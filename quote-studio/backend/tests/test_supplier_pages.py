@@ -41,6 +41,21 @@ class SupplierPages(unittest.TestCase):
         except urllib.error.HTTPError as e:
             return e.code, e.headers, e.read().decode()
 
+    def test_http_and_www_go_to_one_https_address(self):
+        import http.client
+        port = self.srv.server_address[1]
+        def hit(path, host, proto):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+            headers = {"Host": host} | ({"X-Forwarded-Proto": proto} if proto else {})
+            c.request("GET", path, headers=headers)
+            r = c.getresponse(); r.read(); c.close()
+            return r.status, r.getheader("Location")
+        self.assertEqual(hit("/suppliers/?x=1", "www.manlink.in", "https"), (301, "https://manlink.in/suppliers/?x=1"))
+        self.assertEqual(hit("/suppliers/", "manlink.in", "http"), (301, "https://manlink.in/suppliers/"))
+        self.assertEqual(hit("/suppliers/", "manlink.in", "https")[0], 200)
+        self.assertEqual(hit("/suppliers/", "127.0.0.1", None)[0], 200)             # local, no proxy header: no redirect
+        self.assertEqual(hit("/api/health", "manlink.in", "http")[0], 200)          # the health check stays plain
+
     def test_robots_and_sitemap_are_served(self):
         code, h, body = self.get("/robots.txt")
         self.assertEqual(code, 200)

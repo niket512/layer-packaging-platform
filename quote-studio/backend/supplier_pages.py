@@ -402,7 +402,14 @@ def hub_html(text):
             '<meta name="robots" content="index,follow">\n'
             f'<link rel="canonical" href="{SITE}/suppliers/">\n'
             '<meta property="og:title" content="Box manufacturers in Bengaluru, Mumbai and Delhi NCR · Manlink">\n'
-            f'<meta property="og:url" content="{SITE}/suppliers/">\n')
+            f'<meta property="og:description" content="{_esc(desc)}">\n'
+            f'<meta property="og:url" content="{SITE}/suppliers/">\n'
+            '<meta property="og:type" content="website">\n'
+            '<meta property="og:site_name" content="Manlink">\n'
+            '<meta name="twitter:card" content="summary">\n'
+            '<script type="application/ld+json">' + json.dumps({
+                "@context": "https://schema.org", "@type": "WebSite", "name": "Manlink",
+                "url": f"{SITE}/suppliers/", "description": desc}, ensure_ascii=False).replace("</", "<\\/") + "</script>\n")
     text = text.replace("</title>", "</title>\n" + head, 1)
     cities = [f'<li><a class="chip" href="/suppliers/{c}/">{_esc(CITIES[c][1])}</a></li>' for c in CITIES if c in data["landing"]]
     types = [f'<li><a class="chip" href="/suppliers/{TYPES[t][0]}/">{_esc(TYPES[t][1])}</a></li>'

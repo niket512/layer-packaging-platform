@@ -3333,9 +3333,24 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, data, ctype, extra, cache=cache, gz_key=etag)
 
     def do_GET(self):
+        if self._canonical_redirect():
+            return
         if self.path.startswith("/api/"):
             return self._api("GET")
         return self._static()
+
+    def _canonical_redirect(self):
+        """One address per page: https, and manlink.in without www. The load balancer says the scheme (X-Forwarded-Proto);
+        a request without it (local, or the health check) is left alone."""
+        if self.path.startswith("/api/health"):
+            return False
+        host = (self.headers.get("Host") or "").split(":")[0].lower()
+        proto = (self.headers.get("X-Forwarded-Proto") or "").lower()
+        target = "manlink.in" if host == "www.manlink.in" else host
+        if proto != "http" and target == host:
+            return False
+        self._send(301, b"", "text/plain; charset=utf-8", {"Location": f"https://{target}{self.path}"})
+        return True
 
     def do_POST(self):
         return self._api("POST")
