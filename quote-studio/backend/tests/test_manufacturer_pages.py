@@ -123,6 +123,18 @@ class ManufacturerPages(unittest.TestCase):
         self.assertEqual(xml.count("<lastmod>" + built + "</lastmod>"), len(locs))
         self.assertRegex(built, r"^\d{4}-\d{2}-\d{2}$")
 
+    def test_the_home_loads_the_light_list_and_fetches_details_on_a_profile(self):
+        import json
+        page = self.manlink("/")[4]
+        self.assertIn("/manufacturers/makers-list.json", page)
+        self.assertNotIn("/manufacturers/makers-all.json", page)           # the whole record is 750 KB; the home does not load it
+        web = Path(__file__).resolve().parents[2] / "web" / "manufacturers"
+        light = json.loads((web / "makers-list.json").read_text(encoding="utf-8"))["makers"]
+        full = json.loads((web / "makers-details.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(light), len(mp._load()["makers"]))
+        self.assertTrue(all(set(m.get("details") or {}) <= {"about", "certs", "staff", "capacity"} for m in light))
+        self.assertEqual(len(full), len(light))
+
     def test_the_filter_page_is_indexable_and_describes_the_directory(self):
         code, h, page = self.get("/manufacturers/")
         self.assertEqual(code, 200)

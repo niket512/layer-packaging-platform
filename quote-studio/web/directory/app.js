@@ -416,8 +416,19 @@ function dropBrokenPhotos(box) {
   }));
 }
 
-function showProfile(id) {
+// the full details (products, making, machines, finishes...) come with a profile, not with the list: one file, fetched the first time a profile opens
+let detailsAll = null;
+async function withDetails(m) {
+  if (!m || m.detailsFull) return m;
+  detailsAll ??= fetch('/manufacturers/makers-details.json').then(r => r.json());
+  m.details = { ...(m.details || {}), ...((await detailsAll)[String(m.id)] || {}) };
+  m.detailsFull = true;
+  return m;
+}
+async function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
+  if (!m) return;
+  await withDetails(m);
   const box = $('profile');
   const { main, side } = profileBody(m, moq);
   const { head, cta } = heroOf(m);
@@ -1063,7 +1074,7 @@ document.addEventListener('error', e => { if (e.target.closest?.('.shots')) e.ta
 
 try {
   trackVisit();                                              // before the list: leaving while it loads is a visit too
-  await loadMakers('/manufacturers/makers-all.json');
+  await loadMakers('/manufacturers/makers-list.json');
   for (const el of document.querySelectorAll('[data-count]')) el.textContent = fitting(el.dataset.count).length;
   rowsFor('all');
   for (const el of document.querySelectorAll('[data-kind]')) el.append(drawBox(...KIND_ART[el.dataset.kind], { colour: 'kraft', sw: 1.3 }));
