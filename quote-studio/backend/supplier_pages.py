@@ -408,10 +408,10 @@ def hub_html(text):
     types = [f'<li><a class="chip" href="/suppliers/{TYPES[t][0]}/">{_esc(TYPES[t][1])}</a></li>'
              for t in TYPES if TYPES[t][0] in data["landing"]]
     directory = ('<nav class="seo-dir" aria-label="Browse box makers" style="max-width:880px;margin:0 auto;padding:8px 20px 40px;'
-                 'font:14px/1.5 \'Schibsted Grotesk\',system-ui,sans-serif;color:#a4a4ab">'
-                 '<h2 style="font-size:16px;color:#f2f2f4;margin:18px 0 8px">Box makers by city</h2>'
+                 'font:14px/1.5 \'Instrument Sans\',system-ui,sans-serif;color:#47524D">'
+                 '<h2 style="font-size:16px;color:#141A17;margin:18px 0 8px">Box makers by city</h2>'
                  f'<ul class="chips" style="display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0">{"".join(cities)}</ul>'
-                 '<h2 style="font-size:16px;color:#f2f2f4;margin:18px 0 8px">Box makers by type</h2>'
+                 '<h2 style="font-size:16px;color:#141A17;margin:18px 0 8px">Box makers by type</h2>'
                  f'<ul class="chips" style="display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0">{"".join(types)}</ul>'
                  "</nav>\n")
     return text.replace("</body>", directory + "</body>", 1)
