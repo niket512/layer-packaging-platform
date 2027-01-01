@@ -115,7 +115,7 @@ class SupplierPages(unittest.TestCase):
         locs = re.findall(r"<loc>([^<]+)</loc>", xml)
         self.assertIn("https://studio.snaplogo.in/suppliers/", locs)
         self.assertEqual(len(locs), len(set(locs)))
-        self.assertEqual(len(locs), 1 + sum(1 for s in sp._load()["landing"] if s in sp.CITIES))
+        self.assertEqual(len(locs), 1 + len(sp._load()["landing"]) + sum(1 for s in sp._load()["landing"] if s in sp.CITIES))
         self.assertFalse(any("/suppliers/makers/" in u for u in locs))
         self.assertFalse(any("/find/" in u for u in locs))
         self.assertNotIn("<lastmod>", xml)                                          # no invented or file-time dates (M7)
@@ -237,8 +237,15 @@ class SupplierPages(unittest.TestCase):
             self.assertIn(f'href="{sp._esc(_filter_href(slug))}"', page, slug)
 
     def test_the_filter_page_takes_only_known_parameters(self):
-        for q in ["?city=Mumbai", "?type=mailer&city=Mumbai&city=Bengaluru", "?utm_source=x&utm_medium=cpc&gclid=abc",
-                  "?cert=ISO&staff=11%20to%2025%20People&order=500&rating=4.5&q=box&sort=moq"]:
+        # a city or box type that has a page is indexed and names itself; every other filter is noindex
+        status, _, robots, _, page = self.manlink("/manufacturers/?city=Mumbai")
+        self.assertEqual((status, robots), (200, "index,follow"))
+        self.assertIn('<link rel="canonical" href="https://manlink.in/manufacturers/?city=Mumbai">', page)
+        status, _, robots, _, page = self.manlink("/manufacturers/?type=mailer&city=Mumbai&utm_source=x")
+        self.assertEqual((status, robots), (200, "index,follow"))
+        self.assertIn('<link rel="canonical" href="https://manlink.in/manufacturers/?type=mailer&amp;city=Mumbai">', page)
+        for q in ["?type=mailer&city=Mumbai&city=Bengaluru", "?utm_source=x&utm_medium=cpc&gclid=abc",
+                  "?cert=ISO&staff=11%20to%2025%20People&order=500&rating=4.5&q=box&sort=moq", "?type=mailer&sort=moq"]:
             status, _, robots, _, page = self.manlink("/manufacturers/" + q)
             self.assertEqual(status, 200, q)
             self.assertEqual(robots, "noindex", q)

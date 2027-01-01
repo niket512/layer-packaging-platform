@@ -3194,10 +3194,12 @@ class Handler(BaseHTTPRequestHandler):
         import supplier_pages
         if not supplier_pages.filter_query_ok(parse_qs(raw_query, keep_blank_values=True)):
             return self._not_found(host)
+        query = parse_qs(raw_query, keep_blank_values=True)
         text = (WEB / "manufacturers" / "index.html").read_text(encoding="utf-8")
-        page = supplier_pages.filter_html(text, supplier_pages.site_for(host)).encode()
+        page = supplier_pages.filter_html(text, supplier_pages.site_for(host), query).encode()
+        robots = "index,follow" if supplier_pages.filter_spec(query) else "noindex"     # a city, box type or both: for search
         return self._send(200, page, "text/html; charset=utf-8",
-                          {**self._html_headers(True), "X-Robots-Tag": "noindex"}, cache="no-cache")
+                          {**self._html_headers(True), "X-Robots-Tag": robots}, cache="no-cache")
 
     def _not_found(self, host):
         """The HTML 404 for a directory address that does not exist. It leads on to the city and box-type pages (M4)."""

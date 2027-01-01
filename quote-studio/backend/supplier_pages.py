@@ -401,7 +401,9 @@ def sitemap(site=SITE):
     modified time is not a real change date, and the site's rules rule out invented dates (M7)."""
     data = _load()
     urls = [hub_of(site)]
-    urls += [f"{site}/suppliers/{slug}/" for slug in data["landing"] if slug in CITIES]      # box-type pages redirect to the filter, so they are not listed
+    urls += [f"{site}/suppliers/{slug}/" for slug in data["landing"] if slug in CITIES]
+    for spec in data["landing"].values():           # each box type, and each city and type, is its filter address
+        urls.append(site + (_type_filter(spec["type"], spec.get("city")) if "type" in spec else _city_filter(spec["city"])))
     rows = "".join(f"  <url><loc>{_esc(u)}</loc></url>\n" for u in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + "</urlset>\n")
@@ -519,17 +521,52 @@ def filter_query_ok(query):
     return True
 
 
-def filter_html(text, site=SITE):
+def _city_slug(name):
+    return next((c for c, (n, _) in CITIES.items() if n == name), None)
+
+
+def filter_spec(query):
+    """The landing page an indexable filter address matches: ?type=, ?city= or both, one value each, and only when that
+    page exists. Every other filter address is noindex and names the plain address as canonical (H3)."""
+    keys = {k for k in query if not TRACKING.fullmatch(k)}
+    if not keys or not keys <= {"type", "city"} or any(len(query[k]) != 1 for k in keys):
+        return None
+    t = query["type"][0] if "type" in keys else None
+    c = _city_slug(query["city"][0]) if "city" in keys else None
+    if ("type" in keys and t not in TYPES) or ("city" in keys and c is None):
+        return None
+    slug = f"{TYPES[t][0]}-{c}" if t and c else TYPES[t][0] if t else c
+    return slug if slug in _load()["landing"] else None
+
+
+def filter_html(text, site=SITE, query=None):
     """/manufacturers/ with its count, its first 24 makers and a link to every city and box-type page in the HTML, so a
-    crawler can read them without the script. The script still draws the full list once the feed loads. The page stays
-    noindex: its filter combinations are not for search. Every variant names the plain address as canonical (H3)."""
+    crawler can read them without the script. The script still draws the full list once the feed loads. An indexable
+    filter (filter_spec) gets the landing page's title, description, heading and makers, and names itself as canonical.
+    Any other filter address stays noindex and names the plain address as canonical (H3)."""
     data = _load()
-    rows = sorted((m for m in data["makers"] if m["_boxes"]),
-                  key=lambda m: (-(m.get("rating") or 0), -(m.get("reviews") or 0), (m.get("name") or "").lower()))
-    count = f"{len(rows):,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR"
+    query = query or {}
+    slug = filter_spec(query)
+    if slug:
+        spec = data["landing"][slug]
+        title, desc, heading, _lede, _crumbs = _landing_copy(spec)
+        path = _type_filter(spec["type"], spec.get("city")) if "type" in spec else _city_filter(spec["city"])
+        rows = sorted((m for m in spec["makers"] if m["_boxes"]),
+                      key=lambda m: (-(m.get("rating") or 0), -(m.get("reviews") or 0), (m.get("name") or "").lower()))
+        where = _city_label(spec["city"]) if "city" in spec else "Bengaluru, Mumbai and Delhi NCR"
+        count = f"{len(rows):,} makers with a packaging type in {where}"
+        text = text.replace("<title>Packaging manufacturers by city and type · Manlink</title>",
+                            f"<title>{_esc(_page_title(title))}</title>", 1)
+        text = text.replace("<h1>Find packaging manufacturers across India</h1>", f"<h1>{_esc(heading)}</h1>", 1)
+        head = (f'<link rel="canonical" href="{_esc(site + path)}">\n<meta name="robots" content="index,follow">\n'
+                f'<meta name="description" content="{_esc(desc)}">\n')
+    else:
+        rows = sorted((m for m in data["makers"] if m["_boxes"]),
+                      key=lambda m: (-(m.get("rating") or 0), -(m.get("reviews") or 0), (m.get("name") or "").lower()))
+        count = f"{len(rows):,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR"
+        head = f'<link rel="canonical" href="{_esc(site)}/manufacturers/">\n<meta name="robots" content="noindex,follow">\n'
     text = text.replace('data-count="boxes"></p>', f'data-count="boxes">{count}</p>', 1)
     cards = "".join(_maker_li(m, with_city=True) for m in rows[:24])
     text = text.replace('id="list"></ol>', f'id="list">{cards}</ol>', 1)
     text = text.replace("</main>", _group_nav(_landing_groups(data), "Browse makers", "margin:28px 0 0") + "</main>", 1)
-    head = f'<link rel="canonical" href="{_esc(site)}/manufacturers/">\n<meta name="robots" content="noindex,follow">\n'
     return text.replace("</title>", "</title>\n" + head, 1)
