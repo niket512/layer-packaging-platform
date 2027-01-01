@@ -1,5 +1,5 @@
 /* The questions a packaging project asks: the same questions on the project page and in the WhatsApp sheet.
-   The AI writes them per packaging (/api/project/fields); the standard six are used when it is off. */
+   Each kind's questions are preloaded from project-questions.json; the standard six are the fallback. */
 export const DEFAULT = [
   { key: 'item', label: 'What goes in it', type: 'text', hint: 'e.g. food, cosmetics, gifts' },
   { key: 'qty', label: 'How many', type: 'number' },
@@ -43,13 +43,14 @@ export function fieldHtml(f, values, i = 0, fresh = false) {
   }
   return `<div class="pj-field${fresh ? ' in' : ''}" style="--i:${i}">${head}${body}</div>`;
 }
-/* the questions for a packaging kind; the standard six when the AI is off or does not answer */
-export async function fieldsFor(kind, other = '') {
-  try {
-    const r = await fetch('/api/project/fields', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ kind, other }) });
-    const d = await r.json();
-    if (r.ok && Array.isArray(d.fields) && d.fields.length) return d.fields;
-  } catch { /* offline or busy: the standard questions */ }
-  return DEFAULT;
+/* the questions for each packaging kind, preloaded once from project-questions.json: no AI call, the same each time */
+let preloaded = null;
+export const questionsReady = () => preloaded ??= fetch('/shared/project-questions.json').then(r => r.json()).then(d => d.questions || {}).catch(() => ({}));
+questionsReady();                                          // start loading as soon as the page does
+const REQUIRED = DEFAULT.slice(0, 2);                       // what goes in it, and how many: asked for every kind
+/* the questions for a packaging kind: the two required, then that kind's own; the standard six when it has none */
+export async function fieldsFor(kind) {
+  const all = await questionsReady();
+  const own = all[kind] || all.other;
+  return own ? [...REQUIRED, ...own].slice(0, 6) : DEFAULT;
 }

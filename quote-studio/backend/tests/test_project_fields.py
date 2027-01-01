@@ -1,4 +1,5 @@
-"""The project inputs: the model's answer is checked for shape, and the page gets the default questions when AI is off."""
+"""The project questions are preloaded per packaging kind: every category has its own, and a new category fails here until it does."""
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -7,6 +8,8 @@ from types import SimpleNamespace
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import project_fields as P  # noqa: E402
 
+WEB = Path(__file__).resolve().parents[2] / "web" / "shared"
+
 
 class ApiError(Exception):
     def __init__(self, status, msg):
@@ -14,111 +17,52 @@ class ApiError(Exception):
         self.status = status
 
 
-class Llm:
-    LLMError = RuntimeError
-
-    def __init__(self, ok=True, reply=None):
-        self.ok, self.reply, self.calls = ok, reply, 0
-
-    def available(self):
-        return self.ok
-
-    def key(self):
-        return "k" if self.ok else ""
-
-    def chat_json(self, messages, **kw):
-        self.calls += 1
-        return self.reply, "m"
+def H():
+    return SimpleNamespace(ApiError=ApiError)
 
 
-def H(llm):
-    return SimpleNamespace(llm=llm, ApiError=ApiError)
+class EveryKindHasQuestions(unittest.TestCase):
+    def test_each_category_has_its_own_questions(self):
+        cats = [c["key"] for c in json.loads((WEB / "categories.json").read_text(encoding="utf-8"))["categories"]]
+        missing = [k for k in cats if k not in P.QUESTIONS]
+        self.assertEqual(missing, [], "add these kinds to web/shared/project-questions.json")
+
+    def test_no_orphan_kinds(self):
+        cats = [c["key"] for c in json.loads((WEB / "categories.json").read_text(encoding="utf-8"))["categories"]]
+        self.assertEqual([k for k in P.QUESTIONS if k not in cats], [])
 
 
-class CleanFields(unittest.TestCase):
-    def test_keeps_valid_fields_in_order(self):
-        out = P.clean_fields({"fields": [
-            {"key": "item", "label": "What goes in it", "type": "text"},
-            {"key": "print", "label": "Print", "type": "choice", "options": ["No print", "Logo"]},
-            {"key": "size", "label": "Size", "type": "dimensions", "hint": "in mm"}]})
-        self.assertEqual([f["key"] for f in out], ["item", "qty", "print", "size"])
-        self.assertEqual(out[2]["options"], ["No print", "Logo"])
-        self.assertEqual(out[0]["label"], "What goes in it")   # the required ones keep their own wording
+class Shape(unittest.TestCase):
+    def test_required_two_come_first_for_every_kind(self):
+        for kind in P.QUESTIONS:
+            fields = P.questions_for(kind)
+            self.assertEqual([f["key"] for f in fields[:2]], ["item", "qty"], kind)
 
-    def test_drops_bad_keys_types_and_single_option_choices(self):
-        out = P.clean_fields({"fields": [
-            {"key": "Bad Key", "label": "x", "type": "text"},
-            {"key": "ok_one", "label": "Fine", "type": "text"},
-            {"key": "ok_one", "label": "Dup", "type": "text"},
-            {"key": "wrong", "label": "x", "type": "price"},
-            {"key": "one_opt", "label": "x", "type": "choice", "options": ["only"]},
-            {"key": "ok_two", "label": "Also fine", "type": "number"},
-            {"key": "ok_three", "label": "Third", "type": "text"}]})
-        self.assertEqual([f["key"] for f in out], ["item", "qty", "ok_one", "ok_two", "ok_three"])
+    def test_at_most_four_optional_questions_and_six_in_all(self):
+        for kind in P.QUESTIONS:
+            fields = P.questions_for(kind)
+            self.assertLessEqual(len(fields), 6, kind)
+            self.assertGreaterEqual(len(fields), 3, kind)
 
-    def test_never_more_than_six_questions(self):
-        many = [{"key": f"q_{i}", "label": f"Question {i}", "type": "text"} for i in range(12)]
-        out = P.clean_fields({"fields": many})
-        self.assertEqual(len(out), 6)
-        self.assertEqual(len(P.DEFAULT), 6)
-
-    def test_the_two_required_questions_are_always_first(self):
-        out = P.clean_fields({"fields": [{"key": "q_one", "label": "A", "type": "text"},
-                                         {"key": "q_two", "label": "B", "type": "text"}]})
-        self.assertEqual([f["key"] for f in out], ["item", "qty", "q_one", "q_two"])
-        self.assertEqual(P.DEFAULT[:2], P.REQUIRED)
-
-    def test_model_cannot_replace_or_drop_the_required_ones(self):
-        out = P.clean_fields({"fields": [{"key": "qty", "label": "Quantity?", "type": "text"},
-                                         {"key": "item", "label": "Contents", "type": "choice", "options": ["a", "b"]},
-                                         {"key": "q_one", "label": "A", "type": "text"},
-                                         {"key": "q_two", "label": "B", "type": "text"}]})
-        self.assertEqual(out[0], P.REQUIRED[0])
-        self.assertEqual(out[1], P.REQUIRED[1])
-        self.assertEqual([f["key"] for f in out], ["item", "qty", "q_one", "q_two"])
-
-    def test_too_few_optional_fields_is_none(self):
-        self.assertIsNone(P.clean_fields({"fields": [{"key": "a", "label": "x", "type": "text"}]}))
-        self.assertIsNone(P.clean_fields({"nope": []}))
-        self.assertIsNone(P.clean_fields(None))
+    def test_keys_unique_and_choices_have_options(self):
+        for kind, items in P.QUESTIONS.items():
+            keys = [f["key"] for f in items]
+            self.assertEqual(len(keys), len(set(keys)), kind)
+            for f in items:
+                self.assertIn(f["type"], ("text", "number", "choice", "dimensions"), kind)
+                if f["type"] == "choice":
+                    self.assertGreaterEqual(len(f["options"]), 2, kind)
 
 
 class Route(unittest.TestCase):
-    def call(self, llm, body):
-        return P.fields_route(None, body, H(llm))
+    def test_returns_the_kinds_questions_without_a_model(self):
+        out = P.fields_route(None, {"kind": "jars"}, H())
+        self.assertEqual(out["source"], "preloaded")
+        self.assertEqual([f["key"] for f in out["fields"]][:2], ["item", "qty"])
 
-    def test_default_questions_when_ai_is_off(self):
-        out = self.call(Llm(ok=False), {"kind": "jars"})
-        self.assertEqual(out["source"], "default")
-        self.assertEqual(out["fields"], P.DEFAULT)
-
-    def test_ai_answer_is_used_and_cached_per_kind(self):
-        reply = {"fields": [{"key": "a_one", "label": "A", "type": "text"}, {"key": "b_two", "label": "B", "type": "number"},
-                            {"key": "c_three", "label": "C", "type": "text"}]}
-        llm = Llm(reply=reply)
-        self.assertEqual(self.call(llm, {"kind": "labels"})["source"], "ai")
-        self.assertEqual(self.call(llm, {"kind": "labels"})["source"], "ai")
-        self.assertEqual(llm.calls, 1)
-
-    def test_bad_answer_falls_back_to_defaults(self):
-        out = self.call(Llm(reply={"fields": []}), {"kind": "bottles"})
-        self.assertEqual(out["source"], "default")
-
-    def test_every_registered_category_is_accepted(self):
-        keys = [c["key"] for c in P.CATEGORIES]
-        self.assertIn("boxes", keys)
-        for key in keys:
-            if key == "other":
-                continue
-            out = self.call(Llm(reply={"fields": [{"key": "a_one", "label": "A", "type": "text"},
-                                                  {"key": "b_two", "label": "B", "type": "number"}]}), {"kind": key})
-            self.assertEqual(out["source"], "ai", key)
-
-    def test_other_needs_words_and_a_known_kind(self):
+    def test_unknown_kind_is_refused(self):
         with self.assertRaises(ApiError):
-            self.call(Llm(), {"kind": "other", "other": "   "})
-        with self.assertRaises(ApiError):
-            self.call(Llm(), {"kind": "furniture"})
+            P.fields_route(None, {"kind": "nonsense"}, H())
 
 
 if __name__ == "__main__":

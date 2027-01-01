@@ -1,0 +1,237 @@
+{
+  "about": "The questions a buyer answers for each packaging kind. Preloaded on the page; the two required questions (what goes in it, and how many) are added by the code, not listed here.",
+  "questions": {
+    "boxes": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "material",
+        "label": "Board or material",
+        "type": "text",
+        "hint": "e.g. duplex board, corrugated, rigid board"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      },
+      {
+        "key": "finish",
+        "label": "Finish",
+        "type": "text",
+        "hint": "e.g. matte, gloss, foil"
+      }
+    ],
+    "bags": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "handle",
+        "label": "Handles",
+        "type": "text",
+        "hint": "e.g. twisted paper, flat tape, ribbon"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      },
+      {
+        "key": "finish",
+        "label": "Finish",
+        "type": "text",
+        "hint": "e.g. matte, gloss, laminated"
+      }
+    ],
+    "tubes": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "ends",
+        "label": "Ends",
+        "type": "text",
+        "hint": "e.g. caps, open, plastic end"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      },
+      {
+        "key": "finish",
+        "label": "Finish",
+        "type": "text",
+        "hint": "e.g. matte, gloss, foil"
+      }
+    ],
+    "pouches": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "style",
+        "label": "Pouch style",
+        "type": "text",
+        "hint": "e.g. stand-up, flat, zip top"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "text",
+        "hint": "e.g. foil, kraft, clear film"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      }
+    ],
+    "jars": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "text",
+        "hint": "e.g. glass, plastic, tin"
+      },
+      {
+        "key": "closure",
+        "label": "Lid or closure",
+        "type": "text",
+        "hint": "e.g. screw cap, metal lid"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      }
+    ],
+    "labels": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "shape",
+        "label": "Shape",
+        "type": "text",
+        "hint": "e.g. round, rectangle, custom die-cut"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "text",
+        "hint": "e.g. paper, vinyl, foil"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      }
+    ],
+    "bottles": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "text",
+        "hint": "e.g. glass, PET, HDPE"
+      },
+      {
+        "key": "closure",
+        "label": "Lid or closure",
+        "type": "text",
+        "hint": "e.g. screw cap, pump, flip top"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      }
+    ],
+    "other": [
+      {
+        "key": "size",
+        "label": "Size",
+        "type": "dimensions"
+      },
+      {
+        "key": "material",
+        "label": "Material",
+        "type": "text",
+        "hint": "e.g. paper, glass, plastic"
+      },
+      {
+        "key": "print",
+        "label": "Print",
+        "type": "choice",
+        "options": [
+          "No print",
+          "Logo",
+          "Full colour"
+        ]
+      },
+      {
+        "key": "finish",
+        "label": "Finish",
+        "type": "text",
+        "hint": "e.g. matte, gloss, foil"
+      }
+    ]
+  }
+}
