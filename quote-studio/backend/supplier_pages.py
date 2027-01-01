@@ -118,7 +118,7 @@ h2{font-size:18px;margin:30px 0 10px}
 .facts dt{color:#a4a4ab}.facts dd{margin:0}
 .about p{margin:0 0 10px;color:#d6d6dc;max-width:700px}
 .note{font-size:13px;color:#a4a4ab;border-top:1px solid #2e2e33;margin-top:30px;padding-top:14px}
-footer{border-top:1px solid #2e2e33;padding:18px 20px 28px;color:#a4a4ab;font-size:13px;max-width:880px;margin:0 auto}
+footer{position:static;border-top:1px solid transparent;padding:18px 20px 28px;color:#a4a4ab;font-size:13px;max-width:880px;margin:24px auto 0}
 """
 
 
