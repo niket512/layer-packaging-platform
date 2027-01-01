@@ -182,7 +182,8 @@ class ManufacturerPages(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('rel="canonical" href="https://manlink.in/"', page)
         self.assertIn('data-page="suppliers"', page)
-        self.assertIn("/directory/app.js", page)
+        self.assertIn("/directory/app.min.js", page)
+        self.assertNotIn('rel="preconnect" href="https://fonts.googleapis.com"', page)     # a hint to an origin root that is not a page (Rank Math broken-link check)
         slug = next(m["_slug"] for m in mp._load()["makers"] if m["_boxes"])
         self.assertEqual(self.manlink(f"/?maker={slug}")[0], 200)                 # a profile opens from its link
         self.assertEqual(self.manlink("/?maker=no-such-maker-xyz")[0], 404)

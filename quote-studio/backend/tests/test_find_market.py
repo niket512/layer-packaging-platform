@@ -69,7 +69,7 @@ class FindMarket(unittest.TestCase):
 
     def test_manufacturers_first_page(self):
         page = self.call("/", headers={"Host": "manlink.in", "X-Forwarded-Proto": "https"})[1].decode()
-        for name in ("/directory/app.js", "/find/card.js", "/find/share.js"):
+        for name in ("/directory/app.min.js", "/find/card.js", "/find/share.js"):
             self.assertIn(f'"{name}": "{name}?v=', page)
         self.assertIn('data-page="suppliers"', page)
         self.assertIn("immutable", self.call(page.split('<script type="module" src="')[1].split('"')[0])[0]["Cache-Control"])
