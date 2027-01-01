@@ -357,11 +357,10 @@ dialog.profile .prof { padding: 0 0 24px; min-height: 100%; grid-template-column
 
 .pgal { margin: 0 0 20px; }
 .pgal h3 { display: none; }
-.profile .pgal .shots { display: grid; grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-.profile .pgal .shots a { display: block; min-width: 0; overflow: hidden; border-radius: 14px; }
-.profile .pgal .shots a:first-child { grid-column: 1 / -1; }
-.profile .pgal .shots a img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
-.profile .pgal .shots a:first-child img { aspect-ratio: 16 / 10; }
+.profile .pgal .shots { display: flex; flex-wrap: wrap; gap: 10px; }
+.profile .pgal .shots a { flex: 1 1 140px; min-width: 0; height: clamp(120px, 14vw, 170px); overflow: hidden; border-radius: 14px; background: var(--soft); }
+.profile .pgal .shots a:first-child { flex: 1 1 100%; height: clamp(230px, 42vw, 460px); }
+.profile .pgal .shots a img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .ptabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 0 20px; scrollbar-width: none; }
 .ptabs button { flex: none; margin-bottom: -1px; padding: 12px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--mid); font-size: 14px; white-space: nowrap; cursor: pointer; }

@@ -400,6 +400,16 @@ async function copyLink(m) {
   try { await navigator.clipboard.writeText(url); toast('Profile link copied'); }
   catch { toast(url); }
 }
+/* the photos: the first one large at full size, the rest as thumbnails that share its row */
+const galleryOf = photos => `<div class="shots">${photos.map((p, i) => `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(i ? p.small || p.url : p.url)}" alt="${esc(p.shows)}" loading="${i ? 'lazy' : 'eager'}" decoding="async" referrerpolicy="no-referrer"></a>`).join('')}</div>`;
+/* a photo that does not load drops out; when none is left, the gallery and its tab go */
+function dropBrokenPhotos(box) {
+  box.querySelectorAll('.pgal img').forEach(img => img.addEventListener('error', () => {
+    img.closest('a').remove();
+    if (!box.querySelector('.pgal a')) { box.querySelector('.pgal')?.remove(); box.querySelector('.ptabs [data-v="s-work"]')?.remove(); }
+  }));
+}
+
 function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
   const box = $('profile');
@@ -418,11 +428,12 @@ function showProfile(id) {
         <p class="src">From their website and public listings. Not checked on a visit.</p>
       </aside>
       <div class="pmainwrap">
-        ${photos.length ? `<section class="pgal" id="s-work"><h3>Work</h3>${shotsOf({ ...m, photos })}</section>` : ''}
+        ${photos.length ? `<section class="pgal" id="s-work"><h3>Work</h3>${galleryOf(photos)}</section>` : ''}
         ${tabs.length ? `<nav class="ptabs" aria-label="Sections">${tabs.join('')}</nav>` : ''}
         <div class="pmain">${main}</div>
       </div>
     </div></div></div>`;
+  dropBrokenPhotos(box);
   box.showModal(); box.scrollTop = 0;
   setMakerParam(m);
 }
