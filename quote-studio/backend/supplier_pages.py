@@ -8,7 +8,6 @@ GET /sitemap.xml                      every indexable page below
 GET /suppliers/<city>/                /suppliers/bengaluru/            (3 cities)
 GET /suppliers/<type>/                /suppliers/mailer-boxes/         (box types with enough makers)
 GET /suppliers/<type>-<city>/         /suppliers/rigid-boxes-mumbai/   (type in city, with enough makers)
-GET /suppliers/makers/<slug>/         moved to that maker's profile on the finder (?maker=<slug>)
 hub_html()                            /suppliers/ itself: the same finder, with a plain directory under it
 filter_html()                         /manufacturers/: the filter page, with its count, first cards and page links in the HTML
 

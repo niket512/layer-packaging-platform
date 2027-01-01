@@ -323,6 +323,7 @@ function productPhotos(m) {
   const groups = new Map(products.map(x => [x, []]));
   const rest = [];
   for (const p of m.photos || []) {
+    if (isFactoryPhoto(p)) continue;                   // the factory photos go at the top, never under a product
     const shows = String(p.shows || '').toLowerCase();
     const to = products.find(x => stemsOf(x).some(st => shows.includes(st)));
     if (to) groups.get(to).push(p); else rest.push(p);
@@ -332,10 +333,12 @@ function productPhotos(m) {
 // a photo of the factory or its premises (the shop floor, machines, the building), by what the photo says it shows
 const FACTORY_SHOWN = /\b(factory|plant|shop floor|print floor|floor|premises|building|warehouse|godown|their store|machine|machinery|corrugator|corrugation line|slotter line|laminating|production line|workshop|signboard)\b/i;
 const isFactoryPhoto = p => FACTORY_SHOWN.test(p.shows || '');
+// the Products photos: each photo under the product it names, then the rest; one grid, the same tile size as the factory photos
 function productsOf(m) {
-  const d = m.details || {}, names = (d.products || []).filter(Boolean), { groups } = productPhotos(m);
-  if (!names.length) return '';
-  return `${chipsOf(names)}${groups.length ? `<div class="pgrid">${groups.flatMap(([, ps]) => ps.map(p => `<figure><a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a><figcaption>${esc(p.shows || name)}</figcaption></figure>`)).join('')}</div>` : ''}`;
+  const d = m.details || {}, names = (d.products || []).filter(Boolean), { groups, rest } = productPhotos(m);
+  const shots = [...groups.flatMap(([, ps]) => ps), ...rest];
+  if (!names.length && !shots.length) return '';
+  return `${names.length ? chipsOf(names) : ''}${shots.length ? `<div class="pgrid">${shots.map(tileOf).join('')}</div>` : ''}`;
 }
 function profileBody(m, moq) {
   const d = m.details || {};
@@ -402,12 +405,14 @@ async function copyLink(m) {
   catch { toast(url); }
 }
 /* the photos: the first one large at full size, the rest as thumbnails that share its row */
-const galleryOf = photos => `<div class="shots">${photos.map((p, i) => `<a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(i ? p.small || p.url : p.url)}" alt="${esc(p.shows)}" loading="${i ? 'lazy' : 'eager'}" decoding="async" referrerpolicy="no-referrer"></a>`).join('')}</div>`;
+// one photo tile: the same 4:3 box everywhere in the profile, the photo cropped to fill it
+const tileOf = p => `<figure><a href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a></figure>`;
+const galleryOf = photos => `<div class="pgrid">${photos.map(tileOf).join('')}</div>`;
 /* a photo that does not load drops out; when none is left, the gallery and its tab go */
 function dropBrokenPhotos(box) {
-  box.querySelectorAll('.pgal img').forEach(img => img.addEventListener('error', () => {
-    img.closest('a').remove();
-    if (!box.querySelector('.pgal a')) { box.querySelector('.pgal')?.remove(); box.querySelector('.ptabs [data-v="s-work"]')?.remove(); }
+  box.querySelectorAll('.pgal img, .pgrid img').forEach(img => img.addEventListener('error', () => {
+    img.closest('figure')?.remove();
+    if (!box.querySelector('.pgal img')) { box.querySelector('.pgal')?.remove(); box.querySelector('.ptabs [data-v="s-work"]')?.remove(); }
   }));
 }
 
@@ -416,9 +421,8 @@ function showProfile(id) {
   const box = $('profile');
   const { main, side } = profileBody(m, moq);
   const { head, cta } = heroOf(m);
-  // the main photo is the factory or its premises whenever there is one; without one, the product photos alone
-  const factory = (m.photos || []).filter(isFactoryPhoto);
-  const photos = factory.length ? [...factory, ...productPhotos(m).rest.filter(p => !isFactoryPhoto(p))] : productPhotos(m).rest;
+  // the top photos are the factory and its premises; every other photo is under Products
+  const photos = (m.photos || []).filter(isFactoryPhoto);
   const tabs = [...(photos.length ? [['s-work', 'Work']] : []), ...[...main.matchAll(/id="(s-[a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(([, id, title]) => [id, title])]
     .map(([id, title]) => `<button type="button" data-act="ptab" data-v="${id}">${title}</button>`);
   box.innerHTML = `<div class="makers"><div class="prof">

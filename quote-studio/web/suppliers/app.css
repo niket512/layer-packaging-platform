@@ -297,7 +297,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .cards .card-acts .btn.wa { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .cards .card-acts .btn.wa svg { flex: none; }
 
-.prof .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+.prof .pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 200px)); justify-content: start; gap: 12px; margin-top: 12px; }
 .prof .pgrid figure { margin: 0; min-width: 0; }
 .prof .pgrid a { display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: 10px; background: var(--soft); position: relative; }
 .prof .pgrid img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -366,10 +366,6 @@ dialog.profile .prof { padding: 0 0 24px; min-height: 100%; grid-template-column
 
 .pgal { margin: 0 0 20px; }
 .pgal h3 { display: none; }
-.profile .pgal .shots { display: flex; flex-wrap: wrap; gap: 10px; }
-.profile .pgal .shots a { flex: 1 1 140px; min-width: 0; height: clamp(120px, 14vw, 170px); overflow: hidden; border-radius: 14px; background: var(--soft); }
-.profile .pgal .shots a:first-child { flex: 1 1 100%; height: clamp(230px, 42vw, 460px); }
-.profile .pgal .shots a img { display: block; width: 100%; height: 100%; object-fit: cover; }
 
 .ptabs { display: flex; gap: 4px; overflow-x: auto; border-bottom: 1px solid var(--line); margin: 0 0 20px; scrollbar-width: none; }
 .ptabs button { flex: none; margin-bottom: -1px; padding: 12px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--mid); font-size: 14px; white-space: nowrap; cursor: pointer; }

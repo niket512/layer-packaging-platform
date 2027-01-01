@@ -3340,10 +3340,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/robots.txt":
                 return self._send(200, supplier_pages.robots(supplier_pages.site_for(host)).encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
             return self._send(200, supplier_pages.sitemap(supplier_pages.site_for(host)).encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
-        mk = re.fullmatch(r"/suppliers/makers/([a-z0-9-]+)/?", path)
-        if mk:                                            # the maker pages are gone: a maker's address is its profile on the finder
-            import supplier_pages
-            return self._moved(f"/suppliers/?maker={mk.group(1)}") if supplier_pages.known_maker(mk.group(1)) else self._not_found(host)
         if path.startswith("/suppliers/"):                 # the box makers as plain HTML: city and type pages
             import supplier_pages
             if supplier_pages.has_page(path):

@@ -161,7 +161,7 @@ class SupplierPages(unittest.TestCase):
         self.assertEqual(self.manlink("/suppliers/index.html")[1], "/")
         self.assertEqual(self.manlink("/suppliers/")[1], "/")
         self.assertEqual(self.manlink("/suppliers/?gclid=abc123")[1], "/?gclid=abc123")    # ad tags survive the redirect
-        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}/")[:2], (301, f"/suppliers/?maker={slug}"))
+        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}/")[0], 404)
         self.assertEqual(self.manlink("/suppliers/bengaluru")[1], "/suppliers/bengaluru/")
         self.assertEqual(self.manlink("/manufacturers/index.html")[1], "/manufacturers/")
         self.assertEqual(self.manlink("/?utm_source=x")[0], 200)                       # the home page takes tags
@@ -221,11 +221,10 @@ class SupplierPages(unittest.TestCase):
         for q in ["?city=nowhere", "?city=mumbai", "?type=No%20Box", "?sort=zz", "?order=lots", "?page=2"]:
             self.assertEqual(self.manlink("/manufacturers/" + q)[0], 404, q)
 
-    def test_the_maker_pages_are_gone_and_point_to_the_profile(self):
+    def test_the_old_maker_addresses_are_gone(self):
         data = sp._load()
         slug = next(iter(data["by_slug"]))
-        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}/")[:2], (301, f"/suppliers/?maker={slug}"))
-        self.assertEqual(self.manlink("/suppliers/makers/no-such-maker/")[0], 404)
+        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}/")[0], 404)      # the old maker address is removed
         land = next(iter(data["landing"]))
         self.assertNotIn("/suppliers/makers/", self.get(f"/suppliers/{land}/")[2])
         self.assertNotIn("/suppliers/makers/", self.manlink("/manufacturers/")[4])
