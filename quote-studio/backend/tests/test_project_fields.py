@@ -56,6 +56,21 @@ class Shape(unittest.TestCase):
 
 
 class Route(unittest.TestCase):
+    def test_every_kind_has_a_what_goes_in_it_list_and_no_duplicate_options(self):
+        import json
+        from pathlib import Path
+        data = json.loads((Path(__file__).resolve().parents[2] / "web" / "shared" / "project-questions.json").read_text(encoding="utf-8"))
+        for kind in P.QUESTIONS:
+            opts = data["items"].get(kind)
+            self.assertTrue(opts, kind)
+            self.assertTrue(2 <= len(opts) <= 10, kind)
+            self.assertEqual(len(opts), len(set(opts)), kind)
+            for f in data["questions"][kind]:
+                self.assertLessEqual(len(f["label"]), 60, f"{kind}: {f['label']}")
+                self.assertLessEqual(len(f.get("hint", "")), 60, f"{kind}: {f.get('hint')}")
+                if f["type"] in ("select", "choice"):
+                    self.assertEqual(len(f["options"]), len(set(f["options"])), f"{kind}: {f['key']}")
+
     def test_returns_the_kinds_questions_without_a_model(self):
         out = P.fields_route(None, {"kind": "jars"}, H())
         self.assertEqual(out["source"], "preloaded")

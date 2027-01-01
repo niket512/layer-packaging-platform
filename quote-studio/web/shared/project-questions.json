@@ -24,8 +24,16 @@
       {
         "key": "material",
         "label": "Board or material",
-        "type": "text",
-        "hint": "e.g. E-flute corrugated, SBS board, greyboard"
+        "type": "select",
+        "options": [
+          "3-ply corrugated",
+          "5-ply corrugated",
+          "SBS paperboard",
+          "Kraft board",
+          "Greyboard (rigid)",
+          "Not sure"
+        ],
+        "hint": "The maker confirms the exact grade"
       },
       {
         "key": "print",
@@ -43,8 +51,8 @@
         "type": "select",
         "options": [
           "None",
-          "Matte lamination",
-          "Gloss lamination",
+          "Matte",
+          "Gloss",
           "Soft-touch",
           "Embossing",
           "Not sure"
@@ -60,14 +68,26 @@
       {
         "key": "handle",
         "label": "Handle type",
-        "type": "text",
-        "hint": "e.g. flat paper handle, twisted paper, cotton"
+        "type": "select",
+        "options": [
+          "Flat tape",
+          "Twisted paper",
+          "Cotton rope",
+          "D-cut paper",
+          "Not sure"
+        ]
       },
       {
         "key": "material",
-        "label": "Paper and weight",
-        "type": "text",
-        "hint": "e.g. kraft, art paper, and its gsm"
+        "label": "Paper type",
+        "type": "select",
+        "options": [
+          "Brown kraft",
+          "White kraft",
+          "Art paper",
+          "Not sure"
+        ],
+        "hint": "Add the gsm in notes if you know it"
       },
       {
         "key": "print",
@@ -101,14 +121,25 @@
       {
         "key": "ends",
         "label": "End closure",
-        "type": "text",
-        "hint": "e.g. folded end, plastic caps, paper end caps"
+        "type": "select",
+        "options": [
+          "Open ends",
+          "Plastic end caps",
+          "Paper end caps",
+          "One end sealed",
+          "Not sure"
+        ]
       },
       {
         "key": "wall",
-        "label": "Wall thickness",
-        "type": "text",
-        "hint": "e.g. 0.080 in, 4 mm"
+        "label": "Wall strength",
+        "type": "select",
+        "options": [
+          "Thin, for mailing",
+          "Standard",
+          "Heavy duty",
+          "Not sure"
+        ]
       },
       {
         "key": "print",
@@ -136,26 +167,46 @@
     "pouches": [
       {
         "key": "size",
-        "label": "Size (width and height)",
+        "label": "Size (width, height and gusset)",
         "type": "dimensions"
       },
       {
         "key": "style",
         "label": "Pouch style",
-        "type": "text",
-        "hint": "e.g. stand-up, flat, zip top, tear notch"
+        "type": "select",
+        "options": [
+          "Stand-up",
+          "Stand-up with zip",
+          "Flat",
+          "Flat with tear notch",
+          "Not sure"
+        ]
       },
       {
         "key": "material",
         "label": "Film or material",
-        "type": "text",
-        "hint": "e.g. kraft paper, foil, clear film"
+        "type": "select",
+        "options": [
+          "Kraft paper",
+          "Foil laminate",
+          "Clear film",
+          "Recyclable mono-material",
+          "Not sure"
+        ]
       },
       {
         "key": "barrier",
         "label": "Barrier needed",
-        "type": "text",
-        "hint": "e.g. moisture, oxygen or light protection"
+        "type": "select",
+        "options": [
+          "None",
+          "Moisture",
+          "Oxygen",
+          "Moisture and oxygen",
+          "Light",
+          "Not sure"
+        ],
+        "hint": "Coffee, spices, tea and dried food often need oxygen"
       },
       {
         "key": "print",
@@ -177,21 +228,37 @@
       },
       {
         "key": "neck",
-        "label": "Neck finish (if known)",
-        "type": "text",
-        "hint": "e.g. 70-400, 58-400, from the glass supplier"
+        "label": "Neck finish",
+        "type": "select",
+        "options": [
+          "58-400",
+          "70-400",
+          "Not sure"
+        ],
+        "hint": "Must match the lid"
       },
       {
         "key": "material",
         "label": "Glass or plastic",
-        "type": "text",
-        "hint": "e.g. flint glass, amber glass, PET"
+        "type": "select",
+        "options": [
+          "Flint (clear) glass",
+          "Amber glass",
+          "PET plastic",
+          "Not sure"
+        ]
       },
       {
         "key": "closure",
-        "label": "Lid or closure",
-        "type": "text",
-        "hint": "e.g. lug cap, screw cap with liner; are caps included?"
+        "label": "Lid type",
+        "type": "select",
+        "options": [
+          "Metal lug cap",
+          "Metal screw cap",
+          "Plastic screw cap",
+          "Not sure"
+        ],
+        "hint": "Say whether the lid is in the order"
       },
       {
         "key": "print",
@@ -213,20 +280,38 @@
       {
         "key": "shape",
         "label": "Shape",
-        "type": "text",
-        "hint": "e.g. rectangle, round, custom die-cut"
+        "type": "select",
+        "options": [
+          "Rectangle",
+          "Round",
+          "Custom die-cut",
+          "Not sure"
+        ],
+        "hint": "A standard shape avoids die charges"
       },
       {
         "key": "material",
         "label": "Label material",
-        "type": "text",
-        "hint": "e.g. paper, waterproof polypropylene"
+        "type": "select",
+        "options": [
+          "Paper",
+          "Waterproof (polypropylene)",
+          "Polyester",
+          "Clear film",
+          "Not sure"
+        ]
       },
       {
         "key": "adhesive",
         "label": "Adhesive",
-        "type": "text",
-        "hint": "e.g. permanent, removable, for cold or damp surfaces"
+        "type": "select",
+        "options": [
+          "Permanent",
+          "Removable",
+          "Repositionable",
+          "Not sure"
+        ],
+        "hint": "Say if it goes on damp or outdoor surfaces"
       },
       {
         "key": "finish",
@@ -234,9 +319,11 @@
         "type": "select",
         "options": [
           "None",
-          "Gloss lamination",
-          "Matte lamination",
-          "UV varnish"
+          "Gloss laminate",
+          "Matte laminate",
+          "Gloss varnish",
+          "Matte varnish",
+          "UV outdoor laminate"
         ]
       }
     ],
@@ -245,25 +332,43 @@
         "key": "capacity",
         "label": "Capacity",
         "type": "text",
-        "hint": "e.g. 250 ml, 1 litre (nominal and brim if known)"
+        "hint": "e.g. 250 ml; brim volume if known"
       },
       {
         "key": "neck",
-        "label": "Neck finish (if known)",
-        "type": "text",
-        "hint": "e.g. 24/410, 28/410 — must match the closure"
+        "label": "Neck finish",
+        "type": "select",
+        "options": [
+          "24/410",
+          "28/410",
+          "28/400",
+          "Not sure"
+        ],
+        "hint": "Must match the closure"
       },
       {
         "key": "material",
         "label": "Material",
-        "type": "text",
-        "hint": "e.g. PET, HDPE, glass, PPCO"
+        "type": "select",
+        "options": [
+          "PET plastic",
+          "HDPE plastic",
+          "Glass",
+          "PP plastic",
+          "Not sure"
+        ]
       },
       {
         "key": "closure",
         "label": "Closure",
-        "type": "text",
-        "hint": "e.g. screw cap, pump, flip top; material and liner"
+        "type": "select",
+        "options": [
+          "Screw cap",
+          "Flip top",
+          "Pump or trigger",
+          "Dropper",
+          "Not sure"
+        ]
       },
       {
         "key": "print",
