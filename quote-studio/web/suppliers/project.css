@@ -81,3 +81,10 @@ body { margin: 0; background: var(--bg, #fff); color: var(--ink, #141A17); font-
   .pj-field, .pj-files li, .pj-skel i { animation: none; }
   .pj-drop, .pj-bar .btn { transition: none; }
 }
+
+/* the question form, after the reference design: red star on required questions, 48px fields, chips for choices */
+.pj-req { color: #C62828; font-weight: 700; text-decoration: none; border: 0; cursor: help; margin-left: 2px; }
+.pj-field input, .pj-other input, .pj-dims input { height: 48px; border-radius: 10px; }
+.pj-field .seg, #need .pj-field .seg { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: none; border-radius: 0; justify-self: stretch; }
+.pj-field .seg button, #need .pj-field .seg button { min-height: 44px; padding: 0 16px; border: 1px solid #E2DAC0; border-radius: 10px; background: #FFFFFF; font-size: 14px; font-weight: 500; color: var(--ink, #141A17); }
+.pj-field .seg button[aria-pressed="true"], #need .pj-field .seg button[aria-pressed="true"] { background: #FFF3C4; border-color: #D9A400; box-shadow: inset 0 0 0 1px #D9A400; font-weight: 700; color: var(--ink, #141A17); }

@@ -28,7 +28,7 @@ export function valueText(f, v) {
 /* one question with its answer; `fresh` eases it in (only when the questions are new) */
 export function fieldHtml(f, values, i = 0, fresh = false) {
   const v = values[f.key];
-  const head = `<span class="pj-label">${esc(f.label)}${isRequired(f) ? '' : ' <small class="pj-opt">optional</small>'}</span>${f.hint ? `<small class="pj-hint">${esc(f.hint)}</small>` : ''}`;
+  const head = `<span class="pj-label">${esc(f.label)}${isRequired(f) ? ' <abbr class="pj-req" title="Required">*</abbr>' : ' <small class="pj-opt">optional</small>'}</span>${f.hint ? `<small class="pj-hint">${esc(f.hint)}</small>` : ''}`;
   let body;
   if (f.type === 'choice') {
     body = `<div class="seg">${(f.options || []).map(o => `<button type="button" aria-pressed="${v === o}" data-choice="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
