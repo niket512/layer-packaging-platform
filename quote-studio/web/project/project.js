@@ -176,6 +176,7 @@ $('fields').addEventListener('change', e => {
 $('fields').addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.dim !== undefined) setDim(t.dataset.dim, +t.dataset.i, t.value);
+  else if (t.dataset.else !== undefined) { const s = t.value.trim(); proj.values[t.dataset.else] = s ? `Something else: ${s}` : 'Something else'; }
   else if (t.dataset.val !== undefined) proj.values[t.dataset.val] = t.value;
   else return;
   changed();

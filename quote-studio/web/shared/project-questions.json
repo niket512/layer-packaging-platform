@@ -32,7 +32,7 @@
           "Matte",
           "Gloss",
           "Foil",
-          "Not sure"
+          "Something else"
         ]
       },
       {
@@ -236,7 +236,7 @@
             "Magnetic",
             "Drawer",
             "Sleeve",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -248,7 +248,7 @@
             "Greyboard wrapped in kraft paper",
             "Greyboard wrapped in textured paper",
             "Kraft board",
-            "Not sure"
+            "Something else"
           ],
           "hint": "The maker confirms the board grade and weight"
         },
@@ -273,7 +273,7 @@
             "Soft-touch",
             "Foil stamping",
             "Embossing",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -292,7 +292,7 @@
             "Regular slotted carton",
             "Die-cut mailer",
             "Tuck end",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -304,7 +304,7 @@
             "3-ply white",
             "5-ply kraft",
             "5-ply white",
-            "Not sure"
+            "Something else"
           ],
           "hint": "3-ply for light goods, 5-ply for heavy or shipping"
         },
@@ -325,7 +325,7 @@
           "options": [
             "None",
             "Window patch",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -344,7 +344,7 @@
             "Auto-bottom",
             "Reverse tuck",
             "Sleeve",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -356,7 +356,7 @@
             "FBB (folding boxboard)",
             "CUK (unbleached kraft)",
             "Recycled board",
-            "Not sure"
+            "Something else"
           ],
           "hint": "The maker confirms the board grade and weight"
         },
@@ -380,7 +380,7 @@
             "Matte lamination",
             "Spot UV",
             "Soft-touch",
-            "Not sure"
+            "Something else"
           ]
         }
       ]
@@ -401,7 +401,7 @@
             "Twisted paper",
             "Cotton rope",
             "D-cut paper",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -412,7 +412,7 @@
             "Brown kraft",
             "White kraft",
             "Art paper",
-            "Not sure"
+            "Something else"
           ],
           "hint": "Add the gsm in notes if you know it"
         },
@@ -435,7 +435,7 @@
             "Matte lamination",
             "Gloss lamination",
             "Varnish",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -453,7 +453,7 @@
             "Ribbon",
             "Twisted paper",
             "Rope",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -464,7 +464,7 @@
             "Art paper",
             "Brown kraft",
             "Textured paper",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -486,7 +486,7 @@
             "Matte lamination",
             "Gloss lamination",
             "Soft-touch",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -504,7 +504,7 @@
             "Flat seal",
             "Pinch bottom",
             "Block bottom",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -515,7 +515,7 @@
             "Brown kraft",
             "White kraft",
             "Art paper",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -536,7 +536,7 @@
             "None",
             "Matte lamination",
             "Gloss lamination",
-            "Not sure"
+            "Something else"
           ]
         }
       ]
@@ -556,7 +556,7 @@
             "Open ends",
             "Plastic end caps",
             "Paper end caps",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -566,7 +566,7 @@
           "options": [
             "Thin, for mailing",
             "Standard",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -587,7 +587,7 @@
             "None",
             "Matte",
             "Gloss",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -605,7 +605,7 @@
             "Paper end caps",
             "Plastic end caps",
             "Open ends",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -615,7 +615,7 @@
           "options": [
             "Standard",
             "Heavy duty",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -638,7 +638,7 @@
             "Gloss",
             "Soft-touch",
             "Foil stamping",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -655,7 +655,7 @@
           "options": [
             "Open ends",
             "One end sealed",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -665,7 +665,7 @@
           "options": [
             "Standard",
             "Heavy duty",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -676,7 +676,7 @@
             "Light",
             "Medium",
             "Heavy (compression)",
-            "Not sure"
+            "Something else"
           ],
           "hint": "Cores are rarely printed, so print is not asked"
         },
@@ -687,7 +687,7 @@
           "options": [
             "None",
             "Interior lining",
-            "Not sure"
+            "Something else"
           ]
         }
       ]
@@ -707,7 +707,7 @@
             "Resealable zip",
             "Tear notch",
             "Plain seal",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -719,7 +719,7 @@
             "Foil laminate (high barrier)",
             "Clear film (moisture barrier)",
             "Recyclable mono-material",
-            "Not sure"
+            "Something else"
           ],
           "hint": "Coffee, spices and dried food often need high barrier"
         },
@@ -741,7 +741,7 @@
             "None",
             "Matte",
             "Gloss",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -760,7 +760,7 @@
             "3-side seal with zip",
             "3-side seal with tear notch",
             "4-side seal",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -772,7 +772,7 @@
             "Foil laminate (high barrier)",
             "Clear film (moisture barrier)",
             "Recyclable mono-material",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -793,7 +793,7 @@
             "None",
             "Matte",
             "Gloss",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -810,7 +810,7 @@
           "options": [
             "Plain heat seal",
             "Tear notch",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -821,7 +821,7 @@
             "Foil laminate (high barrier)",
             "Clear film (moisture barrier)",
             "Paper",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -842,7 +842,7 @@
             "None",
             "Matte",
             "Gloss",
-            "Not sure"
+            "Something else"
           ]
         }
       ]
@@ -864,7 +864,7 @@
             "58-400 with metal screw cap",
             "70-400 with metal lug cap",
             "70-400 with metal screw cap",
-            "Not sure"
+            "Something else"
           ],
           "hint": "Must match the lid; say if the lid is in the order"
         },
@@ -875,7 +875,7 @@
           "options": [
             "Flint (clear)",
             "Amber",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -896,7 +896,7 @@
             "None",
             "Gloss",
             "Matte",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -916,7 +916,7 @@
             "58-400 with metal screw cap",
             "70-400 with plastic screw cap",
             "70-400 with metal screw cap",
-            "Not sure"
+            "Something else"
           ],
           "hint": "Must match the lid; say if the lid is in the order"
         },
@@ -928,7 +928,7 @@
             "PET",
             "PP",
             "HDPE",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -949,7 +949,7 @@
             "None",
             "Gloss",
             "Matte",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -967,7 +967,7 @@
             "Press-fit lid",
             "Screw lid",
             "Hinged lid",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -977,7 +977,7 @@
           "options": [
             "Tinplate",
             "Aluminium",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -999,7 +999,7 @@
             "Gloss lamination",
             "Matte lamination",
             "Embossing",
-            "Not sure"
+            "Something else"
           ]
         }
       ]
@@ -1019,7 +1019,7 @@
             "Rectangle",
             "Round",
             "Custom die-cut",
-            "Not sure"
+            "Something else"
           ],
           "hint": "A standard shape avoids die charges"
         },
@@ -1032,7 +1032,7 @@
             "Paper, removable adhesive",
             "Polypropylene, permanent (waterproof)",
             "Polyester, permanent",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1074,7 +1074,7 @@
             "A4",
             "Letter",
             "Custom",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1086,7 +1086,7 @@
             "Paper, removable adhesive",
             "Polypropylene, permanent (waterproof)",
             "Polyester, permanent",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1108,7 +1108,7 @@
             "None",
             "Gloss laminate",
             "Matte laminate",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -1126,7 +1126,7 @@
             "Circle",
             "Oval",
             "Custom die-cut",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1138,7 +1138,7 @@
             "Paper, removable adhesive",
             "Polypropylene, permanent (waterproof)",
             "Polyester, permanent",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1161,7 +1161,7 @@
             "Gloss laminate",
             "Matte laminate",
             "UV outdoor laminate",
-            "Not sure"
+            "Something else"
           ]
         }
       ]
@@ -1183,7 +1183,7 @@
             "28/410 screw cap",
             "28/400 flip top",
             "Pump or trigger",
-            "Not sure"
+            "Something else"
           ],
           "hint": "Must match the closure"
         },
@@ -1194,7 +1194,7 @@
           "options": [
             "Clear PET",
             "Coloured PET",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1215,7 +1215,7 @@
             "None",
             "Frosted",
             "Painted",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -1235,7 +1235,7 @@
             "Screw cap",
             "Cork",
             "Swing top",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1246,7 +1246,7 @@
             "Flint (clear)",
             "Amber",
             "Green",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1267,7 +1267,7 @@
             "None",
             "Frosted",
             "Painted",
-            "Not sure"
+            "Something else"
           ]
         }
       ],
@@ -1288,7 +1288,7 @@
             "Flip top",
             "Trigger spray",
             "Pump",
-            "Not sure"
+            "Something else"
           ],
           "hint": "Must match the closure"
         },
@@ -1299,7 +1299,7 @@
           "options": [
             "Standard HDPE",
             "Chemical-resistant HDPE",
-            "Not sure"
+            "Something else"
           ]
         },
         {
@@ -1320,7 +1320,7 @@
             "None",
             "Frosted",
             "Painted",
-            "Not sure"
+            "Something else"
           ]
         }
       ]
