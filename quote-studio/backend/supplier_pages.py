@@ -230,6 +230,11 @@ def _city_filter(c):
     return "/manufacturers/?city=" + quote(CITIES[c][0])
 
 
+def _type_filter(t, c=None):
+    """A box type's link: the manufacturers filter for that type, and for that city when one is given."""
+    return f"/manufacturers/?type={t}" + (f"&city={quote(CITIES[c][0])}" if c else "")
+
+
 def _landing_copy(spec):
     """(page title, meta description, heading, lede, crumb list) for one landing page."""
     n = len(spec["makers"])
@@ -256,7 +261,7 @@ def _landing_copy(spec):
             f"order and certificates, then message them on WhatsApp free.", f"{label} manufacturers in {city}",
             f"{n} makers in {city} list {label.lower()}. Open a profile to see what each one makes, its minimum order and "
             f"certificates, then message them on WhatsApp.",
-            [("Box makers", "/suppliers/"), (label, f"/suppliers/{TYPES[spec['type']][0]}/"), (city, None)])
+            [("Box makers", "/suppliers/"), (label, _type_filter(spec['type'])), (city, None)])
 
 
 def _related(slug, spec):
@@ -265,20 +270,20 @@ def _related(slug, spec):
     groups = []
     if spec["kind"] == "city":
         c = spec["city"]
-        groups.append(("Box types in " + _city_label(c), [(TYPES[t][1], f"{TYPES[t][0]}-{c}") for t in TYPES
+        groups.append(("Box types in " + _city_label(c), [(TYPES[t][1], _type_filter(t, c)) for t in TYPES
                                                          if f"{TYPES[t][0]}-{c}" in landing]))
         groups.append(("Other cities", [(_city_label(o), _city_filter(o)) for o in CITIES if o != c and o in landing]))
     elif spec["kind"] == "type":
         t = spec["type"]
-        groups.append(("By city", [(_city_label(c), f"{TYPES[t][0]}-{c}") for c in CITIES
+        groups.append(("By city", [(_city_label(c), _type_filter(t, c)) for c in CITIES
                                    if f"{TYPES[t][0]}-{c}" in landing]))
-        groups.append(("Other box types", [(TYPES[o][1], TYPES[o][0]) for o in TYPES
+        groups.append(("Other box types", [(TYPES[o][1], _type_filter(o)) for o in TYPES
                                            if o != t and TYPES[o][0] in landing]))
     else:
         t, c = spec["type"], spec["city"]
-        groups.append(("Same box type, other cities", [(_city_label(o), f"{TYPES[t][0]}-{o}") for o in CITIES
+        groups.append(("Same box type, other cities", [(_city_label(o), _type_filter(t, o)) for o in CITIES
                                                        if o != c and f"{TYPES[t][0]}-{o}" in landing]))
-        groups.append((f"Other box types in {_city_label(c)}", [(TYPES[o][1], f"{TYPES[o][0]}-{c}") for o in TYPES
+        groups.append((f"Other box types in {_city_label(c)}", [(TYPES[o][1], _type_filter(o, c)) for o in TYPES
                                                                if o != t and f"{TYPES[o][0]}-{c}" in landing]))
     out = []
     for head, links in groups:
@@ -364,6 +369,21 @@ def page(path, site=SITE):
     return None
 
 
+def type_redirect(path):
+    """The manufacturers filter that replaces an old box-type address (/suppliers/mailer-boxes/, or with a city
+    /suppliers/mailer-boxes-mumbai/); None for any other address."""
+    m = re.fullmatch(r"/suppliers/([a-z0-9-]+)/?", path)
+    if not m or m.group(1) not in _load()["landing"] or m.group(1) in CITIES:
+        return None                                  # only a box-type page that existed redirects; a thin one stays a 404
+    for t, (tslug, _) in TYPES.items():
+        if m.group(1) == tslug:
+            return _type_filter(t)
+        for c in CITIES:
+            if m.group(1) == f"{tslug}-{c}":
+                return _type_filter(t, c)
+    return None
+
+
 def has_page(path):
     """True for a city or box-type address written without its closing slash, when that page exists (M4)."""
     m = re.fullmatch(r"/suppliers/([a-z0-9-]+)", path)
@@ -381,7 +401,7 @@ def sitemap(site=SITE):
     modified time is not a real change date, and the site's rules rule out invented dates (M7)."""
     data = _load()
     urls = [hub_of(site)]
-    urls += [f"{site}/suppliers/{slug}/" for slug in data["landing"]]
+    urls += [f"{site}/suppliers/{slug}/" for slug in data["landing"] if slug in CITIES]      # box-type pages redirect to the filter, so they are not listed
     rows = "".join(f"  <url><loc>{_esc(u)}</loc></url>\n" for u in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + "</urlset>\n")
@@ -409,8 +429,8 @@ def _landing_groups(data):
     box type in each city."""
     land = data["landing"]
     cities = [(_city_label(c), _city_filter(c)) for c in CITIES if c in land]
-    types = [(TYPES[t][1], TYPES[t][0]) for t in TYPES if TYPES[t][0] in land]
-    combos = [(f"{TYPES[t][1]} in {_city_label(c)}", f"{TYPES[t][0]}-{c}")
+    types = [(TYPES[t][1], _type_filter(t)) for t in TYPES if TYPES[t][0] in land]
+    combos = [(f"{TYPES[t][1]} in {_city_label(c)}", _type_filter(t, c))
               for c in CITIES for t in TYPES if f"{TYPES[t][0]}-{c}" in land]
     return [("Makers by city", cities), ("Makers by box type", types), ("Makers by box type and city", combos)]
 

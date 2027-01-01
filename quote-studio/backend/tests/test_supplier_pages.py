@@ -4,7 +4,6 @@ import http.client
 import json
 import os
 import re
-from urllib.parse import quote
 import sys
 import tempfile
 import threading
@@ -20,6 +19,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import db  # noqa: E402
 import server  # noqa: E402
 import supplier_pages as sp  # noqa: E402
+
+
+
+def _filter_href(slug):
+    """The manufacturers filter a landing page's slug links to: a city, a box type, or a box type in a city."""
+    if slug in sp.CITIES:
+        return sp._city_filter(slug)
+    for t, (tslug, _) in sp.TYPES.items():
+        if slug == tslug:
+            return sp._type_filter(t)
+        for c in sp.CITIES:
+            if slug == f"{tslug}-{c}":
+                return sp._type_filter(t, c)
+    raise AssertionError(slug)
 
 
 class SupplierPages(unittest.TestCase):
@@ -102,7 +115,7 @@ class SupplierPages(unittest.TestCase):
         locs = re.findall(r"<loc>([^<]+)</loc>", xml)
         self.assertIn("https://studio.snaplogo.in/suppliers/", locs)
         self.assertEqual(len(locs), len(set(locs)))
-        self.assertEqual(len(locs), 1 + len(sp._load()["landing"]))
+        self.assertEqual(len(locs), 1 + sum(1 for s in sp._load()["landing"] if s in sp.CITIES))
         self.assertFalse(any("/suppliers/makers/" in u for u in locs))
         self.assertFalse(any("/find/" in u for u in locs))
         self.assertNotIn("<lastmod>", xml)                                          # no invented or file-time dates (M7)
@@ -119,7 +132,7 @@ class SupplierPages(unittest.TestCase):
         self.assertIn('<title>Find packaging manufacturers across India · Manlink</title>', page)
         self.assertIn('href="/manufacturers/?city=Bengaluru"', page)          # a city links to its manufacturers filter
         self.assertNotIn('href="/suppliers/bengaluru/"', page)
-        self.assertIn('href="/suppliers/mailer-boxes/"', page)
+        self.assertIn('href="/manufacturers/?type=mailer"', page)
         self.assertIn('data-page="suppliers"', page)            # the finder itself is still there
         self.assertIn("/suppliers/app.js", page)
         self.assertIn("About this directory", page)              # the copy block under the finder (H6)
@@ -175,15 +188,19 @@ class SupplierPages(unittest.TestCase):
         self.assertEqual(self.manlink("/suppliers/?maker=no-such-maker-xyz")[0], 404)
         self.assertEqual(self.manlink("/?maker=no-such-maker-xyz")[0], 404)
 
-    def test_a_landing_page_lists_its_makers_and_links_on(self):
-        code, h, page = self.get("/suppliers/rigid-boxes-mumbai/")
-        self.assertEqual(code, 200)
-        self.assertEqual(h["X-Robots-Tag"], "index,follow")
+    def test_a_box_type_page_redirects_to_its_filter(self):
+        self.assertEqual(self.manlink("/suppliers/rigid-boxes-mumbai/")[:2], (301, "/manufacturers/?type=rigid&city=Mumbai"))
+        self.assertEqual(self.manlink("/suppliers/mailer-boxes/")[:2], (301, "/manufacturers/?type=mailer"))
+        self.assertEqual(self.manlink("/suppliers/mailer-boxes/?gclid=abc")[1], "/manufacturers/?type=mailer&gclid=abc")
+        self.assertEqual(self.manlink("/suppliers/paper-tubes/")[0], 404)          # a thin page never existed
+
+    def test_a_type_page_still_renders_its_makers_for_the_markup_check(self):
+        page_h = sp.page("/suppliers/rigid-boxes-mumbai/")
+        self.assertEqual(page_h[0], 200)
+        page = page_h[1]
         self.assertIn("<h1>Rigid boxes manufacturers in Mumbai</h1>", page)
-        self.assertIn("<title>Rigid boxes manufacturers in Mumbai · Manlink</title>", page)
-        self.assertIn('rel="canonical" href="https://studio.snaplogo.in/suppliers/rigid-boxes-mumbai/"', page)
-        self.assertIn('href="/suppliers/mailer-boxes-mumbai/"', page)
-        self.assertIn('href="/suppliers/rigid-boxes-bengaluru/"', page)
+        self.assertIn(f'href="{sp._esc("/manufacturers/?type=mailer&city=Mumbai")}"', page)     # a type links to its filter
+        self.assertIn(f'href="{sp._esc("/manufacturers/?type=rigid&city=Bengaluru")}"', page)
         names = [m["name"] for m in sp._load()["landing"]["rigid-boxes-mumbai"]["makers"]]
         self.assertEqual(len(names), 11)
         for name in names[:3]:
@@ -193,12 +210,18 @@ class SupplierPages(unittest.TestCase):
         item = next(x for x in ld if x["@type"] == "ItemList")
         self.assertEqual(item["numberOfItems"], 11)
 
+    def test_a_city_page_lists_its_box_types_and_links_them_to_filters(self):
+        code, h, page = self.get("/suppliers/mumbai/")
+        self.assertEqual(code, 200)
+        self.assertEqual(h["X-Robots-Tag"], "index,follow")
+        self.assertIn(f'href="{sp._esc("/manufacturers/?type=rigid&city=Mumbai")}"', page)
+
     def test_a_city_and_a_type_page_exist_and_a_thin_one_does_not(self):
         self.assertEqual(self.get("/suppliers/bengaluru/")[0], 200)
-        self.assertEqual(self.get("/suppliers/paper-bags/")[0], 200)            # 3 makers: the least we list
-        self.assertEqual(self.get("/suppliers/paper-tubes/")[0], 404)           # 2 makers: thin, so no page
+        self.assertEqual(self.manlink("/suppliers/paper-bags/")[0], 301)        # 3 makers: the least we list
+        self.assertEqual(self.manlink("/suppliers/paper-tubes/")[0], 404)       # 2 makers: thin, so no page
         self.assertNotIn("paper-tubes-mumbai", sp._load()["landing"])          # no Mumbai maker of paper tubes
-        self.assertEqual(self.get("/suppliers/paper-tubes-mumbai/")[0], 404)
+        self.assertEqual(self.manlink("/suppliers/paper-tubes-mumbai/")[0], 404)
 
     def test_every_listed_page_is_linked_from_the_filter_page(self):
         status, _, robots, _, page = self.manlink("/manufacturers/")
@@ -211,10 +234,7 @@ class SupplierPages(unittest.TestCase):
         profile_links = set(re.findall(r'href="/suppliers/\?maker=([a-z0-9-]+)"', page))
         self.assertGreaterEqual(len(profile_links), 24)
         for slug in sp._load()["landing"]:
-            if slug in sp.CITIES:
-                self.assertIn(f'href="/manufacturers/?city={quote(sp.CITIES[slug][0])}"', page, slug)
-            else:
-                self.assertIn(f'href="/suppliers/{slug}/"', page, slug)
+            self.assertIn(f'href="{sp._esc(_filter_href(slug))}"', page, slug)
 
     def test_the_filter_page_takes_only_known_parameters(self):
         for q in ["?city=Mumbai", "?type=mailer&city=Mumbai&city=Bengaluru", "?utm_source=x&utm_medium=cpc&gclid=abc",

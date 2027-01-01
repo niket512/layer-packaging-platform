@@ -3342,6 +3342,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, supplier_pages.sitemap(supplier_pages.site_for(host)).encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
         if path.startswith("/suppliers/"):                 # the box makers as plain HTML: city and type pages
             import supplier_pages
+            old = supplier_pages.type_redirect(path)
+            if old:                                           # an old box-type address: its manufacturers filter, ad tags kept
+                return self._moved(old + (f"&{parsed.query}" if parsed.query else ""))
             if supplier_pages.has_page(path):
                 return self._moved(path + "/" + tail)         # one address per page: with its closing slash (M4)
             got = supplier_pages.page(path, supplier_pages.site_for(host))
