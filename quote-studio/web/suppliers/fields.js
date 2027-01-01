@@ -52,5 +52,5 @@ const REQUIRED = DEFAULT.slice(0, 2);                       // what goes in it, 
 export async function fieldsFor(kind) {
   const all = await questionsReady();
   const own = all[kind] || all.other;
-  return own ? [...REQUIRED, ...own].slice(0, 6) : DEFAULT;
+  return own ? [...REQUIRED, ...own].slice(0, 7) : DEFAULT;
 }

@@ -1,25 +1,31 @@
 {
-  "about": "The questions a buyer answers for each packaging kind. Preloaded on the page; the two required questions (what goes in it, and how many) are added by the code, not listed here.",
+  "about": "The questions a buyer answers for each packaging kind, from research into what a maker needs to quote it (see docs/packaging-questions.md). Preloaded on the page. Only two are required, and the code adds them for every kind: what goes in it, and how many.",
   "questions": {
     "boxes": [
       {
         "key": "size",
-        "label": "Size",
+        "label": "Inside size (with what goes in it)",
         "type": "dimensions"
+      },
+      {
+        "key": "style",
+        "label": "Box style",
+        "type": "text",
+        "hint": "e.g. tuck-end, auto-bottom, sleeve, mailer, lid and base"
       },
       {
         "key": "material",
         "label": "Board or material",
         "type": "text",
-        "hint": "e.g. duplex board, corrugated, rigid board"
+        "hint": "e.g. E-flute corrugated, SBS board, greyboard"
       },
       {
         "key": "print",
-        "label": "Print",
+        "label": "Print coverage",
         "type": "choice",
         "options": [
           "No print",
-          "Logo",
+          "Logo only",
           "Full colour"
         ]
       },
@@ -27,28 +33,34 @@
         "key": "finish",
         "label": "Finish",
         "type": "text",
-        "hint": "e.g. matte, gloss, foil"
+        "hint": "e.g. matte or gloss lamination, embossing, soft-touch"
       }
     ],
     "bags": [
       {
         "key": "size",
-        "label": "Size",
+        "label": "Size (width, height and gusset)",
         "type": "dimensions"
       },
       {
         "key": "handle",
-        "label": "Handles",
+        "label": "Handle type",
         "type": "text",
-        "hint": "e.g. twisted paper, flat tape, ribbon"
+        "hint": "e.g. flat paper handle, twisted paper, cotton"
+      },
+      {
+        "key": "material",
+        "label": "Paper and weight",
+        "type": "text",
+        "hint": "e.g. kraft, art paper, and its gsm"
       },
       {
         "key": "print",
-        "label": "Print",
+        "label": "Print coverage",
         "type": "choice",
         "options": [
           "No print",
-          "Logo",
+          "Logo only",
           "Full colour"
         ]
       },
@@ -56,28 +68,34 @@
         "key": "finish",
         "label": "Finish",
         "type": "text",
-        "hint": "e.g. matte, gloss, laminated"
+        "hint": "e.g. matte lamination, varnish, no coating"
       }
     ],
     "tubes": [
       {
         "key": "size",
-        "label": "Size",
+        "label": "Size (inside diameter and length)",
         "type": "dimensions"
       },
       {
         "key": "ends",
-        "label": "Ends",
+        "label": "End closure",
         "type": "text",
-        "hint": "e.g. caps, open, plastic end"
+        "hint": "e.g. folded end, plastic caps, paper end caps"
+      },
+      {
+        "key": "wall",
+        "label": "Wall thickness",
+        "type": "text",
+        "hint": "e.g. 0.080 in, 4 mm"
       },
       {
         "key": "print",
-        "label": "Print",
+        "label": "Print on the outside",
         "type": "choice",
         "options": [
           "No print",
-          "Logo",
+          "Logo only",
           "Full colour"
         ]
       },
@@ -85,63 +103,76 @@
         "key": "finish",
         "label": "Finish",
         "type": "text",
-        "hint": "e.g. matte, gloss, foil"
+        "hint": "e.g. matte or gloss, interior lining"
       }
     ],
     "pouches": [
       {
         "key": "size",
-        "label": "Size",
+        "label": "Size (width and height)",
         "type": "dimensions"
       },
       {
         "key": "style",
         "label": "Pouch style",
         "type": "text",
-        "hint": "e.g. stand-up, flat, zip top"
+        "hint": "e.g. stand-up, flat, zip top, tear notch"
       },
       {
         "key": "material",
-        "label": "Material",
+        "label": "Film or material",
         "type": "text",
-        "hint": "e.g. foil, kraft, clear film"
+        "hint": "e.g. kraft paper, foil, clear film"
+      },
+      {
+        "key": "barrier",
+        "label": "Barrier needed",
+        "type": "text",
+        "hint": "e.g. moisture, oxygen or light protection"
       },
       {
         "key": "print",
-        "label": "Print",
+        "label": "Print coverage",
         "type": "choice",
         "options": [
           "No print",
-          "Logo",
+          "Logo only",
           "Full colour"
         ]
       }
     ],
     "jars": [
       {
-        "key": "size",
-        "label": "Size",
-        "type": "dimensions"
+        "key": "capacity",
+        "label": "Capacity",
+        "type": "text",
+        "hint": "e.g. 8 oz, 250 ml"
+      },
+      {
+        "key": "neck",
+        "label": "Neck finish (if known)",
+        "type": "text",
+        "hint": "e.g. 70-400, 58-400, from the glass supplier"
       },
       {
         "key": "material",
-        "label": "Material",
+        "label": "Glass or plastic",
         "type": "text",
-        "hint": "e.g. glass, plastic, tin"
+        "hint": "e.g. flint glass, amber glass, PET"
       },
       {
         "key": "closure",
         "label": "Lid or closure",
         "type": "text",
-        "hint": "e.g. screw cap, metal lid"
+        "hint": "e.g. lug cap, screw cap with liner; are caps included?"
       },
       {
         "key": "print",
-        "label": "Print",
+        "label": "Decoration",
         "type": "choice",
         "options": [
           "No print",
-          "Logo",
+          "Logo only",
           "Full colour"
         ]
       }
@@ -149,57 +180,66 @@
     "labels": [
       {
         "key": "size",
-        "label": "Size",
+        "label": "Size (width and length)",
         "type": "dimensions"
       },
       {
         "key": "shape",
         "label": "Shape",
         "type": "text",
-        "hint": "e.g. round, rectangle, custom die-cut"
+        "hint": "e.g. rectangle, round, custom die-cut"
       },
       {
         "key": "material",
-        "label": "Material",
+        "label": "Label material",
         "type": "text",
-        "hint": "e.g. paper, vinyl, foil"
+        "hint": "e.g. paper, waterproof polypropylene"
       },
       {
-        "key": "print",
-        "label": "Print",
-        "type": "choice",
-        "options": [
-          "No print",
-          "Logo",
-          "Full colour"
-        ]
+        "key": "adhesive",
+        "label": "Adhesive",
+        "type": "text",
+        "hint": "e.g. permanent, removable, for cold or damp surfaces"
+      },
+      {
+        "key": "finish",
+        "label": "Finish",
+        "type": "text",
+        "hint": "e.g. gloss or matte lamination, UV varnish"
       }
     ],
     "bottles": [
       {
-        "key": "size",
-        "label": "Size",
-        "type": "dimensions"
+        "key": "capacity",
+        "label": "Capacity",
+        "type": "text",
+        "hint": "e.g. 250 ml, 1 litre (nominal and brim if known)"
+      },
+      {
+        "key": "neck",
+        "label": "Neck finish (if known)",
+        "type": "text",
+        "hint": "e.g. 24/410, 28/410 — must match the closure"
       },
       {
         "key": "material",
         "label": "Material",
         "type": "text",
-        "hint": "e.g. glass, PET, HDPE"
+        "hint": "e.g. PET, HDPE, glass, PPCO"
       },
       {
         "key": "closure",
-        "label": "Lid or closure",
+        "label": "Closure",
         "type": "text",
-        "hint": "e.g. screw cap, pump, flip top"
+        "hint": "e.g. screw cap, pump, flip top; material and liner"
       },
       {
         "key": "print",
-        "label": "Print",
+        "label": "Print or label",
         "type": "choice",
         "options": [
           "No print",
-          "Logo",
+          "Logo only",
           "Full colour"
         ]
       }
@@ -222,7 +262,7 @@
         "type": "choice",
         "options": [
           "No print",
-          "Logo",
+          "Logo only",
           "Full colour"
         ]
       },
@@ -231,6 +271,12 @@
         "label": "Finish",
         "type": "text",
         "hint": "e.g. matte, gloss, foil"
+      },
+      {
+        "key": "notes",
+        "label": "Anything else the maker should know",
+        "type": "text",
+        "hint": "e.g. how it is used, how it ships"
       }
     ]
   }

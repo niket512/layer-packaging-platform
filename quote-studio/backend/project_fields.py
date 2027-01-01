@@ -21,7 +21,7 @@ CATEGORIES = json.loads((WEB / "categories.json").read_text(encoding="utf-8"))["
 CATEGORY_LABEL = {c["key"]: c["label"] for c in CATEGORIES}
 # the questions for each kind, preloaded; the same file the page reads
 QUESTIONS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8"))["questions"]
-MAX_FIELDS = 6                                     # a project asks at most this many questions (files are separate)
+MAX_FIELDS = 7                                     # a project asks at most this many questions: 2 required, up to 5 optional (files are separate)
 # the only two required questions, for every packaging kind
 REQUIRED = [
     {"key": "item", "label": "What goes in it", "type": "text", "hint": "e.g. food, cosmetics, gifts"},

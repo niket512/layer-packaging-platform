@@ -38,10 +38,10 @@ class Shape(unittest.TestCase):
             fields = P.questions_for(kind)
             self.assertEqual([f["key"] for f in fields[:2]], ["item", "qty"], kind)
 
-    def test_at_most_four_optional_questions_and_six_in_all(self):
+    def test_two_required_and_up_to_five_optional(self):
         for kind in P.QUESTIONS:
             fields = P.questions_for(kind)
-            self.assertLessEqual(len(fields), 6, kind)
+            self.assertLessEqual(len(fields), 7, kind)
             self.assertGreaterEqual(len(fields), 3, kind)
 
     def test_keys_unique_and_choices_have_options(self):
