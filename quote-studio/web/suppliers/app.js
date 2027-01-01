@@ -64,7 +64,7 @@ let reading = false, visit = 0, shown = MAX_SHOWN;
 let contacted = store('suppliers.contacted') || [];
 
 /* ---------- the makers in a reply ---------- */
-const contact = (m, sm = 'sm') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}WhatsApp</button>`
+const contact = (m, sm = 'sm', label = 'WhatsApp') => m.whatsapp ? `<button type="button" class="btn ${sm} wa" data-act="ask" data-v="${m.id}">${WA_ICON}${label}</button>`
   : m.phone ? `<a class="btn ${sm} ghost" ${contactTag(m, 'call')} href="tel:${esc(m.phone.replace(/[^\d+]/g, ''))}">Call</a>` : '';
 const kindTypes = () => filter === 'all' ? [] : KINDS[filter].types;
 /* a result: a photo when they have one, then name, place, rating, what they make, minimum order, why shown, and the actions */
@@ -297,20 +297,23 @@ const chipsOf = xs => xs.length ? `<div class="chips">${xs.map(x => `<span>${esc
 const sectionOf = (title, inner) => inner ? `<section class="psec" id="s-${title.toLowerCase().replace(/[^a-z]+/g, '-')}"><h3>${esc(title)}</h3>${inner}</section>` : '';
 const factsOf = pairs => { const ok = pairs.filter(([, v]) => v); return ok.length ? `<dl class="facts">${ok.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''; };
 
-function heroOf(m, moq) {
+function heroOf(m) {
   const place = [m.city, m.area].filter(Boolean).join(' · ');
   const types = Object.keys(m.types || {}).map(MAKES);
-  const rating = m.rating ? `<span class="pstar"><b class="star">★</b> ${esc(m.rating)}${m.reviews ? ` <i>${fmt(m.reviews)} reviews</i>` : ''}</span>` : '';
+  const r1 = Number(m.rating);
+  const rating = m.rating ? `<span class="pstar"><b class="star">★</b> ${Number.isFinite(r1) ? r1.toFixed(1) : esc(m.rating)}${m.reviews ? ` <i>· ${fmt(m.reviews)} reviews</i>` : ''}</span>` : '';
   const since = m.since ? `<span>Since ${esc(m.since)}</span>` : '';
-  return `<header class="phead">
+  const head = `<header class="phead">
     <span class="plogo" aria-hidden="true">${esc(initials(m.name))}</span>
     <div class="phead-main">
       <h2 class="pname">${nameLink(m)}</h2>
-      <p class="pmeta">${[place && `<span>${esc(place)}</span>`, since, rating].filter(Boolean).join(' <b aria-hidden="true">·</b> ')}</p>
+      <p class="pmeta">${[place && `<span>${esc(place)}</span>`, since].filter(Boolean).join(' <b aria-hidden="true">·</b> ')}</p>
+      ${rating ? `<p class="pmeta">${rating}</p>` : ''}
       ${chipsOf(types)}
     </div>
-    <div class="pcta">${contact(m)}${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy profile link</button></div>
   </header>`;
+  const cta = `<div class="pcta">${contact(m, 'sm', 'Ask for a quote on WhatsApp')}${m.website ? `<a class="btn sm ghost" ${contactTag(m, 'website')} href="${esc(m.website)}">Website ↗</a>` : ''}${portfolioLink(m)}<button type="button" class="btn sm ghost" data-act="copyLink" data-v="${m.id}">Copy link</button></div>`;
+  return { head, cta };
 }
 
 /* a photo goes under a product when its description names that product; the rest stay in the gallery.
@@ -336,8 +339,8 @@ function productsOf(m) {
 function profileBody(m, moq) {
   const d = m.details || {};
   const q = moq || m.moq;
-  const side = factsOf([['Minimum order', q?.v != null ? `${fmt(q.v)} ${q.v === 1 ? 'piece' : 'pieces'}${q.stated ? '' : ' (estimated)'}` : ''], ['Turnaround', d.turnaround], ['Staff', d.staff],
-    ['Delivery', m.delivery], ['Samples', m.samples], ['Design', m.design]]);
+  const side = factsOf([['Minimum order', q?.v != null ? `${fmt(q.v)} ${q.v === 1 ? 'piece' : 'pieces'}${q.stated ? '' : ' (estimated)'}` : ''], ['Turnaround', d.turnaround], ['Team', d.staff],
+    ['Delivery', m.delivery], ['Samples', m.samples], ['Design help', m.design]]);
   const list = xs => (xs || []).filter(Boolean);
   // ply and flute: one union of what the research read and what the capability list names, shown once in Specifications
   const isPlyOrFlute = x => /^(ply count|flute type)\b/i.test(x);
@@ -346,29 +349,40 @@ function profileBody(m, moq) {
   const plies = [...new Set([...String(d.ply || '').match(/\d+/g) || [], ...capItems.filter(x => /^ply count/i.test(x)).flatMap(x => valueOf(x).match(/\d+/g) || [])])].sort((x, y) => x - y);
   const flutes = [...new Set([...String(d.flute || '').match(/\b[A-F]\b/g) || [], ...capItems.filter(x => /^flute type/i.test(x)).flatMap(x => valueOf(x).match(/\b[A-F]\b/g) || [])])].sort();
   const dropPlyFlute = (aspect, xs) => (plies.length || flutes.length) ? xs.filter(x => !isPlyOrFlute(x)) : xs;
-  const caps = Object.entries(d.making || {}).map(([fam, aspects]) => {
-    const rows = Object.entries(aspects).map(([a, xs]) => [a, dropPlyFlute(a, xs || [])]).filter(([, xs]) => xs.length).map(([a, xs]) => `<div><dt>${esc(a)}</dt><dd>${xs.map(x => {
+  // one panel per family; each item sits under the label it names (Box style, Material, Printing...)
+  const fams = Object.entries(d.making || {}).map(([fam, aspects]) => {
+    const pairs = new Map();
+    for (const [a, xs] of Object.entries(aspects)) for (const x of dropPlyFlute(a, xs || [])) {
       const i = x.indexOf(':');
-      return i > 0 && i < 40 ? `<span><small>${esc(x.slice(0, i).trim())}</small>${esc(x.slice(i + 1).trim())}</span>` : `<span>${esc(x)}</span>`;
-    }).join('')}</dd></div>`).join('');
-    return rows ? `<div class="capfam"><h4>${esc(fam)}</h4><dl class="caps">${rows}</dl></div>` : '';
-  }).filter(Boolean).join('');
+      const [k, v] = i > 0 && i < 40 ? [x.slice(0, i).trim(), x.slice(i + 1).trim()] : [a, x];
+      pairs.set(k, [...(pairs.get(k) || []), v]);
+    }
+    return [fam, [...pairs]];
+  }).filter(([, ps]) => ps.length);
+  const capSel = fams.length > 1 ? `<div class="capsel">${fams.map(([fam], i) => `<button type="button" data-act="capfam" data-v="${i}" aria-pressed="${i === 0}">${esc(fam)}</button>`).join('')}</div>` : '';
+  const caps = fams.map(([, ps], i) => `<div class="capfam" id="cap-${i}"${i ? ' hidden' : ''}><dl class="caps">${ps.map(([k, vs]) => `<div><dt>${esc(k)}</dt><dd>${vs.map(v => `<span>${esc(v)}</span>`).join('')}</dd></div>`).join('')}</dl></div>`).join('');
   const about = cleanAbout(d.about);
-  const equipment = [list(m.machines || d.machines).length && `<div class="row"><dt>Machines</dt><dd>${chipsOf(list(m.machines || d.machines))}</dd></div>`,
-    list(d.finishes).length && `<div class="row"><dt>Finishes</dt><dd>${chipsOf(list(d.finishes))}</dd></div>`].filter(Boolean).join('');
+  const eq = [['Machines', list(m.machines || d.machines)], ['Finishes', list(d.finishes)], ['Certification', list(m.certs || d.certs)], ['Service', list(d.services)]]
+    .filter(([, xs]) => xs.length).map(([k, xs]) => `<div class="row"><dt>${k}</dt><dd>${chipsOf(xs)}</dd></div>`).join('');
   const none = t => !t || /^none\b/i.test(String(t).trim());
-  const feedback = [!none(m.praise) && `<div class="row"><dt>Praised for</dt><dd>${esc(m.praise)}</dd></div>`,
-    !none(m.complaints) && `<div class="row"><dt>Complaints</dt><dd>${esc(m.complaints)}</dd></div>`,
+  // reviews: the score, what buyers praise as a checklist, then what they complained about or to watch for
+  const r = Number(m.rating), n = Math.min(5, Math.max(0, Math.round(r)));
+  const score = m.rating ? `<div class="rscore"><b>${Number.isFinite(r) ? r.toFixed(1) : esc(m.rating)}</b>${Number.isFinite(r) ? `<span class="stars" aria-label="${r} out of 5">${'★'.repeat(n)}<i>${'★'.repeat(5 - n)}</i></span>` : ''}${m.reviews ? `<span class="rcount">${fmt(m.reviews)} reviews</span>` : ''}</div>` : '';
+  const praise = none(m.praise) ? '' : String(m.praise);
+  const year = praise.match(/\((\d{4})\)\s*$/)?.[1];
+  const items = praise.replace(/\s*\(\d{4}\)\s*$/, '').split(/,\s*/)
+    .flatMap((x, i, a) => i === a.length - 1 ? x.split(/\s+and\s+/) : [x]).map(s => s.trim()).filter(Boolean);
+  const praised = items.length ? `<p class="rlabel">Buyers praise${year ? ` (${year})` : ''}</p><ul class="praise">${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+  const more = [!none(m.complaints) && `<div class="row"><dt>Complaints</dt><dd>${esc(m.complaints)}</dd></div>`,
     m.warns?.length && `<div class="row"><dt>Watch for</dt><dd>${chipsOf(m.warns)}</dd></div>`].filter(Boolean).join('');
+  const reviews = `${score}${praised}${more ? `<div class="rows">${more}</div>` : ''}`;
   const main = [
     sectionOf('About', about ? `<p class="about">${esc(about)}</p>` : ''),
-    sectionOf('Capabilities', caps ? `<div class="capgrid">${caps}</div>` : ''),
+    sectionOf('Capabilities', caps ? `${capSel}${caps}` : ''),
     sectionOf('Products', productsOf(m)),
-    sectionOf('Equipment', equipment ? `<div class="rows">${equipment}</div>` : ''),
-    sectionOf('Certifications', chipsOf(list(m.certs || d.certs))),
-    sectionOf('Services', chipsOf(list(d.services))),
+    sectionOf('Equipment & certificates', eq ? `<div class="rows">${eq}</div>` : ''),
     sectionOf('Specifications', factsOf([['GSM', d.gsm], ['Ply', plies.join(', ')], ['Flute', flutes.join(', ')], ['Colours', d.colours], ['Capacity', d.capacity]])),
-    sectionOf('Buyer feedback', feedback ? `<div class="rows">${feedback}</div>` : ''),
+    sectionOf('Reviews', reviews),
   ].join('');
   return { main, side };
 }
@@ -389,23 +403,24 @@ async function copyLink(m) {
 function showProfile(id) {
   const { m, moq } = listed.get(id) || { m: maker(id), moq: null };
   const box = $('profile');
-  box.onscroll = () => box.querySelector('.prof-top')?.classList.toggle('on', box.scrollTop > 180);
   const { main, side } = profileBody(m, moq);
+  const { head, cta } = heroOf(m);
   const photos = productPhotos(m).rest;
-  const tabs = [...(photos.length ? [['s-work', 'Their work']] : []), ...[...main.matchAll(/id="(s-[a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(([, id, title]) => [id, title])]
+  const tabs = [...(photos.length ? [['s-work', 'Work']] : []), ...[...main.matchAll(/id="(s-[a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(([, id, title]) => [id, title])]
     .map(([id, title]) => `<button type="button" data-act="ptab" data-v="${id}">${title}</button>`);
   box.innerHTML = `<div class="makers"><div class="prof">
-    <div class="prof-top"><b>${esc(m.name)}</b><button type="button" class="prof-x" data-act="closeProfile" aria-label="Close">✕</button></div>
+    <div class="prof-top"><button type="button" class="prof-back" data-act="closeProfile">← Back to results</button><span class="prof-brand">manlink<i></i></span></div>
     <div class="pwrap">
-      <div class="pleft">
-        <button type="button" class="prof-back" data-act="closeProfile">← Back to results</button>
-        ${heroOf(m, moq)}
+      <aside class="pside">
+        ${head}
+        ${cta}
         ${side ? `<section class="pcard">${side}</section>` : ''}
-      </div>
-      <div class="pright">
+        <p class="src">From their website and public listings. Not checked on a visit.</p>
+      </aside>
+      <div class="pmainwrap">
+        ${photos.length ? `<section class="pgal" id="s-work"><h3>Work</h3>${shotsOf({ ...m, photos })}</section>` : ''}
         ${tabs.length ? `<nav class="ptabs" aria-label="Sections">${tabs.join('')}</nav>` : ''}
-        <div class="pmain">${photos.length ? `<section class="psec" id="s-work"><h3>Their work</h3>${shotsOf({ ...m, photos })}</section>` : ''}${main}
-          <p class="src">From their website and public listings. Not checked on a visit.</p></div>
+        <div class="pmain">${main}</div>
       </div>
     </div></div></div>`;
   box.showModal(); box.scrollTop = 0;
@@ -939,6 +954,7 @@ const ACT = {
   more: () => { shown += MAX_SHOWN; drawList(); },
   profile: v => showProfile(+v),
   ptab: v => $('profile').querySelector(`#${v}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+  capfam: i => { const box = $('profile'); box.querySelectorAll('.capfam').forEach(el => { el.hidden = el.id !== `cap-${i}`; }); box.querySelectorAll('.capsel button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === String(i)))); },
   closeProfile: () => $('profile').close(),
   copyLink: v => copyLink(maker(+v)),
   query: v => { const all = searchTexts(), cur = picked(), next = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v];
