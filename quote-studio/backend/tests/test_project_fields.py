@@ -82,6 +82,20 @@ class Shape(unittest.TestCase):
                 self.assertLessEqual(len(f.get("hint", "")), 60, f"{label}: {f.get('hint')}")
 
 
+class QuoteInputs(unittest.TestCase):
+    """A quote needs size, structure, material, print and finish (quantity is the required one). Every type asks for
+    size, structure and material; the others are print and finish, except a tube core, which asks for its load instead."""
+    def test_every_type_covers_the_quote_inputs(self):
+        for label, items in every_list():
+            if label == "other":                                  # the catch-all keeps its own questions
+                continue
+            keys = {f["key"] for f in items}
+            for need in ("size", "structure", "material"):
+                self.assertIn(need, keys, f"{label} is missing {need}")
+            self.assertTrue(keys & {"print", "load"}, label)
+            self.assertIn("finish", keys, label)
+
+
 class Items(unittest.TestCase):
     def test_every_kind_has_a_what_goes_in_it_list(self):
         for kind in CATS:
@@ -99,8 +113,9 @@ class Route(unittest.TestCase):
 
     def test_a_pouch_type_returns_its_own_questions(self):
         out = P.fields_route(None, {"kind": "pouches", "type": "sachet"}, H())
-        self.assertIn("barrier", [f["key"] for f in out["fields"]])
-        self.assertNotIn("seal", [f["key"] for f in out["fields"]])
+        keys = [f["key"] for f in out["fields"]]
+        self.assertIn("material", keys)
+        self.assertNotIn("closure", keys)
 
     def test_a_kind_with_types_needs_a_type(self):
         with self.assertRaises(ApiError):
@@ -109,8 +124,9 @@ class Route(unittest.TestCase):
     def test_a_box_type_returns_its_own_questions(self):
         out = P.fields_route(None, {"kind": "boxes", "type": "corrugated"}, H())
         self.assertEqual([t["key"] for t in out["types"]], ["rigid", "corrugated", "monocarton"])
-        self.assertIn("ply", [f["key"] for f in out["fields"]])
-        self.assertNotIn("board", [f["key"] for f in out["fields"]])
+        keys = [f["key"] for f in out["fields"]]
+        self.assertIn("material", keys)
+        self.assertNotIn("board", keys)
 
     def test_unknown_kind_is_refused(self):
         with self.assertRaises(ApiError):

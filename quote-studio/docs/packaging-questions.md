@@ -40,6 +40,8 @@ The tests fail until every type has its own questions.
 
 ## The tree: packaging, then type, then questions
 
+How each type is quoted, and the six inputs behind every question, is in `docs/packaging-quote-tree.md`.
+
 Every packaging kind asks for its type first, and each type has its own questions, so a buyer only sees the questions
 for what they chose. Types: boxes (rigid, corrugated, monocarton); paper bags (handled, gift, flat); paper tubes
 (mailing, gift, heavy-duty core); pouches (stand-up, flat, sachet); jars (glass, plastic, tin); labels (roll, sheet,

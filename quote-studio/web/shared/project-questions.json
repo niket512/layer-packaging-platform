@@ -228,7 +228,7 @@
           "type": "dimensions"
         },
         {
-          "key": "style",
+          "key": "structure",
           "label": "Box style",
           "type": "select",
           "options": [
@@ -240,7 +240,7 @@
           ]
         },
         {
-          "key": "board",
+          "key": "material",
           "label": "Board and wrap",
           "type": "select",
           "options": [
@@ -284,7 +284,7 @@
           "type": "dimensions"
         },
         {
-          "key": "style",
+          "key": "structure",
           "label": "Box style",
           "type": "select",
           "options": [
@@ -296,25 +296,17 @@
           ]
         },
         {
-          "key": "ply",
-          "label": "Wall strength",
+          "key": "material",
+          "label": "Wall and outer surface",
           "type": "select",
           "options": [
-            "3-ply (single wall)",
-            "5-ply (double wall)",
+            "3-ply kraft",
+            "3-ply white",
+            "5-ply kraft",
+            "5-ply white",
             "Not sure"
           ],
           "hint": "3-ply for light goods, 5-ply for heavy or shipping"
-        },
-        {
-          "key": "surface",
-          "label": "Outer surface",
-          "type": "select",
-          "options": [
-            "Kraft (brown)",
-            "White",
-            "Not sure"
-          ]
         },
         {
           "key": "print",
@@ -325,6 +317,16 @@
             "Logo only",
             "Full colour"
           ]
+        },
+        {
+          "key": "finish",
+          "label": "Window or finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Window patch",
+            "Not sure"
+          ]
         }
       ],
       "monocarton": [
@@ -334,7 +336,7 @@
           "type": "dimensions"
         },
         {
-          "key": "style",
+          "key": "structure",
           "label": "Carton style",
           "type": "select",
           "options": [
@@ -346,7 +348,7 @@
           ]
         },
         {
-          "key": "board",
+          "key": "material",
           "label": "Board",
           "type": "select",
           "options": [
@@ -391,7 +393,7 @@
           "type": "dimensions"
         },
         {
-          "key": "handle",
+          "key": "structure",
           "label": "Handle type",
           "type": "select",
           "options": [
@@ -403,7 +405,7 @@
           ]
         },
         {
-          "key": "paper",
+          "key": "material",
           "label": "Paper type",
           "type": "select",
           "options": [
@@ -444,7 +446,7 @@
           "type": "dimensions"
         },
         {
-          "key": "handle",
+          "key": "structure",
           "label": "Handle type",
           "type": "select",
           "options": [
@@ -455,7 +457,7 @@
           ]
         },
         {
-          "key": "paper",
+          "key": "material",
           "label": "Paper type",
           "type": "select",
           "options": [
@@ -495,7 +497,7 @@
           "type": "dimensions"
         },
         {
-          "key": "bottom",
+          "key": "structure",
           "label": "Bottom style",
           "type": "select",
           "options": [
@@ -506,7 +508,7 @@
           ]
         },
         {
-          "key": "paper",
+          "key": "material",
           "label": "Paper type",
           "type": "select",
           "options": [
@@ -547,7 +549,7 @@
           "type": "dimensions"
         },
         {
-          "key": "ends",
+          "key": "structure",
           "label": "End closure",
           "type": "select",
           "options": [
@@ -558,7 +560,7 @@
           ]
         },
         {
-          "key": "wall",
+          "key": "material",
           "label": "Wall strength",
           "type": "select",
           "options": [
@@ -596,7 +598,7 @@
           "type": "dimensions"
         },
         {
-          "key": "ends",
+          "key": "structure",
           "label": "End closure",
           "type": "select",
           "options": [
@@ -607,7 +609,7 @@
           ]
         },
         {
-          "key": "wall",
+          "key": "material",
           "label": "Wall strength",
           "type": "select",
           "options": [
@@ -647,7 +649,7 @@
           "type": "dimensions"
         },
         {
-          "key": "ends",
+          "key": "structure",
           "label": "End closure",
           "type": "select",
           "options": [
@@ -657,7 +659,7 @@
           ]
         },
         {
-          "key": "wall",
+          "key": "material",
           "label": "Wall strength",
           "type": "select",
           "options": [
@@ -675,7 +677,8 @@
             "Medium",
             "Heavy (compression)",
             "Not sure"
-          ]
+          ],
+          "hint": "Cores are rarely printed, so print is not asked"
         },
         {
           "key": "finish",
@@ -697,7 +700,7 @@
           "type": "dimensions"
         },
         {
-          "key": "closure",
+          "key": "structure",
           "label": "Closure",
           "type": "select",
           "options": [
@@ -709,29 +712,16 @@
         },
         {
           "key": "material",
-          "label": "Film or material",
+          "label": "Film and barrier",
           "type": "select",
           "options": [
             "Kraft paper",
-            "Foil laminate",
-            "Clear film",
+            "Foil laminate (high barrier)",
+            "Clear film (moisture barrier)",
             "Recyclable mono-material",
             "Not sure"
-          ]
-        },
-        {
-          "key": "barrier",
-          "label": "Barrier needed",
-          "type": "select",
-          "options": [
-            "None",
-            "Moisture",
-            "Oxygen",
-            "Moisture and oxygen",
-            "Light",
-            "Not sure"
           ],
-          "hint": "Coffee, spices, tea and dried food often need oxygen"
+          "hint": "Coffee, spices and dried food often need high barrier"
         },
         {
           "key": "print",
@@ -741,6 +731,17 @@
             "No print",
             "Logo only",
             "Full colour"
+          ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Matte",
+            "Gloss",
+            "Not sure"
           ]
         }
       ],
@@ -751,34 +752,25 @@
           "type": "dimensions"
         },
         {
-          "key": "seal",
-          "label": "Seal type",
+          "key": "structure",
+          "label": "Seal and closure",
           "type": "select",
           "options": [
             "3-side seal",
+            "3-side seal with zip",
+            "3-side seal with tear notch",
             "4-side seal",
             "Not sure"
           ]
         },
         {
-          "key": "closure",
-          "label": "Closure",
-          "type": "select",
-          "options": [
-            "Resealable zip",
-            "Tear notch",
-            "Plain seal",
-            "Not sure"
-          ]
-        },
-        {
           "key": "material",
-          "label": "Film or material",
+          "label": "Film and barrier",
           "type": "select",
           "options": [
             "Kraft paper",
-            "Foil laminate",
-            "Clear film",
+            "Foil laminate (high barrier)",
+            "Clear film (moisture barrier)",
             "Recyclable mono-material",
             "Not sure"
           ]
@@ -792,6 +784,17 @@
             "Logo only",
             "Full colour"
           ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Matte",
+            "Gloss",
+            "Not sure"
+          ]
         }
       ],
       "sachet": [
@@ -801,25 +804,23 @@
           "type": "dimensions"
         },
         {
-          "key": "material",
-          "label": "Film or material",
+          "key": "structure",
+          "label": "Seal",
           "type": "select",
           "options": [
-            "Foil laminate",
-            "Clear film",
-            "Paper",
+            "Plain heat seal",
+            "Tear notch",
             "Not sure"
           ]
         },
         {
-          "key": "barrier",
-          "label": "Barrier needed",
+          "key": "material",
+          "label": "Film and barrier",
           "type": "select",
           "options": [
-            "None",
-            "Moisture",
-            "Oxygen",
-            "Moisture and oxygen",
+            "Foil laminate (high barrier)",
+            "Clear film (moisture barrier)",
+            "Paper",
             "Not sure"
           ]
         },
@@ -832,30 +833,43 @@
             "Logo only",
             "Full colour"
           ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Matte",
+            "Gloss",
+            "Not sure"
+          ]
         }
       ]
     },
     "jars": {
       "glass": [
         {
-          "key": "capacity",
+          "key": "size",
           "label": "Capacity",
           "type": "text",
           "hint": "e.g. 8 oz, 250 ml"
         },
         {
-          "key": "neck",
-          "label": "Neck finish",
+          "key": "structure",
+          "label": "Neck and lid",
           "type": "select",
           "options": [
-            "58-400",
-            "70-400",
+            "58-400 with metal lug cap",
+            "58-400 with metal screw cap",
+            "70-400 with metal lug cap",
+            "70-400 with metal screw cap",
             "Not sure"
           ],
-          "hint": "Must match the lid"
+          "hint": "Must match the lid; say if the lid is in the order"
         },
         {
-          "key": "glass",
+          "key": "material",
           "label": "Glass colour",
           "type": "select",
           "options": [
@@ -863,17 +877,6 @@
             "Amber",
             "Not sure"
           ]
-        },
-        {
-          "key": "lid",
-          "label": "Lid type",
-          "type": "select",
-          "options": [
-            "Metal lug cap",
-            "Metal screw cap",
-            "Not sure"
-          ],
-          "hint": "Say whether the lid is in the order"
         },
         {
           "key": "print",
@@ -884,25 +887,38 @@
             "Logo only",
             "Full colour"
           ]
+        },
+        {
+          "key": "finish",
+          "label": "Label finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Gloss",
+            "Matte",
+            "Not sure"
+          ]
         }
       ],
       "plastic": [
         {
-          "key": "capacity",
+          "key": "size",
           "label": "Capacity",
           "type": "text",
           "hint": "e.g. 250 ml, 500 ml"
         },
         {
-          "key": "neck",
-          "label": "Neck finish",
+          "key": "structure",
+          "label": "Neck and lid",
           "type": "select",
           "options": [
-            "58-400",
-            "70-400",
+            "58-400 with plastic screw cap",
+            "58-400 with metal screw cap",
+            "70-400 with plastic screw cap",
+            "70-400 with metal screw cap",
             "Not sure"
           ],
-          "hint": "Must match the lid"
+          "hint": "Must match the lid; say if the lid is in the order"
         },
         {
           "key": "material",
@@ -916,17 +932,6 @@
           ]
         },
         {
-          "key": "lid",
-          "label": "Lid type",
-          "type": "select",
-          "options": [
-            "Plastic screw cap",
-            "Metal screw cap",
-            "Not sure"
-          ],
-          "hint": "Say whether the lid is in the order"
-        },
-        {
           "key": "print",
           "label": "Decoration",
           "type": "choice",
@@ -934,6 +939,17 @@
             "No print",
             "Logo only",
             "Full colour"
+          ]
+        },
+        {
+          "key": "finish",
+          "label": "Label finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Gloss",
+            "Matte",
+            "Not sure"
           ]
         }
       ],
@@ -944,7 +960,7 @@
           "type": "dimensions"
         },
         {
-          "key": "lid",
+          "key": "structure",
           "label": "Lid type",
           "type": "select",
           "options": [
@@ -952,6 +968,26 @@
             "Screw lid",
             "Hinged lid",
             "Not sure"
+          ]
+        },
+        {
+          "key": "material",
+          "label": "Tin or aluminium",
+          "type": "select",
+          "options": [
+            "Tinplate",
+            "Aluminium",
+            "Not sure"
+          ]
+        },
+        {
+          "key": "print",
+          "label": "Decoration",
+          "type": "choice",
+          "options": [
+            "No print",
+            "Logo only",
+            "Full colour"
           ]
         },
         {
@@ -965,16 +1001,6 @@
             "Embossing",
             "Not sure"
           ]
-        },
-        {
-          "key": "print",
-          "label": "Decoration",
-          "type": "choice",
-          "options": [
-            "No print",
-            "Logo only",
-            "Full colour"
-          ]
         }
       ]
     },
@@ -986,7 +1012,7 @@
           "type": "dimensions"
         },
         {
-          "key": "shape",
+          "key": "structure",
           "label": "Shape",
           "type": "select",
           "options": [
@@ -999,27 +1025,26 @@
         },
         {
           "key": "material",
-          "label": "Label material",
+          "label": "Material and adhesive",
           "type": "select",
           "options": [
-            "Paper",
-            "Waterproof (polypropylene)",
-            "Polyester",
-            "Clear film",
+            "Paper, permanent adhesive",
+            "Paper, removable adhesive",
+            "Polypropylene, permanent (waterproof)",
+            "Polyester, permanent",
             "Not sure"
           ]
         },
         {
-          "key": "adhesive",
-          "label": "Adhesive",
-          "type": "select",
+          "key": "print",
+          "label": "Colours",
+          "type": "choice",
           "options": [
-            "Permanent",
-            "Removable",
-            "Repositionable",
-            "Not sure"
-          ],
-          "hint": "Say if it goes on damp or outdoor surfaces"
+            "One colour",
+            "Two colours",
+            "Full colour",
+            "Spot colour (Pantone)"
+          ]
         },
         {
           "key": "finish",
@@ -1042,8 +1067,8 @@
           "type": "dimensions"
         },
         {
-          "key": "format",
-          "label": "Sheet size",
+          "key": "structure",
+          "label": "Sheet format",
           "type": "select",
           "options": [
             "A4",
@@ -1054,24 +1079,25 @@
         },
         {
           "key": "material",
-          "label": "Label material",
+          "label": "Material and adhesive",
           "type": "select",
           "options": [
-            "Paper",
-            "Waterproof (polypropylene)",
-            "Polyester",
+            "Paper, permanent adhesive",
+            "Paper, removable adhesive",
+            "Polypropylene, permanent (waterproof)",
+            "Polyester, permanent",
             "Not sure"
           ]
         },
         {
-          "key": "adhesive",
-          "label": "Adhesive",
-          "type": "select",
+          "key": "print",
+          "label": "Colours",
+          "type": "choice",
           "options": [
-            "Permanent",
-            "Removable",
-            "Repositionable",
-            "Not sure"
+            "One colour",
+            "Two colours",
+            "Full colour",
+            "Spot colour (Pantone)"
           ]
         },
         {
@@ -1093,7 +1119,7 @@
           "type": "dimensions"
         },
         {
-          "key": "shape",
+          "key": "structure",
           "label": "Shape",
           "type": "select",
           "options": [
@@ -1105,24 +1131,25 @@
         },
         {
           "key": "material",
-          "label": "Sticker material",
+          "label": "Material and adhesive",
           "type": "select",
           "options": [
-            "Paper",
-            "Waterproof (polypropylene)",
-            "Polyester",
+            "Paper, permanent adhesive",
+            "Paper, removable adhesive",
+            "Polypropylene, permanent (waterproof)",
+            "Polyester, permanent",
             "Not sure"
           ]
         },
         {
-          "key": "adhesive",
-          "label": "Adhesive",
-          "type": "select",
+          "key": "print",
+          "label": "Colours",
+          "type": "choice",
           "options": [
-            "Permanent",
-            "Removable",
-            "Repositionable",
-            "Not sure"
+            "One colour",
+            "Two colours",
+            "Full colour",
+            "Spot colour (Pantone)"
           ]
         },
         {
@@ -1142,43 +1169,31 @@
     "bottles": {
       "pet": [
         {
-          "key": "capacity",
+          "key": "size",
           "label": "Capacity",
           "type": "text",
           "hint": "e.g. 250 ml; brim volume if known"
         },
         {
-          "key": "neck",
-          "label": "Neck finish",
+          "key": "structure",
+          "label": "Neck and closure",
           "type": "select",
           "options": [
-            "24/410",
-            "28/410",
-            "28/400",
+            "24/410 screw cap",
+            "28/410 screw cap",
+            "28/400 flip top",
+            "Pump or trigger",
             "Not sure"
           ],
           "hint": "Must match the closure"
         },
         {
-          "key": "shape",
-          "label": "Shape",
+          "key": "material",
+          "label": "Clarity and colour",
           "type": "select",
           "options": [
-            "Round",
-            "Square",
-            "Oval",
-            "Not sure"
-          ]
-        },
-        {
-          "key": "closure",
-          "label": "Closure",
-          "type": "select",
-          "options": [
-            "Screw cap",
-            "Flip top",
-            "Pump or trigger",
-            "Dropper",
+            "Clear PET",
+            "Coloured PET",
             "Not sure"
           ]
         },
@@ -1190,37 +1205,6 @@
             "No print",
             "Logo only",
             "Full colour"
-          ]
-        }
-      ],
-      "glass": [
-        {
-          "key": "capacity",
-          "label": "Capacity",
-          "type": "text",
-          "hint": "e.g. 250 ml, 750 ml"
-        },
-        {
-          "key": "colour",
-          "label": "Glass colour",
-          "type": "select",
-          "options": [
-            "Flint (clear)",
-            "Amber",
-            "Green",
-            "Not sure"
-          ]
-        },
-        {
-          "key": "closure",
-          "label": "Closure",
-          "type": "select",
-          "options": [
-            "Crown cap",
-            "Screw cap",
-            "Cork",
-            "Swing top",
-            "Not sure"
           ]
         },
         {
@@ -1233,6 +1217,37 @@
             "Painted",
             "Not sure"
           ]
+        }
+      ],
+      "glass": [
+        {
+          "key": "size",
+          "label": "Capacity",
+          "type": "text",
+          "hint": "e.g. 250 ml, 750 ml"
+        },
+        {
+          "key": "structure",
+          "label": "Closure",
+          "type": "select",
+          "options": [
+            "Crown cap",
+            "Screw cap",
+            "Cork",
+            "Swing top",
+            "Not sure"
+          ]
+        },
+        {
+          "key": "material",
+          "label": "Glass colour",
+          "type": "select",
+          "options": [
+            "Flint (clear)",
+            "Amber",
+            "Green",
+            "Not sure"
+          ]
         },
         {
           "key": "print",
@@ -1242,46 +1257,48 @@
             "No print",
             "Logo only",
             "Full colour"
+          ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Frosted",
+            "Painted",
+            "Not sure"
           ]
         }
       ],
       "hdpe": [
         {
-          "key": "capacity",
+          "key": "size",
           "label": "Capacity",
           "type": "text",
           "hint": "e.g. 500 ml, 1 litre"
         },
         {
-          "key": "neck",
-          "label": "Neck finish",
+          "key": "structure",
+          "label": "Neck and closure",
           "type": "select",
           "options": [
-            "24/410",
-            "28/410",
+            "24/410 screw cap",
+            "28/410 screw cap",
+            "Flip top",
+            "Trigger spray",
+            "Pump",
             "Not sure"
           ],
           "hint": "Must match the closure"
         },
         {
-          "key": "closure",
-          "label": "Closure",
+          "key": "material",
+          "label": "Resin grade",
           "type": "select",
           "options": [
-            "Screw cap",
-            "Flip top",
-            "Trigger spray",
-            "Pump",
-            "Not sure"
-          ]
-        },
-        {
-          "key": "use",
-          "label": "Contents",
-          "type": "select",
-          "options": [
-            "Standard",
-            "Chemical resistant",
+            "Standard HDPE",
+            "Chemical-resistant HDPE",
             "Not sure"
           ]
         },
@@ -1293,6 +1310,17 @@
             "No print",
             "Logo only",
             "Full colour"
+          ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Frosted",
+            "Painted",
+            "Not sure"
           ]
         }
       ]
