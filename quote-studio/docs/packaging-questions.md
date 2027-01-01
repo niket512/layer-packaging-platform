@@ -22,8 +22,8 @@ duplicate options.
 
 ## Adding a new packaging kind
 
-If the kind has types, add them under `types` and write each type's questions under `type_questions`. The tests fail
-until every type has its own questions.
+Give it types under `types` and write each type's questions under `type_questions` (3 to 5 optional questions per type).
+The tests fail until every type has its own questions.
 
 1. Add the kind to `web/shared/categories.json` with its types.
 2. Research what a maker needs to quote it. Use at least three sources of different kinds: a supplier's RFQ or quote
@@ -40,8 +40,10 @@ until every type has its own questions.
 
 ## The tree: packaging, then type, then questions
 
-A kind with types asks for the type first. Boxes have three: **rigid**, **corrugated** and **monocarton**. Each type
-has its own questions, so a buyer only sees the questions for what they chose. The types and their questions live in
+Every packaging kind asks for its type first, and each type has its own questions, so a buyer only sees the questions
+for what they chose. Types: boxes (rigid, corrugated, monocarton); paper bags (handled, gift, flat); paper tubes
+(mailing, gift, heavy-duty core); pouches (stand-up, flat, sachet); jars (glass, plastic, tin); labels (roll, sheet,
+die-cut stickers); bottles (PET, glass, HDPE). Other has no types and keeps one set of questions. The types and their questions live in
 `web/shared/project-questions.json` under `types` and `type_questions`. Kinds without types use `questions`.
 
 The type keys are separate from `categories.json`, which the manufacturers page uses to filter makers, so changing a

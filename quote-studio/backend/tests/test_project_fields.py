@@ -93,9 +93,14 @@ class Items(unittest.TestCase):
 
 class Route(unittest.TestCase):
     def test_returns_the_kinds_questions_without_a_model(self):
-        out = P.fields_route(None, {"kind": "pouches"}, H())
+        out = P.fields_route(None, {"kind": "other"}, H())
         self.assertEqual(out["source"], "preloaded")
         self.assertEqual([f["key"] for f in out["fields"]][:2], ["item", "qty"])
+
+    def test_a_pouch_type_returns_its_own_questions(self):
+        out = P.fields_route(None, {"kind": "pouches", "type": "sachet"}, H())
+        self.assertIn("barrier", [f["key"] for f in out["fields"]])
+        self.assertNotIn("seal", [f["key"] for f in out["fields"]])
 
     def test_a_kind_with_types_needs_a_type(self):
         with self.assertRaises(ApiError):
