@@ -216,8 +216,8 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 /* city filter above the list, with counts */
 .cities { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 14px; }
 .cities:empty { display: none; }
-.citybox { display: flex; flex-direction: column; gap: 4px; max-width: 280px; width: 100%; font-size: 13px; font-weight: 600; color: var(--ink); }
-.citybox select { width: 100%; border: 1px solid var(--line); border-radius: var(--radius, 8px); background: var(--panel); padding: 8px 12px; font-size: 14px; font-weight: 400; color: var(--ink); }
+.citybox { display: flex; flex-direction: column; gap: 6px; max-width: 312px; width: 100%; font-size: 13px; font-weight: 600; color: var(--ink); }
+.citybox select { width: 100%; height: 44px; border: 1px solid var(--line-strong); border-radius: var(--radius, 8px); background: var(--bg); padding: 0 14px; font-size: 15px; font-weight: 400; color: var(--ink); }
 /* the depth line under a list card */
 .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 22px 0 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .facts > div { padding: 14px 16px; border-left: 1px solid var(--line); }
@@ -295,14 +295,12 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .how summary { cursor: pointer; color: var(--mid); text-decoration: underline; text-underline-offset: 2px; }
 .how[open] summary { margin-bottom: 4px; }
 /* the angles you can pick: compact filter pills with the count; the reason shows on hover */
-#queries { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 4px; }
+#queries { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
 #queries::before { content: none; }
-#queries button { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); padding: 4px 12px; font-size: 13px; color: var(--mid); }
+#queries button { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--bg); padding: 9px 16px; font-size: 14px; color: var(--ink); cursor: pointer; }
 #queries button:hover { border-color: var(--ink); }
-#queries button[aria-pressed="true"] { border-color: var(--accent); background: var(--tint); color: var(--ink); font-weight: 600; }
-#queries .qn { font-size: 12px; color: var(--faint); font-variant-numeric: tabular-nums; }
-#queries button[aria-pressed="true"] .qn { color: var(--accent-ink); }
-#queries button img { width: 20px; height: 20px; border-radius: 4px; object-fit: cover; flex: none; }
+#queries button[aria-pressed="true"] { border-color: #E2CD84; background: #FAF0C8; font-weight: 600; }
+#queries .qn { font-variant-numeric: tabular-nums; }
 .pending { margin: 0 0 6px; display: flex; flex-wrap: wrap; gap: 6px; font-size: 12.5px; color: var(--mid); }
 .pending[hidden] { display: none; }
 .pending span { border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px; color: var(--ink); }

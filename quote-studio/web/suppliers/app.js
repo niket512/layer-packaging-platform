@@ -13,7 +13,7 @@ import { share, shared } from '/find/share.js';
 import { prepare, fileFields, lookIn } from '/find/read.js';
 import { track, trackVisit, sendNow } from '/find/track.js';
 import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows, MAKES, initials, offers, SHOWN } from '/find/card.js';
-import { makerCard, pic, large, rankedPhotos, cleanAbout } from '/suppliers/maker-card.js';
+import { makerCard, pic, large, cleanAbout } from '/suppliers/maker-card.js';
 
 const HERE = 'https://studio.snaplogo.in/suppliers/';
 const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
@@ -74,7 +74,6 @@ function card({ m, moq, fit, kind = filter, via }) {
   const why = via?.length ? `Found for: ${via.join(' and ')}` : fit?.hits.length ? `${need.pouch ? 'Matches your pouch' : 'Matches your box'}: ${fit.hits.join(', ')}` : '';
   return makerCard({ m, moq, kind, types: typesOf(m, { types: kind === 'all' ? [] : KINDS[kind].types }), why, contact: contact(m, 'sm'), link: linkOf(m) });
 }
-function leadPhoto(m, kind) { return rankedPhotos(m, kind)[0]; }
 function peekCard({ m, moq }) { return card({ m, moq, kind: peek }); }
 let cityFilter = '';                                  // one city at a time, or every city ('')
 const CITIES = ['Bengaluru', 'Mumbai', 'Delhi NCR'];
@@ -177,10 +176,8 @@ const drawQueries = () => {
   const qs = wordsOnly() && semanticQ && semanticQ.key === briefText() ? searchTexts() : [];
   el.innerHTML = qs.length > 1 ? qs.map(q => {
     const rows = closestRows(true, [q]), kind = kindOfQuery(q), label = KIND_LABEL[kind] || [q, ''];
-    const ph = kind && rows.map(r => leadPhoto(r.m, kind)).find(Boolean);     // the first close maker with a picture
-    const thumb = ph ? `<img src="${esc(ph.small || ph.url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '';
     const n = rows.length >= MAX_SHOWN ? `${MAX_SHOWN}+` : rows.length;
-    return `<button type="button" data-act="query" data-v="${esc(q)}" title="${esc(label[1] ? `${label[0]}: ${label[1]}` : q)}" aria-pressed="${picked().includes(q)}">${thumb}<span class="qt">${esc(label[0])}</span><span class="qn">${n}</span></button>`;
+    return `<button type="button" data-act="query" data-v="${esc(q)}" title="${esc(label[1] ? `${label[0]}: ${label[1]}` : q)}" aria-pressed="${picked().includes(q)}"><span class="qt">${esc(label[0])}</span><span class="qn">${n}</span></button>`;
   }).join('') : '';
 };
 const DEBUG = new URLSearchParams(location.search).has('debug');   // the internal lines show only with ?debug=1
