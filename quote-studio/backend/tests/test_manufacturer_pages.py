@@ -119,7 +119,9 @@ class ManufacturerPages(unittest.TestCase):
         self.assertEqual(len(locs), len(set(locs)))
         self.assertEqual(len(locs), 1 + len(mp._load()["landing"]))
         self.assertFalse(any("/find/" in u for u in locs))
-        self.assertNotIn("<lastmod>", xml)                                          # no invented or file-time dates (M7)
+        built = mp._load()["built"]                                                 # the data's own build date, never a file time (M7)
+        self.assertEqual(xml.count("<lastmod>" + built + "</lastmod>"), len(locs))
+        self.assertRegex(built, r"^\d{4}-\d{2}-\d{2}$")
 
     def test_the_filter_page_is_indexable_and_describes_the_directory(self):
         code, h, page = self.get("/manufacturers/")

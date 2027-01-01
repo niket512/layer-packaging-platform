@@ -134,7 +134,8 @@ def _chips(items):
 def _load():
     """The makers, and the filter addresses that have a page: a city, a box type, or a box type in a city, each
     listing at least MIN_LISTED makers. Read once per process."""
-    makers = json.loads(DATA.read_text(encoding="utf-8"))["makers"]
+    raw = json.loads(DATA.read_text(encoding="utf-8"))
+    makers = raw["makers"]
     for m in makers:
         m["_slug"] = _slug(f"{m['name']} {m['city']}")         # the slug the profile links use (the directory's slugOf)
         m["_types"] = [k for k in TYPES if _makes(m, k)]
@@ -154,7 +155,7 @@ def _load():
             rows = [m for m in by_city[c] if t in m["_types"]]
             if len(rows) >= MIN_LISTED:
                 landing[f"{tslug}-{c}"] = {"kind": "combo", "type": t, "city": c, "makers": rows}
-    return {"makers": makers, "landing": landing, "by_slug": {m["_slug"]: m for m in makers}}
+    return {"makers": makers, "landing": landing, "by_slug": {m["_slug"]: m for m in makers}, "built": raw.get("built", "")}
 
 
 def _city_label(c):
@@ -330,14 +331,16 @@ def filter_html(text, site=SITE, query=None):
 
 def sitemap(site=SITE):
     """The XML sitemap: the manufacturers page and each filter address that search may index (a city, a box type, or a
-    box type in a city), and on manlink.in its home. No lastmod: the file's modified time is not a real change date, and the site's rules rule out
-    invented dates (M7)."""
+    box type in a city), and on manlink.in its home. lastmod is the date the maker data was built (its "built" field),
+    the one real date the site has for these pages; the file's modified time is not used (M7)."""
     data = _load()
     urls = [hub_of(site)] if site == MANLINK else []
     urls.append(f"{site}/manufacturers/")
     for spec in data["landing"].values():
         urls.append(site + (_type_filter(spec["type"], spec.get("city")) if "type" in spec else _city_filter(spec["city"])))
-    rows = "".join(f"  <url><loc>{_esc(u)}</loc></url>\n" for u in urls)
+    built = data.get("built") or ""
+    lastmod = f"<lastmod>{_esc(built)}</lastmod>" if re.fullmatch(r"\d{4}-\d{2}-\d{2}", built) else ""
+    rows = "".join(f"  <url><loc>{_esc(u)}</loc>{lastmod}</url>\n" for u in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + "</urlset>\n")
 
@@ -412,7 +415,11 @@ def hub_html(text, site=SITE):
             f'<meta property="og:url" content="{hub_of(site)}">\n'
             '<meta property="og:type" content="website">\n'
             '<meta property="og:site_name" content="Manlink">\n'
-            '<meta name="twitter:card" content="summary">\n'
+            f'<meta property="og:image" content="{site}/shared/og-image.png">\n'
+            '<meta property="og:image:width" content="1200">\n'
+            '<meta property="og:image:height" content="630">\n'
+            '<meta name="twitter:card" content="summary_large_image">\n'
+            f'<meta name="twitter:image" content="{site}/shared/og-image.png">\n'
             '<script type="application/ld+json">' + json.dumps({
                 "@context": "https://schema.org", "@type": "WebSite", "name": "Manlink",
                 "url": f"{hub_of(site)}", "description": desc}, ensure_ascii=False).replace("</", "<\\/") + "</script>\n")
