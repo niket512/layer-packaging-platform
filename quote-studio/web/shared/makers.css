@@ -535,5 +535,3 @@ dialog.profile .prof { padding: 0 0 24px; min-height: 100%; grid-template-column
 .pj-suffixed { position: relative; }
 .pj-suffixed input { padding-right: 76px !important; }
 .pj-suffixed span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--faint, #5F6B65); pointer-events: none; }
-.about-dir{margin:24px 16px 0;font-size:14px;line-height:1.55;opacity:.85}
-.about-dir h2{font-size:15px;margin:0 0 6px}

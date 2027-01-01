@@ -144,9 +144,9 @@ class ManufacturerPages(unittest.TestCase):
         c.close()
         self.assertEqual(r.getheader("Strict-Transport-Security"), "max-age=31536000")
 
-    def test_the_home_has_a_visible_about_section_and_minified_assets(self):
+    def test_the_home_has_one_about_section_and_minified_assets(self):
         page = self.manlink("/")[4]
-        self.assertIn("About this directory", page)
+        self.assertEqual(page.count("About this directory</h2>"), 1)                   # the directory copy the server adds, once
         self.assertIn("/directory/app.min.js", page)
         self.assertNotIn('rel="modulepreload" href="/find/', page)               # the bundle includes the modules
 
