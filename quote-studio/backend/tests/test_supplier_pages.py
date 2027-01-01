@@ -56,6 +56,29 @@ class SupplierPages(unittest.TestCase):
         self.assertEqual(hit("/suppliers/", "127.0.0.1", None)[0], 200)             # local, no proxy header: no redirect
         self.assertEqual(hit("/api/health", "manlink.in", "http")[0], 200)          # the health check stays plain
 
+    def test_manlink_pages_name_manlink_as_their_address(self):
+        import http.client
+        port = self.srv.server_address[1]
+        def fetch(path):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+            c.request("GET", path, headers={"Host": "manlink.in", "X-Forwarded-Proto": "https"})
+            r = c.getresponse(); body = r.read().decode(); c.close()
+            return r.status, body
+        status, hub = fetch("/")
+        self.assertEqual(status, 200)
+        self.assertIn('rel="canonical" href="https://manlink.in/"', hub)
+        self.assertIn('og:url" content="https://manlink.in/"', hub)
+        status, city = fetch("/suppliers/bengaluru/")
+        self.assertIn('rel="canonical" href="https://manlink.in/suppliers/bengaluru/"', city)
+        status, xml = fetch("/sitemap.xml")
+        locs = re.findall(r"<loc>([^<]+)</loc>", xml)
+        self.assertEqual(locs[0], "https://manlink.in/")
+        self.assertTrue(all(u.startswith("https://manlink.in/") for u in locs))
+        status, robots = fetch("/robots.txt")
+        self.assertIn("Sitemap: https://manlink.in/sitemap.xml", robots)
+        # the studio address keeps its own pages
+        self.assertIn('rel="canonical" href="https://studio.snaplogo.in/suppliers/"', self.get("/suppliers/")[2])
+
     def test_robots_and_sitemap_are_served(self):
         code, h, body = self.get("/robots.txt")
         self.assertEqual(code, 200)

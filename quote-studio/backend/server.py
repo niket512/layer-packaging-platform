@@ -3278,11 +3278,11 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/robots.txt", "/sitemap.xml"):        # crawl rules and sitemap for the box makers (supplier_pages.py)
             import supplier_pages
             if path == "/robots.txt":
-                return self._send(200, supplier_pages.robots().encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
-            return self._send(200, supplier_pages.sitemap().encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
+                return self._send(200, supplier_pages.robots(supplier_pages.site_for(host)).encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
+            return self._send(200, supplier_pages.sitemap(supplier_pages.site_for(host)).encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
         if path.startswith("/suppliers/"):                 # the box makers as plain HTML: city and type pages, one per maker
             import supplier_pages
-            got = supplier_pages.page(path)
+            got = supplier_pages.page(path, supplier_pages.site_for(host))
             if got is not None:
                 code, page, robots = got
                 return self._send(code, page.encode(), "text/html; charset=utf-8",
@@ -3322,7 +3322,7 @@ class Handler(BaseHTTPRequestHandler):
             data = find_html(data.decode()).encode()
         if target.suffix == ".html" and base == WEB and rel == "suppliers/index.html":
             import supplier_pages
-            data = supplier_pages.hub_html(data.decode()).encode()      # the search description and the directory under the finder
+            data = supplier_pages.hub_html(data.decode(), supplier_pages.site_for(host)).encode()      # the search description and the directory under the finder
         gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()
         etag = f'"{hashlib.sha1(data).hexdigest()[:16]}{"-gz" if gz else ""}"'
         extra["ETag"] = etag

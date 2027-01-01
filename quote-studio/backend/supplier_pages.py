@@ -27,6 +27,16 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 DATA = WEB / "suppliers" / "makers-all.json"
 SITE = "https://studio.snaplogo.in"
+MANLINK = "https://manlink.in"      # the brand domain serves the same pages at its root
+
+
+def site_for(host):
+    """The address the pages name for themselves (canonical, sitemap): the host they were asked for."""
+    return MANLINK if host in ("manlink.in", "www.manlink.in") else SITE
+
+
+def hub_of(site):
+    return f"{site}/" if site == MANLINK else f"{site}/suppliers/"
 MIN_LISTED = 3      # a landing page is made only when it lists at least this many makers
 MIN_ABOUT = 80      # characters of About a maker page needs before search may index it
 
@@ -256,10 +266,10 @@ def _crumb_html(crumbs):
     return f"<p class=\"crumbs\">{' › '.join(parts)}</p>"
 
 
-def _landing_page(slug, spec):
+def _landing_page(slug, spec, site=SITE):
     title, desc, heading, lede, crumbs = _landing_copy(spec)
     rows = sorted(spec["makers"], key=lambda m: (m.get("name") or "").lower())
-    canonical = f"{SITE}/suppliers/{slug}/"
+    canonical = f"{site}/suppliers/{slug}/"
     body = (
         _crumb_html(crumbs)
         + f"<h1>{_esc(heading)}</h1><p class=\"lede\">{_esc(lede)}</p>"
@@ -271,18 +281,18 @@ def _landing_page(slug, spec):
     ld = [
         {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
             {"@type": "ListItem", "position": i + 1, "name": name,
-             "item": f"{SITE}{href}" if href else canonical}
+             "item": f"{site}{href}" if href else canonical}
             for i, (name, href) in enumerate(crumbs)]},
         {"@context": "https://schema.org", "@type": "ItemList", "name": heading, "numberOfItems": len(rows),
          "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": m["name"],
-                              "url": f"{SITE}/suppliers/makers/{m['_slug']}/"} for i, m in enumerate(rows)]},
+                              "url": f"{site}/suppliers/makers/{m['_slug']}/"} for i, m in enumerate(rows)]},
     ]
     return 200, _shell(title, desc, body, canonical, "index,follow", ld)
 
 
-def _maker_page(m):
+def _maker_page(m, site=SITE):
     d = m.get("details") if isinstance(m.get("details"), dict) else {}
-    canonical = f"{SITE}/suppliers/makers/{m['_slug']}/"
+    canonical = f"{site}/suppliers/makers/{m['_slug']}/"
     city_url = f"/suppliers/{m['_city']}/"
     types = [TYPES[k][1] for k in m["_types"]]
     caps = [_cap_label(k) for k in ((m.get("caps") or {}).get("Y") or [])][:14]
@@ -338,8 +348,8 @@ def _maker_page(m):
         org["foundingDate"] = str(m["since"])
     ld = [
         {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-            {"@type": "ListItem", "position": 1, "name": "Box makers", "item": f"{SITE}/suppliers/"},
-            {"@type": "ListItem", "position": 2, "name": m["city"], "item": f"{SITE}{city_url}"},
+            {"@type": "ListItem", "position": 1, "name": "Box makers", "item": f"{site}/suppliers/"},
+            {"@type": "ListItem", "position": 2, "name": m["city"], "item": f"{site}{city_url}"},
             {"@type": "ListItem", "position": 3, "name": m["name"], "item": canonical}]},
         org,
     ]
@@ -347,26 +357,26 @@ def _maker_page(m):
     return 200, _shell(title, desc, "".join(body), canonical, robots, ld), robots
 
 
-def page(path):
+def page(path, site=SITE):
     """(status, html, robots) for a /suppliers/ search page, or None when the path is not one of them."""
     m = re.fullmatch(r"/suppliers/makers/([a-z0-9-]+)/?", path)
     if m:
         maker = _load()["by_slug"].get(m.group(1))
-        return _maker_page(maker) if maker else None
+        return _maker_page(maker, site) if maker else None
     m = re.fullmatch(r"/suppliers/([a-z0-9-]+)/?", path)
     if m and m.group(1) in _load()["landing"]:
-        code, body = _landing_page(m.group(1), _load()["landing"][m.group(1)])
+        code, body = _landing_page(m.group(1), _load()["landing"][m.group(1)], site)
         return code, body, "index,follow"
     return None
 
 
-def sitemap():
+def sitemap(site=SITE):
     """The XML sitemap: the hub, every landing page, and every maker page search may index."""
     data = _load()
     lastmod = datetime.fromtimestamp(DATA.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
-    urls = [f"{SITE}/suppliers/"]
-    urls += [f"{SITE}/suppliers/{slug}/" for slug in data["landing"]]
-    urls += [f"{SITE}/suppliers/makers/{m['_slug']}/" for m in data["makers"] if m["_indexable"]]
+    urls = [hub_of(site)]
+    urls += [f"{site}/suppliers/{slug}/" for slug in data["landing"]]
+    urls += [f"{site}/suppliers/makers/{m['_slug']}/" for m in data["makers"] if m["_indexable"]]
     rows = "".join(f"  <url><loc>{_esc(u)}</loc><lastmod>{lastmod}</lastmod></url>\n" for u in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + "</urlset>\n")
@@ -385,11 +395,11 @@ Sitemap: {SITE}/sitemap.xml
 """
 
 
-def robots():
-    return ROBOTS
+def robots(site=SITE):
+    return ROBOTS.replace(f"Sitemap: {SITE}/sitemap.xml", f"Sitemap: {site}/sitemap.xml")
 
 
-def hub_html(text):
+def hub_html(text, site=SITE):
     """/suppliers/ itself: the finder stays as it is. Its head gets the search description and canonical, and under the
     finder a plain directory of the city and box-type pages, so a crawler can walk from the hub to each of them."""
     data = _load()
@@ -400,16 +410,16 @@ def hub_html(text):
             f"certificates. Free for brands, no commission.")
     head = (f'<meta name="description" content="{_esc(desc)}">\n'
             '<meta name="robots" content="index,follow">\n'
-            f'<link rel="canonical" href="{SITE}/suppliers/">\n'
+            f'<link rel="canonical" href="{hub_of(site)}">\n'
             '<meta property="og:title" content="Box manufacturers in Bengaluru, Mumbai and Delhi NCR · Manlink">\n'
             f'<meta property="og:description" content="{_esc(desc)}">\n'
-            f'<meta property="og:url" content="{SITE}/suppliers/">\n'
+            f'<meta property="og:url" content="{hub_of(site)}">\n'
             '<meta property="og:type" content="website">\n'
             '<meta property="og:site_name" content="Manlink">\n'
             '<meta name="twitter:card" content="summary">\n'
             '<script type="application/ld+json">' + json.dumps({
                 "@context": "https://schema.org", "@type": "WebSite", "name": "Manlink",
-                "url": f"{SITE}/suppliers/", "description": desc}, ensure_ascii=False).replace("</", "<\\/") + "</script>\n")
+                "url": f"{hub_of(site)}", "description": desc}, ensure_ascii=False).replace("</", "<\\/") + "</script>\n")
     text = text.replace("</title>", "</title>\n" + head, 1)
     cities = [f'<li><a class="chip" href="/suppliers/{c}/">{_esc(CITIES[c][1])}</a></li>' for c in CITIES if c in data["landing"]]
     types = [f'<li><a class="chip" href="/suppliers/{TYPES[t][0]}/">{_esc(TYPES[t][1])}</a></li>'
