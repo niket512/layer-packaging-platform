@@ -3199,15 +3199,6 @@ class Handler(BaseHTTPRequestHandler):
         return self._send(200, page, "text/html; charset=utf-8",
                           {**self._html_headers(True), "X-Robots-Tag": "noindex"}, cache="no-cache")
 
-    def _finder_maker(self, raw, host):
-        """/suppliers/?maker=<slug>: the finder's link to one maker. A maker the directory lists goes to its own page;
-        any other value is a page that does not exist, so it is a 404, not a second copy of the directory (H2)."""
-        import supplier_pages
-        slug = supplier_pages.known_maker(raw)
-        if slug:
-            return self._send(301, b"", "text/plain; charset=utf-8", {"Location": f"/suppliers/makers/{slug}/"})
-        return self._not_found(host)
-
     def _not_found(self, host):
         """The HTML 404 for a directory address that does not exist. It leads on to the city and box-type pages (M4)."""
         import supplier_pages
@@ -3294,9 +3285,12 @@ class Handler(BaseHTTPRequestHandler):
         tail = f"?{parsed.query}" if parsed.query else ""      # ad and tracking tags survive every redirect below
         if on_directory and internal_path(path):
             return self._not_found(host)                       # the studio's tools are not on the directory domain (C1)
-        if on_directory and "maker" in query and path in ("/", "", "/suppliers", "/suppliers/", "/suppliers/index.html"):
-            return self._finder_maker(query["maker"][0], host)  # a maker link from the finder: its profile, or a 404 (H2)
-        if on_directory and path in ("/index.html", "/suppliers", "/suppliers/", "/suppliers/index.html"):
+        import supplier_pages
+        maker_link = on_directory and "maker" in query and path in ("/", "", "/suppliers", "/suppliers/", "/suppliers/index.html")
+        if maker_link and not supplier_pages.known_maker(query["maker"][0]):
+            return self._not_found(host)                       # a maker the directory does not list: a 404, not a copy of the directory (H2)
+        # a maker's profile link is the finder itself: its script opens that maker's profile from ?maker=
+        if on_directory and not maker_link and path in ("/index.html", "/suppliers", "/suppliers/", "/suppliers/index.html"):
             return self._moved("/" + tail)                     # one address for the directory's home page (M4)
         # manlink.in serves the suppliers page at its root (its assets are absolute paths, so this is enough)
         if path in ("/", "") and on_directory:
@@ -3346,7 +3340,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/robots.txt":
                 return self._send(200, supplier_pages.robots(supplier_pages.site_for(host)).encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
             return self._send(200, supplier_pages.sitemap(supplier_pages.site_for(host)).encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
-        if path.startswith("/suppliers/"):                 # the box makers as plain HTML: city and type pages, one per maker
+        mk = re.fullmatch(r"/suppliers/makers/([a-z0-9-]+)/?", path)
+        if mk:                                            # the maker pages are gone: a maker's address is its profile on the finder
+            import supplier_pages
+            return self._moved(f"/suppliers/?maker={mk.group(1)}") if supplier_pages.known_maker(mk.group(1)) else self._not_found(host)
+        if path.startswith("/suppliers/"):                 # the box makers as plain HTML: city and type pages
             import supplier_pages
             if supplier_pages.has_page(path):
                 return self._moved(path + "/" + tail)         # one address per page: with its closing slash (M4)

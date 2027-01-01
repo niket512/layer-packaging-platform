@@ -114,7 +114,7 @@ const waLink = m => `https://wa.me/91${String(m.whatsapp).replace(/\D/g, '').sli
 /* the same card as /suppliers/: the WhatsApp button and the profile link are what this page can give */
 function card(m) {
   const contact = m.whatsapp ? `<a class="btn sm wa" href="${esc(waLink(m))}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>` : '';
-  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/makers/${slug(m)}/` });
+  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/?maker=${slug(m)}` });
 }
 
 /* on phones the rail is hidden behind the Filters button: the button says how many filters are on */

@@ -101,7 +101,8 @@ class SupplierPages(unittest.TestCase):
         locs = re.findall(r"<loc>([^<]+)</loc>", xml)
         self.assertIn("https://studio.snaplogo.in/suppliers/", locs)
         self.assertEqual(len(locs), len(set(locs)))
-        self.assertEqual(len(locs), 1 + len(sp._load()["landing"]) + sum(m["_indexable"] for m in sp._load()["makers"]))
+        self.assertEqual(len(locs), 1 + len(sp._load()["landing"]))
+        self.assertFalse(any("/suppliers/makers/" in u for u in locs))
         self.assertFalse(any("/find/" in u for u in locs))
         self.assertNotIn("<lastmod>", xml)                                          # no invented or file-time dates (M7)
 
@@ -160,15 +161,15 @@ class SupplierPages(unittest.TestCase):
         self.assertEqual(self.manlink("/suppliers/index.html")[1], "/")
         self.assertEqual(self.manlink("/suppliers/")[1], "/")
         self.assertEqual(self.manlink("/suppliers/?gclid=abc123")[1], "/?gclid=abc123")    # ad tags survive the redirect
-        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}")[1], f"/suppliers/makers/{slug}/")
+        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}/")[:2], (301, f"/suppliers/?maker={slug}"))
         self.assertEqual(self.manlink("/suppliers/bengaluru")[1], "/suppliers/bengaluru/")
         self.assertEqual(self.manlink("/manufacturers/index.html")[1], "/manufacturers/")
         self.assertEqual(self.manlink("/?utm_source=x")[0], 200)                       # the home page takes tags
 
     def test_finder_maker_links_go_to_the_profile_or_to_a_404(self):
         slug = next(m["_slug"] for m in sp._load()["makers"] if m["_indexable"])
-        self.assertEqual(self.manlink(f"/suppliers/?maker={slug}")[:2], (301, f"/suppliers/makers/{slug}/"))
-        self.assertEqual(self.manlink(f"/?maker={slug}")[:2], (301, f"/suppliers/makers/{slug}/"))
+        self.assertEqual(self.manlink(f"/suppliers/?maker={slug}")[0], 200)     # the finder opens the profile itself
+        self.assertEqual(self.manlink(f"/?maker={slug}")[0], 200)
         self.assertEqual(self.manlink("/suppliers/?maker=no-such-maker-xyz")[0], 404)
         self.assertEqual(self.manlink("/?maker=no-such-maker-xyz")[0], 404)
 
@@ -205,7 +206,7 @@ class SupplierPages(unittest.TestCase):
         self.assertIn("<h1>Find packaging manufacturers across India</h1>", page)
         boxes = sum(m["_boxes"] for m in sp._load()["makers"])
         self.assertIn(f"{boxes:,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR", page)
-        profile_links = set(re.findall(r'href="/suppliers/makers/([a-z0-9-]+)/"', page))
+        profile_links = set(re.findall(r'href="/suppliers/\?maker=([a-z0-9-]+)"', page))
         self.assertGreaterEqual(len(profile_links), 24)
         for slug in sp._load()["landing"]:
             self.assertIn(f'href="/suppliers/{slug}/"', page, slug)
@@ -220,48 +221,14 @@ class SupplierPages(unittest.TestCase):
         for q in ["?city=nowhere", "?city=mumbai", "?type=No%20Box", "?sort=zz", "?order=lots", "?page=2"]:
             self.assertEqual(self.manlink("/manufacturers/" + q)[0], 404, q)
 
-    def test_a_maker_page_is_indexed_only_with_a_real_about(self):
+    def test_the_maker_pages_are_gone_and_point_to_the_profile(self):
         data = sp._load()
-        indexed = next(m for m in data["makers"] if m["_indexable"] and not m["_dupe"])
-        code, h, page = self.get(f"/suppliers/makers/{indexed['_slug']}/")
-        self.assertEqual(code, 200)
-        self.assertEqual(h["X-Robots-Tag"], "index,follow")
-        self.assertIn(f"<h1>{sp._esc(indexed['name'])}</h1>", page)
-        self.assertIn(f'href="/suppliers/{indexed["_city"]}/"', page)              # the city hub, not the finder (H2)
-        self.assertNotIn("?maker=", page)
-        thin = next((m for m in data["makers"] if not m["_indexable"]), None)
-        if thin is not None:
-            self.assertEqual(self.get(f"/suppliers/makers/{thin['_slug']}/")[1]["X-Robots-Tag"], "noindex,follow")
-
-    def test_a_profile_links_to_a_few_other_indexable_makers_in_its_city(self):
-        data = sp._load()
-        indexed = next(m for m in data["makers"] if m["_indexable"] and not m["_dupe"])
-        page = self.get(f"/suppliers/makers/{indexed['_slug']}/")[2]
-        block = re.findall(r'<h2>Other makers in [^<]+</h2><ol class="list">(.*?)</ol>', page, re.S)
-        self.assertTrue(block)
-        links = re.findall(r'href="/suppliers/makers/([a-z0-9-]+)/"', block[0])
-        self.assertLessEqual(len(links), 5)
-        self.assertNotIn(indexed["_slug"], links)
-        for s in links:
-            self.assertTrue(data["by_slug"][s]["_indexable"])
-            self.assertEqual(data["by_slug"][s]["city"], indexed["city"])
-
-    def test_a_duplicate_name_shows_its_city_in_the_heading(self):
-        for m in sp._load()["makers"]:
-            if m["_dupe"]:
-                page = self.get(f"/suppliers/makers/{m['_slug']}/")[2]
-                self.assertIn(f"<h1>{sp._esc(m['name'] + ', ' + m['city'])}</h1>", page)
-
-    def test_every_profile_title_and_description_follow_the_rules(self):
-        for m in sp._load()["makers"]:
-            title = sp._page_title(sp._profile_core(m["name"], m["city"]))
-            self.assertLessEqual(len(title), 60, m["name"])
-            desc = sp._maker_desc(m)
-            self.assertTrue(70 <= len(desc) <= 155, (m["name"], len(desc)))
-            self.assertTrue(desc.endswith("."), m["name"])
-            self.assertNotIn("|", desc)
-            self.assertNotIn("…", desc)
-            self.assertNotIn("claimed", desc.lower())
+        slug = next(iter(data["by_slug"]))
+        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}/")[:2], (301, f"/suppliers/?maker={slug}"))
+        self.assertEqual(self.manlink("/suppliers/makers/no-such-maker/")[0], 404)
+        land = next(iter(data["landing"]))
+        self.assertNotIn("/suppliers/makers/", self.get(f"/suppliers/{land}/")[2])
+        self.assertNotIn("/suppliers/makers/", self.manlink("/manufacturers/")[4])
 
     def test_the_counts_agree_on_the_one_rule(self):
         mk = sp._load()["makers"]

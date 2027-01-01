@@ -8,7 +8,7 @@ GET /sitemap.xml                      every indexable page below
 GET /suppliers/<city>/                /suppliers/bengaluru/            (3 cities)
 GET /suppliers/<type>/                /suppliers/mailer-boxes/         (box types with enough makers)
 GET /suppliers/<type>-<city>/         /suppliers/rigid-boxes-mumbai/   (type in city, with enough makers)
-GET /suppliers/makers/<slug>/         one page per maker; the slug is the finder's own (?maker=<slug>)
+GET /suppliers/makers/<slug>/         moved to that maker's profile on the finder (?maker=<slug>)
 hub_html()                            /suppliers/ itself: the same finder, with a plain directory under it
 filter_html()                         /manufacturers/: the filter page, with its count, first cards and page links in the HTML
 
@@ -165,57 +165,10 @@ def _page_title(core):
     return full if len(full) <= TITLE_MAX else core
 
 
-def _profile_core(name, city):
-    """A maker's own title: its name, then the box-maker line with its city. The name is shortened, never the city."""
-    tail = f" · Box manufacturer, {city}"
-    return _cut(name, TITLE_MAX - len(tail)) + tail
-
-
 def _boxes(m):
     """Whether the listing names at least one box type. This is the one count every page uses: the finder, the filter
     page, the city and type pages and the homepage."""
     return any(t in (m.get("types") or {}) for t in TYPES)
-
-
-def _std_certs(m):
-    """The standard certificates the listing states, as short names. A line such as "ISO 9001:2015 (claimed)" is left
-    out: a description must not turn a claim into a certificate."""
-    d = m.get("details") if isinstance(m.get("details"), dict) else {}
-    out = []
-    for c in (d.get("certs") or m.get("certs") or []):
-        text = _clean(c)
-        hit = STD_CERT.search(text)
-        if not hit or NOT_STATED.search(text):
-            continue
-        name = re.sub(r"\s*\([^)]*\)?", "", text).strip()          # "(site)" and an unclosed "(site" are notes, not the name
-        if len(name) > 24:
-            name = hit.group(1)
-        if name not in out:
-            out.append(name)
-    return out
-
-
-def _maker_desc(m):
-    """The search description, from the listing's own fields: whole sentences, none cut, each added only while the whole
-    fits in DESC_MAX. The About prose is not used, because it cannot be cut cleanly."""
-    name = _clean(m["name"])
-    opener = f"{name} is a box maker in {m['city']}." if len(name) <= 90 else f"Box maker in {m['city']}."
-    parts = [opener]
-    types = [TYPES[k][1].lower() for k in m["_types"]]
-    if types:
-        parts.append("Makes " + ", ".join(types[:3]) + (" and more" if len(types) > 3 else "") + ".")
-    moq = _moq(m)
-    if moq:
-        parts.append(f"Minimum order {moq:,} pieces.")
-    certs = _std_certs(m)
-    if certs:
-        parts.append("Certificates: " + ", ".join(certs[:3]) + ".")
-    parts.append("Box types, minimum order and certificates on Manlink.")
-    out = parts[0]
-    for part in parts[1:]:
-        if len(out) + 1 + len(part) <= DESC_MAX:
-            out += " " + part
-    return out
 
 
 def _cap_label(key):
@@ -337,7 +290,7 @@ def _maker_li(m, with_city=False):
         bits.append(f"Minimum {moq:,} pieces")
     meta = " · ".join(b for b in bits if b)
     types = [TYPES[k][1] for k in m["_types"]][:4]
-    return (f"<li><div class=\"nm\"><a href=\"/suppliers/makers/{_esc(m['_slug'])}/\">{_esc(m['name'])}</a></div>"
+    return (f"<li><div class=\"nm\"><a href=\"/suppliers/?maker={_esc(m['_slug'])}\">{_esc(m['name'])}</a></div>"
             f"<div class=\"meta\">{_esc(meta)}</div>" + (_chips(types) if types else "") + "</li>")
 
 
@@ -359,7 +312,7 @@ def _shell(title, desc, body, canonical, robots, ld):
         "<meta name=\"theme-color\" content=\"#141416\">\n"
         f"<style>{CSS}</style>\n{scripts}\n</head>\n<body>\n"
         "<header class=\"top\"><div class=\"wrap\">"
-        "<a class=\"logo\" href=\"https://snaplogo.in/\">manlink</a>"
+        "<a class=\"logo\" href=\"/\">manlink</a>"
         "<nav><a href=\"/suppliers/\">Box makers</a><a href=\"/find/\">Instant quotes</a></nav>"
         "</div></header>\n"
         f"<main class=\"wrap\">{body}</main>\n"
@@ -392,91 +345,13 @@ def _landing_page(slug, spec, site=SITE):
             for i, (name, href) in enumerate(crumbs)]},
         {"@context": "https://schema.org", "@type": "ItemList", "name": heading, "numberOfItems": len(rows),
          "itemListElement": [{"@type": "ListItem", "position": i + 1, "name": m["name"],
-                              "url": f"{site}/suppliers/makers/{m['_slug']}/"} for i, m in enumerate(rows)]},
+                              "url": f"{site}/suppliers/?maker={m['_slug']}"} for i, m in enumerate(rows)]},
     ]
     return 200, _shell(title, desc, body, canonical, "index,follow", ld)
 
 
-def _maker_page(m, site=SITE):
-    d = m.get("details") if isinstance(m.get("details"), dict) else {}
-    canonical = f"{site}/suppliers/makers/{m['_slug']}/"
-    city_url = f"/suppliers/{m['_city']}/"
-    types = [TYPES[k][1] for k in m["_types"]]
-    caps = [_cap_label(k) for k in ((m.get("caps") or {}).get("Y") or [])][:14]
-    certs = [c for c in (d.get("certs") or m.get("certs") or []) if isinstance(c, str)][:10]
-    products = [p for p in (d.get("products") or []) if isinstance(p, str)][:12]
-    services = [s for s in (d.get("services") or []) if isinstance(s, str)][:10]
-    title = _profile_core(m["name"], m["city"])
-    desc = _maker_desc(m)
-    facts = [("Based in", ", ".join(x for x in [m.get("area"), m["city"]] if x))]
-    if m.get("since"):
-        facts.append(("Since", str(m["since"])))
-    if _moq(m):
-        facts.append(("Minimum order", f"{_moq(m):,} pieces"))
-    website = str(m.get("website") or "")
-    buttons = []
-    if m.get("whatsapp"):
-        buttons.append(f"<a class=\"btn go\" href=\"https://wa.me/91{_esc(m['whatsapp'])}\" rel=\"noopener\">Message on WhatsApp</a>")
-    buttons.append(f"<a class=\"btn\" href=\"{_esc(city_url)}\">All makers in {_esc(m['city'])}</a>")
-    if website.startswith("http"):
-        buttons.append(f"<a class=\"btn\" href=\"{_esc(website)}\" rel=\"nofollow noopener\">Website</a>")
-    about = "".join(f"<p>{_esc(p)}</p>" for p in _paragraphs(m["_about"]))
-    sections = [
-        ("Makes", _chips(types) if types else ""),
-        ("About", f"<div class=\"about\">{about}</div>" if about else ""),
-        ("Capabilities", _chips(caps) if caps else ""),
-        ("Products", _chips(products) if products else ""),
-        ("Services", _chips(services) if services else ""),
-        ("Certifications", _chips(certs) if certs else ""),
-    ]
-    heading = f"{m['name']}, {m['city']}" if m["_dupe"] else m["name"]      # the same name twice: the city tells them apart
-    body = [
-        _crumb_html([("Box makers", "/suppliers/"), (m["city"], city_url), (m["name"], None)]),
-        f"<h1>{_esc(heading)}</h1>",
-        "<dl class=\"facts\">" + "".join(f"<dt>{_esc(k)}</dt><dd>{_esc(v)}</dd>" for k, v in facts) + "</dl>",
-        f"<div class=\"btns\">{''.join(buttons)}</div>",
-    ]
-    body += [f"<h2>{h}</h2>{inner}" for h, inner in sections if inner]
-    others = _others(m)
-    if others:
-        body.append("<h2>Other makers in " + _esc(m["city"]) + "</h2><ol class=\"list\">"
-                    + "".join(_maker_li(o) for o in others) + "</ol>")
-    body.append("<p class=\"note\">Details come from the maker's own website and Manlink's research. Ask the maker to "
-                "confirm them, and their price and lead time, before you order.</p>")
-    address = {"@type": "PostalAddress", "addressLocality": m["city"], "addressCountry": "IN"}
-    if m.get("area"):
-        address["streetAddress"] = m["area"]
-    org = {"@context": "https://schema.org", "@type": "Organization", "name": m["name"], "url": canonical,
-           "address": address, "description": desc}
-    if website.startswith("http"):
-        org["sameAs"] = [website]
-    if m.get("since"):
-        org["foundingDate"] = str(m["since"])
-    ld = [
-        {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-            {"@type": "ListItem", "position": 1, "name": "Box makers", "item": f"{site}/suppliers/"},
-            {"@type": "ListItem", "position": 2, "name": m["city"], "item": f"{site}{city_url}"},
-            {"@type": "ListItem", "position": 3, "name": m["name"], "item": canonical}]},
-        org,
-    ]
-    robots = "index,follow" if m["_indexable"] else "noindex,follow"
-    return 200, _shell(title, desc, "".join(body), canonical, robots, ld), robots
-
-
-def _others(m, limit=5):
-    """Up to `limit` other makers in the same city that search may index. The order differs from one profile to the next
-    (a hash of the two addresses), so the links spread over the profiles instead of repeating the same few."""
-    rows = [o for o in _load()["by_city"][m["_city"]] if o is not m and o["_indexable"]]
-    rows.sort(key=lambda o: hashlib.sha1(f"{m['_slug']}|{o['_slug']}".encode()).hexdigest())
-    return rows[:limit]
-
-
 def page(path, site=SITE):
     """(status, html, robots) for a /suppliers/ search page, or None when the path is not one of them."""
-    m = re.fullmatch(r"/suppliers/makers/([a-z0-9-]+)/?", path)
-    if m:
-        maker = _load()["by_slug"].get(m.group(1))
-        return _maker_page(maker, site) if maker else None
     m = re.fullmatch(r"/suppliers/([a-z0-9-]+)/?", path)
     if m and m.group(1) in _load()["landing"]:
         code, body = _landing_page(m.group(1), _load()["landing"][m.group(1)], site)
@@ -485,11 +360,9 @@ def page(path, site=SITE):
 
 
 def has_page(path):
-    """True for a city, box-type or maker address written without its closing slash, when that page exists (M4)."""
-    m = re.fullmatch(r"/suppliers/(makers/)?([a-z0-9-]+)", path)
-    if not m:
-        return False
-    return m.group(2) in (_load()["by_slug"] if m.group(1) else _load()["landing"])
+    """True for a city or box-type address written without its closing slash, when that page exists (M4)."""
+    m = re.fullmatch(r"/suppliers/([a-z0-9-]+)", path)
+    return bool(m) and m.group(1) in _load()["landing"]
 
 
 def known_maker(raw):
@@ -504,7 +377,6 @@ def sitemap(site=SITE):
     data = _load()
     urls = [hub_of(site)]
     urls += [f"{site}/suppliers/{slug}/" for slug in data["landing"]]
-    urls += [f"{site}/suppliers/makers/{m['_slug']}/" for m in data["makers"] if m["_indexable"]]
     rows = "".join(f"  <url><loc>{_esc(u)}</loc></url>\n" for u in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + "</urlset>\n")
