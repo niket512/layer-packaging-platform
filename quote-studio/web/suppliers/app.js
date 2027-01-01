@@ -745,18 +745,18 @@ function footer(url) {
     return `<button type="button" class="btn" data-act="send" ${sending ? 'disabled' : ''}>${WA_ICON}${sending ? 'Adding your details…' : 'Open WhatsApp'}</button>`;
   }
   const ok = quoteAnswered() && !sending;
-  return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save the project and share on WhatsApp'}</button>`
+  return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and share on WhatsApp'}</button>`
     + (ok || sending ? '' : '<p class="small muted">Choose a saved project, or answer what goes in it and how many.</p>');
 }
 const quoteBody = () => !quote.loaded
   ? `<p class="pj-note">Writing the questions…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`
   : `<div class="asked">${quote.fields.map((f, i) => fieldHtml(f, quote.values, i)).join('')}
-      <label class="file-add"><input type="file" data-quote-files multiple accept="application/pdf,image/*,video/*"><span>+ Add a design or picture</span></label>
+      <label class="file-add"><input type="file" data-quote-files multiple accept="application/pdf,image/*,video/*"><b>+ Add a design or picture</b><span>Drop here or choose. Up to 4 files, 18 MB each.</span></label>
       ${files.length ? `<ul class="file-list">${files.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-act="dropQuoteFile" data-v="${i}" aria-label="Remove ${esc(f.name)}">×</button></li>`).join('')}</ul>` : ''}
-      <p class="small muted">Up to 4 files, 18 MB each. They go with the message.</p></div>`;
+      </div>`;
 function sheet() {
   const box = $('need'), { m } = listed.get(who) || { m: maker(who) };   // a profile opened from its link is not in the list
-  const head = `<div class="ask-h"><div><span class="small muted">WhatsApp</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
+  const head = `<div class="ask-h"><div><span class="small muted">Send project details</span><b>${esc(m.name)}</b></div><button type="button" class="x" data-act="closeAsk" aria-label="Close">✕</button></div>`;
   const top = box.querySelector('.ask-body')?.scrollTop || 0;
   const saved = projects.length ? `<section class="sec"><h3>Saved projects</h3>${savedList()}</section><div class="or-line"><span>or start a new quote</span></div>` : '';
   box.innerHTML = `${head}<div class="ask-body">${saved}${quoteBody()}</div><div class="ask-f">${footer()}</div>`;
@@ -767,6 +767,10 @@ $sheet().addEventListener('click', e => {
   const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]');
   if (c) { newAnswer(); quote.values[c.dataset.choice] = c.dataset.v; sheet(); }
   else if (u) { newAnswer(); const cur = quote.values[u.dataset.unit] || { dims: ['', '', ''] }; quote.values[u.dataset.unit] = { dims: cur.dims, unit: u.dataset.v }; sheet(); }
+});
+$sheet().addEventListener('change', e => {
+  const t = e.target;
+  if (t.tagName === 'SELECT' && t.dataset.val !== undefined) { quote.values[t.dataset.val] = t.value; newAnswer(); $sheet().querySelector('.ask-f').innerHTML = footer(); }
 });
 $sheet().addEventListener('input', e => {
   const t = e.target;

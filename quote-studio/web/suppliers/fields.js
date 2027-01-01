@@ -36,6 +36,8 @@ export function fieldHtml(f, values, i = 0, fresh = false) {
     const dims = v?.dims || ['', '', ''], unit = v?.unit || 'in';
     body = `<div class="pj-dims">${['Length', 'Width', 'Height'].map((n, k) => `<input type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n}" data-dim="${esc(f.key)}" data-i="${k}" value="${esc(dims[k])}">`).join('')}</div>
       <div class="seg">${Object.keys(UNITS).map(u => `<button type="button" aria-pressed="${unit === u}" data-unit="${esc(f.key)}" data-v="${u}">${u}</button>`).join('')}</div>`;
+  } else if (f.type === 'select') {
+    body = `<select data-val="${esc(f.key)}" aria-label="${esc(f.label)}"><option value="">Choose…</option>${(f.options || []).map(o => `<option value="${esc(o)}"${v === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   } else if (f.type === 'number') {
     body = `<input type="number" inputmode="numeric" min="0" step="any" data-val="${esc(f.key)}" value="${esc(v ?? '')}">`;
   } else {
@@ -45,12 +47,12 @@ export function fieldHtml(f, values, i = 0, fresh = false) {
 }
 /* the questions for each packaging kind, preloaded once from project-questions.json: no AI call, the same each time */
 let preloaded = null;
-export const questionsReady = () => preloaded ??= fetch('/shared/project-questions.json').then(r => r.json()).then(d => d.questions || {}).catch(() => ({}));
+export const questionsReady = () => preloaded ??= fetch('/shared/project-questions.json').then(r => r.json()).catch(() => ({}));
 questionsReady();                                          // start loading as soon as the page does
-const REQUIRED = DEFAULT.slice(0, 2);                       // what goes in it, and how many: asked for every kind
-/* the questions for a packaging kind: the two required, then that kind's own; the standard six when it has none */
+/* the questions for a packaging kind: what goes in it (a list for the kind), how many, then that kind's own; the standard set when it has none */
 export async function fieldsFor(kind) {
-  const all = await questionsReady();
-  const own = all[kind] || all.other;
-  return own ? [...REQUIRED, ...own].slice(0, 7) : DEFAULT;
+  const all = await questionsReady(), q = all.questions || {}, lists = all.items || {};
+  const own = q[kind] || q.other;
+  const item = { key: 'item', label: 'What goes in it', type: 'select', options: lists[kind] || lists.other || [] };
+  return own ? [item, DEFAULT[1], ...own].slice(0, 7) : DEFAULT;
 }

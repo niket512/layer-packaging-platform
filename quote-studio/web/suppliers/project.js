@@ -145,6 +145,10 @@ $('fields').addEventListener('click', e => {
   else return;
   changed();
 });
+$('fields').addEventListener('change', e => {
+  const t = e.target;
+  if (t.tagName === 'SELECT' && t.dataset.val !== undefined) { proj.values[t.dataset.val] = t.value; changed(); }
+});
 $('fields').addEventListener('input', e => {
   const t = e.target;
   if (t.dataset.dim !== undefined) setDim(t.dataset.dim, +t.dataset.i, t.value);

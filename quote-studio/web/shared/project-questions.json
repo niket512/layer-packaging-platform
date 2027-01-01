@@ -1,5 +1,5 @@
 {
-  "about": "The questions a buyer answers for each packaging kind, from research into what a maker needs to quote it (see docs/packaging-questions.md). Preloaded on the page. Only two are required, and the code adds them for every kind: what goes in it, and how many.",
+  "about": "The questions a buyer answers for each packaging kind, from research into what a maker needs to quote it (see docs/packaging-questions.md). Preloaded on the page. Two are required for every kind: What goes in it (the list under items) and How many. The code adds them; the optional questions are listed under questions.",
   "questions": {
     "boxes": [
       {
@@ -10,8 +10,16 @@
       {
         "key": "style",
         "label": "Box style",
-        "type": "text",
-        "hint": "e.g. tuck-end, auto-bottom, sleeve, mailer, lid and base"
+        "type": "select",
+        "options": [
+          "Mailer",
+          "Tuck end",
+          "Lid and base",
+          "Magnetic",
+          "Drawer",
+          "Sleeve",
+          "Not sure"
+        ]
       },
       {
         "key": "material",
@@ -32,8 +40,15 @@
       {
         "key": "finish",
         "label": "Finish",
-        "type": "text",
-        "hint": "e.g. matte or gloss lamination, embossing, soft-touch"
+        "type": "select",
+        "options": [
+          "None",
+          "Matte lamination",
+          "Gloss lamination",
+          "Soft-touch",
+          "Embossing",
+          "Not sure"
+        ]
       }
     ],
     "bags": [
@@ -67,8 +82,14 @@
       {
         "key": "finish",
         "label": "Finish",
-        "type": "text",
-        "hint": "e.g. matte lamination, varnish, no coating"
+        "type": "select",
+        "options": [
+          "None",
+          "Matte lamination",
+          "Gloss lamination",
+          "Varnish",
+          "Not sure"
+        ]
       }
     ],
     "tubes": [
@@ -102,8 +123,14 @@
       {
         "key": "finish",
         "label": "Finish",
-        "type": "text",
-        "hint": "e.g. matte or gloss, interior lining"
+        "type": "select",
+        "options": [
+          "None",
+          "Matte",
+          "Gloss",
+          "Interior lining",
+          "Not sure"
+        ]
       }
     ],
     "pouches": [
@@ -204,8 +231,13 @@
       {
         "key": "finish",
         "label": "Finish",
-        "type": "text",
-        "hint": "e.g. gloss or matte lamination, UV varnish"
+        "type": "select",
+        "options": [
+          "None",
+          "Gloss lamination",
+          "Matte lamination",
+          "UV varnish"
+        ]
       }
     ],
     "bottles": [
@@ -269,8 +301,14 @@
       {
         "key": "finish",
         "label": "Finish",
-        "type": "text",
-        "hint": "e.g. matte, gloss, foil"
+        "type": "select",
+        "options": [
+          "None",
+          "Matte",
+          "Gloss",
+          "Foil",
+          "Not sure"
+        ]
       },
       {
         "key": "notes",
@@ -278,6 +316,75 @@
         "type": "text",
         "hint": "e.g. how it is used, how it ships"
       }
+    ]
+  },
+  "items": {
+    "boxes": [
+      "Books",
+      "Candles",
+      "Cosmetics",
+      "Food or sweets",
+      "Garments",
+      "Electronics",
+      "Gifts",
+      "Other"
+    ],
+    "bags": [
+      "Clothes",
+      "Gifts",
+      "Food",
+      "Books",
+      "Shoes",
+      "Retail items",
+      "Other"
+    ],
+    "tubes": [
+      "Posters and prints",
+      "Candles",
+      "Spices or tea",
+      "Cosmetics",
+      "Gifts",
+      "Other"
+    ],
+    "pouches": [
+      "Spices",
+      "Tea or coffee",
+      "Snacks",
+      "Powders",
+      "Cosmetics",
+      "Pet food",
+      "Other"
+    ],
+    "jars": [
+      "Jam or spreads",
+      "Honey",
+      "Pickles",
+      "Candles",
+      "Cosmetics",
+      "Other"
+    ],
+    "labels": [
+      "Product labels",
+      "Shipping labels",
+      "Stickers",
+      "Name or price tags",
+      "Other"
+    ],
+    "bottles": [
+      "Oils",
+      "Beverages",
+      "Cosmetics",
+      "Cleaning products",
+      "Pharma or lab",
+      "Other"
+    ],
+    "other": [
+      "Food",
+      "Cosmetics",
+      "Gifts",
+      "Electronics",
+      "Industrial parts",
+      "Other"
     ]
   }
 }

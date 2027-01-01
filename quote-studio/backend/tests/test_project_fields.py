@@ -49,9 +49,10 @@ class Shape(unittest.TestCase):
             keys = [f["key"] for f in items]
             self.assertEqual(len(keys), len(set(keys)), kind)
             for f in items:
-                self.assertIn(f["type"], ("text", "number", "choice", "dimensions"), kind)
-                if f["type"] == "choice":
+                self.assertIn(f["type"], ("text", "number", "choice", "dimensions", "select"), kind)
+                if f["type"] in ("choice", "select"):
                     self.assertGreaterEqual(len(f["options"]), 2, kind)
+                    self.assertLessEqual(len(f["options"]), 10, kind)
 
 
 class Route(unittest.TestCase):

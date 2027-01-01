@@ -22,17 +22,23 @@ CATEGORY_LABEL = {c["key"]: c["label"] for c in CATEGORIES}
 # the questions for each kind, preloaded; the same file the page reads
 QUESTIONS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8"))["questions"]
 MAX_FIELDS = 7                                     # a project asks at most this many questions: 2 required, up to 5 optional (files are separate)
-# the only two required questions, for every packaging kind
-REQUIRED = [
-    {"key": "item", "label": "What goes in it", "type": "text", "hint": "e.g. food, cosmetics, gifts"},
-    {"key": "qty", "label": "How many", "type": "number"},
-]
-DEFAULT = REQUIRED + QUESTIONS["other"]
+# the two required questions, for every packaging kind: what goes in it (a list per kind, from the same file) and how many
+ITEMS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8")).get("items", {})
+QTY = {"key": "qty", "label": "How many", "type": "number"}
+
+
+def required_for(kind):
+    opts = ITEMS.get(kind) or ITEMS.get("other") or []
+    return [{"key": "item", "label": "What goes in it", "type": "select", "options": list(opts)}, dict(QTY)]
+
+
+REQUIRED = required_for("other")
+DEFAULT = REQUIRED + [dict(f) for f in QUESTIONS["other"]]
 
 
 def questions_for(kind):
     """The full list for a kind: the two required questions, then that kind's own questions."""
-    return [dict(f) for f in REQUIRED] + [dict(f) for f in QUESTIONS.get(kind, QUESTIONS["other"])][:MAX_FIELDS - len(REQUIRED)]
+    return required_for(kind) + [dict(f) for f in QUESTIONS.get(kind, QUESTIONS["other"])][:MAX_FIELDS - 2]
 
 
 def fields_route(_, body, H):

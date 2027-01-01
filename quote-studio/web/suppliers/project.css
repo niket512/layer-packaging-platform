@@ -88,3 +88,7 @@ body { margin: 0; background: var(--bg, #fff); color: var(--ink, #141A17); font-
 .pj-field .seg, #need .pj-field .seg { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; background: none; border-radius: 0; justify-self: stretch; }
 .pj-field .seg button, #need .pj-field .seg button { min-height: 44px; padding: 0 16px; border: 1px solid #E2DAC0; border-radius: 10px; background: #FFFFFF; font-size: 14px; font-weight: 500; color: var(--ink, #141A17); }
 .pj-field .seg button[aria-pressed="true"], #need .pj-field .seg button[aria-pressed="true"] { background: #FFF3C4; border-color: #D9A400; box-shadow: inset 0 0 0 1px #D9A400; font-weight: 700; color: var(--ink, #141A17); }
+
+/* dropdown answers, the same height as the text fields */
+.pj-field select, #need .pj-field select { width: 100%; height: 48px; box-sizing: border-box; border: 1px solid #E2DAC0; border-radius: 10px; background: #FFFFFF; color: var(--ink, #141A17); font: inherit; font-size: 16px; padding: 0 12px; }
+.pj-field select:focus, #need .pj-field select:focus { outline: none; border-color: var(--ink, #141A17); box-shadow: 0 0 0 3px rgba(255, 201, 40, .35); }
