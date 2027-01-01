@@ -328,6 +328,9 @@ function productPhotos(m) {
   }
   return { groups: [...groups].filter(([, ps]) => ps.length), rest };
 }
+// a photo of the factory or its premises (the shop floor, machines, the building), by what the photo says it shows
+const FACTORY_SHOWN = /\b(factory|plant|shop floor|print floor|floor|premises|building|warehouse|godown|their store|machine|machinery|corrugator|corrugation line|slotter line|laminating|production line|workshop|signboard)\b/i;
+const isFactoryPhoto = p => FACTORY_SHOWN.test(p.shows || '');
 function productsOf(m) {
   const d = m.details || {}, names = (d.products || []).filter(Boolean), { groups } = productPhotos(m);
   if (!names.length) return '';
@@ -412,7 +415,9 @@ function showProfile(id) {
   const box = $('profile');
   const { main, side } = profileBody(m, moq);
   const { head, cta } = heroOf(m);
-  const photos = productPhotos(m).rest;
+  // the main photo is the factory or its premises whenever there is one; without one, the product photos alone
+  const factory = (m.photos || []).filter(isFactoryPhoto);
+  const photos = factory.length ? [...factory, ...productPhotos(m).rest.filter(p => !isFactoryPhoto(p))] : productPhotos(m).rest;
   const tabs = [...(photos.length ? [['s-work', 'Work']] : []), ...[...main.matchAll(/id="(s-[a-z-]+)"><h3>([^<]+)<\/h3>/g)].map(([, id, title]) => [id, title])]
     .map(([id, title]) => `<button type="button" data-act="ptab" data-v="${id}">${title}</button>`);
   box.innerHTML = `<div class="makers"><div class="prof">
