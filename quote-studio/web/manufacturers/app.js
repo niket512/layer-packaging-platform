@@ -9,6 +9,12 @@ import { makerCard } from '/shared/maker-card.js';
 import { categories } from '/shared/categories.js';
 
 const $ = id => document.getElementById(id);
+// the name opens the profile, as on the directory home
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-act="profile"]');
+  const m = b && all.find(x => String(x.id) === b.dataset.v);
+  if (m) location.href = profileOf(m);
+});
 
 // every packaging type of every category (categories.json); a filter shows only when at least one maker has that type
 let PACK_TYPES = [];
@@ -110,10 +116,13 @@ function chips() {
 
 /* a maker's number is 10 digits and wa.me needs the country code; the opening message says where the buyer found them */
 const waLink = m => `https://wa.me/91${String(m.whatsapp).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hi ${m.name} team, I found you on ${location.host.replace(/^www\./, '')} and would like a packaging quote.`)}`;
-/* the card with its WhatsApp button: a maker has no profile page of its own */
+/* a maker's profile is on the directory home (manlink.in): ?maker=<name and city> opens it */
+const slug = m => `${m.name} ${m.city}`.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const profileOf = m => `https://manlink.in/?maker=${slug(m)}`;
+/* the card with its WhatsApp button and its profile */
 function card(m) {
   const contact = m.whatsapp ? `<a class="btn sm wa" href="${esc(waLink(m))}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>` : '';
-  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact });
+  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: profileOf(m) });
 }
 
 /* on phones the rail is hidden behind the Filters button: the button says how many filters are on */

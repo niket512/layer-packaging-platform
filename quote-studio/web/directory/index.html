@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en" data-page="suppliers">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<title>Find packaging manufacturers across India · Manlink</title>
+<link rel="preconnect" href="https://lh3.googleusercontent.com">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="/find/app.css">
+<link rel="stylesheet" href="/shared/makers.css">
+<!--importmap-->
+<link rel="modulepreload" href="/directory/app.js">
+<link rel="modulepreload" href="/find/model.js">
+<link rel="modulepreload" href="/find/directory.js">
+<link rel="modulepreload" href="/find/card.js">
+<link rel="modulepreload" href="/find/share.js">
+<link rel="modulepreload" href="/find/read.js">
+<link rel="modulepreload" href="/find/track.js">
+<link rel="modulepreload" href="/shared/util.js">
+<link rel="modulepreload" href="/shared/boxart.js">
+<link rel="preload" as="fetch" href="/manufacturers/makers-all.json" crossorigin>
+</head>
+<body>
+<div class="sp-app" id="app" data-view="home">
+  <aside class="side" id="rail" aria-label="Menu">
+    <div class="side-h"><span class="brand">manlink<i></i></span><button type="button" class="ic" data-act="rail" aria-label="Hide menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM9 4v16"/></svg></button></div>
+    <button type="button" class="new" data-act="newTask"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5H5v14h14v-6M17 4l3 3-9 9H8v-3z"/></svg>New search</button>
+    <h4>Manufacturers</h4>
+    <nav id="nav">
+      <a class="navlink" href="/manufacturers/">All manufacturers<span class="n" data-count="all"></span></a>
+    </nav>
+    <h4 hidden>Recent searches</h4>
+    <div id="history"></div>
+    <h4>Projects</h4>
+    <div id="projects"></div>
+    <button type="button" class="new" data-act="addProject"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add project</button>
+  </aside>
+  <main class="sp-main">
+    <header class="bar">
+      <button type="button" class="ic open" data-act="rail" aria-label="Show menu"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <b id="title"></b>
+      <span class="brand home-brand">manlink<i></i></span>
+      <input id="search" type="search" placeholder="Search makers" aria-label="Search by name or area">
+    </header>
+    <section class="hero" id="hero">
+      <h1>Find packaging manufacturers across India</h1>
+      <p class="about">For all your packaging: boxes, bags, pouches, bottles, labels and more.</p>
+      <p class="small muted" id="failed" hidden></p>
+    </section>
+    <div class="dock">
+      <form class="composer" id="composer" autocomplete="off">
+        <textarea id="say" rows="2" aria-label="Message" placeholder="Try: 1,000 mailer boxes, 12 × 9 × 4 in, full colour"></textarea>
+        <p class="pending" id="pending" hidden></p>
+        <div class="composer-row">
+          <label class="attach">+ <span class="wide">Image, design or video</span><span class="narrow">File</span><input class="sr" id="upload" type="file" multiple accept="application/pdf,image/png,image/jpeg,image/webp,video/*"></label>
+          <button class="send" type="submit" aria-label="Search"><span class="go">Search</span><span class="ar" aria-hidden="true">↑</span></button>
+        </div>
+      </form>
+    </div>
+    <section class="starters" id="starters" aria-label="Packaging types">
+      <div class="ptypes"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>Boxes</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></svg>Paper bags</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12l2 18H4z"/><path d="M5 9h14"/></svg>Pouches</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="6" ry="2.5"/><path d="M6 5.5v13c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-13"/></svg>Paper tubes</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3h4v3l2 3v11a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1V9l2-3z"/></svg>Bottles</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="14" rx="2"/><path d="M8 7V4h8v3M7 11h10"/></svg>Jars</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V5a2 2 0 0 1 2-2h7l9 9-9 9z"/><circle cx="8" cy="8" r="1.3"/></svg>Labels</span><span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/></svg>Other</span></div>
+      <p class="fine">No middlemen or traders.</p>
+    </section>
+    <div class="thread" id="thread" aria-live="polite"></div>
+    <p class="foot">AI can make mistakes. Check the details before you send. Files are saved only when you WhatsApp a maker.</p>
+  </main>
+  <div class="scrim" data-act="rail"></div>
+</div>
+<dialog class="sheet-ask" id="need" aria-label="What you need"></dialog>
+<dialog class="profile" id="profile" aria-label="Maker profile"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="/directory/app.js"></script>
+</body>
+</html>

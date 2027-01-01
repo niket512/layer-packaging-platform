@@ -81,21 +81,22 @@ class ManufacturerPages(unittest.TestCase):
             return r.status, r.getheader("Location")
         self.assertEqual(hit("/suppliers/?x=1", "www.manlink.in", "https"), (301, "https://manlink.in/suppliers/?x=1"))
         self.assertEqual(hit("/suppliers/", "manlink.in", "http"), (301, "https://manlink.in/suppliers/"))
-        self.assertEqual(hit("/suppliers/", "manlink.in", "https"), (301, "/manufacturers/"))   # the directory's one home
-        self.assertEqual(hit("/", "manlink.in", "https"), (301, "/manufacturers/"))
-        self.assertEqual(hit("/suppliers/", "127.0.0.1", None), (301, "/manufacturers/"))       # local, no proxy header
+        self.assertEqual(hit("/suppliers/", "manlink.in", "https"), (301, "/"))                # the old address: the directory home
+        self.assertEqual(hit("/", "manlink.in", "https")[0], 200)                              # the directory home
+        self.assertEqual(hit("/suppliers/", "127.0.0.1", None), (301, "https://manlink.in/"))   # the studio sends it to manlink.in
         self.assertEqual(hit("/api/health", "manlink.in", "http")[0], 200)                     # the health check stays plain
 
     def test_manlink_pages_name_manlink_as_their_address(self):
-        self.assertEqual(self.manlink("/")[1], "/manufacturers/")
-        self.assertEqual(self.manlink("/?utm_source=x")[1], "/manufacturers/?utm_source=x")
+        self.assertEqual(self.manlink("/")[0], 200)
+        self.assertEqual(self.manlink("/?utm_source=x")[0], 200)
+        self.assertIn('rel="canonical" href="https://manlink.in/"', self.manlink("/")[4])
         self.assertEqual(self.manlink("/suppliers/bengaluru/")[:2], (301, "/manufacturers/?city=Bengaluru"))
         status, _, robots_h, _, page = self.manlink("/manufacturers/")
         self.assertEqual(status, 200)
         self.assertIn('rel="canonical" href="https://manlink.in/manufacturers/"', page)
         status, _, _, _, xml = self.manlink("/sitemap.xml")
         locs = re.findall(r"<loc>([^<]+)</loc>", xml)
-        self.assertEqual(locs[0], "https://manlink.in/manufacturers/")
+        self.assertEqual(locs[0], "https://manlink.in/")
         self.assertTrue(all(u.startswith("https://manlink.in/") for u in locs))
         status, _, _, _, robots = self.manlink("/robots.txt")
         self.assertIn("Sitemap: https://manlink.in/sitemap.xml", robots)
@@ -163,15 +164,36 @@ class ManufacturerPages(unittest.TestCase):
         self.assertEqual(self.manlink("/project/")[0], 200)
 
     def test_the_old_directory_addresses_go_to_the_filter_page_or_are_gone(self):
-        self.assertEqual(self.manlink("/suppliers/index.html")[1], "/manufacturers/")
-        self.assertEqual(self.manlink("/suppliers/")[1], "/manufacturers/")
-        self.assertEqual(self.manlink("/suppliers/?gclid=abc123")[1], "/manufacturers/?gclid=abc123")    # ad tags survive
-        self.assertEqual(self.manlink("/index.html")[1], "/manufacturers/")
+        self.assertEqual(self.manlink("/suppliers/index.html")[1], "/")
+        self.assertEqual(self.manlink("/suppliers/")[1], "/")
+        self.assertEqual(self.manlink("/suppliers/?gclid=abc123")[1], "/?gclid=abc123")    # ad tags survive
+        self.assertEqual(self.manlink("/suppliers/?maker=any-maker")[1], "/?maker=any-maker")   # an old profile link
+        self.assertEqual(self.manlink("/index.html")[1], "/")
         self.assertEqual(self.manlink("/manufacturers/index.html")[1], "/manufacturers/")
         self.assertEqual(self.manlink("/suppliers/bengaluru")[1], "/manufacturers/?city=Bengaluru")
         for path in ["/suppliers/app.js", "/suppliers/makers-all.json", "/suppliers/project.html",
                      "/suppliers/makers/any-maker/", "/suppliers/maker-card.js"]:
             self.assertEqual(self.manlink(path)[0], 404, path)
+
+    def test_the_directory_home_and_its_profiles(self):
+        status, _, _, _, page = self.manlink("/")
+        self.assertEqual(status, 200)
+        self.assertIn('rel="canonical" href="https://manlink.in/"', page)
+        self.assertIn('data-page="suppliers"', page)
+        self.assertIn("/directory/app.js", page)
+        slug = next(m["_slug"] for m in mp._load()["makers"] if m["_boxes"])
+        self.assertEqual(self.manlink(f"/?maker={slug}")[0], 200)                 # a profile opens from its link
+        self.assertEqual(self.manlink("/?maker=no-such-maker-xyz")[0], 404)
+        self.assertEqual(self.manlink("/directory/")[1], "/")
+        port = self.srv.server_address[1]
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        c.request("GET", "/directory/", headers={"Host": "studio.snaplogo.in"})
+        r = c.getresponse(); r.read(); c.close()
+        self.assertEqual(r.status, 404)                                           # the studio host has no directory home
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        c.request("GET", "/suppliers/?maker=" + slug, headers={"Host": "studio.snaplogo.in"})
+        r = c.getresponse(); r.read(); c.close()
+        self.assertEqual((r.status, r.getheader("Location")), (301, "https://manlink.in/?maker=" + slug))
 
     def test_a_box_type_page_redirects_to_its_filter(self):
         self.assertEqual(self.manlink("/suppliers/rigid-boxes-mumbai/")[:2], (301, "/manufacturers/?type=rigid&city=Mumbai"))

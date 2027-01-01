@@ -1,5 +1,6 @@
-"""GET /api/admin/find: the box marketplace (/find/) for /admin/marketplace/: visits, taps, suppliers listed and
+"""GET /api/admin/find: the box marketplace (/find/, or /suppliers/ with page=suppliers) for /admin/marketplace/: visits, taps, suppliers listed and
 contacted. Built from the events web/find/track.js sends (path "find"). Behind the admin key (server.py).
+On /suppliers/ also the questions left unanswered in the WhatsApp panel ("stops").
 "stay" is how long each source's visits had the page on screen, for visits since that has been measured.
 A link with ?utm_campaign=name is a source of its own ("ig · name"), so one ad can be told from another.
 "whatsapp" is who tapped a maker's WhatsApp button and whether WhatsApp opened. Whether they pressed send can't be seen.
@@ -35,6 +36,9 @@ CLICKS = {
     "link": "See the full list", "rigidTab": "Rigid dieline sheet", "pantone": "Pantone colour", "homeCity": "Use Bengaluru",
 }
 HOW = {"whatsapp": "WhatsApp", "call": "Call", "website": "Website"}
+# the WhatsApp panel's questions; "blocked" = tapped Open WhatsApp with some unanswered, "left" = closed it without sending
+QUESTIONS = {"made": "Material", "design": "Box type", "size": "Size", "qty": "How many boxes", "print": "Print"}
+STOPPED = {"blocked": ("tapped", "Tapped Open WhatsApp"), "left": ("closed", "Closed the WhatsApp panel")}
 JOURNEYS = 40
 BANDS = (3, 10, 30, 60)                                   # seconds; web/find/track.js tells the time at these marks
 
@@ -82,6 +86,7 @@ def report(query):
     if not 0 <= days <= 3650:
         raise ValueError("days is 0 to 3650")
     internal = 1 if query.get("internal") == "1" else 0
+    page = "suppliers" if query.get("page") == "suppliers" else "find"       # /suppliers/ is counted apart
     now = time.time()
     since = 0
     if days:                                            # today and the days before it
@@ -94,6 +99,7 @@ def report(query):
     visitors, visits, clicks, sup, daily, looked, sources, devices = set(), {}, {}, {}, {}, {}, {}, {}
     totals = {"clicks": 0, "lists": 0, "shown": 0, "profiles": 0, "whatsapp": 0, "call": 0, "website": 0}
     lists = set()
+    stops, opened, reached = {}, set(), set()
 
     def supplier(mid):
         return sup.setdefault(mid, {"id": mid, "name": makers.get(mid, f"#{mid}"), "shown": 0, "instant": 0, "profile": 0,
@@ -104,7 +110,7 @@ def report(query):
             p = json.loads(r["props"] or "{}")
         except ValueError:
             p = {}
-        if (p.get("page") or "find") != "find":            # the old directory's visits are not the box marketplace's
+        if (p.get("page") or "find") != page:
             continue
         vid, ts, name = r["visitor_id"], r["ts"], r["name"]
         day = datetime.fromtimestamp(ts, IST).strftime("%Y-%m-%d")
@@ -133,6 +139,14 @@ def report(query):
             v["timed"] = v["timed"] or bool(p.get("timed"))
             v["hidden"] = v["hidden"] or bool(p.get("hidden"))
             step = "Arrived"
+        elif name == "find_click" and str(p.get("act") or "") in STOPPED:     # not counted as a tap
+            column, step = STOPPED[str(p["act"])]
+            left = [QUESTIONS[k] for k in str(p.get("v") or "").split() if k in QUESTIONS]
+            for q in left or ["All answered, not sent"]:
+                w = stops.setdefault(q, {"tapped": set(), "closed": set(), "visits": []})
+                w[column].add(vid)
+                w["visits"].append((vid, v))
+            step += f", still needed: {', '.join(left).lower()}" if left else " with everything filled"
         elif name == "find_click":
             totals["clicks"] += 1
             act = str(p.get("act") or "")
@@ -142,9 +156,12 @@ def report(query):
             c["taps"] += 1
             c["visitors"].add(vid)
             if act == "ask":
+                opened.add(vid)
                 asked = str(p.get("v") or "")
                 if asked.isdigit():
                     v["wa"].setdefault(makers.get(int(asked), f"#{asked}"), {"ts": ts, "opened": False})
+            if page == "suppliers" and act in ("ask", "profile"):
+                v["saw"] = True                           # from the makers on the home screen, which list nothing
             if act == "profile" and str(p.get("v") or "").isdigit():
                 totals["profiles"] += 1
                 supplier(int(p["v"]))["profile"] += 1
@@ -178,6 +195,7 @@ def report(query):
             if how == "whatsapp":
                 d["whatsapp"] += 1
                 v["whatsapp"] = True
+                reached.add(vid)
                 name_of = makers.get(mid) or str(p.get("maker") or "A supplier")
                 v["wa"].setdefault(name_of, {"ts": ts, "opened": False})["opened"] = True
             if mid is not None:
@@ -228,6 +246,11 @@ def report(query):
                              key=lambda w: (-w["lists"], w["what"])),
         "sources": sorted(({"name": k, "visits": n} for k, n in sources.items()), key=lambda x: -x["visits"]),
         "devices": sorted(({"name": k, "visits": n} for k, n in devices.items()), key=lambda x: -x["visits"]),
+        "panel": {"opened": len(opened), "reached": len(opened & reached)},
+        # "stopped": of those people, the ones whose visit never got to WhatsApp
+        "stops": sorted(({"what": q, "tapped": len(w["tapped"]), "closed": len(w["closed"]),
+                          "stopped": len({vid for vid, v in w["visits"] if not v["whatsapp"]})} for q, w in stops.items()),
+                        key=lambda w: (-w["stopped"], -(w["tapped"] + w["closed"]), w["what"])),
         "whatsapp": taps,
         "stay": sorted(stay.values(), key=lambda w: (-w["visits"], w["source"])),
         # seconds: on screen where measured; before that, first record to last, and nothing to go on with only one

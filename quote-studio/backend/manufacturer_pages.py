@@ -15,6 +15,7 @@ carries the business number.
 import html
 import json
 import re
+import unicodedata
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -73,8 +74,33 @@ footer{position:static;border-top:1px solid transparent;padding:18px 20px 28px;c
 """
 
 
+ABOUT = [
+    "Manlink lists box manufacturers in Bengaluru, Mumbai and Delhi NCR. Each listing shows what the maker says it makes, "
+    "its minimum order where one is stated, the standard certificates it names and where it is based.",
+    "A maker is listed from its own website and public listings. Where a maker does not state a minimum order or a "
+    "certificate, that field is left empty rather than guessed. A listing is not a certificate, so confirm prices, "
+    "lead times and details with the maker before you order.",
+    "Use a maker's WhatsApp button, where one is shown, to message it directly. Say which box you need, with its size, "
+    "quantity and finish, and ask for a price and a lead time. A maker appears under each box type it names, and a city "
+    "has a page for a box type only when it has at least three makers for it.",
+    "Each count is the number of makers listed in a city, and how many of those list at least one box type. This "
+    "directory covers these three metro areas only. It does not list makers elsewhere in India.",
+]
+
+
+def _slug(text):
+    """The finder's own slug (app.js slugOf): name and city, lower case, one dash between runs of other characters."""
+    s = unicodedata.normalize("NFKD", text).lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
 def _esc(x):
     return html.escape(str(x), quote=True)
+
+
+def hub_of(site):
+    """The directory's home: manlink.in's root. The studio address has no directory home of its own."""
+    return f"{site}/"
 
 
 def site_for(host):
@@ -110,6 +136,7 @@ def _load():
     listing at least MIN_LISTED makers. Read once per process."""
     makers = json.loads(DATA.read_text(encoding="utf-8"))["makers"]
     for m in makers:
+        m["_slug"] = _slug(f"{m['name']} {m['city']}")         # the slug the profile links use (the directory's slugOf)
         m["_types"] = [k for k in TYPES if _makes(m, k)]
         m["_city"] = next(c for c, (data, _) in CITIES.items() if data == m["city"])
         m["_boxes"] = _boxes(m)
@@ -127,7 +154,7 @@ def _load():
             rows = [m for m in by_city[c] if t in m["_types"]]
             if len(rows) >= MIN_LISTED:
                 landing[f"{tslug}-{c}"] = {"kind": "combo", "type": t, "city": c, "makers": rows}
-    return {"makers": makers, "landing": landing}
+    return {"makers": makers, "landing": landing, "by_slug": {m["_slug"]: m for m in makers}}
 
 
 def _city_label(c):
@@ -303,10 +330,11 @@ def filter_html(text, site=SITE, query=None):
 
 def sitemap(site=SITE):
     """The XML sitemap: the manufacturers page and each filter address that search may index (a city, a box type, or a
-    box type in a city). No lastmod: the file's modified time is not a real change date, and the site's rules rule out
+    box type in a city), and on manlink.in its home. No lastmod: the file's modified time is not a real change date, and the site's rules rule out
     invented dates (M7)."""
     data = _load()
-    urls = [f"{site}/manufacturers/"]
+    urls = [hub_of(site)] if site == MANLINK else []
+    urls.append(f"{site}/manufacturers/")
     for spec in data["landing"].values():
         urls.append(site + (_type_filter(spec["type"], spec.get("city")) if "type" in spec else _city_filter(spec["city"])))
     rows = "".join(f"  <url><loc>{_esc(u)}</loc></url>\n" for u in urls)
@@ -349,6 +377,47 @@ def _group_nav(groups, label, style):
                    + "</ul>"
                    for h, links in groups if links)
     return f'<nav class="seo-dir" aria-label="{_esc(label)}" style="{style}">{body}</nav>'
+
+
+def known_maker(raw):
+    """The maker slug a finder link names, when the directory lists that maker; otherwise None (H2)."""
+    slug = str(raw).strip().lower()
+    return slug if slug in _load()["by_slug"] else None
+
+
+def _directory_html(data):
+    """The block under the finder on /suppliers/: what the directory is, then its city and box-type pages."""
+    font = "font:14px/1.5 'Instrument Sans',system-ui,sans-serif;color:#47524D"
+    about = "".join(f"<p>{_esc(p)}</p>" for p in ABOUT)
+    intro = (f'<section class="seo-dir" aria-label="About this directory" style="max-width:880px;margin:0 auto;'
+             f'padding:8px 20px 0;{font}">'
+             '<h2 style="font-size:16px;color:#141A17;margin:18px 0 8px">About this directory</h2>' + about + "</section>")
+    return intro + _group_nav(_landing_groups(data)[:2], "Browse makers",
+                              f"max-width:880px;margin:0 auto;padding:8px 20px 40px;{font}")
+
+
+def hub_html(text, site=SITE):
+    """/suppliers/ itself: the finder stays as it is. Its head gets the search description and canonical, and under the
+    finder a plain directory of the city and box-type pages, so a crawler can walk from the hub to each of them."""
+    data = _load()
+    total = sum(1 for m in data["makers"] if m["_boxes"])          # the one count: makers that list a box type
+    text = text.replace('data-count="all"></span>', f'data-count="all">{total}</span>', 1)     # the count, before any script runs
+    desc = (f"Find packaging manufacturers across India. {total} of {len(data['makers'])} listed makers list a "
+            "packaging type. Compare minimum orders and certificates.")
+    head = (f'<meta name="description" content="{_esc(desc)}">\n'
+            '<meta name="robots" content="index,follow">\n'
+            f'<link rel="canonical" href="{hub_of(site)}">\n'
+            '<meta property="og:title" content="Find packaging manufacturers across India · Manlink">\n'
+            f'<meta property="og:description" content="{_esc(desc)}">\n'
+            f'<meta property="og:url" content="{hub_of(site)}">\n'
+            '<meta property="og:type" content="website">\n'
+            '<meta property="og:site_name" content="Manlink">\n'
+            '<meta name="twitter:card" content="summary">\n'
+            '<script type="application/ld+json">' + json.dumps({
+                "@context": "https://schema.org", "@type": "WebSite", "name": "Manlink",
+                "url": f"{hub_of(site)}", "description": desc}, ensure_ascii=False).replace("</", "<\\/") + "</script>\n")
+    text = text.replace("</title>", "</title>\n" + head, 1)
+    return text.replace("</body>", _directory_html(data) + "</body>", 1)
 
 
 def not_found_html(site=SITE):

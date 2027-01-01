@@ -3018,6 +3018,7 @@ STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/in
           "/admin/factory/": "admin/factory.html",
           "/admin/marketplace/": "admin/marketplace.html",
           "/find/": "find/index.html",       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
+          "/directory/": "directory/index.html",      # the directory's home: manlink.in's root, with every maker's profile (?maker=)
           "/manufacturers/": "manufacturers/index.html",   # the filter page: pick the box, city, order size and certificates
           "/project/": "project/project.html"}   # the Add project page: its inputs come from project_fields.py
 
@@ -3030,7 +3031,7 @@ _FILE_VER = {}
 _GZ_CACHE = {}
 COMPRESSIBLE = ("text/", "application/json", "application/javascript", "image/svg+xml")
 IMMUTABLE = "public, max-age=31536000, immutable"
-_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared|find)/[^"?#]+\.(?:js|css))(")')
+_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared|find|directory)/[^"?#]+\.(?:js|css))(")')
 
 
 def file_version(path):
@@ -3067,8 +3068,8 @@ def brand_html(text):
 
 
 def find_html(text):
-    """/find/ The map goes where the page marks it: before the modules in the head."""
-    text, tag = versioned_page(text, ("find", "shared"))
+    """/find/ and the directory home. The map goes where the page marks it: before the modules in the head."""
+    text, tag = versioned_page(text, ("find", "shared", "directory"))
     return text.replace("<!--importmap-->", tag, 1)
 
 
@@ -3286,8 +3287,19 @@ class Handler(BaseHTTPRequestHandler):
         tail = f"?{parsed.query}" if parsed.query else ""      # ad and tracking tags survive every redirect below
         if on_directory and internal_path(path):
             return self._not_found(host)                       # the studio's tools are not on the directory domain (C1)
-        if on_directory and path in ("/", "", "/index.html"):
-            return self._moved("/manufacturers/" + tail)       # the directory's one home: the filter page (M4)
+        import manufacturer_pages
+        if path in ("/suppliers", "/suppliers/", "/suppliers/index.html"):
+            # the old directory address: its home is manlink.in's root, and a profile link keeps its ?maker=
+            return self._moved(("/" if on_directory else "https://manlink.in/") + tail)
+        if path in ("/directory", "/directory/", "/directory/index.html"):
+            return self._moved("/" + tail) if on_directory else self._not_found(host)   # the directory is only at manlink.in's root
+        maker_link = on_directory and "maker" in query and path in ("/", "", "/index.html")
+        if maker_link and not manufacturer_pages.known_maker(query["maker"][0]):
+            return self._not_found(host)                       # a maker the directory does not list: a 404, not a copy (H2)
+        if on_directory and path == "/index.html":
+            return self._moved("/" + tail)                     # one address for the directory's home (M4)
+        if path in ("/", "") and on_directory:
+            path = "/directory/"                               # manlink.in serves the directory home at its root (its assets are absolute paths)
         if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find", "/manufacturers"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         if path == "/manufacturers/index.html":
@@ -3333,8 +3345,6 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/robots.txt":
                 return self._send(200, manufacturer_pages.robots(manufacturer_pages.site_for(host)).encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
             return self._send(200, manufacturer_pages.sitemap(manufacturer_pages.site_for(host)).encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
-        if path in ("/suppliers", "/suppliers/", "/suppliers/index.html"):
-            return self._moved("/manufacturers/" + tail)       # the old directory's home: the filter page (M4)
         if path.startswith("/suppliers/"):                     # the old city and box-type pages: their filter, ad tags kept
             import manufacturer_pages
             old = manufacturer_pages.filter_redirect(path)
@@ -3353,7 +3363,7 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
-        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/manufacturers/", "/project/")))) if target.suffix == ".html" else {}
+        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/directory/", "/manufacturers/", "/project/")))) if target.suffix == ".html" else {}
         if path.startswith(("/find/", "/project/", "/admin/", "/console/", "/maker/", "/brand/", "/dev/")):
             extra["X-Robots-Tag"] = "noindex"       # the tools: not for search
         if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
@@ -3372,8 +3382,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(206, data[start:end + 1], ctype, {**extra, "Content-Range": f"bytes {start}-{end}/{size}"})
         if target.suffix == ".html" and base == WEB and rel == "brand/index.html":
             data = brand_html(data.decode()).encode()
-        if target.suffix == ".html" and base == WEB and rel == "find/index.html":
+        if target.suffix == ".html" and base == WEB and rel in ("find/index.html", "directory/index.html"):
             data = find_html(data.decode()).encode()
+        if target.suffix == ".html" and base == WEB and rel == "directory/index.html":
+            import manufacturer_pages
+            data = manufacturer_pages.hub_html(data.decode(), manufacturer_pages.site_for(host)).encode()      # the search description and the directory copy
         gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()
         etag = f'"{hashlib.sha1(data).hexdigest()[:16]}{"-gz" if gz else ""}"'
         extra["ETag"] = etag
