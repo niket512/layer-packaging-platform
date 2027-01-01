@@ -109,9 +109,11 @@ function chips() {
   $('chips').innerHTML = out.map(([g, v, label]) => `<button type="button" class="mf-chip" data-unset="${g}" data-v="${esc(v)}">${esc(label)} <span aria-hidden="true">×</span></button>`).join('');
 }
 
+/* a maker's number is 10 digits and wa.me needs the country code; the opening message says where the buyer found them */
+const waLink = m => `https://wa.me/91${String(m.whatsapp).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hi ${m.name} team, I found you on ${location.host.replace(/^www\./, '')} and would like a packaging quote.`)}`;
 /* the same card as /suppliers/: the WhatsApp button and the profile link are what this page can give */
 function card(m) {
-  const contact = m.whatsapp ? `<a class="btn sm wa" href="https://wa.me/${esc(m.whatsapp)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>` : '';
+  const contact = m.whatsapp ? `<a class="btn sm wa" href="${esc(waLink(m))}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>` : '';
   return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/makers/${slug(m)}/` });
 }
 

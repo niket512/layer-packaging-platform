@@ -15,7 +15,7 @@ import { track, trackVisit, sendNow } from '/find/track.js';
 import { WA_ICON, contactTag, portfolioLink, nameLink, days, shotsOf, facts, whoHead, typesOf, cardBody, profileRows, MAKES, initials, offers, SHOWN } from '/find/card.js';
 import { makerCard, pic, large, cleanAbout } from '/suppliers/maker-card.js';
 
-const HERE = 'https://studio.snaplogo.in/suppliers/';
+const HERE = location.host.replace(/^www\./, '');   // the address this page is on: a message says where the buyer found the maker
 const KINDS = { rigid: { label: 'Rigid', types: ['rigid'] }, corrugated: { label: 'Corrugated', types: ['mailer', 'shipping'] },
   carton: { label: 'Mono carton', types: ['mono'] } };
 const EVERY = ['mailer', 'shipping', 'mono', 'rigid', 'food', 'tray_sleeve', 'die_cut', 'inserts', 'paper_bag', 'paper_tube'];

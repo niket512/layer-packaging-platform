@@ -2460,13 +2460,25 @@ def enquiry(row, sample=False):
             "quoted_at": qs[-1].get("created") if qs else None}
 
 
+# the addresses people reach this site by: a link that leaves the site (WhatsApp, a shared page) uses one of these
+PUBLIC_HOSTS = {"manlink.in", "studio.snaplogo.in"}
+
+
 def site_url():
-    """This site's address for links that leave it (WhatsApp): PUBLIC_URL, else the request's own host."""
+    """This site's address for links that leave it (WhatsApp, shared pages): PUBLIC_URL, else the public address the
+    request came in on. The load balancer's own elb.amazonaws.com name is never put in a link."""
     env = os.environ.get("PUBLIC_URL")
     if env:
         return env.rstrip("/")
     c = track.ctx()
-    host = c.get("host")
+    host = str(c.get("host") or "").lower()
+    bare = host.split(":")[0]
+    if bare.startswith("www.") and bare[4:] in PUBLIC_HOSTS:
+        bare = bare[4:]
+    if bare in PUBLIC_HOSTS:
+        return f"https://{bare}"
+    if bare.endswith(".elb.amazonaws.com"):
+        return "https://studio.snaplogo.in"
     return f"{'https' if c.get('https') else 'http'}://{host}" if host else ""
 
 

@@ -5,7 +5,7 @@
 import { track, sendNow } from './track.js';
 
 export const PAGE = 'https://snaplogo.in/lp/box-makers';
-export const HERE = 'https://studio.snaplogo.in/find/';          // what a message to a maker says they came from
+export const HERE = location.host.replace(/^www\./, '');          // what a message to a maker says they came from: the address this page is on
 let makers = [];
 export const count = () => makers.length;
 export const every = () => makers;
