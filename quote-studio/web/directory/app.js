@@ -653,7 +653,8 @@ function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
   $('title').textContent = task && turns.length ? task.title : '';
   $('say').placeholder = turns.length ? 'Tell us more about your requirement' : 'Tell us what you need, like “500 mailer boxes” or “1,000 matte pouches”';
-  $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
+  $('say').rows = 2;
+  growSay();
   if (lastTyped()?.understood && semanticQ?.key === briefText()) lastTyped().found = closestRows(true).length;
   $('thread').innerHTML = turns.map((t, i) => {
     const last = i === turns.length - 1;
@@ -1040,11 +1041,19 @@ $('composer').addEventListener('submit', e => {
   const text = $('say').value.trim(), list = pendingFiles;
   if (!text && !list.length) return;
   $('say').value = '';
+  growSay();
   pendingFiles = [];
   drawPending();
   hear(text, list.length ? list : null);
 });
 $('say').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('composer').requestSubmit(); } });
+/* the message box grows with what is typed, up to about a third of the screen, so a long brief stays in view */
+function growSay() {
+  const box = $('say');
+  box.style.height = 'auto';
+  box.style.height = `${Math.min(innerHeight * 0.36, box.scrollHeight)}px`;
+}
+$('say').addEventListener('input', growSay);
 $('need').addEventListener('toggle', e => { if (e.target.classList?.contains('more')) moreOpen = e.target.open; }, true);
 $('need').addEventListener('close', () => { leftPanel(); if (turns.length && !reading) draw(); });
 addEventListener('pagehide', () => { if ($('need').open) { leftPanel(); sendNow(); } });     // or the page is closed on it
