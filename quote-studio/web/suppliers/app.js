@@ -750,7 +750,7 @@ function footer(url) {
 }
 const quoteBody = () => !quote.loaded
   ? `<p class="pj-note">Writing the questions…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`
-  : `<div class="asked">${quote.fields.map((f, i) => fieldHtml(f, quote.values, i)).join('')}
+  : `<div class="asked"><p class="pj-note">Manufacturers reply faster to a well-written specification. Give the details below as clearly as you can.</p>${quote.fields.map((f, i) => fieldHtml(f, quote.values, i)).join('')}
       <label class="file-add"><input type="file" data-quote-files multiple accept="application/pdf,image/*,video/*"><b>+ Add a design or picture</b><span>Drop here or choose. Up to 4 files, 18 MB each.</span></label>
       ${files.length ? `<ul class="file-list">${files.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-act="dropQuoteFile" data-v="${i}" aria-label="Remove ${esc(f.name)}">×</button></li>`).join('')}</ul>` : ''}
       </div>`;
