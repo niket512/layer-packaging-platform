@@ -3275,6 +3275,18 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(code, svg, "image/svg+xml", {**private, "Content-Disposition": 'attachment; filename="dieline.svg"'})
             code, page = find_share.page(m.group(1))
             return self._send(code, page, "text/html; charset=utf-8", {**self._html_headers(False), **private})
+        if path in ("/robots.txt", "/sitemap.xml"):        # crawl rules and sitemap for the box makers (supplier_pages.py)
+            import supplier_pages
+            if path == "/robots.txt":
+                return self._send(200, supplier_pages.robots().encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
+            return self._send(200, supplier_pages.sitemap().encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
+        if path.startswith("/suppliers/"):                 # the box makers as plain HTML: city and type pages, one per maker
+            import supplier_pages
+            got = supplier_pages.page(path)
+            if got is not None:
+                code, page, robots = got
+                return self._send(code, page.encode(), "text/html; charset=utf-8",
+                                  {**self._html_headers(True), "X-Robots-Tag": robots}, cache="no-cache")
         if path.startswith("/uploads/"):
             base, rel = db.UPLOADS, path[len("/uploads/"):]
         else:
@@ -3288,8 +3300,8 @@ class Handler(BaseHTTPRequestHandler):
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
         extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/suppliers/", "/manufacturers/", "/project/")))) if target.suffix == ".html" else {}
-        if path.startswith(("/find/", "/suppliers/", "/manufacturers/", "/project/")):
-            extra["X-Robots-Tag"] = "noindex"       # demo factories only: not for search yet
+        if path.startswith(("/find/", "/manufacturers/", "/project/")):
+            extra["X-Robots-Tag"] = "noindex"       # the tool and the filter page: not for search (/suppliers/ is, see supplier_pages.py)
         if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
             ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
             extra.update({"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
@@ -3308,6 +3320,9 @@ class Handler(BaseHTTPRequestHandler):
             data = brand_html(data.decode()).encode()
         if target.suffix == ".html" and base == WEB and rel in ("find/index.html", "suppliers/index.html"):
             data = find_html(data.decode()).encode()
+        if target.suffix == ".html" and base == WEB and rel == "suppliers/index.html":
+            import supplier_pages
+            data = supplier_pages.hub_html(data.decode()).encode()      # the search description and the directory under the finder
         gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()
         etag = f'"{hashlib.sha1(data).hexdigest()[:16]}{"-gz" if gz else ""}"'
         extra["ETag"] = etag
