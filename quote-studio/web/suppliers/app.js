@@ -721,7 +721,13 @@ const q = (label, inner, key = '') => `<div class="ask-q" data-q="${key}"><span>
 let quote = { kind: null, fields: [], values: {}, loaded: false };   // the questions for the maker's category, as the project page asks them
 let CATS = [];                                             // the packaging categories (categories.json)
 categories().then(list => { CATS = list; });
-const categoryKey = id => (CATS.length && categoryOf(maker(id), CATS)?.key) || 'boxes';
+/* the questions follow what the buyer searched for: a pouch search asks the pouch questions and a box search the box
+   questions, whichever category the maker's own listing gives (a maker with no types in its listing has no category) */
+const categoryKey = id => need.pouch ? 'pouches' : need.made ? 'boxes' : (CATS.length && categoryOf(maker(id), CATS)?.key) || 'boxes';
+/* a pouch the buyer named in the search (stand-up, flat, sachet) is the form's type, as a box kind is */
+const POUCH_TYPE = { standup: ['stand-up', 'stand up', 'standup'], flat: ['flat'], sachet: ['sachet'] };
+const typeFromSearch = kind => kind === 'boxes' ? BOX_TYPE[need.made] || null
+  : kind === 'pouches' && need.pouch ? Object.keys(POUCH_TYPE).find(t => POUCH_TYPE[t].some(w => norm(need.pouch).includes(w))) || null : null;
 const quoteAnswered = () => quote.fields.length > 0 && requiredDone(quote.fields, quote.values);   // what goes in it, and how many
 const pickedProject = () => projects.find(p => p.id === chosenProj) || null;
 /* a saved project's questions and answers go into the form, so they can be read or changed there */
@@ -823,7 +829,7 @@ const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHT
 /* the questions for the maker's category; for a kind with types, the type: the buyer's tap, else a saved project's, else the box kind searched for */
 async function loadQuote(kind, id) {
   const types = await typesOfKind(kind), saved = pickedProject();
-  const want = [quote.type, saved?.type, BOX_TYPE[need.made]].find(t => t && types.some(x => x.key === t)) || null;
+  const want = [quote.type, saved?.type, typeFromSearch(kind)].find(t => t && types.some(x => x.key === t)) || null;
   const fields = types.length && !want ? [] : await fieldsFor(kind, want);
   if (quote.kind !== kind) return;                                            // another category was chosen meanwhile
   const useSaved = !!saved && (saved.type || null) === want;
