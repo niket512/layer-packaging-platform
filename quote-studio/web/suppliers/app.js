@@ -684,24 +684,8 @@ const PEEK = 4;
 const KIND_ART = { rigid: [{ r: 'rigid', kind: 'lid', lidDepth: 0.3 }, [2, 1.5, 0.75]], corrugated: [{ r: 'mailer' }, [3, 2.2, 0.9]],
   carton: [{ r: 'carton', seam: true }, [1, 1, 2.6]] };
 let peek = 'all';
-/* the first screen shows prompts, not makers: the makers appear once a brief is sent */
-const TRIES = ['1,000 mailer boxes, 12 × 9 × 4 in, full colour', '1,000 matte pouches with zipper', '500 rigid magnetic boxes', '2,000 mono cartons, logo only'];
-function rowsFor(kind) {
-  peek = kind;
-  $('peek').innerHTML = '';
-  homeTab('examples');
-}
-/* the two ways in: the examples, or a picture or design of the box */
-function homeTab(v) {
-  document.querySelectorAll('#homeTabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
-  if (v === 'upload') {
-    $('hintText').textContent = 'Add a picture, design or video of the box, and we’ll read it.';
-    $('tries').innerHTML = follow('upload', '', '+ Upload a picture or design');
-  } else {
-    $('hintText').textContent = 'Try one of these, or describe your box above';
-    $('tries').innerHTML = TRIES.map(x => follow('try', x, x)).join('');
-  }
-}
+/* the first screen shows the packaging types to search for, not makers: the makers appear once a brief is sent */
+function rowsFor(kind) { peek = kind; }
 
 /* ---------- what they need ---------- */
 let loading = null;
@@ -962,7 +946,6 @@ const ACT = {
   try: v => hear(v),
   tab: v => rowsFor(peek === v ? 'all' : v),            // a second tap on the same box shows every maker again
   upload: () => $('upload').click(),
-  htab: v => homeTab(v),
   dropFile: v => { pendingFiles = pendingFiles.filter((_, i) => i !== +v); drawPending(); },
   more: () => { shown += MAX_SHOWN; drawList(); },
   profile: v => showProfile(+v),

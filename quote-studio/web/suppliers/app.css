@@ -57,7 +57,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .sp-app.slim[data-view=home] .home-brand { display: block; }
 [data-view=home] .bar b { flex: 0; }
 .hero { display: grid; justify-items: center; gap: 12px; padding: 7vh 16px 0; text-align: center; }
-.hero h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: -.8px; line-height: 1.2; text-wrap: balance; }
+.hero h1 { margin: 0; font-size: 40px; font-weight: 700; letter-spacing: -.8px; line-height: 1.2; text-wrap: balance; }
 .hero .promise { margin: 0; font-size: 16px; line-height: 1.6; color: var(--mid); }
 .hero .about { margin: 0; font-size: 16px; line-height: 1.6; color: var(--mid); }
 .dock { width: min(960px, calc(100% - 28px)); margin: 0 auto; }
@@ -86,6 +86,15 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
 .seg button { border: 0; border-radius: 999px; background: none; padding: 6px 14px; font-size: 13px; color: var(--mid); }
 .seg button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; }
 .hint { display: grid; gap: 10px; width: 100%; }
+/* the home screen's packaging types (the mockup's "Search first"): one row of quiet pills, then the promise line */
+.ptypes { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.ptypes span { display: inline-flex; align-items: center; height: 40px; padding: 0 16px; border: 1px solid #E2DAC0; border-radius: 99px; background: #FFFFFF; font-size: 13px; color: var(--ink); }
+.starters .fine { margin: 18px 0 0; text-align: center; font-size: 13px; color: var(--mid); }
+.sp-app[data-view=home] .send { width: auto; padding: 0 20px; border-radius: 12px; font-size: 14px; font-weight: 700; }
+.send .go { display: none; }
+.send .ar { display: inline; }
+[data-view=home] .send .go { display: inline; }
+[data-view=home] .send .ar { display: none; }
 .hint p { margin: 0 2px; font-size: 14px; color: var(--mid); }
 .starters .tries { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; }
 .starters .tries button { width: 100%; justify-self: stretch; padding: 16px 18px; font-size: 15px; border-radius: 12px; background: var(--panel); }

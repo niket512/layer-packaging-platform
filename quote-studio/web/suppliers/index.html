@@ -46,9 +46,8 @@
       <input id="search" type="search" placeholder="Search makers" aria-label="Search by name or area">
     </header>
     <section class="hero" id="hero">
-      <h1>Find the right manufacturer from all over India</h1>
-      <p class="promise">No spam, no middlemen, no traders. Only verified manufacturers.</p>
-      <p class="about">Manlink AI reads your brief and shortlists verified box makers for you.</p>
+      <h1>Search from verified manufacturers across India</h1>
+      <p class="about">For all your packaging: boxes, bags, pouches, bottles, labels and more.</p>
       <p class="small muted" id="failed" hidden></p>
     </section>
     <div class="dock">
@@ -57,20 +56,13 @@
         <p class="pending" id="pending" hidden></p>
         <div class="composer-row">
           <label class="attach">+ <span class="wide">Image, design or video</span><span class="narrow">File</span><input class="sr" id="upload" type="file" multiple accept="application/pdf,image/png,image/jpeg,image/webp,video/*"></label>
-          <button class="send" type="submit" aria-label="Find makers">↑</button>
+          <button class="send" type="submit" aria-label="Find makers"><span class="go">Search →</span><span class="ar">↑</span></button>
         </div>
       </form>
     </div>
-    <section class="starters" id="starters">
-      <div class="seg" id="homeTabs" role="group" aria-label="Start with">
-        <button type="button" data-act="htab" data-v="examples" aria-pressed="true">Examples</button>
-        <button type="button" data-act="htab" data-v="upload" aria-pressed="false">Upload a design</button>
-      </div>
-      <div class="hint">
-        <p id="hintText">Try one of these, or describe your box above</p>
-        <div class="follow tries" id="tries" aria-label="Examples to try"></div>
-      </div>
-      <ol class="makers cards" id="peek" aria-label="Manufacturers"></ol>
+    <section class="starters" id="starters" aria-label="Packaging types">
+      <div class="ptypes"><span>Boxes</span><span>Paper bags</span><span>Pouches</span><span>Paper tubes</span><span>Bottles</span><span>Jars</span><span>Labels</span><span>Other</span></div>
+      <p class="fine">No middlemen or traders. Only verified manufacturers.</p>
     </section>
     <main class="thread" id="thread" aria-live="polite"></main>
     <p class="foot">AI can make mistakes. Check the details before you send. Files are saved only when you WhatsApp a maker.</p>
