@@ -14,6 +14,8 @@ duplicate options.
 - Ask only what a maker needs to quote or make the item. Never ask for price, minimum order quantity, lead time, or a
   maker's name.
 - Use a dropdown when the answers are a short list. Put "Not sure" or "None" last, so a buyer who does not know is not stuck.
+- Use `multi` (several answers at once, shown as toggles) when the buyer can combine options, such as pouch styles. A `multi`
+  question has no "Not sure": leaving it empty already means that.
 - Use text only when the answer is free-form (capacity, for example). Keep labels and hints under 60 characters.
 - Five optional questions at most, so the form stays short.
 - Option values name the thing, not the brand. Do not add a supplier's product codes.
@@ -69,7 +71,8 @@ closure, not general); Packlane flexible packaging.
 Decisions:
 - **Size with gusset**: research lists DOY, K-seal, plow bottom and 3-side seal as gusset types, so the buyer gives
   width, height and gusset.
-- **Pouch style** (Stand-up, Stand-up with zip, Flat, Flat with tear notch, Not sure).
+- **Pouch style** is a `multi` question: Stand-up, Flat (3-side seal), Resealable zip, Tear notch. A buyer can pick
+  more than one, since research shows zips and tear notches are added to both stand-up and flat pouches.
 - **Film or material** (Kraft paper, Foil laminate, Clear film, Recyclable mono-material, Not sure). Research says
   EVOH laminates are usually not recyclable, so mono-material is offered.
 - **Barrier needed** (None, Moisture, Oxygen, Moisture and oxygen, Light, Not sure). Research: oxygen barrier for

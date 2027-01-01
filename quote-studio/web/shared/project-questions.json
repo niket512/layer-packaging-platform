@@ -173,14 +173,14 @@
       {
         "key": "style",
         "label": "Pouch style",
-        "type": "select",
+        "type": "multi",
         "options": [
           "Stand-up",
-          "Stand-up with zip",
-          "Flat",
-          "Flat with tear notch",
-          "Not sure"
-        ]
+          "Flat (3-side seal)",
+          "Resealable zip",
+          "Tear notch"
+        ],
+        "hint": "Pick every one that applies"
       },
       {
         "key": "material",
@@ -425,62 +425,66 @@
   },
   "items": {
     "boxes": [
-      "Books",
+      "Cosmetics and skincare",
       "Candles",
-      "Cosmetics",
-      "Food or sweets",
-      "Garments",
-      "Electronics",
-      "Gifts",
+      "Books and stationery",
+      "Apparel and garments",
+      "Electronics and accessories",
+      "Food and sweets",
+      "Gift sets",
+      "Jewellery and watches",
       "Other"
     ],
     "bags": [
-      "Clothes",
-      "Gifts",
-      "Food",
-      "Books",
+      "Apparel and garments",
       "Shoes",
-      "Retail items",
+      "Gift sets",
+      "Bakery and food",
+      "Books",
+      "Retail goods",
       "Other"
     ],
     "tubes": [
       "Posters and prints",
+      "Documents and drawings",
+      "Tea and spices",
       "Candles",
-      "Spices or tea",
-      "Cosmetics",
-      "Gifts",
+      "Gift items",
       "Other"
     ],
     "pouches": [
-      "Spices",
-      "Tea or coffee",
-      "Snacks",
-      "Powders",
-      "Cosmetics",
+      "Spices and masala",
+      "Tea and coffee",
+      "Snacks and nuts",
+      "Powders and flour",
+      "Sauces and liquids",
       "Pet food",
       "Other"
     ],
     "jars": [
-      "Jam or spreads",
+      "Jam and spreads",
       "Honey",
-      "Pickles",
+      "Pickles and chutney",
+      "Sauces and condiments",
+      "Creams and cosmetics",
       "Candles",
-      "Cosmetics",
       "Other"
     ],
     "labels": [
-      "Product labels",
-      "Shipping labels",
-      "Stickers",
-      "Name or price tags",
+      "Glass jars",
+      "Plastic bottles",
+      "Boxes",
+      "Pouches and bags",
+      "Tubes",
       "Other"
     ],
     "bottles": [
-      "Oils",
-      "Beverages",
-      "Cosmetics",
-      "Cleaning products",
-      "Pharma or lab",
+      "Cooking oil",
+      "Juices and drinks",
+      "Shampoo and body wash",
+      "Cleaning liquids",
+      "Sauces and dressings",
+      "Pharma or lab liquids",
       "Other"
     ],
     "other": [
@@ -488,8 +492,11 @@
       "Cosmetics",
       "Gifts",
       "Electronics",
-      "Industrial parts",
+      "Hardware and tools",
       "Other"
     ]
+  },
+  "item_labels": {
+    "labels": "What the label goes on"
   }
 }

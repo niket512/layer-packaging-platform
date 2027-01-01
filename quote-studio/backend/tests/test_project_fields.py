@@ -49,7 +49,7 @@ class Shape(unittest.TestCase):
             keys = [f["key"] for f in items]
             self.assertEqual(len(keys), len(set(keys)), kind)
             for f in items:
-                self.assertIn(f["type"], ("text", "number", "choice", "dimensions", "select"), kind)
+                self.assertIn(f["type"], ("text", "number", "choice", "dimensions", "select", "multi"), kind)
                 if f["type"] in ("choice", "select"):
                     self.assertGreaterEqual(len(f["options"]), 2, kind)
                     self.assertLessEqual(len(f["options"]), 10, kind)
@@ -68,7 +68,7 @@ class Route(unittest.TestCase):
             for f in data["questions"][kind]:
                 self.assertLessEqual(len(f["label"]), 60, f"{kind}: {f['label']}")
                 self.assertLessEqual(len(f.get("hint", "")), 60, f"{kind}: {f.get('hint')}")
-                if f["type"] in ("select", "choice"):
+                if f["type"] in ("select", "choice", "multi"):
                     self.assertEqual(len(f["options"]), len(set(f["options"])), f"{kind}: {f['key']}")
 
     def test_returns_the_kinds_questions_without_a_model(self):

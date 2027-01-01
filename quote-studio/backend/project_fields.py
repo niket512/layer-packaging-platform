@@ -27,9 +27,13 @@ ITEMS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8"))
 QTY = {"key": "qty", "label": "How many", "type": "number"}
 
 
+ITEM_LABELS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8")).get("item_labels", {})
+
+
 def required_for(kind):
     opts = ITEMS.get(kind) or ITEMS.get("other") or []
-    return [{"key": "item", "label": "What goes in it", "type": "select", "options": list(opts)}, dict(QTY)]
+    label = ITEM_LABELS.get(kind, "What goes in it")
+    return [{"key": "item", "label": label, "type": "select", "options": list(opts)}, dict(QTY)]
 
 
 REQUIRED = required_for("other")

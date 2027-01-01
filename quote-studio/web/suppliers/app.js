@@ -764,8 +764,9 @@ function sheet() {
 }
 const $sheet = () => $('need');
 $sheet().addEventListener('click', e => {
-  const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]');
+  const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]'), m = e.target.closest('[data-multi]');
   if (c) { newAnswer(); quote.values[c.dataset.choice] = c.dataset.v; sheet(); }
+  else if (m) { newAnswer(); const cur = Array.isArray(quote.values[m.dataset.multi]) ? quote.values[m.dataset.multi] : []; const v = m.dataset.v; quote.values[m.dataset.multi] = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]; sheet(); }
   else if (u) { newAnswer(); const cur = quote.values[u.dataset.unit] || { dims: ['', '', ''] }; quote.values[u.dataset.unit] = { dims: cur.dims, unit: u.dataset.v }; sheet(); }
 });
 $sheet().addEventListener('change', e => {

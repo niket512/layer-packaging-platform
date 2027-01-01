@@ -139,8 +139,9 @@ $('kinds').addEventListener('click', e => {
 $('other').addEventListener('change', () => { proj.other = $('other').value; loadFields(); });
 $('other').addEventListener('input', () => { proj.other = $('other').value; changed(); });
 $('fields').addEventListener('click', e => {
-  const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]');
+  const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]'), m = e.target.closest('[data-multi]');
   if (c) { proj.values[c.dataset.choice] = c.dataset.v; renderFields(); }
+  else if (m) { const cur = Array.isArray(proj.values[m.dataset.multi]) ? proj.values[m.dataset.multi] : []; const v = m.dataset.v; proj.values[m.dataset.multi] = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]; renderFields(); }
   else if (u) { const cur = proj.values[u.dataset.unit] || { dims: ['', '', ''] }; proj.values[u.dataset.unit] = { dims: cur.dims, unit: u.dataset.v }; renderFields(); }
   else return;
   changed();

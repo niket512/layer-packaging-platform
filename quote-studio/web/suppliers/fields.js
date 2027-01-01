@@ -16,6 +16,7 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 
 /* whether a question has an answer in it */
 export function answered(f, v) {
+  if (Array.isArray(v)) return v.length > 0;
   if (f.type === 'dimensions') return !!v?.dims?.some(x => String(x).trim() !== '');
   if (f.type === 'number') return +v > 0;
   return String(v ?? '').trim() !== '';
@@ -23,6 +24,7 @@ export function answered(f, v) {
 /* an answer as the words a maker reads: "12 × 9 × 4 in", "Foil", "500" */
 export function valueText(f, v) {
   if (f.type === 'dimensions') return v?.dims?.some(Boolean) ? `${v.dims.filter(Boolean).join(' × ')} ${v.unit}` : '';
+  if (Array.isArray(v)) return v.filter(Boolean).join(', ');
   return String(v ?? '').trim();
 }
 /* one question with its answer; `fresh` eases it in (only when the questions are new) */
@@ -30,7 +32,10 @@ export function fieldHtml(f, values, i = 0, fresh = false) {
   const v = values[f.key];
   const head = `<span class="pj-label">${esc(f.label)}${isRequired(f) ? ' <abbr class="pj-req" title="Required">*</abbr>' : ' <small class="pj-opt">optional</small>'}</span>${f.hint ? `<small class="pj-hint">${esc(f.hint)}</small>` : ''}`;
   let body;
-  if (f.type === 'choice') {
+  if (f.type === 'multi') {
+    const picked = Array.isArray(v) ? v : [];
+    body = `<div class="seg">${(f.options || []).map(o => `<button type="button" aria-pressed="${picked.includes(o)}" data-multi="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+  } else if (f.type === 'choice') {
     body = `<div class="seg">${(f.options || []).map(o => `<button type="button" aria-pressed="${v === o}" data-choice="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
   } else if (f.type === 'dimensions') {
     const dims = v?.dims || ['', '', ''], unit = v?.unit || 'in';
@@ -51,8 +56,8 @@ export const questionsReady = () => preloaded ??= fetch('/shared/project-questio
 questionsReady();                                          // start loading as soon as the page does
 /* the questions for a packaging kind: what goes in it (a list for the kind), how many, then that kind's own; the standard set when it has none */
 export async function fieldsFor(kind) {
-  const all = await questionsReady(), q = all.questions || {}, lists = all.items || {};
+  const all = await questionsReady(), q = all.questions || {}, lists = all.items || {}, labels = all.item_labels || {};
   const own = q[kind] || q.other;
-  const item = { key: 'item', label: 'What goes in it', type: 'select', options: lists[kind] || lists.other || [] };
+  const item = { key: 'item', label: labels[kind] || 'What goes in it', type: 'select', options: lists[kind] || lists.other || [] };
   return own ? [item, DEFAULT[1], ...own].slice(0, 7) : DEFAULT;
 }
