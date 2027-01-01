@@ -3113,6 +3113,8 @@ class Handler(BaseHTTPRequestHandler):
         if compressible:
             self.send_header("Vary", "Accept-Encoding")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if (self.headers.get("Host") or "").split(":")[0].lower() in DIRECTORY_HOSTS:
+            self.send_header("Strict-Transport-Security", "max-age=31536000")     # manlink.in is served over https only
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -3340,6 +3342,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(code, svg, "image/svg+xml", {**private, "Content-Disposition": 'attachment; filename="dieline.svg"'})
             code, page = find_share.page(m.group(1))
             return self._send(code, page, "text/html; charset=utf-8", {**self._html_headers(False), **private})
+        if path == "/llms.txt" and on_directory:           # what the directory is, for AI tools (manufacturer_pages.llms)
+            import manufacturer_pages
+            return self._send(200, manufacturer_pages.llms(manufacturer_pages.site_for(host)).encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
         if path in ("/robots.txt", "/sitemap.xml"):        # crawl rules and sitemap for the box makers (manufacturer_pages.py)
             import manufacturer_pages
             if path == "/robots.txt":

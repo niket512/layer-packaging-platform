@@ -123,6 +123,33 @@ class ManufacturerPages(unittest.TestCase):
         self.assertEqual(xml.count("<lastmod>" + built + "</lastmod>"), len(locs))
         self.assertRegex(built, r"^\d{4}-\d{2}-\d{2}$")
 
+    def test_the_plain_filter_page_has_a_description(self):
+        status, _, robots, _, page = self.manlink("/manufacturers/")
+        self.assertEqual(status, 200)
+        self.assertRegex(page, r'<meta name="description" content="\d[\d,]* makers with a packaging type')
+
+    def test_the_directory_serves_llms_txt_and_only_there(self):
+        status, _, _, ctype, body = self.manlink("/llms.txt")
+        self.assertEqual(status, 200)
+        self.assertTrue(ctype.startswith("text/plain"))
+        self.assertIn("# Manlink", body)
+        self.assertIn("https://manlink.in/manufacturers/?city=Bengaluru", body)
+        self.assertEqual(self.get("/llms.txt")[0], 404)                           # the studio host has no such file
+
+    def test_the_directory_sends_hsts(self):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=60)
+        c.request("GET", "/", headers={"Host": "manlink.in", "X-Forwarded-Proto": "https"})
+        r = c.getresponse()
+        r.read()
+        c.close()
+        self.assertEqual(r.getheader("Strict-Transport-Security"), "max-age=31536000")
+
+    def test_the_home_has_a_visible_about_section_and_minified_assets(self):
+        page = self.manlink("/")[4]
+        self.assertIn("About this directory", page)
+        self.assertIn("/directory/app.min.js", page)
+        self.assertNotIn('rel="modulepreload" href="/find/', page)               # the bundle includes the modules
+
     def test_the_home_loads_the_light_list_and_fetches_details_on_a_profile(self):
         import json
         page = self.manlink("/")[4]
@@ -145,7 +172,8 @@ class ManufacturerPages(unittest.TestCase):
         self.assertIn('<title>Packaging manufacturers by city and type · Manlink</title>', page)
         self.assertIn('href="/manufacturers/?city=Bengaluru"', page)          # a city links to its filter
         self.assertIn('href="/manufacturers/?type=mailer"', page)
-        self.assertIn("/shared/makers.css", page)
+        self.assertIn("/shared/makers.min.css", page)                         # the minified copies, as the home page loads
+        self.assertIn("/manufacturers/app.min.js", page)
         self.assertIn("/manufacturers/makers-all.json", page)
         self.assertNotIn("/suppliers", page)
 
@@ -228,7 +256,7 @@ class ManufacturerPages(unittest.TestCase):
         code, h, page = self.get("/manufacturers/?type=rigid&city=Mumbai")
         self.assertEqual(code, 200)
         self.assertEqual(h["X-Robots-Tag"], "index,follow")
-        self.assertIn("<h1>Rigid boxes manufacturers in Mumbai</h1>", page)
+        self.assertIn("<h1>Find rigid boxes manufacturers in Mumbai</h1>", page)
         self.assertIn('rel="canonical" href="https://studio.snaplogo.in/manufacturers/?type=rigid&amp;city=Mumbai"', page)
         names = [m["name"] for m in mp._load()["landing"]["rigid-boxes-mumbai"]["makers"]]
         self.assertEqual(len(names), 11)

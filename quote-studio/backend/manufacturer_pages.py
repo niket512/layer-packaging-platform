@@ -195,7 +195,7 @@ def _landing_copy(spec):
                 f"minimum orders and certificates, then message them on WhatsApp free.", f"{label} manufacturers in {where}")
     city = _city_label(spec["city"])
     return (f"{label} manufacturers in {city}", f"{n} makers of {label.lower()} in {city}. See what each makes, its minimum "
-            f"order and certificates, then message them on WhatsApp free.", f"{label} manufacturers in {city}")
+            f"order and certificates, then message them on WhatsApp free.", f"Find {label.lower()} manufacturers in {city}")
 
 
 def _maker_li(m, with_city=False):
@@ -321,7 +321,10 @@ def filter_html(text, site=SITE, query=None):
         rows = _ranked(data["makers"])
         count = f"{len(rows):,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR"
         robots = "index,follow" if filter_indexable(query) else "noindex,follow"
-        head = f'<link rel="canonical" href="{_esc(site)}/manufacturers/">\n<meta name="robots" content="{robots}">\n'
+        desc = (f"{len(rows):,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR. Compare what each makes, "
+                f"minimum order and certificates, then message them on WhatsApp free.")
+        head = (f'<link rel="canonical" href="{_esc(site)}/manufacturers/">\n<meta name="robots" content="{robots}">\n'
+                f'<meta name="description" content="{_esc(desc)}">\n')
     text = text.replace('data-count="boxes"></p>', f'data-count="boxes">{count}</p>', 1)
     cards = "".join(_maker_li(m, with_city=True) for m in rows[:24])
     text = text.replace('id="list"></ol>', f'id="list">{cards}</ol>', 1)
@@ -343,6 +346,22 @@ def sitemap(site=SITE):
     rows = "".join(f"  <url><loc>{_esc(u)}</loc>{lastmod}</url>\n" for u in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + "</urlset>\n")
+
+
+def llms(site=SITE):
+    """/llms.txt: what the directory is, and its filter pages, for AI tools and crawlers (llmstxt.org). The titles are the
+    filter pages' own, so the list matches the sitemap."""
+    data = _load()
+    lines = ["# Manlink", "",
+             "> Manlink lists packaging manufacturers in Bengaluru, Mumbai and Delhi NCR, India. Describe what you need, "
+             "compare makers by what they make, minimum order and certificates, and message them on WhatsApp.", "",
+             "## Filter pages", ""]
+    for spec in data["landing"].values():
+        title, _, _ = _landing_copy(spec)
+        path = _type_filter(spec["type"], spec.get("city")) if "type" in spec else _city_filter(spec["city"])
+        lines.append(f"- [{title}]({site}{path})")
+    lines += ["", "## Optional", "", f"- [All makers]({site}/manufacturers/): every listed maker, with filters by city and box type"]
+    return "\n".join(lines) + "\n"
 
 
 ROBOTS = f"""User-agent: *
