@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 import re
+from urllib.parse import quote
 import sys
 import tempfile
 import threading
@@ -116,7 +117,8 @@ class SupplierPages(unittest.TestCase):
         self.assertIn(f'data-count="all">{boxes}<', page)                           # the finder's own count (H4)
         self.assertIn(f"{boxes} of {total} listed makers list a packaging type", page)   # the same count in the description
         self.assertIn('<title>Find packaging manufacturers across India · Manlink</title>', page)
-        self.assertIn('href="/suppliers/bengaluru/"', page)
+        self.assertIn('href="/manufacturers/?city=Bengaluru"', page)          # a city links to its manufacturers filter
+        self.assertNotIn('href="/suppliers/bengaluru/"', page)
         self.assertIn('href="/suppliers/mailer-boxes/"', page)
         self.assertIn('data-page="suppliers"', page)            # the finder itself is still there
         self.assertIn("/suppliers/app.js", page)
@@ -209,7 +211,10 @@ class SupplierPages(unittest.TestCase):
         profile_links = set(re.findall(r'href="/suppliers/\?maker=([a-z0-9-]+)"', page))
         self.assertGreaterEqual(len(profile_links), 24)
         for slug in sp._load()["landing"]:
-            self.assertIn(f'href="/suppliers/{slug}/"', page, slug)
+            if slug in sp.CITIES:
+                self.assertIn(f'href="/manufacturers/?city={quote(sp.CITIES[slug][0])}"', page, slug)
+            else:
+                self.assertIn(f'href="/suppliers/{slug}/"', page, slug)
 
     def test_the_filter_page_takes_only_known_parameters(self):
         for q in ["?city=Mumbai", "?type=mailer&city=Mumbai&city=Bengaluru", "?utm_source=x&utm_medium=cpc&gclid=abc",

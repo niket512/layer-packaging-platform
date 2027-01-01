@@ -20,6 +20,7 @@ import html
 import json
 import re
 import unicodedata
+from urllib.parse import quote
 from collections import Counter
 from functools import lru_cache
 from pathlib import Path
@@ -224,6 +225,11 @@ def _city_label(c):
     return CITIES[c][1]
 
 
+def _city_filter(c):
+    """A city's link: the manufacturers filter for that city, not its city page."""
+    return "/manufacturers/?city=" + quote(CITIES[c][0])
+
+
 def _landing_copy(spec):
     """(page title, meta description, heading, lede, crumb list) for one landing page."""
     n = len(spec["makers"])
@@ -261,7 +267,7 @@ def _related(slug, spec):
         c = spec["city"]
         groups.append(("Box types in " + _city_label(c), [(TYPES[t][1], f"{TYPES[t][0]}-{c}") for t in TYPES
                                                          if f"{TYPES[t][0]}-{c}" in landing]))
-        groups.append(("Other cities", [(_city_label(o), o) for o in CITIES if o != c and o in landing]))
+        groups.append(("Other cities", [(_city_label(o), _city_filter(o)) for o in CITIES if o != c and o in landing]))
     elif spec["kind"] == "type":
         t = spec["type"]
         groups.append(("By city", [(_city_label(c), f"{TYPES[t][0]}-{c}") for c in CITIES
@@ -277,7 +283,7 @@ def _related(slug, spec):
     out = []
     for head, links in groups:
         if links:
-            chips = "".join(f'<li><a class="chip" href="/suppliers/{_esc(s)}/">{_esc(name)}</a></li>' for name, s in links)
+            chips = "".join(f'<li><a class="chip" href="{_esc(_href(s))}">{_esc(name)}</a></li>' for name, s in links)
             out.append(f"<h2>{_esc(head)}</h2><ul class=\"chips\">{chips}</ul>")
     return "".join(out)
 
@@ -402,15 +408,20 @@ def _landing_groups(data):
     """The pages that exist, grouped for a reader: (heading, [(label, URL slug)]) for the cities, the box types, and each
     box type in each city."""
     land = data["landing"]
-    cities = [(_city_label(c), c) for c in CITIES if c in land]
+    cities = [(_city_label(c), _city_filter(c)) for c in CITIES if c in land]
     types = [(TYPES[t][1], TYPES[t][0]) for t in TYPES if TYPES[t][0] in land]
     combos = [(f"{TYPES[t][1]} in {_city_label(c)}", f"{TYPES[t][0]}-{c}")
               for c in CITIES for t in TYPES if f"{TYPES[t][0]}-{c}" in land]
     return [("Makers by city", cities), ("Makers by box type", types), ("Makers by box type and city", combos)]
 
 
+def _href(s):
+    """A chip's address: a full path (a city's filter page) as it is, or a page slug under /suppliers/."""
+    return s if s.startswith("/") else f"/suppliers/{s}/"
+
+
 def _nav_links(links):
-    return "".join(f'<li><a class="chip" href="/suppliers/{_esc(s)}/" style="{CHIP}">{_esc(name)}</a></li>' for name, s in links)
+    return "".join(f'<li><a class="chip" href="{_esc(_href(s))}" style="{CHIP}">{_esc(name)}</a></li>' for name, s in links)
 
 
 def _group_nav(groups, label, style):
