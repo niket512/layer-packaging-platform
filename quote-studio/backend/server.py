@@ -3018,9 +3018,8 @@ STATIC = {"/": "index.html", "/brand/": "brand/index.html", "/maker/": "maker/in
           "/admin/factory/": "admin/factory.html",
           "/admin/marketplace/": "admin/marketplace.html",
           "/find/": "find/index.html",       # the box marketplace (find_market.py), framed by snaplogo.in/lp/boxes
-          "/suppliers/": "suppliers/index.html",      # manufacturers first: pick a maker, then say what is needed
           "/manufacturers/": "manufacturers/index.html",   # the filter page: pick the box, city, order size and certificates
-          "/project/": "suppliers/project.html"}   # the Add project page: its inputs come from project_fields.py
+          "/project/": "project/project.html"}   # the Add project page: its inputs come from project_fields.py
 
 # ---------------------------------------------------------------- caching and compression (research/mobile fix 10)
 # The brand page names every script and stylesheet with a content version (?v=<hash>): its <link>/<script> tags and
@@ -3031,7 +3030,7 @@ _FILE_VER = {}
 _GZ_CACHE = {}
 COMPRESSIBLE = ("text/", "application/json", "application/javascript", "image/svg+xml")
 IMMUTABLE = "public, max-age=31536000, immutable"
-_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared|find|suppliers)/[^"?#]+\.(?:js|css))(")')
+_ASSET_RX = re.compile(r'((?:src|href)=")(/(?:brand|shared|find)/[^"?#]+\.(?:js|css))(")')
 
 
 def file_version(path):
@@ -3068,8 +3067,8 @@ def brand_html(text):
 
 
 def find_html(text):
-    """/find/ and /suppliers/ the same way. The map goes where the page marks it: before the modules in the head."""
-    text, tag = versioned_page(text, ("find", "shared", "suppliers"))
+    """/find/ The map goes where the page marks it: before the modules in the head."""
+    text, tag = versioned_page(text, ("find", "shared"))
     return text.replace("<!--importmap-->", tag, 1)
 
 
@@ -3191,20 +3190,20 @@ class Handler(BaseHTTPRequestHandler):
     def _manufacturers(self, host, raw_query):
         """/manufacturers/: the filter page. It takes no parameters of its own: ad tags are ignored, a city or box type
         must be one the directory has, and anything else is an address that does not exist (M4). It stays noindex."""
-        import supplier_pages
-        if not supplier_pages.filter_query_ok(parse_qs(raw_query, keep_blank_values=True)):
+        import manufacturer_pages
+        if not manufacturer_pages.filter_query_ok(parse_qs(raw_query, keep_blank_values=True)):
             return self._not_found(host)
         query = parse_qs(raw_query, keep_blank_values=True)
         text = (WEB / "manufacturers" / "index.html").read_text(encoding="utf-8")
-        page = supplier_pages.filter_html(text, supplier_pages.site_for(host), query).encode()
-        robots = "index,follow" if supplier_pages.filter_spec(query) else "noindex"     # a city, box type or both: for search
+        page = manufacturer_pages.filter_html(text, manufacturer_pages.site_for(host), query).encode()
+        robots = "index,follow" if manufacturer_pages.filter_indexable(query) else "noindex"     # the page, a city, a box type or both
         return self._send(200, page, "text/html; charset=utf-8",
                           {**self._html_headers(True), "X-Robots-Tag": robots}, cache="no-cache")
 
     def _not_found(self, host):
         """The HTML 404 for a directory address that does not exist. It leads on to the city and box-type pages (M4)."""
-        import supplier_pages
-        page = supplier_pages.not_found_html(supplier_pages.site_for(host)).encode()
+        import manufacturer_pages
+        page = manufacturer_pages.not_found_html(manufacturer_pages.site_for(host)).encode()
         return self._send(404, page, "text/html; charset=utf-8", {"X-Robots-Tag": "noindex"}, cache="no-cache")
 
     def _html_headers(self, brand):
@@ -3287,17 +3286,9 @@ class Handler(BaseHTTPRequestHandler):
         tail = f"?{parsed.query}" if parsed.query else ""      # ad and tracking tags survive every redirect below
         if on_directory and internal_path(path):
             return self._not_found(host)                       # the studio's tools are not on the directory domain (C1)
-        import supplier_pages
-        maker_link = on_directory and "maker" in query and path in ("/", "", "/suppliers", "/suppliers/", "/suppliers/index.html")
-        if maker_link and not supplier_pages.known_maker(query["maker"][0]):
-            return self._not_found(host)                       # a maker the directory does not list: a 404, not a copy of the directory (H2)
-        # a maker's profile link is the finder itself: its script opens that maker's profile from ?maker=
-        if on_directory and not maker_link and path in ("/index.html", "/suppliers", "/suppliers/", "/suppliers/index.html"):
-            return self._moved("/" + tail)                     # one address for the directory's home page (M4)
-        # manlink.in serves the suppliers page at its root (its assets are absolute paths, so this is enough)
-        if path in ("/", "") and on_directory:
-            path = "/suppliers/"
-        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find", "/suppliers", "/manufacturers"):
+        if on_directory and path in ("/", "", "/index.html"):
+            return self._moved("/manufacturers/" + tail)       # the directory's one home: the filter page (M4)
+        if path in ("/brand", "/maker", "/console", "/admin", "/admin/factory", "/admin/marketplace", "/market", "/find", "/manufacturers"):
             return self._send(301, b"", "text/plain", {"Location": path + "/"})
         if path == "/manufacturers/index.html":
             return self._moved("/manufacturers/" + tail)       # one address for the filter page (M4)
@@ -3337,25 +3328,19 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(code, svg, "image/svg+xml", {**private, "Content-Disposition": 'attachment; filename="dieline.svg"'})
             code, page = find_share.page(m.group(1))
             return self._send(code, page, "text/html; charset=utf-8", {**self._html_headers(False), **private})
-        if path in ("/robots.txt", "/sitemap.xml"):        # crawl rules and sitemap for the box makers (supplier_pages.py)
-            import supplier_pages
+        if path in ("/robots.txt", "/sitemap.xml"):        # crawl rules and sitemap for the box makers (manufacturer_pages.py)
+            import manufacturer_pages
             if path == "/robots.txt":
-                return self._send(200, supplier_pages.robots(supplier_pages.site_for(host)).encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
-            return self._send(200, supplier_pages.sitemap(supplier_pages.site_for(host)).encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
-        if path.startswith("/suppliers/"):                 # the box makers as plain HTML: city and type pages
-            import supplier_pages
-            old = supplier_pages.type_redirect(path)
-            if old:                                           # an old box-type address: its manufacturers filter, ad tags kept
+                return self._send(200, manufacturer_pages.robots(manufacturer_pages.site_for(host)).encode(), "text/plain; charset=utf-8", cache="public, max-age=3600")
+            return self._send(200, manufacturer_pages.sitemap(manufacturer_pages.site_for(host)).encode(), "application/xml; charset=utf-8", cache="public, max-age=3600")
+        if path in ("/suppliers", "/suppliers/", "/suppliers/index.html"):
+            return self._moved("/manufacturers/" + tail)       # the old directory's home: the filter page (M4)
+        if path.startswith("/suppliers/"):                     # the old city and box-type pages: their filter, ad tags kept
+            import manufacturer_pages
+            old = manufacturer_pages.filter_redirect(path)
+            if old:
                 return self._moved(old + (f"&{parsed.query}" if parsed.query else ""))
-            if supplier_pages.has_page(path):
-                return self._moved(path + "/" + tail)         # one address per page: with its closing slash (M4)
-            got = supplier_pages.page(path, supplier_pages.site_for(host))
-            if got is not None:
-                code, page, robots = got
-                return self._send(code, page.encode(), "text/html; charset=utf-8",
-                                  {**self._html_headers(True), "X-Robots-Tag": robots}, cache="no-cache")
-            if not (WEB / STATIC.get(path, path.lstrip("/"))).is_file():
-                return self._not_found(host)                  # an unknown page: an HTML 404 that leads on (M4)
+            return self._not_found(host)                       # every other old address is gone
         if path.startswith("/uploads/"):
             base, rel = db.UPLOADS, path[len("/uploads/"):]
         else:
@@ -3368,9 +3353,9 @@ class Handler(BaseHTTPRequestHandler):
             ctype += "; charset=utf-8"
         if target.suffix == ".js":
             ctype = "text/javascript; charset=utf-8"
-        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/suppliers/", "/manufacturers/", "/project/")))) if target.suffix == ".html" else {}
-        if path.startswith(("/find/", "/manufacturers/", "/project/", "/admin/", "/console/", "/maker/", "/brand/", "/dev/")):
-            extra["X-Robots-Tag"] = "noindex"       # the tools and the filter page: not for search (/suppliers/ is, see supplier_pages.py)
+        extra = dict(self._html_headers(path.startswith(("/brand/", "/find/", "/manufacturers/", "/project/")))) if target.suffix == ".html" else {}
+        if path.startswith(("/find/", "/project/", "/admin/", "/console/", "/maker/", "/brand/", "/dev/")):
+            extra["X-Robots-Tag"] = "noindex"       # the tools: not for search
         if base == db.UPLOADS and target.suffix in (".pdf", ".ai"):     # artwork files: download, never run in the page
             ctype = "application/pdf" if target.suffix == ".pdf" else "application/octet-stream"
             extra.update({"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff"})
@@ -3387,11 +3372,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(206, data[start:end + 1], ctype, {**extra, "Content-Range": f"bytes {start}-{end}/{size}"})
         if target.suffix == ".html" and base == WEB and rel == "brand/index.html":
             data = brand_html(data.decode()).encode()
-        if target.suffix == ".html" and base == WEB and rel in ("find/index.html", "suppliers/index.html"):
+        if target.suffix == ".html" and base == WEB and rel == "find/index.html":
             data = find_html(data.decode()).encode()
-        if target.suffix == ".html" and base == WEB and rel == "suppliers/index.html":
-            import supplier_pages
-            data = supplier_pages.hub_html(data.decode(), supplier_pages.site_for(host)).encode()      # the search description and the directory under the finder
         gz = len(data) > 1024 and ctype.startswith(COMPRESSIBLE) and self._accepts_gzip()
         etag = f'"{hashlib.sha1(data).hexdigest()[:16]}{"-gz" if gz else ""}"'
         extra["ETag"] = etag

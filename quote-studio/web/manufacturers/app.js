@@ -1,11 +1,11 @@
 /* Find manufacturers by filter (/manufacturers/): a rail of filters on the left, the manufacturers that match on the right.
-   The same maker data and the same card as /suppliers/. Filters inside a group are OR (any packaging type, any city);
+   The maker data is makers-all.json beside this page; the card is shared/maker-card.js. Filters inside a group are OR (any packaging type, any city);
    across groups they are AND. The packaging types come from web/shared/categories.json: to add a category, add it
    there with the key the maker data uses; its filter appears once at least one maker has it. */
 import { esc } from '/shared/util.js';
 import { fmt } from '/find/model.js';
 import { typesOf, WA_ICON } from '/find/card.js';
-import { makerCard } from '/suppliers/maker-card.js';
+import { makerCard } from '/shared/maker-card.js';
 import { categories } from '/shared/categories.js';
 
 const $ = id => document.getElementById(id);
@@ -60,7 +60,6 @@ function minOrder(m) {
   const f = figs.find(t => t.stated) || figs.reduce((a, b) => (b.v < a.v ? b : a));
   return { v: f.v, stated: !!f.stated };
 }
-const slug = m => `${m.name} ${m.city}`.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
 function matches(m) {
   const q = state.q.trim().toLowerCase();
@@ -111,10 +110,10 @@ function chips() {
 
 /* a maker's number is 10 digits and wa.me needs the country code; the opening message says where the buyer found them */
 const waLink = m => `https://wa.me/91${String(m.whatsapp).replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(`Hi ${m.name} team, I found you on ${location.host.replace(/^www\./, '')} and would like a packaging quote.`)}`;
-/* the same card as /suppliers/: the WhatsApp button and the profile link are what this page can give */
+/* the card with its WhatsApp button: a maker has no profile page of its own */
 function card(m) {
   const contact = m.whatsapp ? `<a class="btn sm wa" href="${esc(waLink(m))}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>` : '';
-  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/?maker=${slug(m)}` });
+  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact });
 }
 
 /* on phones the rail is hidden behind the Filters button: the button says how many filters are on */
@@ -149,8 +148,8 @@ function changed(e) {
 
 async function start() {
   try {
-    // the same makers as the finder's 'Makers with a box type' (backend/supplier_pages.py _boxes): at least one packaging type
-    all = (await (await fetch('/suppliers/makers-all.json')).json()).makers.filter(m => Object.keys(m.types || {}).length);
+    // the same makers as the finder's 'Makers with a box type' (backend/manufacturer_pages.py _boxes): at least one packaging type
+    all = (await (await fetch('/manufacturers/makers-all.json')).json()).makers.filter(m => Object.keys(m.types || {}).length);
     PACK_TYPES = (await categories()).flatMap(c => c.types.map(t => [t.key, t.label]));
     PACK_LABEL = Object.fromEntries(PACK_TYPES);
   } catch {

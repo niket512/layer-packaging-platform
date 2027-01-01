@@ -1,5 +1,5 @@
 /* /manufacturers/: a filter rail on the left, the manufacturers that match on the right. The cards and buttons are the
-   same as /suppliers/ (its stylesheet is loaded first); only the page layout is here. */
+   same as the maker cards in shared/makers.css (loaded first); only the page layout is here. */
 .mf-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 28px; white-space: nowrap; height: 56px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--bg); }
 .mf-brand { font-weight: 700; text-decoration: none; color: var(--ink); letter-spacing: -.01em; }
 .mf-tabs { display: flex; gap: 6px; }

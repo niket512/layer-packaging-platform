@@ -67,13 +67,6 @@ class FindMarket(unittest.TestCase):
         self.assertEqual(page.count('class="boxart"'), 3)
         self.assertIn("Discover manufacturers with AI and get instant quotes", page)
 
-    def test_manufacturers_first_page(self):
-        page = self.call("/suppliers/")[1].decode()
-        for name in ("/suppliers/app.js", "/find/card.js", "/find/share.js"):
-            self.assertIn(f'"{name}": "{name}?v=', page)
-        self.assertIn('data-page="suppliers"', page)
-        self.assertIn("immutable", self.call(page.split('<script type="module" src="')[1].split('"')[0])[0]["Cache-Control"])
-
     def test_options(self):
         materials = json.loads(self.call("/api/find/options")[1])["materials"]
         self.assertIn("corrugated", materials)
@@ -264,7 +257,7 @@ class FindMarket(unittest.TestCase):
     def test_how_long_the_page_was_on_screen_is_counted_by_source(self):
         def send(who, *events):
             self.call("/api/events", {"anon_id": f"a-stay-{who}", "session_id": f"f-stay-{who}", "events": [
-                {"event_id": f"stay-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
+                {"event_id": f"stay-{who}-{i}", "name": name, "path": "find", "props": props}
                 for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0 (iPhone) Mobile"})
         arrive = lambda **more: ("find_visit", {"source": "stay-test", "timed": 1, **more})
         on = lambda seconds, load="a", **more: ("find_time", {"load": load, "seconds": seconds, **more})
@@ -276,7 +269,7 @@ class FindMarket(unittest.TestCase):
         send("twice", arrive(), on(20), on(45, "b"))                         # two loads of one visit add up
         send("unseen", arrive(hidden=1))
         send("untimed", ("find_visit", {"source": "stay-test"}))             # from before time was measured
-        d = find_report.report({"days": "0", "page": "suppliers"})
+        d = find_report.report({"days": "0"})
         row = next(r for r in d["stay"] if r["source"] == "stay-test")
         self.assertEqual(row, {"source": "stay-test", "visits": 4, "never": 1, "bands": [1, 0, 1, 0, 1],
                                "touched": 1, "scrolled": 1, "tapped": 0, "opened": 0})
@@ -291,15 +284,15 @@ class FindMarket(unittest.TestCase):
     def test_each_whatsapp_tap_says_whether_whatsapp_opened(self):
         def send(who, *events):
             self.call("/api/events", {"anon_id": f"a-wa-{who}", "session_id": f"f-wa-{who}", "events": [
-                {"event_id": f"wa-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
+                {"event_id": f"wa-{who}-{i}", "name": name, "path": "find", "props": props}
                 for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0 (iPhone) Mobile"})
         arrive = ("find_visit", {"source": "wa-test", "timed": 1})
         tap = lambda maker: ("find_click", {"act": "ask", "v": str(maker)})
-        before = find_report.report({"days": "0", "page": "suppliers"})["totals"]
+        before = find_report.report({"days": "0"})["totals"]
         send("sent", arrive, tap(1), ("maker_contact", {"how": "whatsapp", "maker_id": 1}), tap(2))
         send("left", arrive, tap(2))
         send("looked", arrive)
-        d = find_report.report({"days": "0", "page": "suppliers"})
+        d = find_report.report({"days": "0"})
         self.assertEqual([d["totals"][k] - before[k] for k in ("visits", "wa_tapped", "wa_opened")], [3, 2, 1])
         rows = sorted((r["opened"] for r in d["whatsapp"] if r["source"] == "wa-test"))
         self.assertEqual(rows, [False, False, True])                 # one row a visit and maker
@@ -310,41 +303,10 @@ class FindMarket(unittest.TestCase):
 
     def test_a_tap_on_a_box_picture_is_named(self):
         self.call("/api/events", {"anon_id": "a-tiles", "session_id": "f-tiles", "events": [
-            {"event_id": "tiles-0", "name": "find_click", "path": "find", "props": {"act": "tab", "v": "rigid", "page": "suppliers"}}]},
+            {"event_id": "tiles-0", "name": "find_click", "path": "find", "props": {"act": "tab", "v": "rigid"}}]},
             headers={"User-Agent": "Mozilla/5.0"})
-        said = {c["what"] for c in find_report.report({"days": "0", "page": "suppliers"})["clicks"]}
+        said = {c["what"] for c in find_report.report({"days": "0"})["clicks"]}
         self.assertIn("Picked a box on the first screen: rigid", said)
-
-    def test_the_suppliers_page_is_counted_apart(self):
-        def totals(**q):
-            return find_report.report({"days": "0", **q})["totals"]
-        mine, theirs = totals(page="suppliers"), totals()
-        self.call("/api/events", {"anon_id": "a-suppliers-1", "session_id": "f-suppliers-1", "events": [
-            {"event_id": "find-sup-1", "name": "find_click", "path": "find", "props": {"act": "ask", "v": "2", "page": "suppliers"}}]},
-            headers={"User-Agent": "Mozilla/5.0"})
-        self.assertEqual(totals(page="suppliers")["clicks"] - mine["clicks"], 1)
-        self.assertEqual(totals()["clicks"], theirs["clicks"])
-
-    def test_the_admin_page_says_which_question_stops_people_in_the_whatsapp_panel(self):
-        def send(who, *events):
-            self.call("/api/events", {"anon_id": f"a-panel-{who}", "session_id": f"f-panel-{who}", "events": [
-                {"event_id": f"panel-{who}-{i}", "name": name, "path": "find", "props": {**props, "page": "suppliers"}}
-                for i, (name, props) in enumerate(events)]}, headers={"User-Agent": "Mozilla/5.0"})
-        ask = ("find_click", {"act": "ask", "v": "2"})
-        clicks = find_report.report({"days": "0", "page": "suppliers"})["totals"]["clicks"]
-        send("gives-up", ask, ("find_click", {"act": "blocked", "v": "size print"}), ("find_click", {"act": "left", "v": "size"}))
-        send("gets-there", ask, ("find_click", {"act": "blocked", "v": "size"}),
-             ("maker_contact", {"maker_id": 2, "how": "whatsapp"}))
-        send("changes-mind", ask, ("find_click", {"act": "left", "v": ""}))
-        d = find_report.report({"days": "0", "page": "suppliers"})
-        rows = {s["what"]: (s["tapped"], s["closed"], s["stopped"]) for s in d["stops"]}
-        self.assertEqual(rows, {"Size": (2, 1, 1), "Print": (1, 0, 1), "All answered, not sent": (0, 1, 1)})
-        self.assertEqual(d["stops"][0]["what"], "Size")
-        self.assertEqual(d["totals"]["clicks"] - clicks, 3)                    # only the three that opened the panel
-        steps = [s["text"] for j in d["journeys"] for s in j["steps"]]
-        self.assertIn("Tapped Open WhatsApp, still needed: size, print", steps)
-        self.assertIn("Closed the WhatsApp panel with everything filled", steps)
-        self.assertEqual(find_report.report({"days": "0"})["stops"], [])         # /find/ has no such panel
 
     def test_a_tap_with_no_visit_is_a_tap_but_not_a_visit(self):
         before = find_report.report({"days": "0"})["totals"]

@@ -1,4 +1,4 @@
-/* What a brand types or attaches, read into the box's fields. /find/ and /suppliers/ read it the same way:
+/* What a brand types or attaches, read into the box's fields. /find/ reads it the same way:
    words by the rules here, files by the model behind /api/find/read. */
 import { readImage, readVideo } from '/shared/util.js';
 import { DESIGN_WORDS, CITIES } from './model.js';

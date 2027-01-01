@@ -1,4 +1,4 @@
-/* One maker, drawn the same on /find/ and /suppliers/: who, three facts to compare, what they make. Only what the
+/* One maker, drawn on /find/: who, three facts to compare, what they make. Only what the
    list holds: a figure we worked out says "est.", and one nobody stated says "Ask". */
 import { esc } from '/shared/util.js';
 import { fmt } from './model.js';

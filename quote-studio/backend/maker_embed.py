@@ -1,4 +1,4 @@
-"""Embeddings for the /suppliers/ makers, kept in step with web/suppliers/makers-all.json.
+"""Embeddings for the box makers, kept in step with web/manufacturers/makers-all.json.
 
 One vector per maker, made from the maker's profile text: name and place, the box types and capabilities it states,
 and what it says about itself (about, products, services, machines, certificates, making, ply). Buyer reviews,
@@ -30,7 +30,7 @@ from pathlib import Path
 import llm
 
 ROOT = Path(__file__).resolve().parents[1]
-MAKERS = ROOT / "web" / "suppliers" / "makers-all.json"
+MAKERS = ROOT / "web" / "manufacturers" / "makers-all.json"
 BATCH = 96              # profiles per embeddings request
 MAX_PROFILE = 2000      # characters of profile text per maker
 MAX_QUERY = 600         # characters of brief per query

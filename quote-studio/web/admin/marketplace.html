@@ -72,9 +72,6 @@
   <h1>Marketplace tracking</h1>
   <p class="sub" id="subtitle">Visits, taps and suppliers on <a href="/find/?internal=1" target="_blank" rel="noopener">/find/</a>. India time.</p>
   <div class="bar">
-    <div class="seg" id="page" role="group" aria-label="Page">
-      <button type="button" data-p="find">/find/</button><button type="button" data-p="suppliers">/suppliers/</button>
-    </div>
     <div class="seg" id="range" role="group" aria-label="Period">
       <button type="button" data-d="1">Today</button><button type="button" data-d="7">7 days</button>
       <button type="button" data-d="30">30 days</button><button type="button" data-d="0">All time</button>
@@ -90,7 +87,7 @@ import '/shared/admin.js';
 import { el } from '/shared/util.js';
 const $ = id => document.getElementById(id);
 const qs = new URLSearchParams(location.search);
-let days = +(qs.get('days') ?? 7), internal = qs.get('internal') === '1', page = qs.get('page') === 'suppliers' ? 'suppliers' : 'find';
+let days = +(qs.get('days') ?? 7), internal = qs.get('internal') === '1';
 
 const fmtN = n => (n ?? 0).toLocaleString('en-IN');
 const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '';
@@ -138,13 +135,12 @@ function journeys(rows) {
 async function load() {
   document.querySelectorAll('#range button').forEach(b => b.classList.toggle('on', +b.dataset.d === days));
   $('internal').checked = internal;
-  document.querySelectorAll('#page button').forEach(b => b.classList.toggle('on', b.dataset.p === page));
   const u = new URL(location.href);
-  u.searchParams.set('days', days); u.searchParams.set('page', page); internal ? u.searchParams.set('internal', '1') : u.searchParams.delete('internal');
+  u.searchParams.set('days', days); internal ? u.searchParams.set('internal', '1') : u.searchParams.delete('internal');
   history.replaceState(null, '', u);
   let d;
   try {
-    const r = await fetch(`/api/admin/find?days=${days}&page=${page}${internal ? '&internal=1' : ''}`);
+    const r = await fetch(`/api/admin/find?days=${days}${internal ? '&internal=1' : ''}`);
     d = await r.json();
     if (!r.ok) throw new Error(d?.error || `Request failed (${r.status})`);
   } catch (e) { $('out').replaceChildren(el('div', { class: 'err' }, e.message)); return; }
@@ -164,10 +160,6 @@ async function load() {
         .map((h, i) => [h, r => r.bands[i], true]), ['Touched', r => r.touched, true], ['Scrolled', r => r.scrolled, true],
         ['Tapped WhatsApp', r => r.tapped, true], ['WhatsApp opened', r => r.opened, true]],
       d.stay, 'No timed visits yet.'))),
-    page === 'suppliers' ? section('Where people stop in the WhatsApp panel', el('div', {},
-      el('p', { class: 'sub' }, `People who opened it: ${fmtN(d.panel.opened)}. Reached WhatsApp: ${fmtN(d.panel.reached)}.`),
-      table([['Left unanswered', r => r.what], ['Tapped Open WhatsApp', r => r.tapped, true], ['Closed the panel', r => r.closed, true],
-        ['Never reached WhatsApp', r => r.stopped, true]], d.stops, 'Nobody has stopped here yet.'))) : null,
     section('Suppliers', table([
       ['Supplier', r => r.name], ['Listed', r => r.shown, true], ['With instant quote', r => r.instant, true],
       ['Profile', r => r.profile, true], ['WhatsApp', r => r.whatsapp, true], ['Call', r => r.call, true],
@@ -184,7 +176,6 @@ async function load() {
 }
 
 document.querySelectorAll('#range button').forEach(b => b.addEventListener('click', () => { days = +b.dataset.d; load(); }));
-document.querySelectorAll('#page button').forEach(b => b.addEventListener('click', () => { page = b.dataset.p; load(); }));
 $('internal').addEventListener('change', e => { internal = e.target.checked; load(); });
 $('refresh').addEventListener('click', load);
 load();

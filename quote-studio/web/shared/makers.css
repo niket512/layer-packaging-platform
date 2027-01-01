@@ -9,7 +9,7 @@
   --accent: #FFC928; --accent-ink: #7A5A00; --on-accent: #231A00; --tint: #FFF0B8; --chip: #FFF6D6;
   --good: #15803d; --good-soft: #e7f6ec; --bad: #b42318; --bad-soft: #fde8e6; --warn: #8a5f00; --warn-soft: #fdf3d6;
 }
-/* /suppliers/ on top of /find/'s styles, laid out as Accio's workspace is: a side menu of makers and past searches, a home
+/* the maker cards on top of /find/'s styles, laid out as Accio's workspace is: a side menu of makers and past searches, a home
    screen with the promise, a few makers and example rows over one box at the foot, then a thread whose replies carry what was read and the
    makers. Also the panel that asks what's still needed */
 svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
