@@ -220,7 +220,7 @@ def _shell(title, desc, body, canonical, robots):
         f"<style>{CSS}</style>\n</head>\n<body>\n"
         "<header class=\"top\"><div class=\"wrap\">"
         "<a class=\"logo\" href=\"/\">manlink</a>"
-        "<nav><a href=\"/manufacturers/\">Manufacturers</a><a href=\"/find/\">Instant quotes</a></nav>"
+        "<nav><a href=\"/manufacturers/\">Manufacturers</a></nav>"
         "</div></header>\n"
         f"<main class=\"wrap\">{body}</main>\n"
         "<footer>Listed from each maker's own website and Manlink's research. Ask the maker to confirm details before "
