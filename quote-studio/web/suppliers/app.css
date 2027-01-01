@@ -506,3 +506,11 @@ header.phead { display: grid; }   /* the general .makers header rule is flex; th
 #need .file-add:hover { border-color: #D9A400; background: #FFF3C4; }
 #need .file-add b { font-size: 15px; font-weight: 700; }
 #need .file-add span { font-size: 12.5px; color: var(--mid, #47524D); }
+
+/* question inputs: the unit sits above the size fields, and a unit such as pieces sits inside the field */
+.pj-dimhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.pj-dimnote { font-size: 12.5px; color: var(--faint, #5F6B65); }
+.pj-dimhead .seg { gap: 6px; padding: 0; border: 0; background: none; justify-self: end; }
+.pj-suffixed { position: relative; }
+.pj-suffixed input { padding-right: 76px !important; }
+.pj-suffixed span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--faint, #5F6B65); pointer-events: none; }

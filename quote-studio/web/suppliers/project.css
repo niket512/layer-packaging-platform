@@ -92,3 +92,11 @@ body { margin: 0; background: var(--bg, #fff); color: var(--ink, #141A17); font-
 /* dropdown answers, the same height as the text fields */
 .pj-field select, #need .pj-field select { width: 100%; height: 48px; box-sizing: border-box; border: 1px solid #E2DAC0; border-radius: 10px; background: #FFFFFF; color: var(--ink, #141A17); font: inherit; font-size: 16px; padding: 0 12px; }
 .pj-field select:focus, #need .pj-field select:focus { outline: none; border-color: var(--ink, #141A17); box-shadow: 0 0 0 3px rgba(255, 201, 40, .35); }
+
+/* question inputs: the unit sits above the size fields, and a unit such as pieces sits inside the field */
+.pj-dimhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
+.pj-dimnote { font-size: 12.5px; color: var(--faint, #5F6B65); }
+.pj-dimhead .seg { gap: 6px; padding: 0; border: 0; background: none; justify-self: end; }
+.pj-suffixed { position: relative; }
+.pj-suffixed input { padding-right: 76px !important; }
+.pj-suffixed span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--faint, #5F6B65); pointer-events: none; }

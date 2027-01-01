@@ -2,13 +2,14 @@
    Each kind's questions are preloaded from project-questions.json; the standard six are the fallback. */
 export const DEFAULT = [
   { key: 'item', label: 'What goes in it', type: 'text', hint: 'e.g. food, cosmetics, gifts' },
-  { key: 'qty', label: 'How many', type: 'number' },
+  { key: 'qty', label: 'How many', type: 'number', unit: 'pieces' },
   { key: 'size', label: 'Size', type: 'dimensions' },
   { key: 'material', label: 'Material', type: 'text', hint: 'e.g. paper, glass, plastic' },
   { key: 'print', label: 'Print', type: 'choice', options: ['No print', 'Logo', 'Full colour'] },
   { key: 'finish', label: 'Finish', type: 'text' },
 ];
 /* the only two questions a project must answer, for every packaging kind; the rest are optional */
+const CHIPS_MAX = 7;                                        // up to this many options show as chips; longer lists as a dropdown
 export const isRequired = f => f.key === 'item' || f.key === 'qty';
 export const requiredDone = (fields, values) => fields.filter(isRequired).every(f => answered(f, values[f.key]));
 const UNITS = { in: 25.4, cm: 10, mm: 1 };
@@ -32,19 +33,21 @@ export function fieldHtml(f, values, i = 0, fresh = false) {
   const v = values[f.key];
   const head = `<span class="pj-label">${esc(f.label)}${isRequired(f) ? ' <abbr class="pj-req" title="Required">*</abbr>' : ' <small class="pj-opt">optional</small>'}</span>${f.hint ? `<small class="pj-hint">${esc(f.hint)}</small>` : ''}`;
   let body;
+  const chips = f.type === 'choice' || (f.type === 'select' && (f.options || []).length <= CHIPS_MAX);   // a short closed list shows as tap-able chips
   if (f.type === 'multi') {
     const picked = Array.isArray(v) ? v : [];
     body = `<div class="seg">${(f.options || []).map(o => `<button type="button" aria-pressed="${picked.includes(o)}" data-multi="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
-  } else if (f.type === 'choice') {
+  } else if (chips) {
     body = `<div class="seg">${(f.options || []).map(o => `<button type="button" aria-pressed="${v === o}" data-choice="${esc(f.key)}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
   } else if (f.type === 'dimensions') {
     const dims = v?.dims || ['', '', ''], unit = v?.unit || 'in';
-    body = `<div class="pj-dims">${['Length', 'Width', 'Height'].map((n, k) => `<input type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n}" data-dim="${esc(f.key)}" data-i="${k}" value="${esc(dims[k])}">`).join('')}</div>
-      <div class="seg">${Object.keys(UNITS).map(u => `<button type="button" aria-pressed="${unit === u}" data-unit="${esc(f.key)}" data-v="${u}">${u}</button>`).join('')}</div>`;
+    body = `<div class="pj-dimhead"><span class="pj-dimnote">Measured in</span><div class="seg">${Object.keys(UNITS).map(u => `<button type="button" aria-pressed="${unit === u}" data-unit="${esc(f.key)}" data-v="${u}">${u}</button>`).join('')}</div></div>
+      <div class="pj-dims">${['Length', 'Width', 'Height'].map((n, k) => `<input type="number" inputmode="decimal" min="0" step="any" placeholder="${n}" aria-label="${n}" data-dim="${esc(f.key)}" data-i="${k}" value="${esc(dims[k])}">`).join('')}</div>`;
   } else if (f.type === 'select') {
     body = `<select data-val="${esc(f.key)}" aria-label="${esc(f.label)}"><option value="">Choose…</option>${(f.options || []).map(o => `<option value="${esc(o)}"${v === o ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
   } else if (f.type === 'number') {
-    body = `<input type="number" inputmode="numeric" min="0" step="any" data-val="${esc(f.key)}" value="${esc(v ?? '')}">`;
+    const input = `<input type="number" inputmode="numeric" min="0" step="any" data-val="${esc(f.key)}" value="${esc(v ?? '')}">`;
+    body = f.unit ? `<div class="pj-suffixed">${input}<span>${esc(f.unit)}</span></div>` : input;
   } else {
     body = `<input type="text" maxlength="160" data-val="${esc(f.key)}" value="${esc(v ?? '')}">`;
   }

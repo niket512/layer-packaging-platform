@@ -24,7 +24,7 @@ QUESTIONS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-
 MAX_FIELDS = 7                                     # a project asks at most this many questions: 2 required, up to 5 optional (files are separate)
 # the two required questions, for every packaging kind: what goes in it (a list per kind, from the same file) and how many
 ITEMS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8")).get("items", {})
-QTY = {"key": "qty", "label": "How many", "type": "number"}
+QTY = {"key": "qty", "label": "How many", "type": "number", "unit": "pieces"}
 
 
 ITEM_LABELS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8")).get("item_labels", {})
