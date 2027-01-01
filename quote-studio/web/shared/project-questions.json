@@ -1,64 +1,6 @@
 {
   "about": "The questions a buyer answers for each packaging kind, from research into what a maker needs to quote it (see docs/packaging-questions.md). Preloaded on the page. Two are required for every kind: What goes in it (the list under items) and How many. The code adds them; the optional questions are listed under questions.",
   "questions": {
-    "boxes": [
-      {
-        "key": "size",
-        "label": "Inside size (with what goes in it)",
-        "type": "dimensions"
-      },
-      {
-        "key": "style",
-        "label": "Box style",
-        "type": "select",
-        "options": [
-          "Mailer",
-          "Tuck end",
-          "Lid and base",
-          "Magnetic",
-          "Drawer",
-          "Sleeve",
-          "Not sure"
-        ]
-      },
-      {
-        "key": "material",
-        "label": "Board or material",
-        "type": "select",
-        "options": [
-          "3-ply corrugated",
-          "5-ply corrugated",
-          "SBS paperboard",
-          "Kraft board",
-          "Greyboard (rigid)",
-          "Not sure"
-        ],
-        "hint": "The maker confirms the exact grade"
-      },
-      {
-        "key": "print",
-        "label": "Print coverage",
-        "type": "choice",
-        "options": [
-          "No print",
-          "Logo only",
-          "Full colour"
-        ]
-      },
-      {
-        "key": "finish",
-        "label": "Finish",
-        "type": "select",
-        "options": [
-          "None",
-          "Matte",
-          "Gloss",
-          "Soft-touch",
-          "Embossing",
-          "Not sure"
-        ]
-      }
-    ],
     "bags": [
       {
         "key": "size",
@@ -498,5 +440,186 @@
   },
   "item_labels": {
     "labels": "What the label goes on"
+  },
+  "types": {
+    "boxes": [
+      {
+        "key": "rigid",
+        "label": "Rigid boxes"
+      },
+      {
+        "key": "corrugated",
+        "label": "Corrugated boxes"
+      },
+      {
+        "key": "monocarton",
+        "label": "Monocarton boxes"
+      }
+    ]
+  },
+  "type_questions": {
+    "boxes": {
+      "rigid": [
+        {
+          "key": "size",
+          "label": "Inside size (with what goes in it)",
+          "type": "dimensions"
+        },
+        {
+          "key": "style",
+          "label": "Box style",
+          "type": "select",
+          "options": [
+            "Lid and base",
+            "Magnetic",
+            "Drawer",
+            "Sleeve",
+            "Not sure"
+          ]
+        },
+        {
+          "key": "board",
+          "label": "Board and wrap",
+          "type": "select",
+          "options": [
+            "Greyboard wrapped in art paper",
+            "Greyboard wrapped in kraft paper",
+            "Greyboard wrapped in textured paper",
+            "Kraft board",
+            "Not sure"
+          ],
+          "hint": "The maker confirms the board grade and weight"
+        },
+        {
+          "key": "print",
+          "label": "Print coverage",
+          "type": "choice",
+          "options": [
+            "No print",
+            "Logo only",
+            "Full colour"
+          ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Matte lamination",
+            "Gloss lamination",
+            "Soft-touch",
+            "Foil stamping",
+            "Embossing",
+            "Not sure"
+          ]
+        }
+      ],
+      "corrugated": [
+        {
+          "key": "size",
+          "label": "Inside size (with what goes in it)",
+          "type": "dimensions"
+        },
+        {
+          "key": "style",
+          "label": "Box style",
+          "type": "select",
+          "options": [
+            "Mailer",
+            "Regular slotted carton",
+            "Die-cut mailer",
+            "Tuck end",
+            "Not sure"
+          ]
+        },
+        {
+          "key": "ply",
+          "label": "Wall strength",
+          "type": "select",
+          "options": [
+            "3-ply (single wall)",
+            "5-ply (double wall)",
+            "Not sure"
+          ],
+          "hint": "3-ply for light goods, 5-ply for heavy or shipping"
+        },
+        {
+          "key": "surface",
+          "label": "Outer surface",
+          "type": "select",
+          "options": [
+            "Kraft (brown)",
+            "White",
+            "Not sure"
+          ]
+        },
+        {
+          "key": "print",
+          "label": "Print coverage",
+          "type": "choice",
+          "options": [
+            "No print",
+            "Logo only",
+            "Full colour"
+          ]
+        }
+      ],
+      "monocarton": [
+        {
+          "key": "size",
+          "label": "Inside size (with what goes in it)",
+          "type": "dimensions"
+        },
+        {
+          "key": "style",
+          "label": "Carton style",
+          "type": "select",
+          "options": [
+            "Tuck end",
+            "Auto-bottom",
+            "Reverse tuck",
+            "Sleeve",
+            "Not sure"
+          ]
+        },
+        {
+          "key": "board",
+          "label": "Board",
+          "type": "select",
+          "options": [
+            "SBS (bleached white)",
+            "FBB (folding boxboard)",
+            "CUK (unbleached kraft)",
+            "Recycled board",
+            "Not sure"
+          ],
+          "hint": "The maker confirms the board grade and weight"
+        },
+        {
+          "key": "print",
+          "label": "Print coverage",
+          "type": "choice",
+          "options": [
+            "No print",
+            "Logo only",
+            "Full colour"
+          ]
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "type": "select",
+          "options": [
+            "None",
+            "Gloss lamination",
+            "Matte lamination",
+            "Spot UV",
+            "Soft-touch",
+            "Not sure"
+          ]
+        }
+      ]
+    }
   }
 }

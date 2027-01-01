@@ -57,10 +57,17 @@ export function fieldHtml(f, values, i = 0, fresh = false) {
 let preloaded = null;
 export const questionsReady = () => preloaded ??= fetch('/shared/project-questions.json').then(r => r.json()).catch(() => ({}));
 questionsReady();                                          // start loading as soon as the page does
-/* the questions for a packaging kind: what goes in it (a list for the kind), how many, then that kind's own; the standard set when it has none */
-export async function fieldsFor(kind) {
-  const all = await questionsReady(), q = all.questions || {}, lists = all.items || {}, labels = all.item_labels || {};
-  const own = q[kind] || q.other;
+/* the box types (and any other types) of each kind, in order: [{key, label}] */
+export const typesOfKind = async kind => ((await questionsReady()).types || {})[kind] || [];
+/* the questions for a packaging kind: what goes in it (a list for the kind), how many, then that kind's own, or the
+   chosen type's own for a kind with types (none until a type is chosen); the standard set when the kind has none */
+export async function fieldsFor(kind, type) {
+  const all = await questionsReady(), q = all.questions || {}, tq = all.type_questions || {}, types = all.types || {};
+  const lists = all.items || {}, labels = all.item_labels || {};
   const item = { key: 'item', label: labels[kind] || 'What goes in it', type: 'select', options: lists[kind] || lists.other || [] };
+  if (types[kind]?.length) return type ? [item, DEFAULT[1], ...(tq[kind]?.[type] || [])].slice(0, 7) : [];
+  const own = q[kind] || q.other;
   return own ? [item, DEFAULT[1], ...own].slice(0, 7) : DEFAULT;
 }
+/* every kind's types, loaded once: { boxes: [{key, label}, ...] } */
+export const formTypes = () => questionsReady().then(a => a.types || {});

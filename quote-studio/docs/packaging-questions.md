@@ -22,6 +22,9 @@ duplicate options.
 
 ## Adding a new packaging kind
 
+If the kind has types, add them under `types` and write each type's questions under `type_questions`. The tests fail
+until every type has its own questions.
+
 1. Add the kind to `web/shared/categories.json` with its types.
 2. Research what a maker needs to quote it. Use at least three sources of different kinds: a supplier's RFQ or quote
    form, a supplier's spec sheet or catalogue, and a packaging guide. Write the source links under "Sources" below.
@@ -35,16 +38,36 @@ duplicate options.
 
 ## Research and the questions it produced
 
-### Boxes (rigid, mailer, shipping, mono carton, die-cut, tray, insert, food)
-Sources: paperindex folding-carton RFQ checklist (board grade, caliper, coating, dieline, quantity); retail-insider
-rigid box guide; corrugated mailer RFQ guides (ecoenclose, vistaprint).
-Decisions:
-- **Inside size** with what goes in it. Makers measure from the contents.
-- **Box style** (Mailer, Tuck end, Lid and base, Magnetic, Drawer, Sleeve, Not sure). Taken from the reference form.
-- **Board or material**: 3-ply and 5-ply corrugated, SBS paperboard, kraft board, greyboard, Not sure. Research says
-  name the grade (SBS, CUK, FBB), not "cartonboard". The maker confirms the exact grade.
-- **Print coverage** (No print, Logo only, Full colour). Print method is left to the maker; colour standard comes later.
-- **Finish** (None, Matte, Gloss, Soft-touch, Embossing, Not sure). From the reference form plus embossing.
+## The tree: packaging, then type, then questions
+
+A kind with types asks for the type first. Boxes have three: **rigid**, **corrugated** and **monocarton**. Each type
+has its own questions, so a buyer only sees the questions for what they chose. The types and their questions live in
+`web/shared/project-questions.json` under `types` and `type_questions`. Kinds without types use `questions`.
+
+The type keys are separate from `categories.json`, which the manufacturers page uses to filter makers, so changing a
+form type does not change how makers are listed.
+
+### Boxes: rigid
+Sources: retail-insider rigid box guide; paperindex folding-carton RFQ checklist (board grade, coating, dieline).
+- Inside size with what goes in it.
+- Box style: lid and base, magnetic, drawer, sleeve.
+- Board and wrap: greyboard wrapped in art, kraft or textured paper, or kraft board. The maker confirms the grade.
+- Print coverage and finish (matte, gloss, soft-touch, foil stamping, embossing).
+
+### Boxes: corrugated
+Sources: corrugated mailer RFQ guides (ecoenclose, vistaprint); Regular Slotted Carton and mailer descriptions.
+- Inside size with what goes in it.
+- Box style: mailer, regular slotted carton, die-cut mailer, tuck end.
+- Wall strength: 3-ply (single wall) for light goods, 5-ply (double wall) for heavy or shipping.
+- Outer surface: kraft or white. Print coverage.
+
+### Boxes: monocarton
+Sources: paperindex folding-carton RFQ checklist (name the grade: SBS, CUK, FBB; coating and barrier); Amcor and
+folding carton specs.
+- Inside size with what goes in it.
+- Carton style: tuck end, auto-bottom, reverse tuck, sleeve.
+- Board: SBS (bleached white), FBB, CUK (unbleached kraft), recycled board. The maker confirms grade and weight.
+- Print coverage and finish (gloss or matte lamination, spot UV, soft-touch).
 
 ### Paper bags
 Sources: paperindex paper-bag RFQ sample (size, gsm, handle, gusset, print, finish); DNPackaging and Custom Box Makers

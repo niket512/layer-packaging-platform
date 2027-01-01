@@ -6,7 +6,7 @@ import { esc } from '/shared/util.js';
 import { drawBox } from '/shared/boxart.js';
 import { $, fmt, loadCatalog, readFiles, readText, rankBrief, understandText, PRINTS, USED, UNITS, EXTRAS, FEATURES } from '/find/model.js';
 import { getFiles, setFiles, fitProblem } from './project-files.js';
-import { fieldHtml, answered, valueText, fieldsFor, requiredDone } from './fields.js';
+import { fieldHtml, answered, valueText, fieldsFor, requiredDone, typesOfKind } from './fields.js';
 import { categories, categoryOf } from '/shared/categories.js';
 import { typesFor, loadMakers, findMakers, maker, recordContact, every } from '/find/directory.js';
 import { share, shared } from '/find/share.js';
@@ -713,7 +713,7 @@ const categoryKey = id => (CATS.length && categoryOf(maker(id), CATS)?.key) || '
 const quoteAnswered = () => quote.fields.length > 0 && requiredDone(quote.fields, quote.values);   // what goes in it, and how many
 const pickedProject = () => projects.find(p => p.id === chosenProj) || null;
 /* a saved project's questions and answers go into the form, so they can be read or changed there */
-const fillFrom = p => { if (p) quote = { ...quote, kind: p.kind, fields: p.fields, values: { ...p.values } }; };
+const fillFrom = p => { if (p) quote = { ...quote, kind: p.kind, type: p.type || null, fields: p.fields, values: { ...p.values } }; };
 /* what the search already read from the message goes into the form: quantity, size, print and box type. An answer typed
    in the form is kept; what goes in it is not in the search, so it stays for the buyer to write */
 const norm = s => String(s).toLowerCase().replace('color', 'colour');
@@ -748,9 +748,13 @@ function footer(url) {
   return `<button type="button" class="btn" data-act="send" ${ok ? '' : 'disabled'}>${WA_ICON}${sending ? 'Adding your details…' : 'Save and share on WhatsApp'}</button>`
     + (ok || sending ? '' : '<p class="small muted">Choose a saved project, or answer what goes in it and how many.</p>');
 }
+/* a box kind the maker was searched for is its form type: rigid, corrugated, or carton = monocarton */
+const BOX_TYPE = { rigid: 'rigid', corrugated: 'corrugated', carton: 'monocarton' };
+/* the type step: the buyer taps a type, and its questions come in (a kind with types needs one) */
+const typeRowOf = () => !quote.types?.length ? '' : `<div class="pj-field"><span class="pj-label">Type <abbr class="pj-req" title="Required">*</abbr></span><div class="seg">${quote.types.map(t => `<button type="button" aria-pressed="${quote.type === t.key}" data-qtype="${esc(t.key)}">${esc(t.label)}</button>`).join('')}</div>${quote.type ? '' : '<p class="pj-note">Choose a type to see its questions.</p>'}</div>`;
 const quoteBody = () => !quote.loaded
   ? `<p class="pj-note">Writing the questions…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`
-  : `<div class="asked"><p class="pj-note">Manufacturers reply faster to a well-written specification. Give the details below as clearly as you can.</p>${quote.fields.map((f, i) => fieldHtml(f, quote.values, i)).join('')}
+  : `<div class="asked">${typeRowOf()}<p class="pj-note">Manufacturers reply faster to a well-written specification. Give the details below as clearly as you can.</p>${quote.fields.map((f, i) => fieldHtml(f, quote.values, i)).join('')}
       <label class="file-add"><input type="file" data-quote-files multiple accept="application/pdf,image/*,video/*"><b>+ Add a design or picture</b><span>Drop here or choose. Up to 4 files, 18 MB each.</span></label>
       ${files.length ? `<ul class="file-list">${files.map((f, i) => `<li><span>${esc(f.name)}</span><button type="button" data-act="dropQuoteFile" data-v="${i}" aria-label="Remove ${esc(f.name)}">×</button></li>`).join('')}</ul>` : ''}
       </div>`;
@@ -764,8 +768,9 @@ function sheet() {
 }
 const $sheet = () => $('need');
 $sheet().addEventListener('click', e => {
-  const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]'), m = e.target.closest('[data-multi]');
+  const c = e.target.closest('[data-choice]'), u = e.target.closest('[data-unit]'), m = e.target.closest('[data-multi]'), ty = e.target.closest('[data-qtype]');
   if (c) { newAnswer(); quote.values[c.dataset.choice] = c.dataset.v; sheet(); }
+  else if (ty) { newAnswer(); quote = { ...quote, type: ty.dataset.qtype, fields: [], loaded: false }; loadQuote(quote.kind, who); sheet(); }
   else if (m) { newAnswer(); const cur = Array.isArray(quote.values[m.dataset.multi]) ? quote.values[m.dataset.multi] : []; const v = m.dataset.v; quote.values[m.dataset.multi] = cur.includes(v) ? cur.filter(x => x !== v) : [...cur, v]; sheet(); }
   else if (u) { newAnswer(); const cur = quote.values[u.dataset.unit] || { dims: ['', '', ''] }; quote.values[u.dataset.unit] = { dims: cur.dims, unit: u.dataset.v }; sheet(); }
 });
@@ -803,17 +808,27 @@ function redraw() {
 /* typed fields only update the button and what's still needed, so the field being typed in stays */
 const typed = () => { keep(); point(); $('need').querySelector('.ask-f').innerHTML = footer(); };
 
+/* the questions for the maker's category; for a kind with types, the type: the buyer's tap, else a saved project's, else the box kind searched for */
+async function loadQuote(kind, id) {
+  const types = await typesOfKind(kind), saved = pickedProject();
+  const want = [quote.type, saved?.type, BOX_TYPE[need.made]].find(t => t && types.some(x => x.key === t)) || null;
+  const fields = types.length && !want ? [] : await fieldsFor(kind, want);
+  if (quote.kind !== kind) return;                                            // another category was chosen meanwhile
+  const useSaved = !!saved && (saved.type || null) === want;
+  quote = { ...quote, types, type: want, fields: useSaved ? saved.fields : fields, loaded: true };
+  seedForm(); if (who === id && $('need').open) sheet();
+}
 function ask(id) {
   who = id; sending = false; pointing = false; went = false;
   // a new quote is the default; a saved project is one tap away, with the newest chosen when it is opened
   const kind = categoryKey(id);
-  if (quote.kind !== kind) quote = { kind, fields: [], values: {}, loaded: false };   // another category: its own questions
+  if (quote.kind !== kind) quote = { kind, types: [], type: null, fields: [], values: {}, loaded: false };   // another category: its own questions
   chosenProj = projects[0]?.id || null; chosenFiles = [];
   if (chosenProj) getFiles(chosenProj).then(list => { chosenFiles = list; });
   fillFrom(pickedProject()); seedForm();
   if ($('profile').open) $('profile').close();
   sheet(); $('need').showModal();
-  if (!quote.loaded) fieldsFor(kind).then(fields => { if (quote.kind !== kind) return; quote = { ...quote, fields: pickedProject()?.fields || fields, loaded: true }; seedForm(); if (who === id && $('need').open) sheet(); });
+  if (!quote.loaded) loadQuote(kind, id);
 }
 
 /* for the admin page: what was still unanswered when WhatsApp didn't open. The question's name only, never an answer */
@@ -826,7 +841,7 @@ function leftPanel() {
 
 /* ---------- the message ---------- */
 /* the new quote's answers, as the message's lines */
-const quoteRows = () => quote.fields.map(f => [f.label, valueText(f, quote.values[f.key])]).filter(([, v]) => v).slice(0, 20);
+const quoteRows = () => [...(quote.type ? [['Type', quote.types.find(t => t.key === quote.type)?.label]] : []), ...quote.fields.map(f => [f.label, valueText(f, quote.values[f.key])])].filter(([, v]) => v).slice(0, 20);
 /* a saved project's answers, as the message's lines: the same words the project page shows */
 function projectRows() {
   const rows = projects.filter(p => p.id === chosenProj).flatMap(p => [['Saved project', p.title],

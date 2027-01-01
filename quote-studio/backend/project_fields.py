@@ -28,6 +28,10 @@ QTY = {"key": "qty", "label": "How many", "type": "number", "unit": "pieces"}
 
 
 ITEM_LABELS = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8")).get("item_labels", {})
+# a kind with types (boxes: rigid, corrugated, monocarton) asks its questions per type; the buyer picks the type first
+_QDATA = json.loads((WEB / "project-questions.json").read_text(encoding="utf-8"))
+TYPES = _QDATA.get("types", {})
+TYPE_QUESTIONS = _QDATA.get("type_questions", {})
 
 
 def required_for(kind):
@@ -40,9 +44,14 @@ REQUIRED = required_for("other")
 DEFAULT = REQUIRED + [dict(f) for f in QUESTIONS["other"]]
 
 
-def questions_for(kind):
-    """The full list for a kind: the two required questions, then that kind's own questions."""
-    return required_for(kind) + [dict(f) for f in QUESTIONS.get(kind, QUESTIONS["other"])][:MAX_FIELDS - 2]
+def questions_for(kind, type_key=None):
+    """The full list for a kind: the two required questions, then that kind's own questions (for a kind with types,
+    the questions of the chosen type)."""
+    if TYPES.get(kind):
+        own = TYPE_QUESTIONS.get(kind, {}).get(type_key, [])
+    else:
+        own = QUESTIONS.get(kind, QUESTIONS["other"])
+    return required_for(kind) + [dict(f) for f in own][:MAX_FIELDS - 2]
 
 
 def fields_route(_, body, H):
@@ -50,7 +59,11 @@ def fields_route(_, body, H):
     kind = str(body.get("kind") or "").strip().lower()
     if kind not in CATEGORY_LABEL:
         raise H.ApiError(400, "Choose a packaging type")
-    return {"fields": questions_for(kind), "source": "preloaded"}
+    type_key = str(body.get("type") or "").strip().lower() or None
+    if TYPES.get(kind):
+        if type_key not in {t["key"] for t in TYPES[kind]}:
+            raise H.ApiError(400, "Choose a type")
+    return {"fields": questions_for(kind, type_key), "types": TYPES.get(kind, []), "source": "preloaded"}
 
 
 ROUTES.append(("POST", r"/api/project/fields", fields_route))

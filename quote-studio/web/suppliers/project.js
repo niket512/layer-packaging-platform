@@ -1,7 +1,7 @@
 /* The project page (/project/): pick the packaging, answer its questions (the AI writes them, /api/project/fields),
    add any files, and save the project on this device. Saved projects can be sent from a maker's WhatsApp sheet. */
 import { getFiles, setFiles, fitProblem, MAX_FILES } from './project-files.js';
-import { DEFAULT, esc, answered, fieldHtml, fieldsFor, isRequired, requiredDone } from './fields.js';
+import { DEFAULT, esc, answered, fieldHtml, fieldsFor, formTypes, isRequired, requiredDone } from './fields.js';
 import { categories } from '/shared/categories.js';
 
 let KINDS = [];                                                                       // the categories, from categories.json
@@ -26,7 +26,9 @@ function fromSaved(p) {
   };
   return { ...p, fields: DEFAULT, values: v };
 }
-const blank = () => ({ id: null, kind: null, other: '', fields: [], values: {} });
+const blank = () => ({ id: null, kind: null, type: null, other: '', fields: [], values: {} });
+let TYPES = {};                                      // each kind's types: { boxes: [{key, label}, ...] }
+const typeName = p => (TYPES[p.kind] || []).find(t => t.key === p.type)?.label || '';
 
 let projects = read();
 let proj = blank();
@@ -36,17 +38,25 @@ const current = () => (proj.id ? files : pending);
 let saved = false;                                   // the open project is saved and has no changes since
 
 const kindName = p => p.kind === 'other' ? (p.other || '').trim() : (KINDS.find(([k]) => k === p.kind)?.[1] || '');
+const needsType = p => !!(TYPES[p.kind] || []).length;
 function titleOf(p) {
   const first = p.fields.find(f => f.type === 'text' && String(p.values[f.key] || '').trim())
     || p.fields.find(f => f.type === 'choice' && p.values[f.key]);                 // no words typed: the first option picked
   const item = first ? String(p.values[first.key]).trim() : '';
   const qty = p.fields.find(f => f.type === 'number' && +p.values[f.key] > 0);
-  return [kindName(p), item, qty ? `${(+p.values[qty.key]).toLocaleString('en-IN')} pcs` : ''].filter(Boolean).join(' · ') || 'Project';
+  return [kindName(p), typeName(p), item, qty ? `${(+p.values[qty.key]).toLocaleString('en-IN')} pcs` : ''].filter(Boolean).join(' · ') || 'Project';
 }
-const ready = () => !!proj.kind && (proj.kind !== 'other' || !!proj.other.trim()) && proj.fields.length > 0 && requiredDone(proj.fields, proj.values);
+const ready = () => !!proj.kind && (proj.kind !== 'other' || !!proj.other.trim()) && (!needsType(proj) || !!proj.type) && proj.fields.length > 0 && requiredDone(proj.fields, proj.values);
 function renderKinds() {
   $('kinds').innerHTML = KINDS.map(([k, label]) => `<button type="button" aria-pressed="${proj.kind === k}" data-kind="${k}">${esc(label)}</button>`).join('');
   $('otherWrap').hidden = proj.kind !== 'other';
+  renderTypes();
+}
+/* a kind with types (boxes) shows its types under the packaging: tap one, then its questions appear */
+function renderTypes() {
+  const list = TYPES[proj.kind] || [];
+  $('types').hidden = !list.length;
+  $('types').innerHTML = list.map(t => `<button type="button" aria-pressed="${proj.type === t.key}" data-ptype="${esc(t.key)}">${esc(t.label)}</button>`).join('');
 }
 function renderFields(message, fresh = false) {
   if (message) { $('fields').innerHTML = `<p class="pj-note">${esc(message)}</p>`; return; }
@@ -114,10 +124,16 @@ async function loadFields() {
     changed();
     return;
   }
+  if (needsType(proj) && !proj.type) {
+    proj.fields = [];
+    renderFields('Choose a type above to see its questions.');
+    changed();
+    return;
+  }
   const mine = ++reqId;
   const name = proj.kind === 'other' ? proj.other.trim() : (KINDS.find(([k]) => k === proj.kind) || [, 'this packaging'])[1].toLowerCase();
   $('fields').innerHTML = `<p class="pj-note">Writing the questions for ${esc(name)}…</p><div class="pj-skel" aria-hidden="true"><i></i><i></i><i></i></div>`;
-  const fields = await fieldsFor(proj.kind, proj.other);
+  const fields = await fieldsFor(proj.kind, proj.type);
   if (mine !== reqId) return;                                             // a newer choice has been made since
   proj.fields = fields;
   renderFields(undefined, true);
@@ -132,8 +148,15 @@ function setDim(key, i, value) {
 
 $('kinds').addEventListener('click', e => {
   const b = e.target.closest('[data-kind]'); if (!b) return;
+  if (proj.kind !== b.dataset.kind) proj.type = null;
   proj.kind = b.dataset.kind;
   renderKinds();
+  loadFields();
+});
+$('types').addEventListener('click', e => {
+  const t = e.target.closest('[data-ptype]'); if (!t) return;
+  proj.type = t.dataset.ptype;
+  renderTypes();
   loadFields();
 });
 $('other').addEventListener('change', () => { proj.other = $('other').value; loadFields(); });
@@ -160,7 +183,7 @@ $('fields').addEventListener('input', e => {
 $('save').addEventListener('click', async () => {
   if (!ready()) return;
   const isNew = !proj.id;
-  const rec = { id: proj.id || String(Date.now()), kind: proj.kind, other: proj.other.trim(), fields: proj.fields,
+  const rec = { id: proj.id || String(Date.now()), kind: proj.kind, type: proj.type || null, other: proj.other.trim(), fields: proj.fields,
     values: proj.values, at: Date.now() };
   if (isNew) { files = pending; pending = []; await setFiles(rec.id, files).catch(() => {}); }
   rec.files = files.length;
@@ -174,6 +197,7 @@ $('save').addEventListener('click', async () => {
 });
 
 KINDS = (await categories()).map(c => [c.key, c.label]);
+TYPES = await formTypes();
 const id = new URLSearchParams(location.search).get('id');
 const found = id && projects.find(p => p.id === id);
 if (found) proj = fromSaved(found);
