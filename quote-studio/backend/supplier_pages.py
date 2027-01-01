@@ -10,16 +10,18 @@ GET /suppliers/<type>/                /suppliers/mailer-boxes/         (box type
 GET /suppliers/<type>-<city>/         /suppliers/rigid-boxes-mumbai/   (type in city, with enough makers)
 GET /suppliers/makers/<slug>/         one page per maker; the slug is the finder's own (?maker=<slug>)
 hub_html()                            /suppliers/ itself: the same finder, with a plain directory under it
+filter_html()                         /manufacturers/: the filter page, with its count, first cards and page links in the HTML
 
 Only what the maker's own website and our research say is shown. A maker page is indexed only when its About text has
 real length; the others keep their link but stay out of search. Phone numbers are not printed: the WhatsApp button
 carries the business number, as the finder does.
 """
+import hashlib
 import html
 import json
 import re
 import unicodedata
-from datetime import datetime, timezone
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
@@ -37,8 +39,22 @@ def site_for(host):
 
 def hub_of(site):
     return f"{site}/" if site == MANLINK else f"{site}/suppliers/"
+
+
 MIN_LISTED = 3      # a landing page is made only when it lists at least this many makers
 MIN_ABOUT = 80      # characters of About a maker page needs before search may index it
+TITLE_MAX = 60      # a <title> stays within this; the "· Manlink" suffix is dropped when the whole would not fit
+DESC_MAX = 155      # a maker's description: whole sentences, kept inside this length
+STD_CERT = re.compile(r"\b(ISO|FSC|FSSAI|BRC|SEDEX|BIS|GMP|FDA|REACH|Halal)\b", re.IGNORECASE)
+NOT_STATED = re.compile(r"claimed|not named|no certificate", re.IGNORECASE)   # a listing's own words for "no proof"
+TRACKING = re.compile(r"utm_[a-z_]+|gclid|fbclid|msclkid")
+# the settings the filter page writes into its address (web/manufacturers/app.js readUrl and syncUrl)
+FILTER_KEYS = {"city", "type", "cert", "staff", "order", "rating", "q", "sort"}
+FILTER_SORTS = {"rating", "moq", "name"}
+CITY_NAMES = {"Bengaluru", "Mumbai", "Delhi NCR"}
+# the link style of the directory under the finder: the site's chips, which these pages do not load
+CHIP = ("display:inline-block;padding:5px 11px;border:1px solid #E2DAC0;border-radius:999px;background:#fff;"
+        "color:#141A17;text-decoration:none;font:13px/1.4 'Instrument Sans',system-ui,sans-serif")                    # ad tags: the filter page ignores them
 
 # the city names as the data writes them: slug -> (name in the data, label for titles)
 CITIES = {
@@ -59,7 +75,21 @@ TYPES = {
     "inserts": ("box-inserts", "Box inserts"),
     "paper_tube": ("paper-tubes", "Paper tubes"),
 }
+TYPE_URLS = {slug for slug, _ in TYPES.values()}
 CAP_FAMILY = {"corrugated": "Corrugated", "mono_carton": "Mono carton", "rigid": "Rigid", "pouch": "Pouches", "all": "Also"}
+# the directory's own words about itself (the block under the finder on /suppliers/)
+ABOUT = [
+    "Manlink lists box manufacturers in Bengaluru, Mumbai and Delhi NCR. Each listing shows what the maker says it makes, "
+    "its minimum order where one is stated, the standard certificates it names and where it is based.",
+    "A maker is listed from its own website and public listings. Where a maker does not state a minimum order or a "
+    "certificate, that field is left empty rather than guessed. A listing is not a certificate, so confirm prices, "
+    "lead times and details with the maker before you order.",
+    "Use a maker's WhatsApp button, where one is shown, to message it directly. Say which box you need, with its size, "
+    "quantity and finish, and ask for a price and a lead time. A maker appears under each box type it names, and a city "
+    "has a page for a box type only when it has at least three makers for it.",
+    "Each count is the number of makers listed in a city, and how many of those list at least one box type. This "
+    "directory covers these three metro areas only. It does not list makers elsewhere in India.",
+]
 CSS = """
 *{box-sizing:border-box}body{margin:0;font:16px/1.55 "Schibsted Grotesk",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
 color:#f2f2f4;background:#141416;-webkit-font-smoothing:antialiased}
@@ -111,11 +141,81 @@ def _paragraphs(text):
     return [p.strip() for p in re.split(r"\s*\|\s*", text) if p.strip()][:4]
 
 
-def _first_sentence(text, limit=155):
-    flat = " ".join(text.split())
-    if len(flat) <= limit:
-        return flat
-    return flat[:limit].rsplit(" ", 1)[0].rstrip(",;:") + "…"
+def _clean(text):
+    """One line of plain text: no joins or line breaks from the listing."""
+    return " ".join(str(text).replace("|", " ").split())
+
+
+def _cut(text, limit):
+    """At most `limit` characters, cut at a word boundary and never inside a bracket."""
+    text = _clean(text)
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    if " " in cut:
+        cut = cut.rsplit(" ", 1)[0]
+    if cut.count("(") > cut.count(")"):
+        cut = cut[:cut.rfind("(")]
+    return cut.rstrip(" ,;:&-(")
+
+
+def _page_title(core):
+    """The <title>: the page's own title, with '· Manlink' after it when the whole fits in TITLE_MAX characters."""
+    full = f"{core} · Manlink"
+    return full if len(full) <= TITLE_MAX else core
+
+
+def _profile_core(name, city):
+    """A maker's own title: its name, then the box-maker line with its city. The name is shortened, never the city."""
+    tail = f" · Box manufacturer, {city}"
+    return _cut(name, TITLE_MAX - len(tail)) + tail
+
+
+def _boxes(m):
+    """Whether the listing names at least one box type. This is the one count every page uses: the finder, the filter
+    page, the city and type pages and the homepage."""
+    return any(t in (m.get("types") or {}) for t in TYPES)
+
+
+def _std_certs(m):
+    """The standard certificates the listing states, as short names. A line such as "ISO 9001:2015 (claimed)" is left
+    out: a description must not turn a claim into a certificate."""
+    d = m.get("details") if isinstance(m.get("details"), dict) else {}
+    out = []
+    for c in (d.get("certs") or m.get("certs") or []):
+        text = _clean(c)
+        hit = STD_CERT.search(text)
+        if not hit or NOT_STATED.search(text):
+            continue
+        name = re.sub(r"\s*\([^)]*\)?", "", text).strip()          # "(site)" and an unclosed "(site" are notes, not the name
+        if len(name) > 24:
+            name = hit.group(1)
+        if name not in out:
+            out.append(name)
+    return out
+
+
+def _maker_desc(m):
+    """The search description, from the listing's own fields: whole sentences, none cut, each added only while the whole
+    fits in DESC_MAX. The About prose is not used, because it cannot be cut cleanly."""
+    name = _clean(m["name"])
+    opener = f"{name} is a box maker in {m['city']}." if len(name) <= 90 else f"Box maker in {m['city']}."
+    parts = [opener]
+    types = [TYPES[k][1].lower() for k in m["_types"]]
+    if types:
+        parts.append("Makes " + ", ".join(types[:3]) + (" and more" if len(types) > 3 else "") + ".")
+    moq = _moq(m)
+    if moq:
+        parts.append(f"Minimum order {moq:,} pieces.")
+    certs = _std_certs(m)
+    if certs:
+        parts.append("Certificates: " + ", ".join(certs[:3]) + ".")
+    parts.append("Box types, minimum order and certificates on Manlink.")
+    out = parts[0]
+    for part in parts[1:]:
+        if len(out) + 1 + len(part) <= DESC_MAX:
+            out += " " + part
+    return out
 
 
 def _cap_label(key):
@@ -147,6 +247,10 @@ def _load():
         m["_indexable"] = len(m["_about"]) >= MIN_ABOUT
         m["_types"] = [k for k in TYPES if _makes(m, k)]
         m["_city"] = next(c for c, (data, _) in CITIES.items() if data == m["city"])
+        m["_boxes"] = _boxes(m)
+    names = Counter(m["name"].strip().lower() for m in makers)
+    for m in makers:
+        m["_dupe"] = names[m["name"].strip().lower()] > 1       # the same name twice: its heading gets the city
     by_city = {c: [m for m in makers if m["_city"] == c] for c in CITIES}
     landing = {}                                    # URL slug -> {kind, city?, type?, makers}
     for c in CITIES:
@@ -173,15 +277,18 @@ def _landing_copy(spec):
     n = len(spec["makers"])
     if spec["kind"] == "city":
         city = _city_label(spec["city"])
-        return (f"Box manufacturers in {city}", f"Box makers in {city}: {n} listed with what they make, minimum orders "
-                f"and certificates. Message any of them on WhatsApp free.", f"Box manufacturers in {city}",
-                f"{n} makers in {city} list their box work on their own websites. Open a profile to see what they make, "
-                f"their minimum order and certificates, then message them on WhatsApp.",
+        k = sum(1 for m in spec["makers"] if m["_boxes"])          # the same count as the hub and the filter page
+        return (f"Box manufacturers in {city}", f"Box makers in {city}: {n} listed, {k} list a box type. Compare them on "
+                f"what they make, minimum order and certificates. Free to message.", f"Box manufacturers in {city}",
+                f"{n} makers are listed in {city}, and {k} list at least one box type. Open a profile to see what each makes, "
+                f"its minimum order and certificates, then message it on WhatsApp.",
                 [("Box makers", "/suppliers/"), (city, None)])
     label = TYPES[spec["type"]][1]
     if spec["kind"] == "type":
         where = "Bengaluru, Mumbai and Delhi NCR"
-        return (f"{label} manufacturers in {where}", f"{n} makers of {label.lower()} in {where}. Compare their capabilities, "
+        short = f"{label} manufacturers in Bengaluru, Mumbai, Delhi NCR"
+        short = short if len(short) <= TITLE_MAX else f"{label} makers in Bengaluru, Mumbai, Delhi NCR"
+        return (short, f"{n} makers of {label.lower()} in {where}. Compare their capabilities, "
                 f"minimum orders and certificates, then message them on WhatsApp free.", f"{label} manufacturers in {where}",
                 f"{n} makers list {label.lower()} in Bengaluru, Mumbai or Delhi NCR. Open a profile to see what each one "
                 f"makes, then message the ones that fit your box.",
@@ -241,11 +348,11 @@ def _shell(title, desc, body, canonical, robots, ld):
     return (
         "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n"
         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n"
-        f"<title>{_esc(title)} · Manlink</title>\n"
+        f"<title>{_esc(_page_title(title))}</title>\n"
         f"<meta name=\"description\" content=\"{_esc(desc)}\">\n"
         f"<meta name=\"robots\" content=\"{robots}\">\n"
         f"<link rel=\"canonical\" href=\"{_esc(canonical)}\">\n"
-        f"<meta property=\"og:title\" content=\"{_esc(title)}\">\n"
+        f"<meta property=\"og:title\" content=\"{_esc(_page_title(title))}\">\n"
         f"<meta property=\"og:description\" content=\"{_esc(desc)}\">\n"
         f"<meta property=\"og:url\" content=\"{_esc(canonical)}\">\n"
         "<meta property=\"og:type\" content=\"website\">\n"
@@ -299,9 +406,8 @@ def _maker_page(m, site=SITE):
     certs = [c for c in (d.get("certs") or m.get("certs") or []) if isinstance(c, str)][:10]
     products = [p for p in (d.get("products") or []) if isinstance(p, str)][:12]
     services = [s for s in (d.get("services") or []) if isinstance(s, str)][:10]
-    title = f"{m['name']} · Box manufacturer in {m['city']}"
-    desc = (_first_sentence(m["_about"]) if m["_about"] else
-            f"{m['name']}, box maker in {m['city']}. Box types, minimum order and certificates on Manlink.")
+    title = _profile_core(m["name"], m["city"])
+    desc = _maker_desc(m)
     facts = [("Based in", ", ".join(x for x in [m.get("area"), m["city"]] if x))]
     if m.get("since"):
         facts.append(("Since", str(m["since"])))
@@ -311,7 +417,7 @@ def _maker_page(m, site=SITE):
     buttons = []
     if m.get("whatsapp"):
         buttons.append(f"<a class=\"btn go\" href=\"https://wa.me/91{_esc(m['whatsapp'])}\" rel=\"noopener\">Message on WhatsApp</a>")
-    buttons.append(f"<a class=\"btn\" href=\"/suppliers/?maker={_esc(m['_slug'])}\">Open in the finder</a>")
+    buttons.append(f"<a class=\"btn\" href=\"{_esc(city_url)}\">All makers in {_esc(m['city'])}</a>")
     if website.startswith("http"):
         buttons.append(f"<a class=\"btn\" href=\"{_esc(website)}\" rel=\"nofollow noopener\">Website</a>")
     about = "".join(f"<p>{_esc(p)}</p>" for p in _paragraphs(m["_about"]))
@@ -323,18 +429,18 @@ def _maker_page(m, site=SITE):
         ("Services", _chips(services) if services else ""),
         ("Certifications", _chips(certs) if certs else ""),
     ]
+    heading = f"{m['name']}, {m['city']}" if m["_dupe"] else m["name"]      # the same name twice: the city tells them apart
     body = [
         _crumb_html([("Box makers", "/suppliers/"), (m["city"], city_url), (m["name"], None)]),
-        f"<h1>{_esc(m['name'])}</h1>",
+        f"<h1>{_esc(heading)}</h1>",
         "<dl class=\"facts\">" + "".join(f"<dt>{_esc(k)}</dt><dd>{_esc(v)}</dd>" for k, v in facts) + "</dl>",
         f"<div class=\"btns\">{''.join(buttons)}</div>",
     ]
     body += [f"<h2>{h}</h2>{inner}" for h, inner in sections if inner]
-    alike = [o for o in _load()["by_city"][m["_city"]]
-             if o is not m and set(o["_types"]) & set(m["_types"])][:6]
-    if alike:
+    others = _others(m)
+    if others:
         body.append("<h2>Other makers in " + _esc(m["city"]) + "</h2><ol class=\"list\">"
-                    + "".join(_maker_li(o) for o in alike) + "</ol>")
+                    + "".join(_maker_li(o) for o in others) + "</ol>")
     body.append("<p class=\"note\">Details come from the maker's own website and Manlink's research. Ask the maker to "
                 "confirm them, and their price and lead time, before you order.</p>")
     address = {"@type": "PostalAddress", "addressLocality": m["city"], "addressCountry": "IN"}
@@ -357,6 +463,14 @@ def _maker_page(m, site=SITE):
     return 200, _shell(title, desc, "".join(body), canonical, robots, ld), robots
 
 
+def _others(m, limit=5):
+    """Up to `limit` other makers in the same city that search may index. The order differs from one profile to the next
+    (a hash of the two addresses), so the links spread over the profiles instead of repeating the same few."""
+    rows = [o for o in _load()["by_city"][m["_city"]] if o is not m and o["_indexable"]]
+    rows.sort(key=lambda o: hashlib.sha1(f"{m['_slug']}|{o['_slug']}".encode()).hexdigest())
+    return rows[:limit]
+
+
 def page(path, site=SITE):
     """(status, html, robots) for a /suppliers/ search page, or None when the path is not one of them."""
     m = re.fullmatch(r"/suppliers/makers/([a-z0-9-]+)/?", path)
@@ -370,14 +484,28 @@ def page(path, site=SITE):
     return None
 
 
+def has_page(path):
+    """True for a city, box-type or maker address written without its closing slash, when that page exists (M4)."""
+    m = re.fullmatch(r"/suppliers/(makers/)?([a-z0-9-]+)", path)
+    if not m:
+        return False
+    return m.group(2) in (_load()["by_slug"] if m.group(1) else _load()["landing"])
+
+
+def known_maker(raw):
+    """The maker slug a finder link names, when the directory lists that maker; otherwise None (H2)."""
+    slug = str(raw).strip().lower()
+    return slug if slug in _load()["by_slug"] else None
+
+
 def sitemap(site=SITE):
-    """The XML sitemap: the hub, every landing page, and every maker page search may index."""
+    """The XML sitemap: the hub, every landing page, and every maker page search may index. No lastmod: the file's
+    modified time is not a real change date, and the site's rules rule out invented dates (M7)."""
     data = _load()
-    lastmod = datetime.fromtimestamp(DATA.stat().st_mtime, timezone.utc).strftime("%Y-%m-%d")
     urls = [hub_of(site)]
     urls += [f"{site}/suppliers/{slug}/" for slug in data["landing"]]
     urls += [f"{site}/suppliers/makers/{m['_slug']}/" for m in data["makers"] if m["_indexable"]]
-    rows = "".join(f"  <url><loc>{_esc(u)}</loc><lastmod>{lastmod}</lastmod></url>\n" for u in urls)
+    rows = "".join(f"  <url><loc>{_esc(u)}</loc></url>\n" for u in urls)
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows + "</urlset>\n")
 
@@ -399,19 +527,51 @@ def robots(site=SITE):
     return ROBOTS.replace(f"Sitemap: {SITE}/sitemap.xml", f"Sitemap: {site}/sitemap.xml")
 
 
+def _landing_groups(data):
+    """The pages that exist, grouped for a reader: (heading, [(label, URL slug)]) for the cities, the box types, and each
+    box type in each city."""
+    land = data["landing"]
+    cities = [(_city_label(c), c) for c in CITIES if c in land]
+    types = [(TYPES[t][1], TYPES[t][0]) for t in TYPES if TYPES[t][0] in land]
+    combos = [(f"{TYPES[t][1]} in {_city_label(c)}", f"{TYPES[t][0]}-{c}")
+              for c in CITIES for t in TYPES if f"{TYPES[t][0]}-{c}" in land]
+    return [("Makers by city", cities), ("Makers by box type", types), ("Makers by box type and city", combos)]
+
+
+def _nav_links(links):
+    return "".join(f'<li><a class="chip" href="/suppliers/{_esc(s)}/" style="{CHIP}">{_esc(name)}</a></li>' for name, s in links)
+
+
+def _group_nav(groups, label, style):
+    body = "".join(f'<h2 style="font-size:16px;color:#141A17;margin:18px 0 8px">{_esc(h)}</h2>'
+                   f'<ul class="chips" style="display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0">{_nav_links(links)}</ul>'
+                   for h, links in groups if links)
+    return f'<nav class="seo-dir" aria-label="{_esc(label)}" style="{style}">{body}</nav>'
+
+
+def _directory_html(data):
+    """The block under the finder on /suppliers/: what the directory is, then its city and box-type pages."""
+    font = "font:14px/1.5 'Instrument Sans',system-ui,sans-serif;color:#47524D"
+    about = "".join(f"<p>{_esc(p)}</p>" for p in ABOUT)
+    intro = (f'<section class="seo-dir" aria-label="About this directory" style="max-width:880px;margin:0 auto;'
+             f'padding:8px 20px 0;{font}">'
+             '<h2 style="font-size:16px;color:#141A17;margin:18px 0 8px">About this directory</h2>' + about + "</section>")
+    return intro + _group_nav(_landing_groups(data)[:2], "Browse makers",
+                              f"max-width:880px;margin:0 auto;padding:8px 20px 40px;{font}")
+
+
 def hub_html(text, site=SITE):
     """/suppliers/ itself: the finder stays as it is. Its head gets the search description and canonical, and under the
     finder a plain directory of the city and box-type pages, so a crawler can walk from the hub to each of them."""
     data = _load()
-    # the same count the finder shows (app.js fitting('all')): any box type listed, stated or likely
-    total = sum(1 for m in data["makers"] if any(t in m["types"] for t in TYPES))
+    total = sum(1 for m in data["makers"] if m["_boxes"])          # the one count: makers that list a box type
     text = text.replace('data-count="all"></span>', f'data-count="all">{total}</span>', 1)     # the count, before any script runs
-    desc = (f"{total} box makers in Bengaluru, Mumbai and Delhi NCR: compare what each makes, minimum orders and "
-            f"certificates. Free for brands, no commission.")
+    desc = (f"Packaging manufacturers in Bengaluru, Mumbai and Delhi NCR. {total} of {len(data['makers'])} listed makers list a "
+            "packaging type. Compare minimum orders and certificates.")
     head = (f'<meta name="description" content="{_esc(desc)}">\n'
             '<meta name="robots" content="index,follow">\n'
             f'<link rel="canonical" href="{hub_of(site)}">\n'
-            '<meta property="og:title" content="Box manufacturers in Bengaluru, Mumbai and Delhi NCR · Manlink">\n'
+            '<meta property="og:title" content="Packaging manufacturers in Bengaluru, Mumbai, Delhi NCR · Manlink">\n'
             f'<meta property="og:description" content="{_esc(desc)}">\n'
             f'<meta property="og:url" content="{hub_of(site)}">\n'
             '<meta property="og:type" content="website">\n'
@@ -421,14 +581,53 @@ def hub_html(text, site=SITE):
                 "@context": "https://schema.org", "@type": "WebSite", "name": "Manlink",
                 "url": f"{hub_of(site)}", "description": desc}, ensure_ascii=False).replace("</", "<\\/") + "</script>\n")
     text = text.replace("</title>", "</title>\n" + head, 1)
-    cities = [f'<li><a class="chip" href="/suppliers/{c}/">{_esc(CITIES[c][1])}</a></li>' for c in CITIES if c in data["landing"]]
-    types = [f'<li><a class="chip" href="/suppliers/{TYPES[t][0]}/">{_esc(TYPES[t][1])}</a></li>'
-             for t in TYPES if TYPES[t][0] in data["landing"]]
-    directory = ('<nav class="seo-dir" aria-label="Browse box makers" style="max-width:880px;margin:0 auto;padding:8px 20px 40px;'
-                 'font:14px/1.5 \'Instrument Sans\',system-ui,sans-serif;color:#47524D">'
-                 '<h2 style="font-size:16px;color:#141A17;margin:18px 0 8px">Box makers by city</h2>'
-                 f'<ul class="chips" style="display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0">{"".join(cities)}</ul>'
-                 '<h2 style="font-size:16px;color:#141A17;margin:18px 0 8px">Box makers by type</h2>'
-                 f'<ul class="chips" style="display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0">{"".join(types)}</ul>'
-                 "</nav>\n")
-    return text.replace("</body>", directory + "</body>", 1)
+    return text.replace("</body>", _directory_html(data) + "</body>", 1)
+
+
+def not_found_html(site=SITE):
+    """The HTML page for an address that is not on the site. It says so and leads on to the city and box-type pages (M4)."""
+    body = ("<h1>Page not found</h1><p class=\"lede\">This address is not on Manlink. Start from a city or a box type.</p>"
+            + _group_nav(_landing_groups(_load())[:2], "Browse makers", "margin:18px 0 0"))
+    return _shell("Page not found", "This page is not on Manlink. Browse box makers by city or box type.",
+                  body, hub_of(site), "noindex,follow", [])
+
+
+def filter_query_ok(query):
+    """The filter page takes the settings it writes into its own address (type, city, certificate, team size, order,
+    rating, search text, sort) and ad tags, which it ignores. Any other name, or a value that cannot be one of these,
+    is an address that does not exist (M4). A type the page does not know is ignored by the page, not an error."""
+    for key, values in query.items():
+        if TRACKING.fullmatch(key):
+            continue
+        if key not in FILTER_KEYS:
+            return False
+        for v in values:
+            if key == "city" and v not in CITY_NAMES:
+                return False
+            if key == "type" and not re.fullmatch(r"[a-z_]{1,40}", v):
+                return False
+            if key in ("cert", "staff") and not re.fullmatch(r"[^<>\"'&]{1,60}", v):
+                return False
+            if key in ("order", "rating") and not re.fullmatch(r"[0-9.]{1,6}", v):
+                return False
+            if key == "q" and (len(v) > 80 or re.search(r"[<>\"']", v)):
+                return False
+            if key == "sort" and v not in FILTER_SORTS:
+                return False
+    return True
+
+
+def filter_html(text, site=SITE):
+    """/manufacturers/ with its count, its first 24 makers and a link to every city and box-type page in the HTML, so a
+    crawler can read them without the script. The script still draws the full list once the feed loads. The page stays
+    noindex: its filter combinations are not for search. Every variant names the plain address as canonical (H3)."""
+    data = _load()
+    rows = sorted((m for m in data["makers"] if m["_boxes"]),
+                  key=lambda m: (-(m.get("rating") or 0), -(m.get("reviews") or 0), (m.get("name") or "").lower()))
+    count = f"{len(rows):,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR"
+    text = text.replace('data-count="boxes"></p>', f'data-count="boxes">{count}</p>', 1)
+    cards = "".join(_maker_li(m, with_city=True) for m in rows[:24])
+    text = text.replace('id="list"></ol>', f'id="list">{cards}</ol>', 1)
+    text = text.replace("</main>", _group_nav(_landing_groups(data), "Browse makers", "margin:28px 0 0") + "</main>", 1)
+    head = f'<link rel="canonical" href="{_esc(site)}/manufacturers/">\n<meta name="robots" content="noindex,follow">\n'
+    return text.replace("</title>", "</title>\n" + head, 1)

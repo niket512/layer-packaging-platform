@@ -276,7 +276,8 @@ function drawList() {
   const fits = matching(filter).filter(({ m }) => !words || `${m.name} ${m.area} ${m.city || ''}`.toLowerCase().includes(words));
   // with a quantity, say how many of all the makers for this box can take it (the menu counts all of them)
   const total = !nameless() && !wordsOnly() && filter !== 'all' && !need.pouch && +need.qty >= 1 && !words && !cityFilter ? fitting(filter).length : 0;
-  $('count').textContent = fits.length ? ((nameless() || wordsOnly()) ? `${fits.length} closest makers`
+  const countEl = $('count');                                   // the reply's count line is not in every reply (a reading has none)
+  if (countEl) countEl.textContent = fits.length ? ((nameless() || wordsOnly()) ? `${fits.length} closest makers`
     : total > fits.length ? `${fits.length} of ${total} ${wordFor(filter)} makers can take ${fmt(+need.qty)} pieces ${areaNow()}` : named(filter, fits.length))
     : lastFailed() ? 'Makers show once your message can be read.' : nameless() ? 'Describe your box to see makers.' : 'No manufacturer by that name or area.';
   // one listing that cannot be drawn leaves itself out; the others still show
@@ -530,12 +531,14 @@ async function hear(text, list) {
 }
 
 /* ---------- tasks: each search, kept on this device ---------- */
+/* the saved search that is open: this tab remembers it, and a new tab opens the last one */
+const pointTo = id => { kept('suppliers.task', id); store('suppliers.lastTask', id); };
 function keep() {
   if (!task) return;
   Object.assign(task, { need: structuredClone(need), turns: turns.filter(t => !t.busy), filter, at: Date.now() });
   tasks = [task, ...tasks.filter(t => t.id !== task.id)].slice(0, RECENT);
   store('suppliers.tasks', tasks);
-  kept('suppliers.task', task.id);
+  pointTo(task.id);
 }
 function push(t) {
   if (!task) task = { id: `${Date.now()}`, title: t.you };
@@ -554,7 +557,7 @@ function leave() {
 function newTask() {
   leave();
   task = null; turns = []; filter = 'all'; cityFilter = ''; semantic = null; semanticQ = null; pickedQ = null; Object.assign(need, structuredClone(BLANK));
-  kept('suppliers.task', null);
+  pointTo(null);
   draw(); window.scrollTo(0, 0);
 }
 function openTask(id) {
@@ -563,7 +566,7 @@ function openTask(id) {
   leave();
   task = next; turns = structuredClone(next.turns || []); filter = next.filter || 'all';
   Object.assign(need, structuredClone(BLANK), next.need);
-  kept('suppliers.task', id);
+  pointTo(id);
   draw(); toLast();
   if (wordsOnly()) { working++; rankByBrief(); }                  // a saved search is ranked again: the ranking is not saved with it
 }
@@ -645,7 +648,7 @@ function reply(t, last) {
 function draw() {
   $('app').dataset.view = turns.length ? 'thread' : 'home';
   $('title').textContent = task && turns.length ? task.title : '';
-  $('say').placeholder = turns.length ? 'Tell us more about your requirement' : 'Tell us your box, like “500 mailer boxes, full colour”';
+  $('say').placeholder = turns.length ? 'Tell us more about your requirement' : 'Tell us what you need, like “500 mailer boxes” or “1,000 matte pouches”';
   $('say').rows = turns.length && matchMedia('(max-width: 899px)').matches ? 1 : 2;
   if (lastTyped()?.understood && semanticQ?.key === briefText()) lastTyped().found = closestRows(true).length;
   $('thread').innerHTML = turns.map((t, i) => {
@@ -1051,7 +1054,7 @@ try {
   for (const el of document.querySelectorAll('[data-count]')) el.textContent = fitting(el.dataset.count).length;
   rowsFor('all');
   for (const el of document.querySelectorAll('[data-kind]')) el.append(drawBox(...KIND_ART[el.dataset.kind], { colour: 'kraft', sw: 1.3 }));
-  const last = kept('suppliers.task');
+  const last = kept('suppliers.task') || store('suppliers.lastTask');   // a new tab has no session yet: the last search still opens
   const same = asked in KINDS && tasks.find(t => t.title === askFor(asked));
   if (same) openTask(same.id);                               // a reload of such a link doesn't start another task
   else if (asked in KINDS) ACT.filter(asked);                // a link that names the kind opens on those makers
@@ -1060,6 +1063,7 @@ try {
   const linked = new URLSearchParams(location.search).get('maker');       // a maker's profile link opens its profile
   const linkedMaker = linked && every().find(m => slugOf(m) === linked);
   if (linkedMaker) showProfile(linkedMaker.id);
+  if (location.hash === '#ask') $('say')?.focus();                          // the menu's Packaging finder starts at the message box
 } catch {
   Object.assign($('failed'), { hidden: false, textContent: 'Couldn’t load the list. Reload the page.' });
 }

@@ -1,4 +1,6 @@
-"""The search pages for /suppliers/ (supplier_pages.py): plain HTML, robots, sitemap, and the noindex rules."""
+"""The search pages for /suppliers/ (supplier_pages.py): plain HTML, robots, sitemap, the noindex rules, one address per
+page, and the directory's own tools kept off the directory domain."""
+import http.client
 import json
 import os
 import re
@@ -39,42 +41,50 @@ class SupplierPages(unittest.TestCase):
             with urllib.request.urlopen(self.base + path, timeout=60) as r:
                 return r.status, r.headers, r.read().decode()
         except urllib.error.HTTPError as e:
-            return e.code, e.headers, e.read().decode()
+            body = e.read().decode()
+            e.close()
+            return e.code, e.headers, body
+
+    def manlink(self, path):
+        """(status, Location, X-Robots-Tag, Content-Type, body) for a request that arrives on manlink.in over https."""
+        port = self.srv.server_address[1]
+        c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        c.request("GET", path, headers={"Host": "manlink.in", "X-Forwarded-Proto": "https"})
+        r = c.getresponse()
+        body = r.read().decode()
+        c.close()
+        return r.status, r.getheader("Location"), r.getheader("X-Robots-Tag"), r.getheader("Content-Type"), body
 
     def test_http_and_www_go_to_one_https_address(self):
-        import http.client
         port = self.srv.server_address[1]
+
         def hit(path, host, proto):
             c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
             headers = {"Host": host} | ({"X-Forwarded-Proto": proto} if proto else {})
             c.request("GET", path, headers=headers)
-            r = c.getresponse(); r.read(); c.close()
+            r = c.getresponse()
+            r.read()
+            c.close()
             return r.status, r.getheader("Location")
         self.assertEqual(hit("/suppliers/?x=1", "www.manlink.in", "https"), (301, "https://manlink.in/suppliers/?x=1"))
         self.assertEqual(hit("/suppliers/", "manlink.in", "http"), (301, "https://manlink.in/suppliers/"))
-        self.assertEqual(hit("/suppliers/", "manlink.in", "https")[0], 200)
+        self.assertEqual(hit("/suppliers/", "manlink.in", "https"), (301, "/"))        # the directory's one home address
+        self.assertEqual(hit("/", "manlink.in", "https")[0], 200)
         self.assertEqual(hit("/suppliers/", "127.0.0.1", None)[0], 200)             # local, no proxy header: no redirect
         self.assertEqual(hit("/api/health", "manlink.in", "http")[0], 200)          # the health check stays plain
 
     def test_manlink_pages_name_manlink_as_their_address(self):
-        import http.client
-        port = self.srv.server_address[1]
-        def fetch(path):
-            c = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
-            c.request("GET", path, headers={"Host": "manlink.in", "X-Forwarded-Proto": "https"})
-            r = c.getresponse(); body = r.read().decode(); c.close()
-            return r.status, body
-        status, hub = fetch("/")
+        status, _, _, _, hub = self.manlink("/")
         self.assertEqual(status, 200)
         self.assertIn('rel="canonical" href="https://manlink.in/"', hub)
         self.assertIn('og:url" content="https://manlink.in/"', hub)
-        status, city = fetch("/suppliers/bengaluru/")
+        status, _, _, _, city = self.manlink("/suppliers/bengaluru/")
         self.assertIn('rel="canonical" href="https://manlink.in/suppliers/bengaluru/"', city)
-        status, xml = fetch("/sitemap.xml")
+        status, _, _, _, xml = self.manlink("/sitemap.xml")
         locs = re.findall(r"<loc>([^<]+)</loc>", xml)
         self.assertEqual(locs[0], "https://manlink.in/")
         self.assertTrue(all(u.startswith("https://manlink.in/") for u in locs))
-        status, robots = fetch("/robots.txt")
+        status, _, _, _, robots = self.manlink("/robots.txt")
         self.assertIn("Sitemap: https://manlink.in/sitemap.xml", robots)
         # the studio address keeps its own pages
         self.assertIn('rel="canonical" href="https://studio.snaplogo.in/suppliers/"', self.get("/suppliers/")[2])
@@ -93,25 +103,74 @@ class SupplierPages(unittest.TestCase):
         self.assertEqual(len(locs), len(set(locs)))
         self.assertEqual(len(locs), 1 + len(sp._load()["landing"]) + sum(m["_indexable"] for m in sp._load()["makers"]))
         self.assertFalse(any("/find/" in u for u in locs))
+        self.assertNotIn("<lastmod>", xml)                                          # no invented or file-time dates (M7)
 
     def test_hub_is_indexable_and_describes_the_directory(self):
         code, h, page = self.get("/suppliers/")
         self.assertEqual(code, 200)
         self.assertNotIn("noindex", h.get("X-Robots-Tag") or "")
         self.assertIn('rel="canonical" href="https://studio.snaplogo.in/suppliers/"', page)
-        shown = sum(1 for m in sp._load()["makers"] if any(t in m["types"] for t in sp.TYPES))
-        self.assertIn(f'data-count="all">{shown}<', page)                 # the finder's own count, not the research total
-        self.assertIn(f"{shown} box makers in Bengaluru", page)
+        total = len(sp._load()["makers"])
+        boxes = sum(m["_boxes"] for m in sp._load()["makers"])
+        self.assertIn(f'data-count="all">{boxes}<', page)                           # the finder's own count (H4)
+        self.assertIn(f"{boxes} of {total} listed makers list a packaging type", page)   # the same count in the description
+        self.assertIn('<title>Packaging manufacturers in Bengaluru, Mumbai, Delhi NCR · Manlink</title>', page)
         self.assertIn('href="/suppliers/bengaluru/"', page)
         self.assertIn('href="/suppliers/mailer-boxes/"', page)
         self.assertIn('data-page="suppliers"', page)            # the finder itself is still there
         self.assertIn("/suppliers/app.js", page)
+        self.assertIn("About this directory", page)              # the copy block under the finder (H6)
+
+    def test_the_directory_copy_is_the_length_the_plan_asks_for(self):
+        words = len(" ".join(sp.ABOUT).split())
+        self.assertTrue(150 <= words <= 200, words)
+
+    def test_the_finder_copy_makes_no_verified_claim(self):
+        src = (sp.WEB / "suppliers" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("verified", src.lower())
+        self.assertIn("<h1>Packaging manufacturers in Bengaluru, Mumbai and Delhi NCR</h1>", src)
 
     def test_the_tool_pages_stay_out_of_search(self):
         code, h, _ = self.get("/find/")
         self.assertEqual(h["X-Robots-Tag"], "noindex")
         code, h, _ = self.get("/manufacturers/")
         self.assertEqual(h["X-Robots-Tag"], "noindex")
+        code, h, _ = self.get("/market/")
+        self.assertEqual(h["X-Robots-Tag"], "noindex")
+
+    def test_the_studio_tools_are_not_on_the_directory_domain(self):
+        for path in ["/admin/", "/admin/factory/", "/console/", "/maker/", "/brand/", "/dev/art.html"]:
+            status, _, robots, ctype, body = self.manlink(path)
+            self.assertEqual(status, 404, path)
+            self.assertEqual(robots, "noindex", path)
+            self.assertIn("text/html", ctype, path)
+            self.assertIn("Page not found", body, path)
+        # the studio host keeps them, and keeps them out of search
+        for path in ["/brand/", "/admin/", "/console/", "/maker/"]:
+            code, h, _ = self.get(path)
+            self.assertEqual(code, 200, path)
+            self.assertEqual(h["X-Robots-Tag"], "noindex", path)
+        # the pages a brand link or an ad uses on the directory domain still load
+        self.assertEqual(self.manlink("/brand/track.js")[0], 200)
+        self.assertEqual(self.manlink("/find/")[0], 200)
+
+    def test_each_page_has_one_address(self):
+        slug = next(m["_slug"] for m in sp._load()["makers"] if m["_indexable"])
+        self.assertEqual(self.manlink("/index.html")[1], "/")
+        self.assertEqual(self.manlink("/suppliers/index.html")[1], "/")
+        self.assertEqual(self.manlink("/suppliers/")[1], "/")
+        self.assertEqual(self.manlink("/suppliers/?gclid=abc123")[1], "/?gclid=abc123")    # ad tags survive the redirect
+        self.assertEqual(self.manlink(f"/suppliers/makers/{slug}")[1], f"/suppliers/makers/{slug}/")
+        self.assertEqual(self.manlink("/suppliers/bengaluru")[1], "/suppliers/bengaluru/")
+        self.assertEqual(self.manlink("/manufacturers/index.html")[1], "/manufacturers/")
+        self.assertEqual(self.manlink("/?utm_source=x")[0], 200)                       # the home page takes tags
+
+    def test_finder_maker_links_go_to_the_profile_or_to_a_404(self):
+        slug = next(m["_slug"] for m in sp._load()["makers"] if m["_indexable"])
+        self.assertEqual(self.manlink(f"/suppliers/?maker={slug}")[:2], (301, f"/suppliers/makers/{slug}/"))
+        self.assertEqual(self.manlink(f"/?maker={slug}")[:2], (301, f"/suppliers/makers/{slug}/"))
+        self.assertEqual(self.manlink("/suppliers/?maker=no-such-maker-xyz")[0], 404)
+        self.assertEqual(self.manlink("/?maker=no-such-maker-xyz")[0], 404)
 
     def test_a_landing_page_lists_its_makers_and_links_on(self):
         code, h, page = self.get("/suppliers/rigid-boxes-mumbai/")
@@ -138,20 +197,83 @@ class SupplierPages(unittest.TestCase):
         self.assertNotIn("paper-tubes-mumbai", sp._load()["landing"])          # no Mumbai maker of paper tubes
         self.assertEqual(self.get("/suppliers/paper-tubes-mumbai/")[0], 404)
 
+    def test_every_listed_page_is_linked_from_the_filter_page(self):
+        status, _, robots, _, page = self.manlink("/manufacturers/")
+        self.assertEqual(status, 200)
+        self.assertEqual(robots, "noindex")
+        self.assertIn('<link rel="canonical" href="https://manlink.in/manufacturers/">', page)
+        self.assertIn("<h1>Packaging manufacturers in Bengaluru, Mumbai and Delhi NCR</h1>", page)
+        boxes = sum(m["_boxes"] for m in sp._load()["makers"])
+        self.assertIn(f"{boxes:,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR", page)
+        profile_links = set(re.findall(r'href="/suppliers/makers/([a-z0-9-]+)/"', page))
+        self.assertGreaterEqual(len(profile_links), 24)
+        for slug in sp._load()["landing"]:
+            self.assertIn(f'href="/suppliers/{slug}/"', page, slug)
+
+    def test_the_filter_page_takes_only_known_parameters(self):
+        for q in ["?city=Mumbai", "?type=mailer&city=Mumbai&city=Bengaluru", "?utm_source=x&utm_medium=cpc&gclid=abc",
+                  "?cert=ISO&staff=11%20to%2025%20People&order=500&rating=4.5&q=box&sort=moq"]:
+            status, _, robots, _, page = self.manlink("/manufacturers/" + q)
+            self.assertEqual(status, 200, q)
+            self.assertEqual(robots, "noindex", q)
+            self.assertIn('<link rel="canonical" href="https://manlink.in/manufacturers/">', page, q)
+        for q in ["?city=nowhere", "?city=mumbai", "?type=No%20Box", "?sort=zz", "?order=lots", "?page=2"]:
+            self.assertEqual(self.manlink("/manufacturers/" + q)[0], 404, q)
+
     def test_a_maker_page_is_indexed_only_with_a_real_about(self):
         data = sp._load()
-        indexed = next(m for m in data["makers"] if m["_indexable"])
+        indexed = next(m for m in data["makers"] if m["_indexable"] and not m["_dupe"])
         code, h, page = self.get(f"/suppliers/makers/{indexed['_slug']}/")
         self.assertEqual(code, 200)
         self.assertEqual(h["X-Robots-Tag"], "index,follow")
         self.assertIn(f"<h1>{sp._esc(indexed['name'])}</h1>", page)
-        self.assertIn(f'href="/suppliers/?maker={indexed["_slug"]}"', page)
+        self.assertIn(f'href="/suppliers/{indexed["_city"]}/"', page)              # the city hub, not the finder (H2)
+        self.assertNotIn("?maker=", page)
         thin = next((m for m in data["makers"] if not m["_indexable"]), None)
         if thin is not None:
             self.assertEqual(self.get(f"/suppliers/makers/{thin['_slug']}/")[1]["X-Robots-Tag"], "noindex,follow")
 
+    def test_a_profile_links_to_a_few_other_indexable_makers_in_its_city(self):
+        data = sp._load()
+        indexed = next(m for m in data["makers"] if m["_indexable"] and not m["_dupe"])
+        page = self.get(f"/suppliers/makers/{indexed['_slug']}/")[2]
+        block = re.findall(r'<h2>Other makers in [^<]+</h2><ol class="list">(.*?)</ol>', page, re.S)
+        self.assertTrue(block)
+        links = re.findall(r'href="/suppliers/makers/([a-z0-9-]+)/"', block[0])
+        self.assertLessEqual(len(links), 5)
+        self.assertNotIn(indexed["_slug"], links)
+        for s in links:
+            self.assertTrue(data["by_slug"][s]["_indexable"])
+            self.assertEqual(data["by_slug"][s]["city"], indexed["city"])
+
+    def test_a_duplicate_name_shows_its_city_in_the_heading(self):
+        for m in sp._load()["makers"]:
+            if m["_dupe"]:
+                page = self.get(f"/suppliers/makers/{m['_slug']}/")[2]
+                self.assertIn(f"<h1>{sp._esc(m['name'] + ', ' + m['city'])}</h1>", page)
+
+    def test_every_profile_title_and_description_follow_the_rules(self):
+        for m in sp._load()["makers"]:
+            title = sp._page_title(sp._profile_core(m["name"], m["city"]))
+            self.assertLessEqual(len(title), 60, m["name"])
+            desc = sp._maker_desc(m)
+            self.assertTrue(70 <= len(desc) <= 155, (m["name"], len(desc)))
+            self.assertTrue(desc.endswith("."), m["name"])
+            self.assertNotIn("|", desc)
+            self.assertNotIn("…", desc)
+            self.assertNotIn("claimed", desc.lower())
+
+    def test_the_counts_agree_on_the_one_rule(self):
+        mk = sp._load()["makers"]
+        # the filter page keeps makers with any packaging type (app.js); the finder and the pages use the same rule
+        self.assertEqual(sum(m["_boxes"] for m in mk), sum(1 for m in mk if m.get("types")))
+        self.assertEqual(sum(m["_boxes"] for m in mk), 215)       # the count the audit measured on 1 January
+
     def test_unknown_pages_are_not_found_and_the_finder_files_still_load(self):
-        self.assertEqual(self.get("/suppliers/makers/no-such-maker/")[0], 404)
+        code, h, body = self.get("/suppliers/makers/no-such-maker/")
+        self.assertEqual(code, 404)
+        self.assertIn("text/html", h["Content-Type"])
+        self.assertIn("Page not found", body)
         self.assertEqual(self.get("/suppliers/no-such-page/")[0], 404)
         code, h, js = self.get("/suppliers/app.js")
         self.assertEqual(code, 200)

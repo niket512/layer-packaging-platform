@@ -7,7 +7,7 @@ import { MAKES, SHOWN } from '/find/card.js';
 const STD_CERT = /\b(ISO|FSC|FSSAI|BRC|SEDEX|BIS|GMP|Halal)\b/i;
 export const large = p => /=w320-h320-c$/.test(p.small || '') ? p.small.replace(/=w320-h320-c$/, '=w720-h360-c-rw-l70')
   : /\.(?:jpe?g|webp)(?:$|\?)/i.test(p.url) ? p.url : '';            // a maker's own PNG can weigh megabytes
-export const pic = (p, cls = '') => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></a>`;
+export const pic = (p, cls = '') => `<a class="${cls}" href="${esc(p.url)}" target="_blank" rel="noopener" title="${esc(p.shows)}"><img src="${esc(large(p) || p.small || p.url)}" alt="${esc(p.shows)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.parentNode.remove()"></a>`;
 /* on the home screen a maker is one large photo of a box, two lines and the buttons; the rest is in the profile.
    The photo is a box before it's their stock, machines or building; then one that stays sharp at this size; then one of
    the kind picked */
@@ -21,7 +21,9 @@ export function rankedPhotos(m, kind) {
 }
 /* the listing's own text about itself, with the repeated and yes/no bits cleaned up */
 export const cleanAbout = t => {
-  const parts = String(t || '').split(' | ').map(x => x.trim().replace(/^(yes|no)[.!]\s*/i, '')).filter(x => x.split(/\s+/).length >= 4);
+  // pasted page furniture goes: 'View More', and a review clause ('…Google review, Noida listing'), with its reviewer's name
+  const scrub = x => x.replace(/View More/gi, '').replace(/[^.!?|]*Google review[^.!?|]*/gi, '');
+  const parts = String(t || '').split(' | ').map(x => scrub(x).trim().replace(/^(yes|no)[.!]\s*/i, '')).filter(x => x.split(/\s+/).length >= 4);
   return [...new Set(parts)].join(' ').replace(/[\s/,;:&-]+$/, '').replace(/([^.!?])$/, '$1.');
 };
 /* the first sentence or two of what they say about themselves, cut at a word */
@@ -64,5 +66,5 @@ export function makerCard({ m, moq = null, kind = '', types = [], why = '', cont
       ${warns.length ? `<p class="warn">Buyer reviews warn: ${esc(warns.join(', ').toLowerCase())}</p>` : ''}
       ${why ? `<p class="why">${esc(why)}</p>` : ''}
     </div>
-    <div class="card-acts">${contact}<div class="row2"><a class="btn sm${m.whatsapp ? ' ghost' : ''}" href="${esc(link)}" target="_blank" rel="noopener">Profile</a></div></div></li>`;
+    <div class="card-acts">${contact}<div class="row2"><a class="btn sm${m.whatsapp ? ' ghost' : ''}" href="${esc(link)}">Profile</a></div></div></li>`;
 }

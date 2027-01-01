@@ -23,6 +23,32 @@ const PAGE = 50;                                                  // makers per 
 const state = { type: new Set(), city: new Set(), cert: new Set(), staff: new Set(), order: '', rating: '', q: '', sort: 'rating' };
 let all = [], shown = PAGE;
 
+/* the filters are in the address, so a shortlist can be sent on: the page's settings, and ad tags (which it ignores) */
+const TRACKING = /^(utm_[a-z_]+|gclid|fbclid|msclkid)$/;
+const SORTS = ['rating', 'moq', 'name'];
+function readUrl() {
+  const p = new URLSearchParams(location.search);
+  for (const v of p.getAll('type')) if (v in PACK_LABEL) state.type.add(v);      // a type the packaging list does not have is ignored
+  for (const v of p.getAll('city')) if (CITIES.includes(v)) state.city.add(v);
+  for (const v of p.getAll('cert')) state.cert.add(v);
+  for (const v of p.getAll('staff')) state.staff.add(v);
+  if (ORDER.some(([v]) => v === p.get('order'))) state.order = p.get('order');
+  if (RATING.some(([v]) => v === p.get('rating'))) state.rating = p.get('rating');
+  if (p.get('q')) state.q = p.get('q').slice(0, 80);
+  if (SORTS.includes(p.get('sort'))) state.sort = p.get('sort');
+}
+function syncUrl() {
+  const u = new URL(location.href), ads = [...u.searchParams].filter(([k]) => TRACKING.test(k));
+  u.search = '';
+  for (const [k, v] of ads) u.searchParams.append(k, v);
+  for (const g of ['type', 'city', 'cert', 'staff']) for (const v of state[g]) u.searchParams.append(g, v);
+  if (state.order) u.searchParams.set('order', state.order);
+  if (state.rating) u.searchParams.set('rating', state.rating);
+  if (state.q.trim()) u.searchParams.set('q', state.q.trim());
+  if (state.sort !== 'rating') u.searchParams.set('sort', state.sort);
+  history.replaceState(null, '', u);
+}
+
 /* a certificate counts only when the listing states it: "(claimed)", tax and registration numbers do not count */
 const stated = x => !/claimed|udyam|gstin/i.test(x);
 const hasCert = (m, c) => (m.certs || []).some(x => stated(x) && (x === c || (c === 'ISO' && /^ISO\b/.test(x))));
@@ -86,7 +112,7 @@ function chips() {
 /* the same card as /suppliers/: the WhatsApp button and the profile link are what this page can give */
 function card(m) {
   const contact = m.whatsapp ? `<a class="btn sm wa" href="https://wa.me/${esc(m.whatsapp)}" target="_blank" rel="noopener">${WA_ICON}WhatsApp</a>` : '';
-  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/?maker=${slug(m)}` });
+  return makerCard({ m, moq: minOrder(m), types: typesOf(m, { types: [] }), contact, link: `/suppliers/makers/${slug(m)}/` });
 }
 
 /* on phones the rail is hidden behind the Filters button: the button says how many filters are on */
@@ -101,10 +127,11 @@ function render() {
   const rows = sorted(all.filter(matches));
   const where = state.city.size ? [...state.city].join(', ') : 'Bengaluru, Mumbai and Delhi NCR';
   $('count').textContent = rows.length
-    ? `${fmt(rows.length)} manufacturer${rows.length === 1 ? '' : 's'} in ${where}`
-    : 'No manufacturer matches these filters';
+    ? `${fmt(rows.length)} maker${rows.length === 1 ? '' : 's'} with a packaging type in ${where}`
+    : 'No maker matches these filters';
   filterButton();
   chips();
+  syncUrl();                                                 // the address always names the shortlist
   $('list').innerHTML = rows.slice(0, shown).map(card).join('');
   $('more').hidden = rows.length <= shown;
 }
@@ -120,7 +147,7 @@ function changed(e) {
 
 async function start() {
   try {
-    // the same makers as the menu's 'All manufacturers': those with at least one packaging type
+    // the same makers as the finder's 'Makers with a box type' (backend/supplier_pages.py _boxes): at least one packaging type
     all = (await (await fetch('/suppliers/makers-all.json')).json()).makers.filter(m => Object.keys(m.types || {}).length);
     PACK_TYPES = (await categories()).flatMap(c => c.types.map(t => [t.key, t.label]));
     PACK_LABEL = Object.fromEntries(PACK_TYPES);
@@ -128,6 +155,7 @@ async function start() {
     $('failed').hidden = false; $('count').textContent = '';
     return;
   }
+  readUrl(); $('sort').value = state.sort;
   buildRail(); render();
   $('rail').addEventListener('change', changed);
   $('rail').addEventListener('input', e => { if (e.target.id === 'q') { state.q = e.target.value; shown = PAGE; render(); } });
