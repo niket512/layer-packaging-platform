@@ -566,12 +566,12 @@ def hub_html(text, site=SITE):
     data = _load()
     total = sum(1 for m in data["makers"] if m["_boxes"])          # the one count: makers that list a box type
     text = text.replace('data-count="all"></span>', f'data-count="all">{total}</span>', 1)     # the count, before any script runs
-    desc = (f"Packaging manufacturers in Bengaluru, Mumbai and Delhi NCR. {total} of {len(data['makers'])} listed makers list a "
+    desc = (f"Find packaging manufacturers across India. {total} of {len(data['makers'])} listed makers list a "
             "packaging type. Compare minimum orders and certificates.")
     head = (f'<meta name="description" content="{_esc(desc)}">\n'
             '<meta name="robots" content="index,follow">\n'
             f'<link rel="canonical" href="{hub_of(site)}">\n'
-            '<meta property="og:title" content="Packaging manufacturers in Bengaluru, Mumbai, Delhi NCR · Manlink">\n'
+            '<meta property="og:title" content="Find packaging manufacturers across India · Manlink">\n'
             f'<meta property="og:description" content="{_esc(desc)}">\n'
             f'<meta property="og:url" content="{hub_of(site)}">\n'
             '<meta property="og:type" content="website">\n'

@@ -114,7 +114,7 @@ class SupplierPages(unittest.TestCase):
         boxes = sum(m["_boxes"] for m in sp._load()["makers"])
         self.assertIn(f'data-count="all">{boxes}<', page)                           # the finder's own count (H4)
         self.assertIn(f"{boxes} of {total} listed makers list a packaging type", page)   # the same count in the description
-        self.assertIn('<title>Packaging manufacturers in Bengaluru, Mumbai, Delhi NCR · Manlink</title>', page)
+        self.assertIn('<title>Find packaging manufacturers across India · Manlink</title>', page)
         self.assertIn('href="/suppliers/bengaluru/"', page)
         self.assertIn('href="/suppliers/mailer-boxes/"', page)
         self.assertIn('data-page="suppliers"', page)            # the finder itself is still there
@@ -128,7 +128,7 @@ class SupplierPages(unittest.TestCase):
     def test_the_finder_copy_makes_no_verified_claim(self):
         src = (sp.WEB / "suppliers" / "index.html").read_text(encoding="utf-8")
         self.assertNotIn("verified", src.lower())
-        self.assertIn("<h1>Packaging manufacturers in Bengaluru, Mumbai and Delhi NCR</h1>", src)
+        self.assertIn("<h1>Find packaging manufacturers across India</h1>", src)
 
     def test_the_tool_pages_stay_out_of_search(self):
         code, h, _ = self.get("/find/")
@@ -202,7 +202,7 @@ class SupplierPages(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(robots, "noindex")
         self.assertIn('<link rel="canonical" href="https://manlink.in/manufacturers/">', page)
-        self.assertIn("<h1>Packaging manufacturers in Bengaluru, Mumbai and Delhi NCR</h1>", page)
+        self.assertIn("<h1>Find packaging manufacturers across India</h1>", page)
         boxes = sum(m["_boxes"] for m in sp._load()["makers"])
         self.assertIn(f"{boxes:,} makers with a packaging type in Bengaluru, Mumbai and Delhi NCR", page)
         profile_links = set(re.findall(r'href="/suppliers/makers/([a-z0-9-]+)/"', page))
