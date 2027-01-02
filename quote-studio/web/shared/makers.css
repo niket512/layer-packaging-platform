@@ -166,7 +166,7 @@ svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-widt
   .bar .pill .wide { display: none; }
   .bar .pill .narrow { display: inline; }
   [data-view=home] .dock { margin-top: 14px; }
-  [data-view=home] .composer#composer textarea { min-height: 46px; }
+  [data-view=home] .composer#composer textarea { min-height: 52px; }
   .kinds .thumb { height: 38px; }
 }
 /* the photos make one strip of the same height, whether a maker has three, two or one */
